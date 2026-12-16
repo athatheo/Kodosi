@@ -10,7 +10,6 @@ public final class MyNotes {
     @ObservationIgnored private let link: NotesLink
     @ObservationIgnored private var page: NotesPage?
     @ObservationIgnored private var finishing: [NotesPage] = []
-    // A `WebPage` attaches to one view at a time.
     @ObservationIgnored private var held = false
     @ObservationIgnored private var lowered: ContinuousClock.Instant?
     @ObservationIgnored private let pressure = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .main)
@@ -86,8 +85,6 @@ public final class MyNotes {
         finishPreviousPage()
     }
 
-    /// A sheet can hand the notebook to another view before disappearing.
-    /// The old page still needs replies for its last edits, including rebases.
     private func finishPreviousPage() {
         guard let previous = page else { return }
         page = nil

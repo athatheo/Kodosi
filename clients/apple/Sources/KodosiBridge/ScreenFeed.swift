@@ -12,8 +12,6 @@ public final class ScreenFeed {
 
     public private(set) var picture = VideoPicture.waiting
     public private(set) var failure: String?
-    // Off and on can arrive in the same SwiftUI update. A new share must
-    // replace the old surface even if the view never observed the off state.
     public private(set) var shareID: UUID?
     public var shared: Bool {
         shareID != nil
@@ -209,7 +207,6 @@ public final class ScreenFeed {
     }
 
     public func send(_ input: ViewerInput) {
-        // The picture can stop in the middle of a drag. The button must still come up.
         guard canControl || input.isRelease && (!window || authorized != nil) else { return }
         if window, !control, input.isPlainMove { return }
         if window, case let .mouse(event, x, y, _, _, _, _, _) = input, event != .mouseWheel {
@@ -369,8 +366,6 @@ public final class ScreenFeed {
     private func sendLook(interacting: Bool = false) {
         if window, !control { return }
         guard joined, control || interacting, let source else { return }
-        // Show an intentional zoom immediately. Resizing and timer callbacks
-        // only refresh the current controller's crop.
         let claim = !control
         if claim {
             control = true
@@ -379,7 +374,6 @@ public final class ScreenFeed {
         guard claim || look != sentLook else { return }
         let now = ContinuousClock.now
         if !claim, let lookSent, now - lookSent < Self.lookEvery {
-            // One wakeup sends the latest view, even through a continuous drag.
             guard looking == nil else { return }
             looking = Task { [weak self] in
                 try? await Task.sleep(until: lookSent + Self.lookEvery)

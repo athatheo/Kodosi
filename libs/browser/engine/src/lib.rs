@@ -105,8 +105,6 @@ fn start(sandbox: *mut u8) -> i32 {
         keychain_account_name: CefString::from("Kodosi Browser"),
         ..Default::default()
     };
-    // Overlap the first Metal compilation with Chromium startup. The screen
-    // helper already captures NV12 and doesn't need the BGRA converter.
     #[cfg(target_os = "macos")]
     drop(
         std::thread::Builder::new()

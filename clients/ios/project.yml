@@ -72,6 +72,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.kodosi.mobile
         PRODUCT_NAME: Kodosi
+        ENABLE_ADDITIONAL_CODESIGN_INPUT_TRACKING_FOR_SCRIPT_OUTPUTS: YES
         INFOPLIST_FILE: Config/Info.plist
         CODE_SIGN_ENTITLEMENTS: Config/KodosiMobile.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -92,16 +93,24 @@ targets:
     postBuildScripts:
       - name: Install Notices
         basedOnDependencyAnalysis: false
+        outputFiles:
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Notices
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/GhosttySource
         script: |
           python3 "$PROJECT_DIR/../apple/scripts/install-notices.py" "$PLATFORM_NAME" "$CONFIGURATION" "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
       - name: Install views
         basedOnDependencyAnalysis: false
+        outputFiles:
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/DocumentViews
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/NotesViews
         script: |
-          "$PROJECT_DIR/../macos/scripts/build/install-views.sh" "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
+          "$PROJECT_DIR/../apple/scripts/install-views.sh"
       - name: Install Talk Models
         basedOnDependencyAnalysis: false
+        outputFiles:
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Talk
         script: |
-          python3 "$PROJECT_DIR/../../scripts/dev/fetch-talk-models.py" --output-dir "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/Talk" >/dev/null
+          python3 "$PROJECT_DIR/../../scripts/dev/fetch-talk-models.py" --output-dir "$SCRIPT_OUTPUT_FILE_0" >/dev/null
     dependencies:
       - package: KodosiMobileCore
       - target: KodosiNotifications

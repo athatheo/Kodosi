@@ -221,8 +221,6 @@ impl Runtime {
             );
             return;
         }
-        // Two controllers can both pass can_sleep before either answer arrives.
-        // Only one request may pause the network and start a sleep cycle.
         if self.power.sleeping {
             self.error(command, &Error::Busy);
             return;
@@ -277,8 +275,6 @@ struct Grace {
 
 impl Grace {
     fn update(&mut self, wanted: Wanted, now: Instant) {
-        // The grace period starts when work stops, never when power is
-        // disconnected or the user switches away from Always.
         if self.working && wanted != Wanted::Awake {
             self.until = Some(now + AFTER_WORK);
         }
@@ -313,8 +309,6 @@ async fn keep<Held: Send + 'static>(
         } else if !keeps && grace.until.is_none() {
             release(&mut awake).await;
         }
-        // A transient OS failure must not leave the rest of a long job
-        // unprotected. A successful hold needs no polling while work runs.
         let check = (now == Wanted::Plugged || (keeps && awake.is_none()))
             .then(|| Instant::now() + POWER_CHECK);
         let next = grace.until.into_iter().chain(check).min();

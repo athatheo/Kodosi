@@ -447,7 +447,6 @@ wrap_download_image_callback! {
             let address = image_url.map_or_default(CefString::to_string);
             let png = image
                 .and_then(|image| {
-                    // `as_png` returns None when the width and height out pointers are null.
                     let (mut width, mut height) = (0, 0);
                     image.as_png(1.0, 1, Some(&mut width), Some(&mut height))
                 })
@@ -486,8 +485,6 @@ wrap_load_handler! {
             let (Some(browser), Some(frame)) = (browser, frame) else {
                 return;
             };
-            // Navigation can replace the focused widget, particularly in a
-            // popup. A late navigation in a background tab must stay blurred.
             let tab = i64::from(browser.identifier());
             if frame.is_main() == 1
                 && let Some(Some(active)) = engine::with(|engine| engine.navigation_started(tab))
@@ -516,8 +513,6 @@ wrap_request_handler! {
     }
 
     impl RequestHandler {
-        // Alloy would navigate the source tab for a modified link click.
-        // Use the same opener and focus rules as a popup in this window.
         fn on_open_urlfrom_tab(
             &self,
             browser: Option<&mut Browser>,
@@ -552,8 +547,6 @@ wrap_request_handler! {
             let mut browser = browser;
             let mut request = request;
             let blocker = self.blocker.as_ref()?;
-            // Reset per-tab blocked counts on the IO thread at main-frame navigation so early
-            // subresources blocked before UI-thread on_load_start are never wiped.
             if is_navigation != 0
                 && request
                     .as_deref_mut()

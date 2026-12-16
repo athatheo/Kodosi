@@ -1,6 +1,3 @@
-//! Selkies' still-picture messages. Resets and clears travel inside the
-//! corresponding video frame; a late PNG must never cover a newer edit.
-
 use bytes::{BufMut, Bytes, BytesMut};
 
 pub const MESSAGE: u8 = 8;
@@ -151,8 +148,6 @@ impl Update {
     }
 }
 
-// Video can overtake a tile on the reliable channel. A late tile can
-// restore the rest of a line without painting over the word just typed.
 #[derive(Debug)]
 pub struct Coverage {
     size: [usize; 2],

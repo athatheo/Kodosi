@@ -138,7 +138,6 @@ function shaped(event, assets) {
   const raw = event.data || {}
   const thinking = event.type === 'assistant.reasoning' || event.type === 'assistant.reasoning_delta'
   if (thinking && (event.agentId || typeof raw.reasoningId !== 'string' || raw.reasoningId.length > 400)) return null
-  // A staged model may stream an answer that Copilot never selects.
   if (raw.fusion && !raw.fusion.commitId &&
       (thinking || event.type === 'assistant.message_start' || event.type === 'assistant.message_delta')) return null
   const message = event.type === 'user.message' || event.type === 'assistant.message'
@@ -238,8 +237,6 @@ function remember(event) {
   }
 }
 
-// Refresh once more after a burst. Reads started before a rewind belong
-// to the old transcript, even if they finish after the retained history.
 function readings(kind, read) {
   let active = null
   let again = false
@@ -313,8 +310,6 @@ async function hello() {
 }
 
 async function restore(facts) {
-  // Copilot returns the retained journal, including background work
-  // interleaved with withdrawn events. A second rewind supersedes this read.
   let events, arriving
   do {
     const retrying = arriving === early
@@ -410,7 +405,6 @@ async function run(command) {
     const expired = new Error()
     const timeout = new Promise((_, reject) => { timer = setTimeout(() => reject(expired), STOP_MS) })
     try {
-      // Bound each await, so a late receipt cannot start another RPC.
       for (const n of command.back) {
         if (await takeBack(n, timeout)) interrupted = true
       }
@@ -436,7 +430,6 @@ async function run(command) {
         ...(attachments.length > 0 && { attachments }),
         ...(command.steer && { mode: 'immediate' }),
       })
-      // Stop can be polled before send has supplied the ID needed to withdraw.
       if (command.steer) steered.set(command.n, { receipt, expectedPrompt: prompt })
       await receipt
     }
@@ -452,7 +445,6 @@ async function takeBack(n, timeout) {
   if (!message) return false
   const messageId = await Promise.race([message.receipt.catch(() => null), timeout])
   if (!messageId || steered.get(n) !== message) return false
-  // A retry can still be waiting for the original withdrawal to finish.
   message.withdrawal ??= session.rpc.queue.withdrawMessage({ messageId, expectedPrompt: message.expectedPrompt })
     .catch(error => {
       message.withdrawal = null
@@ -524,7 +516,6 @@ async function decide(request) {
   return answer && answer.decision ? answer.decision : { kind: 'no-result' }
 }
 
-// Forms and plan exits have no "no-result", so an unsettled promise leaves them to the terminal.
 const UNANSWERED = new Promise(() => {})
 
 async function form(context) {

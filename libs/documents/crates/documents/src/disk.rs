@@ -53,8 +53,6 @@ impl Stamp {
     }
 }
 
-// Read the stamp and bytes from the same open file. An editor may replace
-// the path while we are reading, or grow it beyond the opening size limit.
 pub(crate) fn read_file(path: &Path) -> io::Result<(Vec<u8>, Stamp)> {
     let metadata = fs::symlink_metadata(path)?;
     if metadata.len() > MOST_FILE_BYTES {

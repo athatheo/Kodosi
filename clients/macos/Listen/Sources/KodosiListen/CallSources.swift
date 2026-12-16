@@ -1,36 +1,40 @@
 import AppKit
 import CoreAudio
 
-public struct ListenSource: Identifiable, Hashable, Sendable {
-    public enum Kind: Hashable, Sendable {
+package struct ListenSource: Identifiable, Hashable, Sendable {
+    package enum Kind: Hashable, Sendable {
         case app(bundleID: String)
         case everything
         case room
     }
 
-    public let kind: Kind
-    public let name: String
-    public let bundle: URL?
-    public let playing: Bool
+    package let kind: Kind
+    package let name: String
+    package let bundle: URL?
+    package let playing: Bool
 
-    public var id: Kind {
+    package var id: Kind {
         kind
     }
 
-    public init(kind: Kind, name: String, bundle: URL?, playing: Bool) {
-        self.kind = kind
-        self.name = name
-        self.bundle = bundle
-        self.playing = playing
+    package static let everything = ListenSource(kind: .everything, name: "", bundle: nil, playing: false)
+    package static let room = ListenSource(kind: .room, name: "", bundle: nil, playing: false)
+
+    package static func named(_ name: String, in apps: [ListenSource]) -> ListenSource? {
+        switch name.lowercased() {
+        case "room": return .room
+        case "all": return .everything
+        default:
+            let matching = apps.filter { app in
+                if case let .app(id) = app.kind, id == name { return true }
+                return app.name.caseInsensitiveCompare(name) == .orderedSame
+            }
+            return matching.count == 1 ? matching.first : nil
+        }
     }
 
-    public static let everything = ListenSource(kind: .everything, name: "", bundle: nil, playing: false)
-    public static let room = ListenSource(kind: .room, name: "", bundle: nil, playing: false)
-}
-
-public enum CallSources {
     @MainActor
-    public static func apps() -> [ListenSource] {
+    package static func apps() -> [ListenSource] {
         let processes = AudioProcess.all()
         let own = NSRunningApplication.current
         return NSWorkspace.shared.runningApplications

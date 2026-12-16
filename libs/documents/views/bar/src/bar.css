@@ -31,24 +31,38 @@
 }
 
 .document-bar {
+  container: toolbar / inline-size;
   display: flex;
   flex: none;
+  flex-wrap: wrap;
   align-items: center;
+  align-content: center;
   gap: 4px;
   box-sizing: border-box;
-  height: 44px;
-  padding: 0 8px;
-  overflow: hidden;
+  min-height: 44px;
+  padding: 6px 8px;
   background: color-mix(in srgb, var(--raised) 55%, var(--surface));
   border-bottom: 1px solid var(--line);
   user-select: none;
   -webkit-user-select: none;
 }
 
-.document-view:is([data-room="mid"], [data-room="narrow"], [data-room="tiny"]) [data-fits="wide"],
-.document-view:is([data-room="narrow"], [data-room="tiny"]) [data-fits="mid"],
-.document-view[data-room="tiny"] [data-fits="narrow"] {
-  display: none;
+@container toolbar (inline-size < 900px) {
+  .document-bar [data-fits="wide"] {
+    display: none;
+  }
+}
+
+@container toolbar (inline-size < 620px) {
+  .document-bar [data-fits="mid"] {
+    display: none;
+  }
+}
+
+@container toolbar (inline-size < 440px) {
+  .document-bar [data-fits="narrow"] {
+    display: none;
+  }
 }
 
 .document-bar svg,
@@ -206,11 +220,17 @@
   text-align: center;
 }
 
+.document-bar .bar-picker {
+  flex: 1 1 72px;
+  min-width: 0;
+}
+
 :is(.document-bar, .bar-popover) .bar-picker {
-  gap: 6px;
+  width: 100%;
+  gap: 4px;
   box-sizing: border-box;
   height: 30px;
-  padding: 0 8px 0 10px;
+  padding-inline: 8px 6px;
   border-radius: 9px;
   background: var(--lifted);
   color: var(--ink);
@@ -249,7 +269,6 @@
 
 .bar-gap {
   flex: 1;
-  min-width: 8px;
 }
 
 .bar-read-only {

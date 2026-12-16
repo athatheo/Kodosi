@@ -11,7 +11,7 @@ use std::{
 };
 
 use serde_json::{Value, json};
-use stream::{Codec, FrameKind, Size};
+use stream::{Codec, EncoderCommand, FrameKind, Size};
 use tokio::{
     io::{AsyncBufReadExt as _, BufReader},
     net::TcpListener,
@@ -92,8 +92,6 @@ impl Routes {
             if let Err(mpsc::error::TrySendError::Full(_)) =
                 sender.try_send(Event::Tabs { tabs, active })
             {
-                // Coalesce only this window's missed reports. Its receiver
-                // reads the latest state when it reaches this queue position.
                 self.pending_tabs.insert(window);
                 let sender = sender.clone();
                 tokio::spawn(async move { drop(sender.send(Event::RefreshTabs).await) });
@@ -102,8 +100,6 @@ impl Routes {
     }
 }
 
-// A viewer and an automation client can open tabs at the same time. Match
-// the reply to the request, never to the next tab that happens to appear.
 pub(crate) struct Opening {
     engine: Arc<Engine>,
     ask: i64,
@@ -303,10 +299,11 @@ impl Engine {
                 .collect();
             (tabs, behind)
         };
-        // Pictures were dropped while this list waited, and the window may
-        // keep its tab. Only a key frame can follow that gap.
         if behind {
-            self.command(ToEngine::Keyframe { window });
+            self.command(ToEngine::Encoder {
+                window,
+                command: EncoderCommand::Keyframe,
+            });
         }
         tabs
     }
@@ -431,8 +428,6 @@ impl Engine {
             self.close_page(page, Some(&target)).await;
             return Err(Error::Engine("the page did not attach".to_owned()));
         };
-        // Only the standalone document renderer needs permanent focus. In a
-        // browser tab this would keep hidden pages visible and animating.
         self.devtools.send(
             "Emulation.setFocusEmulationEnabled",
             &json!({ "enabled": true }),
@@ -579,7 +574,6 @@ impl Engine {
                 if previous == session {
                     return;
                 }
-                // Ignore events and the eventual detach from the old session.
                 routes.sessions.remove(&previous);
             }
             routes
@@ -658,8 +652,6 @@ impl Engine {
         let sender = {
             let mut routes = self.routes();
             if routes.pending_tabs.contains(&window) {
-                // A later delta would miss this picture. `latest_tabs` asks
-                // for the key frame once the window has read its tabs.
                 if !frame.still && !tile {
                     routes.behind.insert(window);
                 }
@@ -686,7 +678,10 @@ impl Engine {
             && self.routes().behind.insert(window)
         {
             tracing::debug!(window, "a window is behind, so it waits for a key frame");
-            self.command(ToEngine::Keyframe { window });
+            self.command(ToEngine::Encoder {
+                window,
+                command: EncoderCommand::Keyframe,
+            });
         }
     }
 
@@ -705,8 +700,6 @@ impl Engine {
                 let routes = self.routes();
                 if !routes.pending_tabs.contains(&sound.window)
                     && let Some(sender) = routes.windows.get(&sound.window)
-                    // This queue also holds input and video. Reserve room for
-                    // them, but apply the audio limit only in listener mailboxes.
                     && sender.capacity() > sender.max_capacity() / 2
                 {
                     drop(sender.try_send(Event::Sound(sound.packet, at)));
@@ -731,8 +724,6 @@ impl Engine {
                 context,
                 revision,
             } => {
-                // Only one wakeup per window can be waiting for queue space.
-                // Older descriptors may have been closed before it gets there.
                 let mut routes = self.routes();
                 if routes.windows.contains_key(&window)
                     && routes
@@ -878,7 +869,6 @@ fn arguments(
         format!("--kodosi-link={}", link.display()),
         format!("--kodosi-debug-port={port}"),
         format!("--disable-features={}", features_off(privacy).join(",")),
-        // Windowless CEF cannot show WebAuthn prompts; hide PublicKeyCredential so sites offer other 2FA methods.
         "--disable-blink-features=WebAuth".to_owned(),
     ];
     if !privacy.cross_site_cookies {
@@ -902,7 +892,6 @@ fn features_off(privacy: &Privacy) -> Vec<&'static str> {
     features
 }
 
-/// Passing a host-chosen debug port keeps `navigator.webdriver` false.
 async fn free_port() -> Result<u16, Error> {
     let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
     Ok(listener.local_addr()?.port())
@@ -960,7 +949,6 @@ fn keep(mut process: Child, released: oneshot::Receiver<()>) {
     });
 }
 
-/// Resolve the installed program exactly as the launcher does, including macOS app bundles.
 pub fn engine_executable(engine: &Path) -> PathBuf {
     if cfg!(target_os = "macos")
         && engine
@@ -1107,7 +1095,10 @@ mod tests {
         drop(engine.latest_tabs(1));
         assert!(matches!(
             commands.try_recv(),
-            Ok(ToEngine::Keyframe { window: 1 })
+            Ok(ToEngine::Encoder {
+                window: 1,
+                command: EncoderCommand::Keyframe
+            })
         ));
         drop(engine.report(picture(FrameKind::Delta)));
         assert!(events.try_recv().is_err());

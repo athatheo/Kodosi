@@ -86,7 +86,6 @@ async fn main() -> io::Result<()> {
             biased;
             stop = &mut stopping => {
                 if effectful {
-                    // The gate is already shut. Let a native down/up pair finish its release.
                     drained = tokio::time::timeout(std::time::Duration::from_secs(1),&mut work).await.is_ok();
                 }
                 break stop.ok();

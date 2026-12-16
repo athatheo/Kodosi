@@ -49,8 +49,6 @@ pub(crate) async fn connect(
     Some((pipe, app))
 }
 
-// The signed GUI, not a potentially older CLI-started host, is the responsible
-// process for Accessibility. The worker has only private pipes and no listener.
 pub(super) async fn serve(root: &Path, mut pipe: ipc::Stream) -> io::Result<()> {
     if !belongs_to(root, pipe.peer_pid(), "host").await {
         return Err(io::ErrorKind::PermissionDenied.into());

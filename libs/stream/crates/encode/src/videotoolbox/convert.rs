@@ -180,8 +180,6 @@ fn kept(
 }
 
 fn colour_pipeline() -> Result<(Pipeline, Option<Pipeline>), String> {
-    // Preview and live encoders can start together. Cache the compiled shader
-    // and its device, never a stream's queue, textures or pixel buffers.
     static PIPELINE: Mutex<Option<(Pipeline, Option<Pipeline>)>> = Mutex::new(None);
     let mut cached = PIPELINE.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(pipeline) = cached.as_ref() {

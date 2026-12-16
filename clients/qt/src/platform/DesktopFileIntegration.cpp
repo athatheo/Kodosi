@@ -189,7 +189,6 @@ void DesktopFileIntegration::showInFolder(const QString& path)
 #ifdef Q_OS_WIN
     QProcess explorer;
     explorer.setProgram(QStringLiteral("explorer.exe"));
-    // Explorer only selects the file if quotes wrap the path alone, not the /select, prefix.
     explorer.setNativeArguments(QStringLiteral("/select,\"%1\"").arg(QDir::toNativeSeparators(file)));
     if (explorer.startDetached())
         clearError();

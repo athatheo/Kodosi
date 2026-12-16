@@ -185,6 +185,12 @@ public struct TerminalConfiguration: Sendable, Hashable {
         commands.map(\.renderedLine).joined(separator: "\n")
     }
 
+    func rendered(over base: String) -> String {
+        guard !isEmpty else { return base }
+        let prefix = base.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (prefix.isEmpty ? "" : prefix + "\n") + rendered + "\n"
+    }
+
     var windowPadding: (x: Int, y: Int) {
         commands.reduce(into: (x: 2, y: 2)) { padding, command in
             switch command {

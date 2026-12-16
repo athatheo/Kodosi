@@ -26,7 +26,6 @@ import {
 } from "@documents/client";
 import type { Changed, Peer } from "@documents/contract";
 import { ArrowDown, ArrowUp, Eraser, RotateCw, StickyNote, Trash } from "lucide";
-// QtWebEngine 6.14 and other older host webviews lack APIs that the modern build uses.
 import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
 import "./pdf.css";
 import { say } from "@documents/words";
@@ -187,7 +186,7 @@ class PdfEditor implements Editor, Pictures {
   constructor(root: HTMLElement, client: Client) {
     this.client = client;
     this.status = new Status(root);
-    this.bar = new Bar(root, say("Pages"));
+    this.bar = new Bar(say("Pages"));
     root.append(this.bar.element);
     this.pagesRoot = root.appendChild(document.createElement("div"));
     this.pagesRoot.className = "document-page pdf-pages";
@@ -329,7 +328,6 @@ class PdfEditor implements Editor, Pictures {
   load(raw: unknown, person: Person, sent: Sent): void {
     const dropped = this.outbox.loaded(sent);
     const snapshot = raw as Snapshot;
-    // After a reconnect we may have missed a redaction and its change list.
     if (this.snapshot && this.snapshot.asset !== snapshot.asset) this.discardPending();
     if (dropped) this.status.kept("");
     this.snapshot = snapshot;
@@ -647,8 +645,6 @@ class PdfEditor implements Editor, Pictures {
     const viewport = holder.viewport;
     if (!viewport) return;
     for (const mark of holder.layer.querySelectorAll(".pdf-note")) mark.remove();
-    // Keep drafts separate. A refused edit must disappear even when the host
-    // never saw its id and therefore cannot send a deletion for it.
     const edits = new Map<string, Note | null>();
     for (const change of this.outbox.unanswered()) {
       if (change.kind === "note") edits.set(change.id, change.note);

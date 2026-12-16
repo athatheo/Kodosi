@@ -1,3 +1,4 @@
+use super::super::tests::fixture;
 use super::*;
 use crate::{network::BackendConfig, projects::crypto_tests::person};
 
@@ -5,44 +6,7 @@ use crate::{network::BackendConfig, projects::crypto_tests::person};
 fn received_content_requires_the_signed_identity_metadata_and_matching_project_key() {
     let (keys, identity) = person();
     let user = identity.user_id.clone();
-    let anchor = identity.root().unwrap();
-    let project = Uuid::now_v7();
-    let key = project_crypto::secret().unwrap();
-    let mut state = KeyState {
-        project_id: project,
-        owner_user_id: user.clone(),
-        author_id: user.clone(),
-        device_id: keys.device_id.clone(),
-        version: 1,
-        epoch: 1,
-        created_at_ms: 2000,
-        previous_hash: String::new(),
-        members: BTreeMap::from([(user.clone(), identity)]),
-        recipients: vec![],
-        previous_key: None,
-    };
-    state.recipients.push(
-        project_crypto::wrap(&state, &user, &keys.device_id, keys.project_public(), &key).unwrap(),
-    );
-    let (body, signature) =
-        project_crypto::sign(project_crypto::STATE_DOMAIN, &keys, &state).unwrap();
-    let verified = project_crypto::verify_state(
-        &SignedState {
-            version: 1,
-            body,
-            signature,
-        },
-        project,
-        &user,
-        &anchor,
-        None,
-    )
-    .unwrap();
-    let cached = CachedProject {
-        states: BTreeMap::from([(1, verified)]),
-        keys: BTreeMap::from([(1, key.clone())]),
-        ..CachedProject::default()
-    };
+    let (project, cached, key) = signed_project(&keys, identity);
     let mut content = project_crypto::Content {
         project_id: project,
         id: Uuid::now_v7(),
@@ -136,17 +100,12 @@ fn friends_who_part_end_only_the_projects_that_one_of_them_owns() {
 
 #[tokio::test]
 async fn a_device_with_new_keys_registers_its_own_project_key() {
-    let (_root, network) = super::super::tests::fixture();
-    let credentials = Credentials {
-        user_id: Uuid::now_v7().to_string(),
-        display_name: "You".to_owned(),
-        token: Zeroizing::new("token".into()),
-        keys: Arc::new(DeviceKeys::generate().unwrap()),
-        enrolled: true,
-        notice: None,
-        generation: network.generation(),
-        cancel: CancellationToken::new(),
-    };
+    let (_root, network) = fixture();
+    let credentials = project_credentials(
+        &network,
+        Uuid::now_v7().to_string(),
+        Arc::new(DeviceKeys::generate().unwrap()),
+    );
     *network.inner.projects.lock().await = ProjectCache {
         generation: credentials.generation,
         registered: Some(credentials.keys.device_id.clone()),
@@ -163,9 +122,25 @@ async fn a_device_with_new_keys_registers_its_own_project_key() {
     ));
 }
 
+fn project_credentials(
+    network: &BackendClient,
+    user_id: String,
+    keys: Arc<DeviceKeys>,
+) -> Credentials {
+    Credentials {
+        user_id,
+        display_name: "You".to_owned(),
+        token: Zeroizing::new("token".into()),
+        keys,
+        enrolled: true,
+        notice: None,
+        generation: network.generation(),
+        cancel: CancellationToken::new(),
+    }
+}
+
 fn signed_project(keys: &DeviceKeys, identity: IdentityBundle) -> (Uuid, CachedProject, Secret) {
     let user = identity.user_id.clone();
-    let anchor = identity.root().unwrap();
     let project = Uuid::now_v7();
     let key = project_crypto::secret().unwrap();
     let mut state = KeyState {
@@ -184,14 +159,7 @@ fn signed_project(keys: &DeviceKeys, identity: IdentityBundle) -> (Uuid, CachedP
     state.recipients.push(
         project_crypto::wrap(&state, &user, &keys.device_id, keys.project_public(), &key).unwrap(),
     );
-    let (body, signature) =
-        project_crypto::sign(project_crypto::STATE_DOMAIN, keys, &state).unwrap();
-    let signed = SignedState {
-        version: 1,
-        body,
-        signature,
-    };
-    let verified = project_crypto::verify_state(&signed, project, &user, &anchor, None).unwrap();
+    let verified = state_signed(&state, keys, None);
     let cached = CachedProject {
         states: BTreeMap::from([(1, verified)]),
         keys: BTreeMap::from([(1, key.clone())]),
@@ -291,27 +259,8 @@ async fn a_key_made_by_someone_who_left_is_replaced_before_anyone_writes_with_it
             ..CachedProject::default()
         }
     };
-    let storage = tempfile::tempdir().unwrap();
-    let network = BackendClient::new(BackendConfig {
-        api_url: "http://127.0.0.1:9/".parse().unwrap(),
-        issuer: "http://127.0.0.1:9".into(),
-        client_id: "test".into(),
-        scopes: vec![],
-        data_root: storage.path().to_owned(),
-        secret_service: "test".into(),
-        isolated: true,
-    })
-    .unwrap();
-    let credentials = Credentials {
-        user_id: owner.clone(),
-        display_name: "You".to_owned(),
-        token: Zeroizing::new("token".into()),
-        keys: Arc::clone(&alice),
-        enrolled: true,
-        notice: None,
-        generation: network.generation(),
-        cancel: CancellationToken::new(),
-    };
+    let (_root, network) = fixture();
+    let credentials = project_credentials(&network, owner.clone(), Arc::clone(&alice));
     let lookups = || Lookups {
         bundles: BTreeMap::from([(owner.clone(), alice_identity.clone())]),
         keys: BTreeMap::from([(owner.clone(), vec![recipient_key(&alice, &owner)])]),
@@ -420,28 +369,9 @@ async fn a_device_keeps_the_project_state_that_it_signed_when_the_server_withhol
     let (body, signature) =
         project_crypto::sign(project_crypto::STATE_DOMAIN, &alice, &removed).unwrap();
 
-    let storage = tempfile::tempdir().unwrap();
+    let (storage, network) = fixture();
     std::fs::create_dir_all(storage.path().join("network")).unwrap();
-    let network = BackendClient::new(BackendConfig {
-        api_url: "http://127.0.0.1:9/".parse().unwrap(),
-        issuer: "http://127.0.0.1:9".into(),
-        client_id: "test".into(),
-        scopes: vec![],
-        data_root: storage.path().to_owned(),
-        secret_service: "test".into(),
-        isolated: true,
-    })
-    .unwrap();
-    let credentials = Credentials {
-        user_id: owner.clone(),
-        display_name: "You".to_owned(),
-        token: Zeroizing::new("token".into()),
-        keys: Arc::clone(&alice),
-        enrolled: true,
-        notice: None,
-        generation: network.generation(),
-        cancel: CancellationToken::new(),
-    };
+    let credentials = project_credentials(&network, owner.clone(), Arc::clone(&alice));
     let withheld = CachedProject {
         states: BTreeMap::from([(1, first)]),
         keys: BTreeMap::from([(1, key)]),
@@ -496,28 +426,9 @@ async fn a_check_that_read_an_older_project_history_takes_the_newer_one_that_con
     let second = continued(&keys, &first, 2000);
     let third = continued(&keys, &second, 2000);
     let fork = continued(&keys, &first, 2001);
-    let storage = tempfile::tempdir().unwrap();
+    let (storage, network) = fixture();
     std::fs::create_dir_all(storage.path().join("network")).unwrap();
-    let network = BackendClient::new(BackendConfig {
-        api_url: "http://127.0.0.1:9/".parse().unwrap(),
-        issuer: "http://127.0.0.1:9".into(),
-        client_id: "test".into(),
-        scopes: vec![],
-        data_root: storage.path().to_owned(),
-        secret_service: "test".into(),
-        isolated: true,
-    })
-    .unwrap();
-    let credentials = Credentials {
-        user_id: user,
-        display_name: "You".to_owned(),
-        token: Zeroizing::new("token".into()),
-        keys: Arc::new(keys),
-        enrolled: true,
-        notice: None,
-        generation: network.generation(),
-        cancel: CancellationToken::new(),
-    };
+    let credentials = project_credentials(&network, user, Arc::new(keys));
     network.inner.projects.lock().await.generation = credentials.generation;
     network
         .remember_project(&credentials, project, third)
@@ -734,16 +645,7 @@ async fn fake_project() -> (
         isolated: true,
     })
     .unwrap();
-    let credentials = Credentials {
-        user_id: fake.user.clone(),
-        display_name: "You".to_owned(),
-        token: Zeroizing::new("token".into()),
-        keys: Arc::clone(&fake.keys),
-        enrolled: true,
-        notice: None,
-        generation: network.generation(),
-        cancel: CancellationToken::new(),
-    };
+    let credentials = project_credentials(&network, fake.user.clone(), Arc::clone(&fake.keys));
     *network.inner.projects.lock().await = ProjectCache {
         generation: credentials.generation,
         projects: BTreeMap::from([(project, cached)]),
@@ -1540,27 +1442,8 @@ async fn owner_recovers_solo_project_only_when_every_prior_recipient_is_revoked(
     )
     .unwrap();
 
-    let storage = tempfile::tempdir().unwrap();
-    let network = BackendClient::new(BackendConfig {
-        api_url: "http://127.0.0.1:1/".parse().unwrap(),
-        issuer: "http://127.0.0.1:1".into(),
-        client_id: "test".into(),
-        scopes: vec![],
-        data_root: storage.path().to_owned(),
-        secret_service: "test".into(),
-        isolated: true,
-    })
-    .unwrap();
-    let credentials = Credentials {
-        user_id: user.clone(),
-        display_name: "You".to_owned(),
-        token: Zeroizing::new("token".into()),
-        keys: Arc::new(new_keys),
-        enrolled: true,
-        notice: None,
-        generation: network.generation(),
-        cancel: CancellationToken::new(),
-    };
+    let (_root, network) = fixture();
+    let credentials = project_credentials(&network, user.clone(), Arc::new(new_keys));
 
     let both_bundle = IdentityBundle {
         user_id: user.clone(),

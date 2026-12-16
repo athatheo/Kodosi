@@ -1,12 +1,9 @@
 import Foundation
 import KodosiBridge
 
-/// The most recent grid supersedes every earlier request, even when the
-/// host finishes an older resize after the user has changed the window again.
 @MainActor
 final class ResizeDeliveryState {
     private var latest: TerminalResizeIdentity?
-    /// A matching acknowledgement removes the lease but keeps the applied size.
     private var pendingUntil: SuspendingClock.Instant?
 
     func begin(_ request: TerminalResizeIdentity) -> Bool {

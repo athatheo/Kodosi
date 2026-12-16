@@ -57,14 +57,12 @@ impl Facts {
     }
 }
 
-// Visual Studio Code puts a `copilot` on the PATH that only offers to install Copilot CLI.
 fn is_stand_in(program: &Path) -> bool {
     program
         .components()
         .any(|part| part.as_os_str() == "copilot-shim")
 }
 
-// The installers of the agents put their programs in `~/.local/bin`, which zsh and other shells leave off the PATH.
 pub(crate) fn path_with_installed_agents(path: &OsStr, home: &Path) -> Option<OsString> {
     let folder = home.join(".local").join("bin");
     if path.is_empty()

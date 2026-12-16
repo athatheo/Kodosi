@@ -520,8 +520,6 @@ impl Stage {
     }
 
     fn follow_list(&mut self, sessions: &[Listed], effects: &mut Vec<Effect>) {
-        // A remote restart needs both parts of the original identity, even
-        // when the viewer also restarted and the old session never reappears.
         let mut by_id = BTreeMap::new();
         let mut local = BTreeMap::new();
         let mut remote = BTreeMap::new();
@@ -684,8 +682,6 @@ impl Stage {
         }
     }
 
-    // Late arrivals and still-missing hosts keep their saved places without
-    // reordering the tiles the user has already arranged.
     fn include_in_order(staged: &mut Vec<String>, pending: &[String], order: &[String]) {
         if pending.is_empty() {
             return;

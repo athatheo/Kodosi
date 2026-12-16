@@ -161,8 +161,6 @@ public:
 
     void hand(QByteArrayView message) noexcept override
     {
-        // Each wake reads the newest complete page. Keep motion out of the
-        // queue of state changes even while the GUI thread is busy.
         if (message == QByteArrayView(R"({"paint":true})")) {
             if (!m_paintPending.exchange(true))
                 emit layerReady();
@@ -262,8 +260,6 @@ private:
             std::lock_guard lock(m_showing);
             waking = m_shown.empty();
             const auto size = picture.frame->size();
-            // Frames can coalesce before the GUI wakes. Keep every intervening
-            // clear in order, but only the last decoded video picture.
             if (size != m_size || m_damage.size() < 10 || m_damage[1] != 1 || detailSize(m_damage) != size
                 || m_shown.patches.size() + (m_damage.size() - 10) / 8 > 512) {
                 m_shown.reset = true;
@@ -686,9 +682,6 @@ void StreamVideo::layerState(const QJsonObject& state)
     const auto context = state.value(QStringLiteral("layer")).toInteger(-1);
     if (process <= 0 || process > UINT32_MAX || context < 0 || context > UINT32_MAX || revision > UINT32_MAX)
         return;
-    // A resize can retire the descriptor before this message arrives. Keep
-    // the displayed pixels and require a complete new picture before giving
-    // up the video fallback.
     m_layer = BrowserSurface::open(
         static_cast<quint32>(process), static_cast<quint32>(context), static_cast<quint32>(revision));
     if (!m_layerDeadline.isActive())
@@ -703,8 +696,6 @@ void StreamVideo::layerState(const QJsonObject& state)
 
 void StreamVideo::paintLayer()
 {
-    // CanvasBrowser makes the item visible only after its first picture.
-    // The view's active binding stops the feed in pause().
     if (!m_layer)
         return;
     const auto changed = m_layer->read(m_pixels);
@@ -762,8 +753,6 @@ void StreamVideo::showPicture()
         }
         update();
     }
-    // Beside a local picture the stream carries none, so its silence says
-    // nothing about what this view shows.
     if (stale && !m_layer)
         m_live = !*stale;
     restate();
@@ -873,7 +862,6 @@ void StreamVideo::input(const QJsonObject& event)
     const auto action = event.value(QStringLiteral("action")).toString();
     const bool releases = (kind == QStringLiteral("key") && action == QStringLiteral("up"))
         || (m_holding && kind == QStringLiteral("mouse") && action == QStringLiteral("release"));
-    // The picture can stop in the middle of a drag. The button must still come up.
     if (!takesInput() && !(releases && (!windowOnly() || m_authorized > 0)))
         return;
     if (windowOnly() && !m_generation && kind == QStringLiteral("mouse") && action == QStringLiteral("move") && !m_holding)

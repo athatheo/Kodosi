@@ -151,52 +151,47 @@ or terminal. Speech never becomes terminal input.
 
 ## Canvas
 
-The host keeps each session's canvas: the files that the agent shows, a shared browser, and, on a
-computer that shares it, its screen. The canvas syncs with the session's state locally and over the
-session's encrypted channel to other devices.
+The host sends canvas state over the session's encrypted channel. A regular session can show
+files, a shared browser and its host's screen. Dosi has one canvas per enabled computer. Its
+session has no terminal, is visible only to the owner's devices and appears with the Dosi
+conversation. The backend excludes it from sharing, projects and the session count.
 
-Dosi's canvas is the canvas of a session of Dosi's own: one on each computer where Dosi is on, with
-a canvas and no terminal. The backend knows which session it is, gives it only to its owner's
-devices, and keeps it out of sharing, projects, and the limit of sessions. It is not in the list of
-sessions: the apps show it with Dosi's conversation. Its channel is the channel of any session, and
-carries what the canvas shows and no terminal picture.
+Dosi's conversation, `SOUL.md` and `MEMORY.md` sync through an encrypted, owner-only project.
+The backend cannot read them. The runtime rejects memory from devices that have left the
+account and limits memory to 200 lines and 12 KB. It supplies both files and the skill index
+to the agent at startup.
 
-Dosi's conversation, `SOUL.md`, and `MEMORY.md` are encrypted items of a hidden project that only
-its owner belongs to, so they reach each of the owner's computers through the backend, which cannot
-read them. `MEMORY.md` is capped at 200 lines and 12 KB, ignored from devices that have left the
-account, and passed directly into Dosi's agent instructions on startup alongside `SOUL.md` and the
-skill index. The person has one conversation, and the host decides when the agent's own conversation
-under it starts again. After eight hours without provider work on that host or 4 a.m. local time,
-including while it slept, the next turn starts fresh with the memory and the last messages. An
-answer already in progress finishes first; missed nights never start extra agent turns.
+Each host starts a fresh provider conversation on the next turn after eight hours without
+provider work or after 4 a.m. local time. It carries over memory and recent messages. An
+answer in progress finishes first. Sleeping through several nights causes a single restart.
 
 ### Live documents
 
-[libs/documents/](../libs/documents/) is a standalone library. On the host, one task owns each open document
-and applies edits in order. There is no CRDT: an edit that crossed another is rebased by its client
-and sent again, and the host applies each batch at most once. The host also merges changes that other
-programs make to the file. The editors are a static page in a locked-down web view without network
-access, and nothing in them evaluates text as code. Agents edit through the same path with
-`kodosi doc`.
+In [the document library](../libs/documents/), one host task orders edits to each file and
+applies a batch at most once. Clients rebase edits that cross and resubmit them. The host
+accepts outside changes together. If the host cannot safely merge or validate a change,
+the file stays untouched and the pending work stays in the journal.
+
+The editor loads a bundled page without network access. The page treats document text as data.
+Agents use the same host task through `kodosi doc`.
 
 ### Shared browser
 
-[libs/browser/](../libs/browser/) is a standalone library. The host runs one offscreen Kodosi Browser
-(Chromium through prebuilt CEF) per session, which it downloads from a signed feed and links over a
-versioned local protocol. A local view composites the browser's layer directly on Mac or reads
-a pair of BGRA buffers from an anonymous engine mapping on Linux and Windows. Only the local
-view receives the engine's process and mapping identifiers. Other views and local views without
-a usable layer share one video stream. The agent drives its window through `agent-browser`, limited to
-that session's tabs. Private sessions share one profile and the computer's ad-blocker settings, while each shared session
-gets its own throwaway profile and isolated ad-blocker state.
+[The browser host](../libs/browser/) runs one offscreen Chromium instance per session
+using prebuilt CEF. A signed feed supplies the engine for the local protocol version.
+On macOS a local view composites the browser layer directly. On Linux and Windows it reads
+two BGRA buffers from an anonymous mapping. Only local views receive process and mapping
+identifiers. Remote views and local views without a usable layer share one video stream.
+
+The agent uses `agent-browser` to control its session's tabs. Private sessions share one
+profile and the computer's ad-blocker settings. Each shared session gets a disposable
+profile with isolated ad-blocker state.
 
 ### Screens
 
-[libs/screen/](../libs/screen/) is a standalone library. Kodosi Screen is a child helper program
-(`kodosi-screen`, in `Contents/Helpers/` on a Mac and next to `kodosi` on Linux and Windows) that
-captures the screen and plays viewers' input over pipes from the host. Only the owner's devices ever
-see a computer's screen. A Linux account without a display can get its desktop on a virtual screen,
-which only the owner's devices start.
+The [`kodosi-screen` helper](../libs/screen/) captures the screen and receives viewer input
+from the host over pipes. It lives in `Contents/Helpers/` on macOS and beside `kodosi` on
+Linux and Windows. The host checks [screen access](PRODUCT.md#canvas) for each viewer.
 
 ### Native app tools
 
@@ -265,10 +260,9 @@ reference once, within eight seconds.
 
 ### Video streams
 
-[libs/stream/](../libs/stream/) is a standalone library for live video: the protocol between a stream and its
-viewers, flow control, and encoders chosen at run time from what the computer has. Each viewer says
-what it decodes, and a stream uses HEVC only while every viewer decodes it in hardware, and H.264
-otherwise. The viewer's runtime keeps the rules for frames, so the apps only decode and draw.
+The screen helper and browser engine use [the same encoders and flow control](../libs/stream/).
+A stream uses HEVC while every viewer can decode it in hardware and H.264 otherwise. The
+viewer's runtime orders frames. The native app decodes and displays them.
 
 When a viewer requests exact color, the sender tracks stationary areas separately from motion.
 On a Mac, Metal compares screen captures and leased browser surfaces during conversion.

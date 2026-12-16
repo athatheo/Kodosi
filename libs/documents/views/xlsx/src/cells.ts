@@ -1,34 +1,29 @@
-import type { ICellData, IObjectMatrixPrimitiveType, Nullable } from "@univerjs/presets";
+import {
+  CellValueType,
+  type ICellData,
+  type IObjectMatrixPrimitiveType,
+  type Nullable,
+} from "@univerjs/presets";
 import type { Cell, Change } from "./change";
-import { toUniver, type UniverStyle } from "./look";
+import { toUniver } from "./look";
 
 export type CellUpdate = Extract<Change, { kind: "cells" | "clear" | "format" | "columnStyle" }>;
 type Matrix = IObjectMatrixPrimitiveType<Nullable<ICellData>>;
 type Rows<T> = Record<number, Record<number, T>>;
 const EXCEL_ROWS = 1_048_576;
-const STRING_TYPE = 1;
-export const BOOLEAN_TYPE = 3;
 
-export interface UniverCell {
-  v?: number | string | boolean | null;
-  f?: string | null;
-  si?: string | null;
-  s?: string | UniverStyle | null;
-  t?: number | null;
-}
-
-export function cellOf(cell: Cell): UniverCell {
-  const shown: UniverCell = {};
+export function cellOf(cell: Cell): ICellData {
+  const shown: ICellData = {};
   const value = cell.value;
   if (typeof value === "boolean") {
     shown.v = value ? 1 : 0;
-    shown.t = BOOLEAN_TYPE;
+    shown.t = CellValueType.BOOLEAN;
   } else if (typeof value === "object") {
     shown.v = value.error;
-    shown.t = STRING_TYPE;
+    shown.t = CellValueType.STRING;
   } else if (typeof value === "string") {
     shown.v = value;
-    shown.t = STRING_TYPE;
+    shown.t = CellValueType.STRING;
   } else if (value !== undefined) {
     shown.v = value;
   }
@@ -41,8 +36,6 @@ export function wholeColumns(change: CellUpdate): boolean {
   return change.kind === "format" && change.range[0] === 0 && change.range[2] === EXCEL_ROWS - 1;
 }
 
-// A local value and a remote style can arrive in either order. Only mask
-// the fields that are still awaiting acknowledgment for this cell.
 function pending(sheet: string, changes: readonly Change[]) {
   const edits: Rows<{ content?: boolean; style?: boolean }> = {};
   function visit(change: Change) {
@@ -64,10 +57,10 @@ export function cellPatch(
   waiting: readonly Change[],
   matrix: Matrix,
   style: string | null,
-): Rows<UniverCell> {
-  const patch: Rows<UniverCell> = {};
+): Rows<ICellData> {
+  const patch: Rows<ICellData> = {};
   const local = waiting.length > 0 ? pending(change.sheet, waiting) : null;
-  const put = (row: number, column: number, cell: UniverCell) => {
+  const put = (row: number, column: number, cell: ICellData) => {
     const held = local?.[row]?.[column];
     if (held?.content) {
       if (held.style || cell.s === undefined) return;
@@ -83,7 +76,7 @@ export function cellPatch(
   if (change.kind === "columnStyle") return patch;
   if (change.kind === "cells") {
     for (const cell of change.cells) {
-      const shown: UniverCell = {};
+      const shown: ICellData = {};
       if (cell.value === null) Object.assign(shown, { v: null, t: null });
       else if (cell.value !== undefined) Object.assign(shown, cellOf({ value: cell.value }));
       if (cell.formula !== undefined) shown.f = cell.formula ? `=${cell.formula}` : null;
@@ -102,7 +95,6 @@ export function cellPatch(
     return patch;
   }
 
-  // A clear or whole-column format only needs the cells already allocated.
   for (const key in matrix) {
     const row = Number(key);
     if (row < top || row > bottom) continue;

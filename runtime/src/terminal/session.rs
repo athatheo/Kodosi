@@ -39,7 +39,6 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
 const STOP_TIMEOUT: Duration = Duration::from_secs(10);
 const START_PATIENCE: Duration = Duration::from_secs(3);
 const START_LIMIT: Duration = Duration::from_secs(15);
-/// Windows shells show no sign of reading keys, so a typed line can wait behind a slow profile.
 const LINE_STARTS_WITHIN: Duration = if kodosi_pty::CONSOLE_HOST {
     Duration::from_secs(15)
 } else {
@@ -798,8 +797,6 @@ struct LocalActor {
     resize_owner: Option<ResizeOwner>,
     requested: HashMap<Controller, RequestedSize>,
     typed_at: Option<tokio::time::Instant>,
-    // Only armed during a restored agent's startup. Taking it also cancels
-    // any queued continuation, including Enter after the paste delay.
     resume: Option<tokio_util::sync::DropGuard>,
     size: TerminalSize,
     cell: CellPixels,
@@ -1172,8 +1169,6 @@ impl LocalActor {
                 "Another terminal view controls the size. Focus this view to resize it."
             ))));
         }
-        // A viewer can take sizing authority without changing the grid. Replaying
-        // an identical resize can clear a shell prompt and wake every viewer.
         let changed = self.size != size || self.cell != cell;
         if changed {
             self.resize_grid(size, cell, width, height).await?;
@@ -1714,7 +1709,6 @@ impl LocalActor {
         if write.bytes.as_ref() == b"\r" || write.bytes.starts_with(b"/") {
             return Ok(());
         }
-        // A slow agent can read both writes together and mistake Enter for part of the paste.
         let text = std::str::from_utf8(&write.bytes)
             .map_err(|_| Error::Invalid("A message must be text.".to_owned()))?;
         let bytes = self.emulator.paste(text.to_owned()).await?;

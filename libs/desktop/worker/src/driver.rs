@@ -175,7 +175,6 @@ impl Driver {
         if cua_driver_core::input_revoked() {
             return Err(Failure::Refused);
         }
-        // The bounded SDK authorizes the native window before resolving element tokens.
         args["pid"] = json!(self.window.pid);
         args["window_id"] = json!(self.window.id);
         let result = self
@@ -239,8 +238,6 @@ impl Driver {
             .inspect_err(|_| self.elements.clear())
     }
 
-    // A private read replaces the SDK tokens, not the agent's view. Once a
-    // change is seen, only an explicit read (including wait) can rearm input.
     async fn check(&mut self, image: bool) -> Result<(), Failure> {
         if self.surface.is_none() || image && self.image.is_none() {
             return Err(Failure::StaleView);
@@ -302,8 +299,6 @@ impl Driver {
         if let Some(surface) = &self.surface
             && (result.degraded || !projection.matches(surface, &self.elements))
         {
-            // Wait can still verify a delayed effect, but cannot follow a
-            // control across a missing or ambiguous native match.
             let fresh = unique(&projection.elements);
             self.elements.retain(|old| {
                 !result.degraded
@@ -398,7 +393,6 @@ impl Driver {
         })
     }
 
-    // Intermediate verification reads never cross the pipe.
     fn observation(&self, view: View) -> Observation {
         Observation {
             view: view.id,
@@ -450,8 +444,6 @@ impl Driver {
         }
     }
 
-    // Takeover already rebinds the owner's choice immediately before delivery.
-    // Only the autonomous writer waits for the user, then checks the native view.
     async fn prepare(&mut self, input: Input) -> Result<(), Failure> {
         #[cfg(target_os = "macos")]
         activity::defer(self.window, input).await?;
@@ -496,7 +488,6 @@ impl Driver {
         if let Action::Set { value } = &change
             && matches_value(&before.control, value)
         {
-            // No input is needed. Publish the fresh revision for the next step.
             let view = self.read(self.query.clone(), false).await?;
             let current = self.current(reference).ok_or(Failure::StaleView)?;
             if current.control.enabled == Some(false)
@@ -572,7 +563,6 @@ impl Driver {
                 .map_err(|_| Failure::OutcomeUnknown)
         } else {
             let observation = self.after().await?;
-            // Preserve a locator for wait, not a reusable action token.
             self.last_sent = Some(reference.to_owned());
             Ok(Outcome::Applied {
                 effect,
@@ -597,7 +587,6 @@ impl Driver {
     ) -> Result<Outcome, Failure> {
         let started = Instant::now();
         let mut delay = Duration::from_millis(40);
-        // Don't spend half the verification window asleep. Explicit waits can last 30s.
         let max_delay = Duration::from_millis(if limit <= VERIFY_FOR { 80 } else { 400 });
         loop {
             let view = self.read(self.query.clone(), false).await?;

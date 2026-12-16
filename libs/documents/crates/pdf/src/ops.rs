@@ -213,7 +213,6 @@ fn work_on(
         // A later incremental save must never restore a redacted annotation.
         // Use the rewritten file for both the editor and its saved baseline.
         let fresh = crate::read::read(bytes, assets).map_err(|error| Refused::Invalid(error.0))?;
-        // Replayed groups already include the note and field changes.
         if !replay {
             overlay_changes(model, &fresh, &mut overlays);
         }
@@ -229,7 +228,6 @@ fn work_on(
     if overlays.is_empty() {
         return Ok(worked);
     }
-    // All existing viewers understand a group of page and annotation changes.
     overlays.insert(0, worked);
     Ok(Change::Group { changes: overlays })
 }
@@ -435,7 +433,6 @@ pub(crate) fn apply(
     };
     let mut copy = model.clone();
     let done = apply_one(&mut copy, change, assets)?;
-    // Only the final file can be served or restored after a redaction.
     if Pdf::seals(&done)
         && let Some(hash) = hash_from_hex(&copy.asset)
     {

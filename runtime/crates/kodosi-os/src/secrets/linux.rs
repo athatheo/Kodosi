@@ -24,7 +24,6 @@ pub(super) fn available() -> bool {
 }
 
 fn secret_service() -> io::Result<Arc<Wallet>> {
-    // Open off Tokio so the cached blocking client can drive its I/O while a caller waits.
     SECRET_SERVICE.get(OPENING, || {
         SecretService::connect(EncryptionType::Dh)
             .map(|service| Arc::new(Mutex::new(service)))

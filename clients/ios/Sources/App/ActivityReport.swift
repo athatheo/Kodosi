@@ -2,7 +2,6 @@ import Foundation
 import KodosiBridge
 import KodosiKit
 
-/// Presence and lifecycle describe current state. A newer state supersedes an unanswered request.
 final class ActivityReport {
     private let operation: String
     private var reported: String?

@@ -68,7 +68,6 @@ final class TerminalRendererDelegateProxy:
     }
 
     func terminalDidRequestOpenURL(_ url: String, kind: TerminalOpenURLKind) {
-        // Ghostty sends `.text` and `.html` only for files that its export keybindings write.
         guard kind == .unknown else {
             return opensLink(URL(string: url).flatMap { $0.scheme == nil ? nil : $0 } ?? URL(filePath: url))
         }

@@ -166,7 +166,6 @@ void ApplicationLifecycleModel::requestRestart(bool quiet)
 {
     if (m_restartRequested || m_stopping || !m_updateInstalled)
         return;
-    // A rollback can restore the running executable while a prompt is open.
     if (m_updateCheck && !m_updateCheck()) {
         setUpdateInstalled(false);
         return;

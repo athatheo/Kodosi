@@ -3,7 +3,6 @@ import Foundation
 import Observation
 import os
 
-/// A live answer, thought, plan or command preview. Only views reading the text follow each edit.
 @MainActor
 @Observable
 public final class ChatWriting {
@@ -88,8 +87,6 @@ public final class SessionChat {
         self.session = session
     }
 
-    /// The items as they are now. Its readers are told of every change but a text that grows:
-    /// `writing(_:)` gives that text to the one view that shows it.
     public var items: [ChatItem] {
         access(keyPath: \.items)
         return kept
@@ -114,8 +111,6 @@ public final class SessionChat {
         asks.first { answers[$0.id] == nil }
     }
 
-    /// Keep the last choice visible until the host confirms it. A waiting
-    /// question takes precedence so typed replies always match the card.
     public var displayedQuestion: ChatAsk? {
         question ?? asks.last
     }
@@ -177,7 +172,6 @@ public final class SessionChat {
         guard watchers == 0, loaded else { return }
         awaitsSnapshot = true
         loaded = false
-        // Keep only questions with pending replies until the host can confirm them.
         asks.removeAll { answers[$0.id] == nil && unconfirmed[$0.id] == nil && choices[$0.id] == nil }
         clearHistory()
     }
@@ -467,7 +461,6 @@ public final class SessionChat {
     private func updateQuestions(_ next: [ChatAsk], destination: String, snapshot: Bool) {
         let previous = unconfirmedAnswer
         if snapshot, !answers.isEmpty {
-            // A bridge receipt only confirms dispatch. A question still open on the host needs review.
             unconfirmed.merge(answers) { _, latest in latest }
             answers.removeAll()
         }
@@ -587,7 +580,6 @@ public final class SessionChat {
                 body = .tool(tool)
             default: return
             }
-            // First words can reveal a row or its disclosure. Later edits only change that row's text.
             if firstWords || writing == nil {
                 withMutation(keyPath: \.items) { kept[index].body = body }
             } else {

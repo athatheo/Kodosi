@@ -24,7 +24,6 @@ const MOST_BYTES: usize = 1024 * 1024;
 const LOCK_WAIT: Duration = Duration::from_secs(5);
 const LOCK_RETRY: Duration = Duration::from_millis(50);
 
-/// Copilot CLI reads these only from `settings.json`, with no flag or environment variable.
 fn quiet_values() -> [(&'static str, Value); 4] {
     [
         ("showReasoning", Value::Bool(false)),

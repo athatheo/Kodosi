@@ -2,7 +2,7 @@ import AVFoundation
 import Foundation
 
 @MainActor
-public final class ListenSession {
+package final class ListenSession {
     private let microphone: Microphone
     private let tap: CallTap?
     private let feeds: [SoundBatcher]
@@ -21,11 +21,11 @@ public final class ListenSession {
         self.events = events
     }
 
-    public static func allowMicrophone() async throws {
+    package static func allowMicrophone() async throws {
         guard await AVAudioApplication.requestRecordPermission() else { throw ListenFailure.microphoneDenied }
     }
 
-    public static func start(
+    package static func start(
         _ source: ListenSource, language: Locale.Language, models: ListenModels,
         events: @escaping @Sendable (ListenEvent) -> Void,
     ) async throws -> ListenSession {
@@ -112,7 +112,7 @@ public final class ListenSession {
         }
     }
 
-    public func stop() async {
+    package func stop() async {
         if let stopping {
             await stopping.value
             return
@@ -129,7 +129,7 @@ public final class ListenSession {
     }
 
     private static func recognizer(language: Locale.Language, models: ListenModels) async throws -> any Recognizer {
-        if let words = models.words, ListenLanguage.usesParakeet(language) {
+        if let words = models.words, ListenModels.usesParakeet(language) {
             return try await ParakeetRecognizer(models: words)
         }
         return try await AppleRecognizer(language: language)

@@ -57,7 +57,6 @@ export class Handover {
   }
 
   resume(): void {
-    // Native ink regions are discarded on backgrounding.
     this.sent = "";
     this.update();
   }

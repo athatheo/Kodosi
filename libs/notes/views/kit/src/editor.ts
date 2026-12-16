@@ -761,7 +761,6 @@ export class Editor {
     [this.hosted, this.gesture] = [undefined, undefined];
     const { view, mode, eraserRadius } = hosted;
     const line: Point[] = [];
-    // Android sends triples of hundredths of a CSS pixel and thousandths of full pressure.
     for (let at = 0; view.scale && at + 2 < samples.length; at += 3) {
       line.push(
         inDrawing(
@@ -905,7 +904,6 @@ export class Editor {
     this.hooks.selectionChanged();
   }
 
-  /** Prevents the browser from placing a collapsed caret directly inside `.text` outside any `.ln`. */
   private clampCaretIntoLine(): void {
     const selection = getSelection();
     if (!selection || !selection.isCollapsed || !selection.anchorNode) return;
@@ -1021,7 +1019,6 @@ export class Editor {
             if (replacement.length !== span) this.remember();
             curLines.splice(curStart, span, ...replacement);
             this.replaceLines(curLines);
-            // Keep element mapping in sync without tearing down the focused table widget.
             const mapped = new Array(replacement.length).fill(widget) as HTMLElement[];
             this.elements.splice(curStart, span, ...mapped);
             if (replacement.length !== span) this.layoutWriting();
@@ -1747,7 +1744,6 @@ export class Editor {
             if (prevLine && isTextLine(prevLine)) {
               lines[lines.length - 1] = { ...prevLine, text: prevLine.text + stray };
             } else if (nextEl instanceof HTMLElement && !isBlockElement(nextEl)) {
-              // Merge stray text before first line into that line rather than splitting vertically.
               nextEl.textContent = stray + (nextEl.textContent ?? "");
             } else {
               lines.push({ kind: "text", text: stray });
@@ -2120,7 +2116,6 @@ export class Editor {
     const merged = canonicalPage(lines, { ...held.inks, [id]: ink }, held.files);
     this.show(merged, true);
     if (unchanged(held, merged, id)) return;
-    // Undo the gesture against the page we received while the pen was down.
     this.remember({ page: held, caret: undefined });
     this.hooks.changed();
   }

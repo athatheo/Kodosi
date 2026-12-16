@@ -163,7 +163,6 @@ async fn a_delayed_seal_replaces_the_original_only_after_a_successful_save() -> 
     let rig = rig()?;
     std::fs::write(&rig.file, r#"{"redacted":"private"}"#)?;
     let mut ana = joined(&rig.documents, &rig.file, "ana").await?;
-    // An incomplete external save must hold the seal and its journal.
     std::fs::write(&rig.file, b"unfinished")?;
     change(&ana, 1, 0, "redacted", "removed").await?;
     assert!(matches!(message(&mut ana).await?, ToClient::Changed(_)));
@@ -185,7 +184,6 @@ async fn a_delayed_seal_replaces_the_original_only_after_a_successful_save() -> 
         message(&mut ana).await?,
         ToClient::Saved { waits: false, .. }
     ));
-    // A reply to a later request means the save and rotation have finished.
     change(&ana, 2, 1, "a2", "after").await?;
     assert!(matches!(message(&mut ana).await?, ToClient::Changed(_)));
     assert_eq!(
@@ -430,8 +428,6 @@ async fn a_file_made_again_after_its_removal_opens_with_the_edits_that_waited() 
             reason: ClosedReason::Removed
         }
     ));
-    // Reopen as soon as removal is visible, while the old writer can
-    // still be releasing the journal and the earlier pipe.
     std::fs::write(&rig.file, r#"{"b1":"from script"}"#)?;
     let (ben, cat) = tokio::try_join!(
         connect(&rig.documents, &rig.file, "ben"),
@@ -458,7 +454,6 @@ async fn an_unedited_document_needs_no_log_and_a_failed_first_write_is_never_con
     let rig = rig()?;
     let mut ana = joined(&rig.documents, &rig.file, "ana").await?;
     assert!(!rig.state.exists());
-    // The document was readable, but storage became unavailable before the edit.
     std::fs::write(&rig.state, b"occupied")?;
     change(&ana, 1, 0, "a1", "pending").await?;
     assert!(matches!(
@@ -561,8 +556,6 @@ async fn cancelling_an_open_does_not_let_shutdown_miss_its_journal() -> TestResu
         _ = &mut opening => return Err("the opener did not pause".into()),
         paused = waiting.recv() => paused.ok_or("missing open")?,
     };
-    // File removal waits for this one parser, without queuing a global
-    // writer ahead of every unrelated open.
     let other = rig.state.with_extension("other");
     std::fs::write(&other, b"{}")?;
     let mut removing = Box::pin(documents.close_for_removal(&rig.file));

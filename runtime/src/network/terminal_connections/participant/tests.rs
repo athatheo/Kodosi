@@ -263,8 +263,24 @@ async fn input_goes_at_once_in_order_and_waits_only_when_too_much_is_not_confirm
         })
         .await
         .unwrap();
-    tokio::time::sleep(Duration::from_millis(100)).await;
-    assert!(held.try_recv().is_err());
+    for offset in [3, 3 + 32 * 1024] {
+        assert!(matches!(
+            view.sent_by_view().await,
+            Frame::Input { offset: at, bytes, .. } if at == offset && bytes.as_ref() == block
+        ));
+    }
+    view.host
+        .send(&Frame::Heartbeat {
+            number: 5,
+            next_sequence: 0,
+        })
+        .await
+        .unwrap();
+    assert!(matches!(view.sent_by_view().await, Frame::Ack { .. }));
+    assert!(matches!(
+        held.try_recv(),
+        Err(oneshot::error::TryRecvError::Empty)
+    ));
     view.host
         .send(&Frame::InputAck {
             offset: 3 + 64 * 1024,
@@ -278,6 +294,10 @@ async fn input_goes_at_once_in_order_and_waits_only_when_too_much_is_not_confirm
             .unwrap()
             .is_ok()
     );
+    assert!(matches!(
+        view.sent_by_view().await,
+        Frame::Input { offset, heartbeat: 5, bytes } if offset == 3 + 64 * 1024 && bytes.as_ref() == b"z"
+    ));
 }
 
 #[tokio::test(start_paused = true)]

@@ -6,8 +6,6 @@
   pointer-events: none;
 }
 
-/* Keep the dark-page filter on the ink. A filter on the anchor itself
-   would leave the label only the width of the caret. */
 .peer-caret::before {
   margin: 0 -1px;
   border-left: 2px solid;

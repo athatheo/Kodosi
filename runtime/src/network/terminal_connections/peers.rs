@@ -88,8 +88,6 @@ pub(crate) struct Peers {
     changes: watch::Sender<u64>,
 }
 
-// A lookup can finish after a network change. Keep its answer and the
-// connections made from it with the socket that asked.
 struct Bound {
     endpoint: noq::Endpoint,
     socket: Arc<Demux>,
@@ -353,8 +351,6 @@ impl Writer {
         self.write_parts(&[], message.into()).await
     }
 
-    // QUIC can retain the same encrypted bytes as the reconnect queue.
-    // The acknowledgement in the prefix can change on a replay.
     pub(super) async fn write_parts(&mut self, prefix: &[u8], payload: Bytes) -> Result<()> {
         match self {
             Self::Quic(send) => {
@@ -828,7 +824,6 @@ impl Peers {
         let Some(server) = self.relay.lock().ok().and_then(|relay| relay.clone()) else {
             return Vec::new();
         };
-        // Concurrent wake, browser and terminal requests share one probe.
         let mut kept = bound.reflexive.lock().await;
         if let Some(known) = kept.as_ref().filter(|known| known.current(&server)) {
             return known.pair.into_iter().flatten().collect();
@@ -1015,8 +1010,6 @@ fn punched(usable: &[(SocketAddr, bool)], system: ComputerSystem) -> Vec<SocketA
 #[cfg(feature = "host")]
 impl Drop for Expected {
     fn drop(&mut self) {
-        // A new offer for the same pipe can replace this one before its
-        // cancelled task is dropped. Leave the new receiver connected.
         self.lane.close();
         if let Ok(mut expected) = self.peers.expected.lock()
             && expected
@@ -1159,7 +1152,6 @@ fn transport() -> Arc<noq::TransportConfig> {
     acks.ack_eliciting_threshold(VarInt::from_u32(ACK_AFTER))
         .max_ack_delay(Some(ACK_DELAY));
     transport.ack_frequency_config(Some(acks));
-    // Offloaded segments leave as one burst, and policed mobile links drop the tail of a burst.
     transport.enable_segmentation_offload(false);
     Arc::new(transport)
 }
@@ -1429,7 +1421,6 @@ impl Demux {
             .ok()
             .and_then(|routes| routes.wrap(transmit.destination))
         else {
-            // The allocation closed while a send was in flight.
             return Ok(());
         };
         let packet = relay::wrapped(header, transmit.contents, transmit.segment_size);
@@ -1452,7 +1443,6 @@ impl Demux {
     }
 }
 
-/// Only the endpoint reads the socket. Senders never need to lock its receive queue.
 #[derive(Debug)]
 struct Receiver {
     socket: Arc<Demux>,
@@ -1478,14 +1468,11 @@ impl Receiver {
                 self.socket.accept_stun(packet);
                 continue;
             }
-            // Once a coalesced packet overflows, preserve the rest of this read in order.
             let queued = !self.pending.is_empty();
             if queued {
                 self.pending
                     .push_back((meta[i], packet[..meta[i].len].to_vec()));
             }
-            // Unwrap each run once. Re-queuing the unparsed suffix for every
-            // change of allocation would repeatedly copy the same datagrams.
             while consumed < original.len {
                 let tail = &mut packet[consumed..];
                 let mut details = original;
@@ -1497,7 +1484,6 @@ impl Receiver {
                 consumed += end;
             }
             if !queued {
-                // Move descriptors past control messages without copying direct data.
                 if kept != i {
                     bufs.swap(kept, i);
                     meta.swap(kept, i);

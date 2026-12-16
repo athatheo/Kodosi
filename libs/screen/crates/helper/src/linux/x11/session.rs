@@ -197,15 +197,8 @@ impl Session {
                 region,
                 width,
                 height,
-                format,
-                bitrate,
-                pace,
+                settings,
             } => {
-                let settings = Settings {
-                    format,
-                    bitrate,
-                    pace,
-                };
                 let shown =
                     self.capture(generation, source, size, region, (width, height), settings);
                 if let Err(problem) = shown.await {
@@ -213,13 +206,11 @@ impl Session {
                 }
             }
             ToHelper::Stop => self.stop().await,
-            ToHelper::Keyframe => self.with_frames(|f| f.lock().encoder.want_key()),
-            ToHelper::Recover { marks } => self.with_frames(|f| f.lock().encoder.recover(&marks)),
-            ToHelper::Held { marks } => self.with_frames(|f| f.lock().encoder.held(&marks)),
-            ToHelper::Bitrate { bitrate } => {
-                self.with_frames(|f| f.configure(|s| s.bitrate = bitrate))
+            ToHelper::Encoder { command } => {
+                if let Some(frames) = &self.frames {
+                    frames.lock().encoder.command(&command);
+                }
             }
-            ToHelper::Pace { pace } => self.with_frames(|f| f.configure(|s| s.pace = pace)),
             ToHelper::Input { input } => {
                 if self.bound.is_none() {
                     self.play(input).await;
@@ -329,7 +320,7 @@ impl Session {
             && capture.source == source
             && capture.accepts(wanted)
         {
-            frames.configure(|current| *current = settings);
+            frames.lock().encoder.configure(settings);
             capture.update(wanted);
             return Ok(());
         }
@@ -386,12 +377,6 @@ impl Session {
         })
         .await;
         self.look().await;
-    }
-
-    fn with_frames(&self, work: impl FnOnce(&Frames)) {
-        if let Some(frames) = &self.frames {
-            work(frames);
-        }
     }
 
     async fn play(&self, input: Input) {

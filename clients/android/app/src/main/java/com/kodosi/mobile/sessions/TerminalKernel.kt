@@ -39,7 +39,6 @@ class TerminalKernel : AutoCloseable {
     private var shown: TerminalFrame? = null
     private var changed = false
 
-    // Set by the changes that Ghostty does not mark in the rows themselves, so the next frame reads every row.
     private var whole = true
 
     // A frame shares its rows with the frames around it, so only the reader that claimed last reads on, and it reads

@@ -10,7 +10,6 @@ use crate::{
 };
 
 pub const MOST_FRAME_BYTES: usize = 256 * 1024;
-/// One logical recovery edit can carry a full stored unit in `restore` plus a full unit in `change`.
 pub const MOST_EDIT_BYTES: usize = 2 * MOST_UNPACKED + 64 * 1024;
 pub const MOST_EDIT_PARTS: u16 = 96;
 pub(crate) const MOST_VIEW_PART_BYTES: usize = 1024 * 1024;
@@ -60,7 +59,6 @@ pub struct Artwork {
     pub source: String,
 }
 
-/// Why what the person writes stays on this device for now.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub enum Reach {
@@ -139,7 +137,6 @@ pub enum ToNotes {
     Close {
         view: String,
     },
-    /// Words from outside the notebook, which go at the end of a day.
     Add {
         day: String,
         text: String,

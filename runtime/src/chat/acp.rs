@@ -139,7 +139,6 @@ impl Server {
                 error = error.to_string()
             )
         };
-        // The terminal's Ctrl-C cancels the turn of a server that shares its process group.
         let mut child = tokio::process::Command::new(&command[0])
             .args(&command[1..])
             .stdin(Stdio::piped())
@@ -696,8 +695,6 @@ async fn read_plans(
     mut requests: mpsc::Receiver<()>,
     events: mpsc::Sender<Value>,
 ) {
-    // A short turn can finish during the opening read. Serialize reads and
-    // keep one refresh pending through the cooldown, even if no more turns run.
     let mut opening = true;
     while requests.recv().await.is_some() {
         if let Some(usage) = plan_of(&program).await
@@ -793,8 +790,6 @@ fn hear(open: &mut Open, message: &Value) -> Heard {
                 .is_some_and(|at| {
                     open.prompts.remove(at);
                     if let Some(reply) = open.reply.take_if(|reply| reply.prompt == number)
-                        // Antigravity can end normally with only its quota notice. Normalize
-                        // it here so the terminal and the chat receive the same outcome.
                         && let Some(result) = &mut result
                         && result["stopReason"] == "end_turn"
                         && reply.quota_reached()

@@ -163,8 +163,6 @@ fn begins_command(words: &[String]) -> bool {
         })
 }
 
-/// A thought does not end with one of these words. In 240 recorded thoughts, they end 55 of the 119
-/// unfinished ones and none of the finished ones.
 const NOT_AN_END: &[&str] = &[
     "and", "but", "or", "because", "although", "unless", "until", "whereas", "nor", "the", "a",
     "an", "my", "your", "its", "our", "their", "um", "uh", "er",
@@ -246,7 +244,6 @@ pub(super) fn own<'heard>(heard: &'heard str, said: &str) -> &'heard str {
         .map_or("", |run| &heard[all[run.start].0..])
 }
 
-/// A recognizer writes a word of Dosi's voice wrong at times, through the echo cancelling.
 fn theirs(all: &[String], said: &str) -> Vec<Range<usize>> {
     let said: Vec<Vec<String>> = said.lines().map(words).collect();
     let dosis: Vec<bool> = all
@@ -343,7 +340,6 @@ fn is_acknowledgement(words: &[String]) -> bool {
     true
 }
 
-/// Recognizers write a hum in many ways: "mm", "mhm", "hmm", "mm-hmm", and Google's also "mma-m".
 fn is_hum(word: &str) -> bool {
     let only = |letters: &str| word.chars().all(|sign| letters.contains(sign));
     only("mh") || (word.starts_with("mm") && only("mha"))

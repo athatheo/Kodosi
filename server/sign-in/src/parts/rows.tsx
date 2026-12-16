@@ -17,6 +17,11 @@ import { NOTE_ID } from "./text";
 export const rule =
   "relative before:absolute before:top-0 before:right-0 before:left-[18px] before:h-px before:bg-hairline/60 first:before:hidden";
 
+export function composingKey({ nativeEvent }: KeyboardEvent): boolean {
+  // oxlint-disable-next-line typescript/no-deprecated -- WebKit can report only keyCode 229 on the final IME key.
+  return nativeEvent.isComposing || nativeEvent.keyCode === 229;
+}
+
 type FieldProps = Omit<ComponentProps<"input">, "placeholder" | "className" | "ref"> & {
   label: ReactNode;
   end?: ReactNode;

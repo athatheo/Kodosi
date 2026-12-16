@@ -164,7 +164,6 @@ final class AppModel {
         reportPresence()
         reportLifecycle()
         projects.markShownRead()
-        // An iPhone can drop the end of a Live Activity that an app behind the lock screen asks for.
         if scenePhase == .active, dosiTalk.phase == .off {
             DosiTalkPresence.end()
         }
@@ -212,8 +211,6 @@ final class AppModel {
     }
 
     private func networkChanged() {
-        // A short trip into the background can keep the previous socket
-        // alive. Coalesce path changes until the runtime can probe it.
         routeChanged = true
         guard phase == .ready, scene != .background || dosiTalk.phase != .off else { return }
         routeChanged = !CommandSink.didAcceptSynchronously(commands.send("app.network"))
@@ -338,7 +335,6 @@ final class AppModel {
     }
 
     func receive(_ event: RuntimeEvent) throws {
-        // The notebook is of this device, so its events come whatever the sign-in does.
         if event.type.hasPrefix("notes.") {
             notes.receive(event)
             return

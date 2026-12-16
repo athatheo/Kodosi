@@ -13,7 +13,6 @@ ListView {
     interactive: contentHeight > height
     ScrollBar.vertical: KScrollBar {}
 
-    // A resize or filtered model can move an unchanged selection outside the viewport.
     function revealSelection(): void {
         if (currentIndex >= 0 && interactive)
             positionViewAtIndex(currentIndex, ListView.Contain)

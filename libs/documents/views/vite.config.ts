@@ -93,9 +93,7 @@ export default defineConfig({
   base: "./",
   plugins: [pdfjsPatch(), pdfjsData()],
   worker: {
-    // Keep the spreadsheet worker's hyphenation dictionaries lazy.
     format: "es",
-    // Match Vite's production output so the editor and worker share the same chunks.
     rolldownOptions: {
       output: { topLevelVar: true, comments: { annotation: false } },
     },

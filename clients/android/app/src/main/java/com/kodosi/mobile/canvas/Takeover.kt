@@ -219,7 +219,6 @@ internal class Takeover(
         val flushed = settling
         if (interrupted || now - start >= FRESH_MS || (flushed != null && now - flushed >= 1_500L)) {
             discard()
-            // A late final from this recognizer must not become a new command.
             hearing.restart()
         } else if (partial && flushed == null && now - lastSound >= PAUSE_MS) {
             settling = now
@@ -279,7 +278,6 @@ internal class Takeover(
                 "words" to words,
                 "previous" to last?.let { RuntimeJson.encodeToJsonElement(it) }
             )
-            // Let the read cover the quiet period; no model call or input before it ends.
             if (spokenAt != null) delay(spokenAt + PAUSE_MS - SystemClock.uptimeMillis())
             if (!fresh() || (read.result != null && read.result != "observed")) return uncertain()
             val choice = read.liveChoice { basis ->

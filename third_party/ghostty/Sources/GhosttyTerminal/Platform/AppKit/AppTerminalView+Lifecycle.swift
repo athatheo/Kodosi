@@ -184,8 +184,6 @@ extension AppTerminalView {
         core.fitToSize()
     }
 
-    /// Ghostty draws one frame on the main thread when its layer's bounds or scale change, so a
-    /// terminal lands at its new size in the frame of the change.
     func updateLayerScale() {
         let scale = core.scaleFactor()
         guard let layer, layer.contentsScale != scale else { return }

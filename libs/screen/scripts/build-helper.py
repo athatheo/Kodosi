@@ -4,7 +4,6 @@ On macOS the app places it in Contents/Helpers/kodosi-screen; on Linux and Windo
 places it next to the kodosi program. With --notices <dir>, also writes the licenses of its
 Rust crates to <dir>."""
 
-# Xcode runs this with its own Python 3.9.
 from __future__ import annotations
 
 import argparse
@@ -56,7 +55,6 @@ def main() -> None:
     for xcode_var in ("SDKROOT", "DEVELOPER_DIR", "TOOLCHAINS", "CC", "CXX", "LD", "AR", "CFLAGS", "CXXFLAGS", "LDFLAGS", "CPATH", "IPHONEOS_DEPLOYMENT_TARGET"):
         environment.pop(xcode_var, None)
     if mac and "PATH" in environment:
-        # Xcode prepends its toolchain bin/ ahead of /usr/bin, which fails to find macOS headers once SDKROOT is cleared.
         environment["PATH"] = os.pathsep.join(
             entry for entry in environment["PATH"].split(os.pathsep) if "/Contents/Developer/" not in entry
         )

@@ -19,7 +19,6 @@ final nonisolated class DosiTalkSound: TalkSpeaker, @unchecked Sendable {
         var ended = false
     }
 
-    // The serial queue owns the audio engine, player and pending sentences.
     let engine = AVAudioEngine()
     private let player = AVAudioPlayerNode()
     private let queue = DispatchQueue(label: "com.kodosi.talk.sound", qos: .userInitiated)
@@ -170,7 +169,6 @@ final nonisolated class DosiTalkSound: TalkSpeaker, @unchecked Sendable {
 
     private func resume() {
         guard engine.isRunning, !player.isPlaying else { return }
-        // The engine can stop between that check and the start of the player, as the audio device changes.
         if #available(iOS 27.0, *) {
             try? player.playAudio()
         } else {

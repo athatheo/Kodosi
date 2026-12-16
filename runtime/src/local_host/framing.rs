@@ -323,8 +323,6 @@ pub(super) async fn write_frame<W: AsyncWrite + Unpin>(writer: &mut W, bytes: &[
     write_parts(writer, &[], bytes).await
 }
 
-// Keep the length, terminal header and payload separate. Unix sockets can
-// write all three together, and write_all_buf handles partial writes.
 async fn write_parts<W: AsyncWrite + Unpin>(
     writer: &mut W,
     header: &[u8],

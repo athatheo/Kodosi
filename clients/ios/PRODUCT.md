@@ -1,12 +1,7 @@
 # Kodosi for iPhone and iPad
 
-See [PRODUCT.md](../../docs/PRODUCT.md) for shared product decisions and [DESIGN.md](DESIGN.md) for
-the visual system.
-
-The iOS app lets you watch, answer, and control sessions running on your computers or shared by
-friends, launch new sessions on your computers, and participate in projects. It never hosts
-sessions locally. Starting an agent inside an existing idle session and browsing provider
-conversation history stay desktop-only.
+See [mobile access](../../docs/PRODUCT.md#mobile-access) for session controls, projects and
+canvas gestures, and [DESIGN.md](DESIGN.md) for the visual system.
 
 ## Priorities and behavior
 
@@ -52,19 +47,6 @@ The canvas opens full screen on demand and never interrupts you automatically. W
 or updates something, a banner names the item so you can tap to open it.
 
 On a narrow screen the browser shows the site name. Tap it to edit the full address.
-In the shared browser, pinch to read a detail and use two fingers to move around the page.
-Only your view changes; everyone else keeps their place.
-
-On a session of one of your Macs, the canvas can show that Mac's screen. One finger taps, drags,
-and scrolls as in the shared browser, and two fingers zoom and move the view. Text copied on the
-Mac is on your clipboard too, and pasting there brings your clipboard along.
-
-With Trackpad on, slide to move the pointer, tap to click, hold and move to drag, or tap with two
-fingers to right-click. Two fingers scroll at the pointer even when zoomed in. Pinch to zoom. When
-you control the desktop, moving the pointer towards an edge brings more of the desktop into view.
-
-While the iPhone or iPad runs hot, the shared browser and the screen show a softer picture, and a
-sharp one again once it cools down.
 
 ### The bar of a narrow screen
 A narrow bar shows icons without names. Sessions always has the first key. A setting chooses up to

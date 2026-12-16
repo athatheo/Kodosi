@@ -99,8 +99,6 @@ internal fun Modifier.sign(sign: SignNode, reach: Dp = 0.dp, draw: DrawScope.() 
     }
 }
 
-// AndroidUiDispatcher does not implement Delay, so delays under it are not timed on the main looper. That looper goes
-// on in the background, where Compose's frame clock stops, so the steps run only while the window is started.
 internal suspend fun Lifecycle.whileShown(steps: suspend CoroutineScope.() -> Unit) =
     repeatOnLifecycle(Lifecycle.State.STARTED) { withContext(Dispatchers.Main.immediate, steps) }
 

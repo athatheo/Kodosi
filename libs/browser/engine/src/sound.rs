@@ -26,8 +26,6 @@ struct Route {
     run: Arc<Run>,
 }
 
-// Only the browser link thread touches the encoder. A selection change
-// invalidates queued PCM without waiting for encoding or a socket write.
 struct Run {
     window: i64,
     stream: u32,

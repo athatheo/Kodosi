@@ -218,7 +218,6 @@ final class TerminalSurfaceCoordinator {
             return false
         }
 
-        // surface.size() gives the host's grid, not the view's, so only its cell size is used.
         let surfaceSize = (configuration?.terminalConfiguration ?? TerminalConfiguration()).grid(
             widthPixels: pixelWidth,
             heightPixels: pixelHeight,
@@ -311,14 +310,8 @@ final class TerminalSurfaceCoordinator {
         }
     }
 
-    deinit {
-        MainActor.assumeIsolated {
-            if surface != nil || attachedSession != nil {
-                tearDownSurface(removingBridgeFrom: controller)
-            } else {
-                controller?.remove(bridge)
-            }
-        }
+    isolated deinit {
+        freeSurface()
     }
 
     func attachInMemorySession(to rawSurface: ghostty_surface_t) {
@@ -365,7 +358,6 @@ final class TerminalSurfaceCoordinator {
         onCellSizeDidChange?()
     }
 
-    /// An occluded Ghostty surface stops drawing and frees its GPU memory.
     private var effectiveSurfaceVisible: Bool {
         isDisplayVisible && isWindowVisible
     }

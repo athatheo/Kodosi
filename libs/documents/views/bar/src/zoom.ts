@@ -31,7 +31,7 @@ const PINCH_STEP = 100;
 const MOST_WHEEL = 25;
 const SAME = 0.001;
 
-export function stepFrom(scale: number, larger: boolean): number | undefined {
+function stepFrom(scale: number, larger: boolean): number | undefined {
   return larger
     ? STEPS.find((step) => step > scale + SAME)
     : STEPS.findLast((step) => step < scale - SAME);

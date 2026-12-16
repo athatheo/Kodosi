@@ -108,7 +108,6 @@ nonisolated struct ShareInbox: Sendable {
         try locked { try readOwner() }
     }
 
-    /// Revoking the generation invalidates even a share sheet that is still open during sign-out.
     func bind(to account: String?) throws -> Owner? {
         try locked {
             let old = try readOwner()

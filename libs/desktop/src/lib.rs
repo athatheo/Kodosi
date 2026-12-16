@@ -152,7 +152,6 @@ impl Operation {
     }
 }
 
-// Only the native host can schedule a check. It is not a tool operation.
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Command {

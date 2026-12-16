@@ -2,11 +2,8 @@ use tokio::time::{Duration, Instant};
 
 use super::judge::Ending;
 
-/// In 39 minutes of recorded speech, people went on after a longer silence once.
 const LONG_PAUSE: Duration = Duration::from_secs(2);
 const FINAL_WORDS: Duration = Duration::from_millis(400);
-/// A person who went on after the talk took a pause for the end of their thought pauses like that
-/// again, so their next pauses get more time.
 const MORE_PATIENCE: Duration = Duration::from_millis(400);
 const MOST_PATIENCE: Duration = Duration::from_millis(1_200);
 const WENT_ON_WITHIN: Duration = Duration::from_secs(3);
@@ -14,11 +11,7 @@ const CALM_ENDS: u8 = 8;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Step {
-    /// Android's recognizer ends its session to settle words, and loses words that come just after
-    /// the next session starts.
-    Finish {
-        last: bool,
-    },
+    Finish { last: bool },
     End,
 }
 
@@ -96,7 +89,6 @@ impl Pause {
 
     pub(super) fn words(&mut self, ending: impl FnOnce() -> Ending, now: Instant) -> Option<Step> {
         if matches!(self.state, State::Quiet) {
-            // A transcript can arrive even when the voice detector missed the sound.
             self.state = State::Stopped {
                 settled: false,
                 waiting: WaitingFor::MoreSpeech,
@@ -128,8 +120,6 @@ impl Pause {
             }
             WaitingFor::Model | WaitingFor::MoreSpeech => *resume_by = now + LONG_PAUSE,
         }
-        // A revised partial can cancel the recognizer's finalization.
-        // Request final words again when this longer thought ends.
         *settled = false;
         if ending == Ending::Command && matches!(waiting, WaitingFor::MoreSpeech) {
             return self.finish(now);

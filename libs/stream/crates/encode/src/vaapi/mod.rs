@@ -27,7 +27,6 @@ use crate::{
     retry_after,
 };
 
-// Check the same combination of features that the encoder will request.
 const ENCODING: [va::ConfigAttribute; 3] = [
     va::ConfigAttribute {
         kind: va::ATTRIBUTE_FORMAT,
@@ -47,7 +46,6 @@ fn modes(
     offered: Vec<c_int>,
     mut attributes: impl FnMut(c_int) -> Option<[u32; ENCODING.len()]>,
 ) -> impl Iterator<Item = c_int> {
-    // Low-power and standard encoders can expose different features on the same GPU.
     [va::ENCODE_LOW_POWER, va::ENCODE]
         .into_iter()
         .filter(move |mode| offered.contains(mode))
@@ -107,7 +105,6 @@ impl Gpu {
     }
 
     fn block(&self) -> (usize, usize) {
-        // An imported surface must fit any encoder we may use without recapturing.
         self.hevc
             .iter()
             .fold((h264::BLOCK, h264::BLOCK), |(w, h), hevc| {
@@ -123,9 +120,6 @@ struct Device {
 }
 
 pub(crate) fn open() -> Option<Arc<Gpu>> {
-    // Each encoder owns its contexts and surfaces. Share the display only
-    // while it is in use. On a cold reopen revalidate the preferred node
-    // and its capabilities, then rescan if the device has gone away.
     static DEVICE: Mutex<Device> = Mutex::new(Device {
         node: None,
         live: Weak::new(),
@@ -158,8 +152,6 @@ fn discover() -> Option<(PathBuf, Gpu)> {
         })
         .collect();
     nodes.sort();
-    // A session can switch codecs without replacing its imported surfaces.
-    // Prefer one device that can do both, preserving node order for ties.
     let mut devices = nodes
         .into_iter()
         .filter_map(|node| Gpu::open(&node).map(|gpu| (node, gpu)));
@@ -175,8 +167,6 @@ fn discover() -> Option<(PathBuf, Gpu)> {
 }
 
 pub(crate) fn encodable() -> Option<&'static [Codec]> {
-    // The initial capability report and size limit must agree. Each live
-    // encoder probes the display it actually opens, even after a failed probe.
     static CODECS: OnceLock<Option<&[Codec]>> = OnceLock::new();
     *CODECS.get_or_init(|| {
         Some(if !open()?.hevc.is_empty() {
@@ -404,9 +394,6 @@ impl Worker<'_> {
         if !self.matches(size) {
             self.session = None;
         }
-        // A config can pass discovery and fail at the actual dimensions or
-        // during encoding. Retry this picture on the remaining modes. A new
-        // context has no references, even if the failed picture was a delta.
         let mut first = 0;
         let (codec, key, data) = loop {
             let start = self.session.is_none();
@@ -420,8 +407,6 @@ impl Worker<'_> {
                 Err(_) => {
                     first = session.next_mode;
                     if session.refined {
-                        // A rejected optional hint must not demote a working
-                        // hardware encoder. Reopen it once without hints.
                         self.refine = false;
                         first -= 1;
                     }

@@ -113,7 +113,6 @@ fn encode(out: &mut Vec<u8>, stroke: &Stroke) {
     }
     number(out, stroke.points.len() as u32);
     for (i, &n) in stroke.points.iter().enumerate() {
-        // Signed coordinate deltas cluster around zero; pressure is unsigned.
         number(
             out,
             if i % 3 == 2 {
@@ -270,7 +269,6 @@ pub(crate) fn fits(body: &Body) -> bool {
         .all(|stroke| charge(&mut left, stroke).is_ok())
 }
 
-// An append can reuse the entire sealed prefix. Only the last, still open batch needs encoding.
 pub(crate) fn reuse(next: &mut Body, was: &Body, stored: &Body) {
     for (key, ink) in &mut next.ink {
         if let Some(previous) = was.ink.get(key)
@@ -573,8 +571,6 @@ pub(crate) fn archive(unit: &mut Unit, sources: &[&Unit], units: &Units) -> io::
         }
         Ok(())
     })?;
-    // All drawings and days share one inline budget. Seal the largest tails first,
-    // leaving room to add small strokes without creating a block for every lift.
     let mut new = Vec::new();
     sizes.sort_unstable();
     let mut used = 0;

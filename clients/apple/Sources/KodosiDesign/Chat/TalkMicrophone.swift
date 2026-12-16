@@ -50,7 +50,6 @@ public final class TalkMicrophone {
     }
 }
 
-/// Only the microphone callback uses the converters. Each new tap starts with its own format and meter.
 private final class TalkTap: @unchecked Sendable {
     let words: AVAudioFormat
     let detector: AVAudioFormat?

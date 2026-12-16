@@ -4,7 +4,7 @@ import QtWebChannel
 import QtWebEngine
 import Kodosi.Models 1.0 as Models
 
-WebEngineView {
+EditorWebView {
     id: root
 
     required property string sessionId
@@ -13,7 +13,7 @@ WebEngineView {
     property string pipe: ""
     property bool shown: false
 
-    readonly property string host: `
+    hostScript: `
         new QWebChannel(qt.webChannelTransport, ({ objects: { page } }) => {
           const host = window.documentHost = window.documentView.hosted(
             { kind: page.view, theme: page.look, preferences: page.preferences, language: page.language, ready: () => page.ready() },
@@ -31,73 +31,19 @@ WebEngineView {
         runJavaScript("window.documentHost ? window.documentHost.selection() : ''", WebEngineScript.MainWorld,
             words => done(typeof words === "string" ? words : ""));
     }
-    function join(): void {
-        root.pipe = Models.CanvasDocuments.open(root.sessionId, root.key);
-    }
 
-    url: "kodosi-document://view/index.html"
-    profile: Models.CanvasWeb.viewProfile
+    entryPoint: "kodosi-document://view/index.html"
     backgroundColor: KodosiTheme.surface
-    webChannel: channel
-    userScripts.collection: [{
-        name: "channel",
-        sourceUrl: "qrc:///qtwebchannel/qwebchannel.js",
-        injectionPoint: WebEngineScript.DocumentCreation,
-        worldId: WebEngineScript.MainWorld
-    }]
-    settings.javascriptCanOpenWindows: false
-    settings.localContentCanAccessFileUrls: false
-    settings.localContentCanAccessRemoteUrls: false
-    settings.errorPageEnabled: false
-    settings.focusOnNavigationEnabled: false
-    settings.navigateOnDropEnabled: false
-    settings.screenCaptureEnabled: false
-    settings.webRTCPublicInterfacesOnly: true
+    onLinkRequested: target => Models.Canvas.follow(root.sessionId, target)
 
     Component.onDestruction: Models.CanvasDocuments.close(root.pipe)
-    onLoadingChanged: info => {
-        if (info.status === WebEngineLoadingInfo.LoadSucceededStatus)
-            runJavaScript(root.host, WebEngineScript.MainWorld);
-    }
-    onNavigationRequested: request => {
-        if (request.url.toString() === root.url.toString())
-            return;
-        request.reject();
-        if (request.navigationType === WebEngineNavigationRequest.LinkClickedNavigation && request.userInitiated)
-            Models.Canvas.follow(root.sessionId, request.url);
-    }
-    onNewWindowRequested: request => {
-        if (request.userInitiated)
-            Models.Canvas.follow(root.sessionId, request.requestedUrl);
-    }
-    onRenderProcessTerminated: {
+    onRendererLost: {
         root.shown = false;
         Models.CanvasDocuments.close(root.pipe);
         root.pipe = "";
-        root.reload();
-    }
-    onContextMenuRequested: request => request.accepted = true
-    onJavaScriptConsoleMessage: () => {}
-    onPermissionRequested: permission => permission.deny()
-    onFileDialogRequested: request => {
-        request.accepted = true;
-        request.dialogReject();
-    }
-    onJavaScriptDialogRequested: request => {
-        request.accepted = true;
-        request.dialogReject();
-    }
-    onColorDialogRequested: request => {
-        request.accepted = true;
-        request.dialogReject();
     }
 
-    WebChannel {
-        id: channel
-
-        registeredObjects: [bridge]
-    }
-    QtObject {
+    pageBridge: QtObject {
         id: bridge
 
         readonly property string view: root.view
@@ -116,7 +62,7 @@ WebEngineView {
             root.shown = true;
         }
         function started(): void {
-            root.join();
+            root.pipe = Models.CanvasDocuments.open(root.sessionId, root.key);
         }
 
         WebChannel.id: "page"

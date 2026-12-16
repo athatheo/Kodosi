@@ -132,7 +132,6 @@ class SessionChat internal constructor(
 
     fun writing(id: String): ChatWriting? = writings[id]
 
-    // The screen can disappear while a picker prepares a file or the host sends a receipt.
     internal val scope = CoroutineScope(parent.coroutineContext + SupervisorJob(parent.coroutineContext[Job]))
     internal val draft = TextFieldState()
     internal val submitted: SharedFlow<String>
@@ -290,7 +289,6 @@ class SessionChat internal constructor(
                 }
             }
         }
-        // A viewer may leave while another viewer or a pending send still needs this pipe.
         opening = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
                 next.open()
@@ -308,7 +306,6 @@ class SessionChat internal constructor(
         }
     }
 
-    /** Sends a standalone prompt without touching composer drafts, attachments, or pending questions. */
     suspend fun sendStandalone(text: String, promptFor: Pair<String, String>): Boolean = try {
         sendDirect(text, promptFor = promptFor)
         true
@@ -386,7 +383,6 @@ class SessionChat internal constructor(
                 )
                 val currentText = draft.text
                 if (typed.isNotEmpty() && currentText.startsWith(typed)) {
-                    // A single space separates words. Keep indentation and newlines in the next draft.
                     val space = currentText.getOrNull(typed.length) == ' ' &&
                         currentText.getOrNull(typed.length + 1)?.isWhitespace() != true
                     draft.edit { replace(0, if (space) typed.length + 1 else typed.length, "") }
@@ -528,7 +524,6 @@ class SessionChat internal constructor(
             revision = snapshot.revision
             val previous = view.value
             follow(snapshot, previous.chat)
-            // A bridge receipt only confirms dispatch. A question still open on the host needs review.
             val pending = if (previous.answers.isEmpty()) {
                 previous.unconfirmed
             } else {
@@ -569,7 +564,6 @@ class SessionChat internal constructor(
     }
 
     private fun grows(update: ChatUpdate): Boolean {
-        // A mixed batch must be applied exactly once. First words can reveal a row or its disclosure.
         for (change in update.changes) {
             if (change !is ChatChange.Writing || writings[change.id]?.text.isNullOrEmpty()) return false
         }
@@ -646,7 +640,6 @@ class SessionChat internal constructor(
         ) {
             return
         }
-        // Only retire text we restored ourselves. Preserve any subsequent edits.
         if (recoveredDraft != null && draft.text.toString() == recoveredDraft) draft.clearText()
         recoveredDraft = null
         if (ask == null || draft.text.isNotEmpty()) return

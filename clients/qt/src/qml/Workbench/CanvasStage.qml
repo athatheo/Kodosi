@@ -54,8 +54,6 @@ Item {
 
         Behavior on depth { NumberAnimation { duration: KodosiTheme.motionSnappy; easing.type: Easing.OutCubic } }
     }
-    // A project can switch sessions without closing the canvas. Give each
-    // panel one owner for its entire lifetime, including pending callbacks.
     Repeater {
         model: root.open ? [root.canvasSessionId] : []
 

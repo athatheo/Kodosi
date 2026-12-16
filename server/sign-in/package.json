@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "theme": "bun run build && keycloakify build",
+    "theme": "bun run build && PATH=\"$PWD/tools/maven:$PATH\" KEYCLOAKIFY_USE_DEFAULT_MAVEN_REPO=true keycloakify build",
     "lint": "oxlint src --max-warnings 0",
     "format": "biome check --write .",
     "format:check": "biome check ."

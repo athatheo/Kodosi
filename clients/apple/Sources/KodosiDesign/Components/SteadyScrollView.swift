@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// On macOS, disabling a scroll view removes its legacy scroll bar and widens the content.
 public struct SteadyScrollView<Content: View>: View {
     @Environment(\.isEnabled) private var isEnabled
     private let axes: Axis.Set

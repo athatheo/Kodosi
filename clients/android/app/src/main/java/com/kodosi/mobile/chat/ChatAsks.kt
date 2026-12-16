@@ -313,8 +313,6 @@ private fun Questions(
     val sent = (view.answers[ask.id] as? ChatAnswer.Answers)?.answers
     val headers = questions.map { it.header }.filter { it.isNotEmpty() }.joinToString(" · ")
     val title = headers.ifEmpty { stringResource(R.string.sign_question) }
-    // Keep Send in reach while the keyboard is up. The header scrolls
-    // with the fields, leaving only one scroll area inside a form.
     Column(Modifier.heightIn(max = BodyMost + 80.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Column(
             Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
@@ -494,8 +492,6 @@ private fun CheckCircle(on: Boolean) {
 internal fun ChatAskLayout(header: @Composable () -> Unit, body: @Composable () -> Unit, keys: @Composable () -> Unit) {
     BoxWithConstraints {
         val viewport = constraints
-        // Normally only the details scroll. With a keyboard or wrapped
-        // actions, let the whole card scroll so nothing disappears.
         Layout(
             contents = listOf(header, body, keys),
             modifier = Modifier.verticalScroll(rememberScrollState())

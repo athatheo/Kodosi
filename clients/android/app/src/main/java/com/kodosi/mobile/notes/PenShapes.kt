@@ -30,7 +30,6 @@ internal class PenSpec(
     fun pressure(value: Float): Double =
         if (tool == InkTool.PEN && value.isFinite()) value.coerceIn(0f, 1f).toDouble() else 0.0
 
-    // Only the renderer knows whether the hold gesture has visibly snapped.
     @Volatile
     var snapped: List<PenPoint>? = null
 }
@@ -126,8 +125,6 @@ internal class PenShape : InProgressShape<PenSpec, PenStroke> {
         val line = spec.snapped
         hasInputs = false
 
-        // Invalidate both the last preview and its replacement. Keep the
-        // unchanged prefix even when several batches arrived between draws.
         val fromPoint = if (line != null) 0 else from
         val reach = spec.width * WIDEST + 2
         val start = max(0, fromPoint - 1)
@@ -188,8 +185,6 @@ internal class PenShape : InProgressShape<PenSpec, PenStroke> {
 
     private fun complete() {
         val spec = spec ?: return
-        // Ink calls update after finishInput, so the final path already
-        // excludes predictions. Its copy outlives this recycled renderer.
         completed = PenStroke(spec, Path(path))
     }
 

@@ -122,7 +122,6 @@ impl Compressor {
     fn bitrate(&mut self, from: u32, to: u32) -> bool {
         match self {
             Self::Software { encoder, .. } => set_bitrate(encoder, from, to),
-            // NVENC takes frame rate and bitrate in a single reconfiguration before submission.
             #[cfg(all(target_os = "linux", target_pointer_width = "64"))]
             Self::Nvidia(_) => true,
         }
@@ -151,8 +150,6 @@ impl Compressor {
                 if let Some(frame) = session.encode(planes, pace, key, _bitrate, _fresh) {
                     return Ok(frame);
                 }
-                // Keep this very picture, even if it is a retry and capture has gone idle.
-                // A new IDR replaces the receiver's old sequence and reference pictures.
                 let mut encoder =
                     software(_bitrate, pace).ok_or("software fallback failed to start")?;
                 let frame = packet(&mut encoder, planes, true)?;
@@ -187,7 +184,6 @@ fn software(bitrate: u32, pace: Pace) -> Option<H264> {
         .usage_type(UsageType::ScreenContentRealTime)
         .adaptive_quantization(false)
         .background_detection(false)
-        // Match Planes::read in the first sequence header and after a resize.
         .vui(VuiConfig::bt709())
         .rate_control_mode(RateControlMode::Bitrate)
         // OpenH264's screen-content mode turns a min QP of 0 into 26..35, capping text near 43 dB.
@@ -379,8 +375,6 @@ impl Worker<'_> {
             }
         });
         if !ready {
-            // Some drivers limit simultaneous sessions. Drop the old encoder
-            // before opening another, retaining the conversion buffers.
             self.encoder = None;
             self.encoder = Compressor::start(&picture, bitrate, self.pace);
             if self.encoder.is_none() {
@@ -404,7 +398,6 @@ impl Worker<'_> {
         self.sharpening = Convergence::default();
         self.pass_at = self.cleanup.drawn(changed).then(|| Instant::now() + STILL);
         self.missing = true;
-        // A resized session also starts a new sequence for the decoder.
         Some(resized || !ready)
     }
 

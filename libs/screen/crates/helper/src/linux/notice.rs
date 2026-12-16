@@ -19,7 +19,6 @@ use zbus::{
 
 use super::{Told, connect};
 
-// Leave the host time to reap the helper within its two-second quit deadline.
 const HIDE_LIMIT: Duration = Duration::from_secs(1);
 const ITEM_PATH: &str = "/StatusNotifierItem";
 const MENU_PATH: &str = "/MenuBar";

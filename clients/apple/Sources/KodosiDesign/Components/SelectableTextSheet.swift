@@ -6,7 +6,6 @@ import SwiftUI
     import UIKit
 #endif
 
-/// Track native UTF-16 offsets while dragging. Only materialize the selected words when quoting.
 @MainActor
 @Observable
 final class SelectedWords {

@@ -199,7 +199,6 @@ final class WorkbenchState {
     @discardableResult
     func showSession(_ id: String, inProject projectId: String? = nil) -> String? {
         guard hasRoom(for: id) else { return nil }
-        // A new session can be shown before its first listing arrives.
         listed = nil
         section = projectId == nil ? .sessions : .projects
         if let projectId {
@@ -481,7 +480,6 @@ extension WorkbenchState {
     }
 
     func showCanvas(_ id: String) {
-        // The tile of the other session gets its Watch, Resume and Stop back.
         if let canvasSessionId, canvasSessionId != id { canvas.stopWatching(canvasSessionId) }
         step(["type": "canvas", "id": id, "showsCanvas": session(id).map(canvas.showsSomething) == true])
     }

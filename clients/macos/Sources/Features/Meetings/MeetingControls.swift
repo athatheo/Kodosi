@@ -1,6 +1,7 @@
 import AppKit
 import KodosiBridge
 import KodosiDesign
+import KodosiListen
 import SwiftUI
 
 struct MeetingKey: View {
@@ -42,10 +43,10 @@ struct MeetingStart: View {
     @Environment(AppDependencies.self) private var deps
     @Environment(\.theme) private var theme
     let identifier: String
-    let start: (CallListenSource) -> Void
-    @State private var sources: [CallListenSource] = []
-    @State private var chosen: CallListenSource.Kind?
-    @State private var acknowledged: CallListenSource.Kind?
+    let start: (ListenSource) -> Void
+    @State private var sources: [ListenSource] = []
+    @State private var chosen: ListenSource.Kind?
+    @State private var acknowledged: ListenSource.Kind?
 
     var body: some View {
         @Bindable var listener = deps.listener
@@ -121,14 +122,14 @@ struct MeetingStart: View {
         .onChange(of: selected?.kind) { acknowledged = nil }
         .task {
             while !Task.isCancelled {
-                sources = deps.listener.driver.apps()
+                sources = ListenSource.apps()
                 try? await Task.sleep(for: .seconds(2))
             }
         }
         .task(id: listener.language) { await listener.prepare() }
     }
 
-    private func row(_ source: CallListenSource, selected: Bool) -> some View {
+    private func row(_ source: ListenSource, selected: Bool) -> some View {
         Button { chosen = source.kind } label: {
             HStack(spacing: 9) {
                 Group {
@@ -163,7 +164,7 @@ struct MeetingStart: View {
         .accessibilityIdentifier("\(identifier).source.\(Self.token(of: source))")
     }
 
-    private static func name(of source: CallListenSource) -> String {
+    private static func name(of source: ListenSource) -> String {
         switch source.kind {
         case .everything: String(localized: "All sound of this Mac")
         case .room: String(localized: "People in this room")
@@ -171,7 +172,7 @@ struct MeetingStart: View {
         }
     }
 
-    private static func token(of source: CallListenSource) -> String {
+    private static func token(of source: ListenSource) -> String {
         switch source.kind {
         case .everything: "everything"
         case .room: "room"
@@ -336,7 +337,7 @@ private struct MeetingBar: View {
         }
     }
 
-    private static func listening(to source: CallListenSource) -> String {
+    private static func listening(to source: ListenSource) -> String {
         switch source.kind {
         case .everything: String(localized: "Listening to this Mac")
         case .room: String(localized: "Listening to this room")

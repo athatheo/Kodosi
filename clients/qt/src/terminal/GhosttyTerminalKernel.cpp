@@ -292,7 +292,6 @@ struct CapturedView {
     std::optional<Qt::CursorShape> programPointer;
 };
 
-// Ghostty reports GHOSTTY_MOUSE_SHAPE_TEXT by default, so it does not mean a program chose a cursor.
 std::optional<Qt::CursorShape> programPointer(const GhosttyMouseShape shape)
 {
     switch (shape) {

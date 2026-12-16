@@ -9,7 +9,7 @@ mod pace;
 pub mod sound;
 pub mod viewer;
 
-pub use codec::{Codec, Decoder, Format, Viewing, choose};
+pub use codec::{Codec, Decoder, EncoderCommand, Format, Settings, Viewing, choose};
 pub use flow::{Ask, Delivery, Flow, HOPELESS};
 pub use frame::{Encoded, FrameKind, Region};
 pub use pace::{Pace, Pacer};

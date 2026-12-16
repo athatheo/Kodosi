@@ -128,7 +128,6 @@ open class UITerminalView: UIView {
             })
         }
         if surface != nil, TerminalPasteboardContent.canPaste() {
-            // iOS asks before a paste that it did not offer itself.
             elements.append(Self.command(#selector(paste(_:)), in: suggested) ?? UIAction(
                 title: "Paste",
                 image: UIImage(systemName: "doc.on.clipboard")

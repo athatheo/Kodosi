@@ -21,7 +21,6 @@ use windows::Win32::UI::{
 use super::{keys, sources::Screen};
 use crate::common::{is_modifier, single, typed};
 
-/// One wheel notch is 120 units on Windows, and browsers there scroll 100 pixels per notch.
 const WHEEL_PER_PIXEL: f64 = 1.2;
 const ALT: u8 = 1;
 const CONTROL: u8 = 2;
@@ -55,7 +54,6 @@ struct Stroke {
     alt_gr: bool,
 }
 
-/// A lone Alt opens the menu bar on Windows, so Alt waits until a key or button uses it.
 struct Alt {
     code: String,
     down: bool,

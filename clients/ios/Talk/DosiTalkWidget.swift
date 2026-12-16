@@ -22,7 +22,6 @@ private struct DosiTalkControl: ControlWidget {
     }
 }
 
-/// An iPhone drops most changes that an app behind the lock screen makes to a Live Activity.
 struct DosiTalkWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: DosiTalkActivity.self) { context in

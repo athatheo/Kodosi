@@ -126,8 +126,6 @@ fn workbook(model: &Model, time: Duration) -> Option<(Workbook, HashSet<(usize, 
             }
         }
     }
-    // The engine checks its own deadline during graph construction and within
-    // long-running functions. Only give it the time left after loading the cells.
     budgets.deadline.max_elapsed = Some(deadline.checked_duration_since(Instant::now())?);
     book.set_evaluation_resource_budgets(budgets);
     book.evaluate_all().ok()?;

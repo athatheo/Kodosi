@@ -38,7 +38,6 @@ internal class BooxStroke(points: List<TouchPoint>, scale: Float, maxPressure: F
             val x = point.x
             val y = point.y
             if (!x.isFinite() || !y.isFinite() || (x == lastX && y == lastY)) continue
-            // The page nib reaches the selected width at half pressure. Zero denotes a fixed-width nib.
             val force = if (maxPressure != null && point.pressure.isFinite()) {
                 (0.5 * point.pressure / maxPressure).coerceIn(1.0 / 255, 0.5)
             } else {
@@ -155,7 +154,6 @@ internal class BooxPen private constructor(private val view: InkLayer) : RawInpu
                 .onFailure { Log.w(TAG, "BOOX could not stop handwriting.", it) }
             started = false
         }
-        // Finish an already lifted stroke before the notebook hides or changes hands.
         synchronized(this) {
             main.removeCallbacks(deliver)
             deliver.run()
@@ -183,7 +181,6 @@ internal class BooxPen private constructor(private val view: InkLayer) : RawInpu
         val state = contact ?: return
         val lifted = SystemClock.uptimeMillis()
         val erase = erasing || state.tool == InkTool.ERASER
-        // The SDK detaches this list on lift, so encoding need not block the next contact.
         post {
             val fountain = !erase && state.tool == InkTool.PEN
             val stroke = BooxStroke(list.points, state.scale, if (fountain) pressure else null)
@@ -215,7 +212,6 @@ internal class BooxPen private constructor(private val view: InkLayer) : RawInpu
         private const val OPEN_MILLIS = 500L
         private const val TAG = "Kodosi"
 
-        // The panel and reader are shared by all windows on the device.
         private var current: BooxPen? = null
         private var broken = false
 
@@ -233,7 +229,6 @@ internal class BooxPen private constructor(private val view: InkLayer) : RawInpu
             if (previous?.ink?.holes?.isNotEmpty() == true && ink?.holes.isNullOrEmpty()) stop(view)
             if (ink == null && current == null) return false
             return runCatching {
-                // start() opens the reader without reporting input. Only arm() gives it the stylus.
                 val pen = current ?: BooxPen(view).also {
                     current = it
                     it.open()

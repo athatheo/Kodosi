@@ -14,7 +14,6 @@ QString g_current = QStringLiteral("en");
 QTranslator* g_own = nullptr;
 QTranslator* g_qt = nullptr;
 
-// Qt does not translate these dialog and edit-menu texts into some of the app's languages, so the app does.
 [[maybe_unused]] constexpr std::array qtTexts {
     QT_TRANSLATE_NOOP("QPlatformTheme", "OK"),
     QT_TRANSLATE_NOOP("QPlatformTheme", "Cancel"),

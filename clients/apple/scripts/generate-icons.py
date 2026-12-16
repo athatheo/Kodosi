@@ -29,9 +29,6 @@ CAP_HEIGHT = 70.459
 MARGIN_ABOVE = 95.21
 MARGIN_BELOW = 24.12
 MIDDLE = 1600
-# iOS and macOS draw nothing for a size form that the file lacks. `.imageScale(.small)` asks for the
-# small form, and a bar asks for the large one. A view sets the size of its icon with the font, in
-# a bar too, so the large form repeats the medium one.
 FORMS = (("S", 0.79, BASELINE - 430), ("M", 1, BASELINE), ("L", 1, BASELINE + 430))
 SWIFT_KEYWORDS = {"return"}
 INFO = {"author": "xcode", "version": 1}

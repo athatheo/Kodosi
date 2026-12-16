@@ -875,7 +875,6 @@ void CanvasModel::giveFiles(const QString& sessionId, const QString& chooser, co
         emit filesGiven(sessionId, chooser, {});
         return;
     }
-    // Uploads can finish in any order, even after another picker opens in the same session.
     auto giving = std::make_shared<Giving>(chooser, QStringList(files.size()), files.size());
     for (qsizetype i = 0; i < files.size(); ++i) {
         const Request request { Asked::Give, sessionId, {}, now(), giving, i };

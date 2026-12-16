@@ -24,8 +24,6 @@ public final class DosiStore {
         self.commands = commands
     }
 
-    /// The items as they are now. Its readers are told of every change but a text that grows:
-    /// `writing(_:)` gives that text to the one view that shows it.
     public var items: [DosiItem] {
         access(keyPath: \.items)
         return kept
@@ -280,20 +278,12 @@ public final class DosiStore {
         _ = try await commands.request("dosi.setup", ["change": change.json])
     }
 
-    public func instructions() async throws -> DosiInstructions {
-        try await commands.request("dosi.instructions.read").value("instructions")
+    public func read(_ file: DosiFile.Kind) async throws -> DosiFile {
+        try await commands.request("dosi.\(file.rawValue).read").value(file.rawValue)
     }
 
-    public func writeInstructions(_ text: String?) async throws -> DosiInstructions {
-        try await commands.request("dosi.instructions.write", ["text": text.map(JSONValue.string) ?? .null]).value("instructions")
-    }
-
-    public func memory() async throws -> DosiInstructions {
-        try await commands.request("dosi.memory.read").value("memory")
-    }
-
-    public func writeMemory(_ text: String?) async throws -> DosiInstructions {
-        try await commands.request("dosi.memory.write", ["text": text.map(JSONValue.string) ?? .null]).value("memory")
+    public func write(_ text: String?, to file: DosiFile.Kind) async throws -> DosiFile {
+        try await commands.request("dosi.\(file.rawValue).write", ["text": text.map(JSONValue.string) ?? .null]).value(file.rawValue)
     }
 
     public func loadEarlier() async throws {
@@ -308,8 +298,6 @@ public final class DosiStore {
 }
 
 private extension DosiItem {
-    /// Says whether the other item is this one with more words at the end of a text that Dosi still
-    /// writes. Such a change goes to the item's `ChatWriting` and to no reader of the items.
     func grows(into next: DosiItem) -> Bool {
         guard turn == next.turn, at == next.at, computer == next.computer else { return false }
         switch (body, next.body) {

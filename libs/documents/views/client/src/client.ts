@@ -147,8 +147,6 @@ export class Client {
     const editor = this.editor;
     switch (message.type) {
       case "joined": {
-        // A missed-edits reply skips load(), which configures the editor's
-        // tools and access. Reload only if those permissions changed.
         if (message.catchup.kind === "missed" && message.canEdit !== this.canEdit) {
           this.reload();
           break;
@@ -178,8 +176,6 @@ export class Client {
         this.refused = false;
         this.joining = false;
         editor?.status.joined(message.recovery);
-        // A new pipe has no cursor. The host can map our last position from
-        // its original revision through missed edits, but not a new snapshot.
         this.publishPlace();
         this.ready();
         this.pull();
@@ -222,7 +218,6 @@ export class Client {
         this.outOfStep();
         editor?.status.closed(message.reason);
         editor?.closed();
-        // The host can request an update instead of sending the first snapshot.
         if (opening) this.ready();
         break;
       }
@@ -250,8 +245,6 @@ export class Client {
 
   private outOfStep(): void {
     this.cancelPlace();
-    // Reload keeps the same incoming pipe. A slow gzip must not mark a
-    // change as sent or release a newer batch on the replacement snapshot.
     if (this.connection) this.connection.sending = { encodingChange: false };
     this.joining = true;
     this.epoch = 0;

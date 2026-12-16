@@ -113,7 +113,7 @@ stale() {
 
 if stale "$jar" src index.html package.json bun.lock ../../.bun-version .node-version \
   tsconfig.json vite.config.ts tools/keycloak-account-ui; then
-  PATH="$PWD/tools/maven:$PATH" KEYCLOAKIFY_USE_DEFAULT_MAVEN_REPO=true "$(python3 ../../scripts/dev/bun.py)" run theme
+  "$(python3 ../../scripts/dev/bun.py)" run theme
 fi
 
 if stale "$code_jar" extension/src extension/pom.xml; then
@@ -124,7 +124,6 @@ build_stand_in() (
   source_id=$(docker create "$image")
   trap 'docker rm -f "$source_id" >/dev/null' EXIT
   mkdir -p "$(dirname "$check_jar")"
-  # The Docker VM may not share the host's temporary directory.
   docker cp "$source_id:/opt/keycloak/lib/lib/main" - |
     docker run --rm -i -v "$PWD/dev/turnstile:/src" "$jdk" sh -ec '
       mkdir -p /tmp/classes

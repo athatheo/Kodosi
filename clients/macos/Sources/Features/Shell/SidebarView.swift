@@ -37,7 +37,6 @@ struct SidebarView: View {
     private var shouldEndDictation: Bool {
         let phase = deps.dosiDictation.phase
         guard phase != .off else { return false }
-        // The microphone permission panel can make the window inactive while the request is starting.
         return !deps.workbench.dosiOpen || deps.workbench.sidebarCollapsed || !onScreen || deps.notesFront
             || scenePhase == .background || (scenePhase == .inactive && phase == .listening)
     }

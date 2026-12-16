@@ -178,7 +178,6 @@ formualizer-parse.opt-level = 0
 formualizer-sheetport.opt-level = 0
 formualizer-workbook.opt-level = 0
 
-# The voice and the two models of a talk run slower than they speak without all optimizations.
 [profile.dev.package.ptts]
 opt-level = 3
 

@@ -25,9 +25,6 @@ enum LivePart: Hashable {
     case lines
 }
 
-/// The words of a `LiveReading` that still grow, drawn by TextKit. SwiftUI sets all of a `Text` again
-/// for each change and lays out the window around it; TextKit sets only the paragraph that changed,
-/// and SwiftUI hears of it only when the text needs another height.
 struct LiveText: View {
     @Environment(\.theme) private var theme
     #if os(iOS)
@@ -90,8 +87,6 @@ extension LiveLook {
             }
         }
 
-        /// The space that SwiftUI leaves between two lines of a text style when the view sets no line
-        /// spacing of its own. TextKit counts it into each line, so the fonts here come without it.
         @MainActor
         func leading(_ theme: AppTheme, size: DynamicTypeSize) -> CGFloat {
             guard case let .heading(level) = self, theme.appFont != .kodosi else { return 0 }
@@ -182,8 +177,6 @@ struct LivePen {
         self.paragraph = paragraph
     }
 
-    /// What SwiftUI's line is taller than TextKit's on the Mac: SwiftUI rounds the font's ascent and
-    /// descent up one by one and TextKit rounds their sum. On iOS neither rounds the line.
     private static func lift(of font: KodosiFont.Native) -> CGFloat {
         #if os(macOS)
             let ascent = font.ascender
@@ -596,8 +589,6 @@ final class LiveTextView: LivePlatformView {
         }
     }
 
-    /// SwiftUI on iOS draws a text one pixel higher than TextKit when the font's ascent ends in the
-    /// first half of a pixel (seen for 12, 17, 20 and 22 point system fonts on a 3x screen).
     private static func raised(_ font: KodosiFont.Native, scale: CGFloat) -> CGFloat {
         #if os(macOS)
             0
@@ -637,7 +628,6 @@ final class LiveTextView: LivePlatformView {
     }
 }
 
-/// One line of the text in a layer of its own, so a new word draws only the line it is on.
 private final class LiveLine: CALayer {
     struct Drawn: Equatable {
         let paragraph: Int
@@ -664,8 +654,6 @@ private final class LiveLine: CALayer {
         drawn.paragraph
     }
 
-    /// SwiftUI draws each line of a `Text` at the next whole pixel below its place. This layer does
-    /// the same, so the line does not move when a `Text` takes its place.
     init(_ line: NSTextLineFragment, drawn: Drawn, width: CGFloat, bottom: CGFloat, scale: CGFloat, raised: CGFloat) {
         self.line = line
         self.drawn = drawn
@@ -710,7 +698,6 @@ private final class LiveLine: CALayer {
 }
 
 private extension NSAttributedString {
-    /// The length of the start that this text and the other one share, with the same looks.
     func sharedStart(with other: NSAttributedString) -> Int {
         let most = min(length, other.length)
         guard most > 0 else { return 0 }

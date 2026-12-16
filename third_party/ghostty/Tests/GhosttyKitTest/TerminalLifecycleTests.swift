@@ -231,7 +231,7 @@ struct TerminalLifecycleTests {
     }
 
     @Test
-    func `tearDownSurface releases AppKit native surface`() {
+    func `switching controllers and tearing down a surface release the old callbacks`() {
         let session = InMemoryTerminalSession(write: { _ in }, resize: { _ in })
         let controller = TerminalController()
         let view = TerminalView(frame: NSRect(x: 0, y: 0, width: 640, height: 480))
@@ -247,12 +247,24 @@ struct TerminalLifecycleTests {
         view.core.rebuildIfReady()
 
         #expect(session.currentSurface != nil)
-        #expect(controller.retainedBridgeCount == 1)
+        #expect(controller.retainedBridges.count == 1)
 
+        view.configuration = TerminalSurfaceOptions(session: session, fontSize: 15)
+        let firstConfigReleased = { [weak config = view.core.bridge.surfaceConfig] in config == nil }
+        #expect(!firstConfigReleased())
+        let replacement = TerminalController()
+        view.controller = replacement
+        #expect(controller.retainedBridges.isEmpty)
+        #expect(firstConfigReleased())
+        #expect(session.currentSurface != nil)
+        #expect(replacement.retainedBridges.count == 1)
+
+        let lastConfigReleased = { [weak config = view.core.bridge.surfaceConfig] in config == nil }
+        #expect(!lastConfigReleased())
         view.tearDownSurface()
-
+        #expect(lastConfigReleased())
         #expect(session.currentSurface == nil)
-        #expect(controller.retainedBridgeCount == 0)
+        #expect(replacement.retainedBridges.isEmpty)
     }
 
     @Test
@@ -639,45 +651,7 @@ struct TerminalLifecycleTests {
         ) { _ in }
 
         #expect(surface == nil)
-        #expect(controller.retainedBridgeCount == 0)
-    }
-
-    @Test
-    func `switching controllers removes bridge from old controller`() {
-        let oldController = TerminalController()
-        let newController = TerminalController()
-        let coordinator = TerminalSurfaceCoordinator()
-
-        coordinator.isAttached = { false }
-        oldController.retain(coordinator.bridge)
-        #expect(oldController.retainedBridgeCount == 1)
-
-        coordinator.controller = oldController
-        #expect(oldController.retainedBridgeCount == 0)
-
-        oldController.retain(coordinator.bridge)
-        #expect(oldController.retainedBridgeCount == 1)
-
-        coordinator.controller = newController
-
-        #expect(oldController.retainedBridgeCount == 0)
-        #expect(newController.retainedBridgeCount == 0)
-    }
-
-    @Test
-    func `free surface removes retained bridge`() {
-        let controller = TerminalController()
-        let coordinator = TerminalSurfaceCoordinator()
-
-        coordinator.isAttached = { false }
-        coordinator.controller = controller
-
-        controller.retain(coordinator.bridge)
-        #expect(controller.retainedBridgeCount == 1)
-
-        coordinator.freeSurface()
-
-        #expect(controller.retainedBridgeCount == 0)
+        #expect(controller.retainedBridges.isEmpty)
     }
 
     @Test

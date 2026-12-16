@@ -1,5 +1,6 @@
+import { cssString } from "@documents/client";
 import { say } from "@documents/words";
-import { ChevronDown, Eye, type IconNode, createElement as icon, Minus, Plus } from "lucide";
+import { Baseline, ChevronDown, Eye, type IconNode, Minus, Plus } from "lucide";
 import { composingKey, keys } from "./keyboard";
 import {
   attachMenu,
@@ -7,31 +8,13 @@ import {
   closePopover,
   focusFirst,
   giveTip,
+  decorativeIcon as icon,
   type MenuEntry,
   openPopover,
   reposition,
-  viewOf,
 } from "./popover";
 
-type Room = "wide" | "mid" | "narrow" | "tiny";
-
-type Fit = Exclude<Room, "tiny">;
-
-const ROOMS: readonly (readonly [Room, number])[] = [
-  ["wide", 900],
-  ["mid", 620],
-  ["narrow", 440],
-  ["tiny", 0],
-];
-
-function rank(room: string | undefined): number {
-  const at = ROOMS.findIndex(([name]) => name === room);
-  return at < 0 ? 0 : at;
-}
-
-export function fits(element: HTMLElement, part: Fit): boolean {
-  return rank(viewOf(element).dataset.room) <= rank(part);
-}
+type Fit = "wide" | "mid" | "narrow";
 
 function fit<E extends HTMLElement>(element: E, fits?: Fit): E {
   if (fits) element.dataset.fits = fits;
@@ -41,17 +24,17 @@ function fit<E extends HTMLElement>(element: E, fits?: Fit): E {
 export class Bar {
   readonly element = document.createElement("div");
 
-  constructor(view: HTMLElement, label: string) {
+  constructor(label: string) {
     this.element.className = "document-bar";
     this.element.role = "toolbar";
     this.element.ariaLabel = label;
     this.element.addEventListener("mousedown", (event) => {
       if (!(event.target as HTMLElement).closest("input")) event.preventDefault();
     });
-    new ResizeObserver(() => {
-      const width = this.element.clientWidth;
-      view.dataset.room = ROOMS.find(([, least]) => width >= least)?.[0] ?? "tiny";
-    }).observe(this.element);
+  }
+
+  shows(part: Fit): boolean {
+    return this.element.querySelector(`[data-fits="${part}"]`)?.checkVisibility() ?? false;
   }
 
   show(...parts: HTMLElement[]): void {
@@ -80,7 +63,7 @@ export function gap(): HTMLElement {
   return space;
 }
 
-export interface Look {
+interface Look {
   active?: boolean;
   enabled?: boolean;
 }
@@ -140,7 +123,6 @@ export function openPanel(anchor: HTMLElement, content: HTMLElement): void {
     field.focus();
     field.select();
   } else if (document.activeElement === anchor) {
-    // Tab reaches the action, but repeating Enter cannot confirm a deletion.
     content.tabIndex = -1;
     content.focus({ preventScroll: true });
   }
@@ -276,7 +258,7 @@ export function pickerOf(options: {
   const button = fit(document.createElement("button"), options.fits);
   button.type = "button";
   button.className = "bar-picker";
-  button.style.width = `${options.width}px`;
+  button.style.maxWidth = `${options.width}px`;
   const text = button.appendChild(document.createElement("span"));
   text.className = "bar-picker-text";
   button.append(icon(ChevronDown));
@@ -286,6 +268,7 @@ export function pickerOf(options: {
     element: button,
     show(value, enabled = true, look = {}) {
       text.textContent = value;
+      button.ariaDescription = value;
       text.removeAttribute("style");
       Object.assign(text.style, look);
       button.disabled = !enabled;
@@ -293,37 +276,97 @@ export function pickerOf(options: {
   };
 }
 
-interface Stepper {
-  element: HTMLElement;
-  show(value: string, canShrink: boolean, canGrow: boolean): void;
+const FONTS = [
+  "Aptos",
+  "Arial",
+  "Calibri",
+  "Cambria",
+  "Courier New",
+  "Georgia",
+  "Helvetica",
+  "Times New Roman",
+  "Verdana",
+];
+
+export function fontRow(read: () => string, choose: (name: string) => void): PanelRow {
+  const label = say("Font");
+  const font = pickerOf({
+    label,
+    width: 200,
+    entries: () => {
+      const current = read();
+      const names = FONTS.includes(current) ? FONTS : [current, ...FONTS];
+      return names.map((name) => ({
+        label: name,
+        checked: name === current,
+        look: { fontFamily: `${cssString(name)}, sans-serif` },
+        run: () => {
+          choose(name);
+          font.show(name);
+        },
+      }));
+    },
+  });
+  font.show(read());
+  return [label, font.element];
 }
 
-export function stepperOf(label: string, step: (larger: boolean) => void, fits?: Fit): Stepper {
+export function colourRow(
+  current: string | null,
+  choose: (value: string | null) => void,
+): PanelRow {
+  const colors: readonly Swatch[] = [
+    { value: null, label: say("Automatic"), icon: Baseline },
+    { value: "#7F7F7F", label: say("Gray") },
+    { value: "#C00000", label: say("Dark red") },
+    { value: "#E97132", label: say("Orange") },
+    { value: "#00B050", label: say("Green") },
+    { value: "#0070C0", label: say("Blue") },
+    { value: "#002060", label: say("Dark blue") },
+    { value: "#7030A0", label: say("Purple") },
+  ];
+  const label = say("Colour");
+  return [label, swatchesOf(label, colors, current, choose)];
+}
+
+export function sizeStepper(
+  sizes: readonly number[],
+  read: () => number,
+  choose: (points: number) => void,
+  fits?: Fit,
+) {
   const well = fit(document.createElement("div"), fits);
   well.className = "bar-well bar-stepper";
   well.role = "group";
-  well.ariaLabel = label;
+  well.ariaLabel = say("Size");
   const key = (larger: boolean) => {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "bar-toggle";
     button.append(icon(larger ? Plus : Minus));
     giveTip(button, larger ? say("Larger") : say("Smaller"));
-    button.addEventListener("click", () => step(larger));
+    button.addEventListener("click", () => {
+      const now = read();
+      const next = larger
+        ? sizes.find((point) => point > now)
+        : sizes.findLast((point) => point < now);
+      if (next === undefined) return;
+      choose(next);
+      show(read());
+    });
     return button;
   };
   const smaller = well.appendChild(key(false));
   const value = well.appendChild(document.createElement("span"));
   value.className = "bar-stepper-value";
   const larger = well.appendChild(key(true));
-  return {
-    element: well,
-    show(text, canShrink, canGrow) {
-      value.textContent = text;
-      smaller.disabled = !canShrink;
-      larger.disabled = !canGrow;
-    },
+  const show = (points: number) => {
+    value.textContent = String(Math.round(points * 2) / 2);
+    smaller.disabled = points <= (sizes[0] ?? 0);
+    larger.disabled = points >= (sizes.at(-1) ?? 0);
   };
+  show(read());
+  return { element: well, show };
 }
 
 export interface ZoomPart {
@@ -369,7 +412,7 @@ export function zoomOf(options: {
 export interface Swatch {
   value: string | null;
   label: string;
-  fill: string;
+  fill?: string;
   icon?: IconNode;
 }
 
@@ -389,7 +432,7 @@ export function swatchesOf(
     button.type = "button";
     button.role = "radio";
     button.className = "bar-swatch";
-    button.style.backgroundColor = swatch.fill;
+    button.style.backgroundColor = swatch.fill ?? swatch.value ?? "var(--well)";
     button.ariaChecked = String(same(swatch.value));
     if (swatch.icon) button.append(icon(swatch.icon));
     giveTip(button, swatch.label);

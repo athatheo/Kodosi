@@ -32,9 +32,6 @@ viewer=()
 if [[ $1 != macosx ]]; then
     viewer=(--no-default-features --features kodosi-ffi-c/talk)
 fi
-# Run Cargo in a clean env matching shell builds so Xcode's SDKROOT/DEVELOPER_DIR/TOOLCHAINS
-# do not invalidate shared host units (aws-lc-sys, libsqlite3-sys, kodosi-runtime).
-# For iOS targets, restore DEVELOPER_DIR only if xcode-select points at Command Line Tools without an iOS SDK.
 xcode_developer_dir=${DEVELOPER_DIR:-}
 unset SDKROOT DEVELOPER_DIR TOOLCHAINS CC CXX LD AR CFLAGS CXXFLAGS LDFLAGS CPATH
 if [[ $1 == macosx ]]; then

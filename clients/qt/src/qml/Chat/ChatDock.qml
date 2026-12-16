@@ -172,7 +172,6 @@ Item {
         x: (root.width - root.column) / 2
         y: 4
         width: root.column
-        // Share a short tile between the scrollable sections. Leave the controls and notices at their natural size.
         height: Math.min(implicitHeight, Math.max(0, root.height - 12))
         spacing: 8
 
@@ -182,8 +181,6 @@ Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: Math.min(implicitHeight, 56)
-            // A hidden layout may not measure newly arrived rows. Show it
-            // from the content first so an empty dock can grow again.
             visible: activity.hasContent || questions.count > 0 || notices.count > 0 || root.away
                 || root.offersCommands || root.offersMentions
             implicitHeight: stack.implicitHeight
@@ -194,7 +191,6 @@ Item {
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: KScrollBar {}
 
-            // Once even the smallest rows no longer fit, keep the composer and its suggestions together.
             function showBottom(): void {
                 contentY = Math.max(0, contentHeight - height)
             }

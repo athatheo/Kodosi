@@ -149,7 +149,6 @@ internal class DosiTalk(
     fun receive(event: RuntimeEvent) {
         when (event.type) {
             "talk.result" -> {
-                // The first state can arrive in this batch before the awaiting coroutine resumes.
                 val id = startRequest ?: return
                 if (event.string("operation") == "talk.start" && event.string("requestId") == id) {
                     startRequest = null
@@ -172,7 +171,6 @@ internal class DosiTalk(
                 }
             }
 
-            // The recognizer ends its session to settle its words, so it does that only for the last ones.
             "talk.finish" -> if (phase == Phase.ON && !ending && event.bool("last") == true) {
                 words?.settle(SystemClock.uptimeMillis())
             }
@@ -218,7 +216,6 @@ internal class DosiTalk(
     private fun fail(why: TalkNote?) {
         if (phase == Phase.OFF || ending) return
         note = why
-        // The person can be away from the screen, so they hear the end of a talk that stops by itself.
         if (phase == Phase.ON && commands.send("talk.stop", fields("cue" to true)) == Ffi.OK) {
             ending = true
             endingAt = SystemClock.uptimeMillis()

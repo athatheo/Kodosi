@@ -240,7 +240,6 @@ impl Agent {
         }
     }
 
-    /// `/fast off` overrides Claude's unlisted `--fast-mode` but not a `fastMode` launch setting.
     #[cfg(feature = "host")]
     pub(crate) const fn fast_words(self, fast: bool) -> Option<&'static [&'static str]> {
         match (self, fast) {
@@ -594,7 +593,6 @@ pub(crate) const COPILOT_SKILLS: &str = "COPILOT_SKILLS_DIRS";
 pub(crate) const CLAUDE_PLUGINS: &str = "CLAUDE_CODE_PLUGIN_DIRS";
 #[cfg(feature = "host")]
 const OPENCODE_CONFIG: &str = "OPENCODE_CONFIG_CONTENT";
-/// A running Claude's output mode is recognized by `--settings` that start with `{"viewMode"`.
 #[cfg(feature = "host")]
 const CLAUDE_QUIET: &str = r#"{"viewMode":"focus","tui":"fullscreen","showThinkingSummaries":false,"spinnerTipsEnabled":false,"showTurnDuration":false,"prefersReducedMotion":true,"feedbackSurveyRate":0,"promptSuggestionEnabled":false}"#;
 #[cfg(feature = "host")]
@@ -974,7 +972,6 @@ fn managed_antigravity_dir(target: &Path, source: &Path) -> bool {
         .is_ok_and(|owner| owner.trim() == source.to_string_lossy().as_ref())
 }
 
-/// Windows directory symlinks need Developer Mode or elevation.
 #[cfg(all(feature = "host", not(unix)))]
 fn sync_tree(source: &Path, target: &Path, keep_marker: bool) -> std::io::Result<()> {
     for entry in std::fs::read_dir(target)? {

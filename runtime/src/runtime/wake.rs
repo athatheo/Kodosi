@@ -33,8 +33,6 @@ struct Known {
 }
 
 impl Known {
-    // When either side cannot identify its router, compare the two
-    // public addresses before trusting a matching private subnet.
     fn needs_public_address(&self) -> bool {
         self.details.public.is_some() && self.details.links.iter().any(|link| link.router.is_none())
     }
@@ -732,8 +730,6 @@ impl Runtime {
         else {
             return;
         };
-        // A description already in flight can still contain the old choice.
-        // Its number must no longer match when it comes back.
         self.wakes.asks.remove(device);
         known.details.keep_awake = keep_awake;
         self.wakes.save();

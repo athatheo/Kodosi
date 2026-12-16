@@ -94,7 +94,6 @@ impl Socket {
                     let report = match message {
                         Some(Ok(Message::Binary(body))) => {
                             if let Some(sound) = EncodedSound::from_message(&body) {
-                                // A slow window must not hold up commands, reports or video.
                                 if reports.capacity() > reports.max_capacity() / 2 {
                                     drop(reports.try_send(Report::Sound(sound, std::time::Instant::now())));
                                 }

@@ -22,8 +22,6 @@ pub(crate) fn carry<V: Viewed>(mut viewed: V) -> PipeEnds {
                         break;
                     }
                 }
-                // A full reply queue must never block input. The editor can
-                // also close its reader before its last edits reach us.
                 reply = async {
                     let room = to_view.reserve().await.ok()?;
                     Some((room, viewed.receive().await))

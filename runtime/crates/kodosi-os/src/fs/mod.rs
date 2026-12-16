@@ -49,8 +49,6 @@ pub fn write_private_new(path: &Path, bytes: &[u8]) -> io::Result<()> {
     write_private_file(path, bytes, Publish::Create)
 }
 
-/// Replace an outgoing queue before dispatch. On Apple platforms only this
-/// checkpoint uses an ordered write followed by a single full directory sync.
 pub fn write_private_queue(path: &Path, bytes: &[u8]) -> io::Result<()> {
     write_private_file(path, bytes, Publish::Queue)
 }

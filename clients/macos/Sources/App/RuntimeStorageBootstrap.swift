@@ -13,7 +13,6 @@ struct RuntimeStorageBootstrap {
         dataRoot != nil
     }
 
-    /// Kodosi's folder of this person, or the test folder that a test run names.
     var root: URL {
         dataRoot ?? Self.productionRoot(home: FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL)
     }

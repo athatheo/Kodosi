@@ -7,7 +7,6 @@ extension SessionChat {
     }
 }
 
-/// A menu or selection can outlive the conversation it came from.
 @MainActor
 struct ChatMessageDraft: Identifiable {
     fileprivate let chat: SessionChat

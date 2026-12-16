@@ -14,7 +14,6 @@ use crate::{
     text::Text,
 };
 
-// A maximum-size paste still needs its offset, heartbeat and padding.
 const INPUT_PREFIX: usize = size_of::<u64>() + size_of::<u32>();
 const FRAME_LIMIT: usize = padded(HEADER + INPUT_PREFIX + super::TERMINAL_INPUT_MAX_BYTES);
 pub(crate) const KEYFRAME_PART: usize = 32 * 1024;
@@ -560,7 +559,6 @@ fn encode_output(first_sequence: u64, chunks: &[Bytes]) -> Result<Vec<u8>> {
         );
         plain.extend_from_slice(chunk);
     }
-    // A smaller body is only useful when it also saves bytes after padding.
     #[cfg(feature = "host")]
     if size >= PACK_FROM {
         let limit = (plain.len() - 1) & !padding_mask(plain.len() - 1);

@@ -388,7 +388,6 @@ QVariantMap SessionCatalogModel::fields(const Session& session) const
     const auto* s = &session;
     const auto p = presentation(session);
     const bool local = s->kind == QStringLiteral("local");
-    // A pointer update belongs to CanvasModel, not a reset of every terminal delegate.
     auto canvas = s->canvas;
     const bool desktop = canvas.contains(QStringLiteral("desktopRevision"));
     if (desktop)

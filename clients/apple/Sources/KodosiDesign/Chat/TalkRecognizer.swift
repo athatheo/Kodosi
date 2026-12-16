@@ -22,7 +22,6 @@ public final class TalkRecognizer {
     private var reading: Task<Void, Never>?
     private var stopped = false
 
-    /// About ten seconds of the microphone's sound.
     private static let mostUnheard = 100
 
     private init(
@@ -158,8 +157,6 @@ private enum Transcriber {
     static func chosen(among languages: [String], shortForm: Bool = false) async -> Self? {
         for identifier in languages {
             let language = Locale(identifier: identifier)
-            // On short repeated commands fast transcription can finalize just
-            // the punctuation. Short dictation finalizes the words themselves.
             if shortForm, let locale = await DictationTranscriber.supportedLocale(equivalentTo: language) {
                 return .dictation(locale)
             }

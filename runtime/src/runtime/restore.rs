@@ -191,8 +191,6 @@ impl Restore {
         if !saved.busy {
             return None;
         }
-        // An account can prefix the command with an environment assignment.
-        // Only Claude's own attach command reconnects to uninterrupted work.
         let mut tail = saved.line.as_deref()?.rsplit(' ');
         if matches!(
             (tail.next(), tail.next(), tail.next()),
@@ -655,7 +653,6 @@ pub(super) fn restart_command(
     notes: &Notes,
 ) -> String {
     let mut words = vec![crate::agents::account_command(agent, home, account)];
-    // A resume through Codex's server keeps the original permissions and rejects permission flags.
     let through_server = agent == Agent::Codex && notes.codex_servers.is_some();
     words.extend(agent.chosen(arguments, changed, !through_server));
     agent.with_context(&words.join(" "), notes)

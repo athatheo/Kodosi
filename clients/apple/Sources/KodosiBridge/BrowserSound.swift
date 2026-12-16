@@ -6,8 +6,6 @@ import Synchronization
     import CoreAudio
 #endif
 
-/// The video watch lends us one 10 ms stereo packet at a time. Bound
-/// pending work and scheduled buffers together, including device startup.
 final class BrowserSound: @unchecked Sendable {
     let stream: UInt32
     private let started: @Sendable () -> Void
@@ -93,8 +91,6 @@ final class BrowserSound: @unchecked Sendable {
         interrupted()
     }
 
-    /// Keep observing during silence. A video can resume long after the
-    /// player was released, on speakers the listener never selected.
     private func observeRoute() {
         #if os(macOS)
             let changed: AudioObjectPropertyListenerBlock = { [weak self] _, _ in self?.interrupt() }
@@ -167,11 +163,8 @@ final class BrowserSound: @unchecked Sendable {
             guard let format = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 2) else { return nil }
             self.format = format
             #if os(iOS)
-                // Never reconfigure an in-progress voice conversation.
                 let session = AVAudioSession.sharedInstance()
                 guard session.category != .playAndRecord, session.category != .record else { return nil }
-                // The silent switch mutes the default category, and the
-                // person asked to hear this.
                 audioBefore = (session.category, session.mode, session.categoryOptions)
                 try? session.setCategory(.playback, mode: .default)
                 try? session.setActive(true)

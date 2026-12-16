@@ -714,8 +714,6 @@ impl Video {
     }
 
     async fn carry(&mut self, message: Bytes, attempt: Option<Uuid>) {
-        // Sound needs no video acknowledgement. Read ahead only to the
-        // next ordered item, which must still wait for the app's decision.
         if message.first() == Some(&viewer::SOUND) {
             if self.browser
                 && let Some(outlet) = &self.outlet
@@ -757,8 +755,6 @@ impl Video {
         {
             return;
         }
-        // Limit only the PNG sender when the display backs up. Blocking the
-        // pipe here could block the very frame we need.
         let deferred = if self.tiles.len() < SHOWN_QUEUE {
             self.receipt(receipt);
             None
@@ -772,8 +768,6 @@ impl Video {
         self.say(&json!({ "type": "detail", "tile": tile }));
     }
 
-    // Reliable PNGs can overtake their video datagram. Wait for the decoder
-    // to accept the frame and clip against intervening edits at delivery.
     fn show_tiles(&mut self) -> Option<mpsc::Sender<Shown>> {
         if self.tiles.is_empty() || self.at_app.is_some() {
             return None;

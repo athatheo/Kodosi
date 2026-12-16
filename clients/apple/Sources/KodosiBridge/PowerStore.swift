@@ -56,7 +56,6 @@ public struct ComputerPower: Decodable, Equatable, Sendable {
     public let canTest: Bool
     public let busy: Busy?
     public let keepAwake: KeepAwake
-    /// This device could not send the wake signal, as it may not use the local network.
     public let localNetworkRefused: Bool?
 
     public var kind: String {

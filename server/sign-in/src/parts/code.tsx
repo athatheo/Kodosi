@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 
 import { cn } from "./cn";
+import { composingKey } from "./rows";
 import { NOTE_ID } from "./text";
 
 const KINDS = {
@@ -36,16 +37,16 @@ export function CodeCells({
   given?: string | null;
 }) {
   const { strip, pattern, mode, complete } = KINDS[kind];
-  const [value, setValue] = useState(() =>
-    (given ?? "").replace(strip, "").slice(0, length).toUpperCase(),
-  );
+  const clean = (text: string) => text.replace(strip, "").slice(0, length).toUpperCase();
+  const [value, setValue] = useState(() => clean(given ?? ""));
+  const [preedit, setPreedit] = useState<string | null>(null);
+  const composing = preedit !== null;
   const [focused, setFocused] = useState(false);
   const field = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const form = field.current?.form;
-    if (!form || !send || value.length !== length) return;
-    // Stage owns the in-flight state, including retries after navigating back.
+    if (!form || !send || composing || value.length !== length) return;
     const timer = window.setTimeout(() => form.requestSubmit(), given ? 760 : 180);
     const cancel = () => window.clearTimeout(timer);
     form.addEventListener("submit", cancel);
@@ -55,7 +56,7 @@ export function CodeCells({
       form.removeEventListener("submit", cancel);
       window.removeEventListener("pagehide", cancel);
     };
-  }, [send, value, length, given]);
+  }, [send, value, length, given, composing]);
 
   const at = Math.min(value.length, length - 1);
   const middle = length / 2;
@@ -105,16 +106,24 @@ export function CodeCells({
         dir="ltr"
         required
         pattern={half ? `${pattern}{${middle}}-${pattern}{${middle}}` : `${pattern}{${length}}`}
-        value={written}
+        value={preedit ?? written}
+        onCompositionStart={(event) => setPreedit(event.currentTarget.value)}
+        onCompositionEnd={(event) => {
+          setPreedit(null);
+          setValue(clean(event.currentTarget.value));
+        }}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         onKeyDown={(event) => {
-          if (!send || event.key !== "Enter" || event.nativeEvent.isComposing) return;
+          if (!send || composing || event.key !== "Enter" || composingKey(event)) return;
           event.preventDefault();
           if (value.length === length) event.currentTarget.form?.requestSubmit();
         }}
         onChange={(event) => {
-          setValue(event.target.value.replace(strip, "").slice(0, length).toUpperCase());
+          const input = event.nativeEvent;
+          if (input instanceof InputEvent ? input.isComposing : composing)
+            setPreedit(event.currentTarget.value);
+          else setValue(clean(event.currentTarget.value));
         }}
         className="code-input absolute inset-0 size-full cursor-text opacity-0"
       />

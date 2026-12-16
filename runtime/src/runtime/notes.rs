@@ -50,7 +50,6 @@ impl Runtime {
                     if restoring["reason"].is_string() {
                         Reach::Offline
                     } else {
-                        // The saved sign-in is still on its way, so nothing holds the writing back yet.
                         Reach::Synced
                     }
                 }),

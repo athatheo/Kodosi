@@ -106,7 +106,6 @@ pub(super) async fn listening() -> bool {
 /// Dock keeps a window over the whole screen that lets clicks through, and so do overlays.
 pub(super) async fn window_under(at: CGPoint) -> Option<u32> {
     let window = ask(move |shell| {
-        // AppKit measures up from the bottom of the main display.
         let height = CGDisplayBounds(CGMainDisplayID()).size.height;
         NSWindow::windowNumberAtPoint_belowWindowWithWindowNumber(
             CGPoint::new(at.x, height - at.y),

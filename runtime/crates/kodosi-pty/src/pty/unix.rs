@@ -77,9 +77,6 @@ impl PtyReader {
         }
     }
 
-    // Darwin hands the master about 1 KiB at a time. As in Ghostty's Darwin
-    // reader, bridge short refill gaps only after a full piece. Keep small
-    // echoes immediate and never put a timer on the last full piece.
     #[cfg(target_os = "macos")]
     pub async fn read_rest(&mut self, buf: &mut [u8], mut filled: usize) -> usize {
         const PIECE: usize = 1024;
@@ -938,7 +935,6 @@ mod tests {
             None,
         )
         .unwrap();
-        // A busy writer may resume after the gather budget has expired.
         let mut buffer = [0xff; 4096];
         let mut end = 0;
         tokio::time::timeout(Duration::from_secs(5), async {

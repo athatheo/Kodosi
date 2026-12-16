@@ -1,5 +1,3 @@
-//! Ten milliseconds of stereo Opus per packet. The stream identifies a
-//! single listening interval, even if a tab is reselected on the same pipe.
 use bytes::{BufMut, Bytes, BytesMut};
 
 use crate::viewer;
@@ -8,7 +6,6 @@ pub const RATE: usize = 48_000;
 pub const FRAMES: usize = RATE / 100;
 pub const SAMPLES: usize = FRAMES * 2;
 pub const MAX_BYTES: usize = 500;
-/// Keep space for control and video when audio would be delayed by 40 ms.
 pub const MAX_QUEUED: usize = 4;
 const HEADER: usize = 1 + 4 + 4;
 

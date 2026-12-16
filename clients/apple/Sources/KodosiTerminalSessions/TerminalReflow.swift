@@ -1,8 +1,6 @@
 import Foundation
 import Observation
 
-/// A restored terminal can have the dimensions of another device. Cover a large
-/// reflow only until the requested grid arrives and Ghostty gets a draw turn.
 @MainActor
 @Observable
 public final class TerminalReflow {
@@ -40,8 +38,6 @@ public final class TerminalReflow {
             if target != nil { cancel() }
             return
         }
-        // A slow drag can send more requests than the host can answer. Give
-        // the whole transition one deadline, including the final draw.
         if let limit {
             target = grid
             schedule(limit)
@@ -51,7 +47,6 @@ public final class TerminalReflow {
             target = nil
             return
         }
-        // After a timeout keep nearby changes live until the host catches up.
         let previous = target
         target = grid
         if let previous, !grid.differsWidely(from: previous) { return }

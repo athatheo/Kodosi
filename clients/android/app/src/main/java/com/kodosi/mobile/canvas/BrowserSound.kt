@@ -22,7 +22,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** One opt-in on one browser watch. Never block the native video thread on audio output. */
 internal class BrowserSound(
     val stream: Int,
     scope: CoroutineScope,
@@ -42,8 +41,6 @@ internal class BrowserSound(
     private val packets = Channel<ShortArray>(capacity = 3, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     private val playback = scope.launch {
         try {
-            // Keep watching the route across pauses, even while no track
-            // holds audio focus. Unplugging must also cancel the next play.
             val route = watchRoute?.invoke {
                 cancel()
                 interrupted()
@@ -72,8 +69,6 @@ internal class BrowserSound(
         }
     }
 
-    // A nonblocking AudioTrack write reports samples accepted, not success.
-    // Give the tail one packet interval to drain before favoring fresher audio.
     private suspend fun Output.play(packet: ShortArray): Boolean {
         var offset = 0
         var remaining = PACKET_MS

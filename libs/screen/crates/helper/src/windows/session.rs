@@ -54,11 +54,9 @@ pub(super) fn serve(
         session.hello(token).await;
         session.run(hearing).await;
     });
-    // A thread blocked reading the host's link would otherwise keep the helper from exiting.
     runtime.shutdown_timeout(Duration::ZERO);
 }
 
-// Where the window is, if this input reaches it. A press brings it in front of the others first.
 async fn reach(target: WindowId, input: &Input) -> Option<Screen> {
     let reached = sources::window_input(target, input);
     if reached.is_some() || !input.takes_control() {
@@ -190,9 +188,7 @@ impl Session {
                 region,
                 width,
                 height,
-                format,
-                bitrate,
-                pace,
+                settings,
                 ..
             } => {
                 let wanted = Wanted {
@@ -201,23 +197,16 @@ impl Session {
                     width,
                     height,
                 };
-                let settings = Settings {
-                    format,
-                    bitrate,
-                    pace,
-                };
                 if let Err(problem) = self.capture(generation, wanted, settings).await {
                     self.fail(generation, problem).await;
                 }
             }
             ToHelper::Stop => self.stop().await,
-            ToHelper::Keyframe => self.with_frames(|f| f.lock().encoder.want_key()),
-            ToHelper::Recover { marks } => self.with_frames(|f| f.lock().encoder.recover(&marks)),
-            ToHelper::Held { marks } => self.with_frames(|f| f.lock().encoder.held(&marks)),
-            ToHelper::Bitrate { bitrate } => {
-                self.with_frames(|f| f.configure(|s| s.bitrate = bitrate))
+            ToHelper::Encoder { command } => {
+                if let Some(frames) = &self.frames {
+                    frames.lock().encoder.command(&command);
+                }
             }
-            ToHelper::Pace { pace } => self.with_frames(|f| f.configure(|s| s.pace = pace)),
             ToHelper::Input { input } => {
                 if self.bound.is_none() {
                     self.play(&input).await;
@@ -338,7 +327,7 @@ impl Session {
         if let (Some(capture), Some(frames)) = (&self.capture, &self.frames)
             && frames.generation == generation
         {
-            frames.configure(|current| *current = settings);
+            frames.lock().encoder.configure(settings);
             capture.update(wanted);
             return Ok(());
         }
@@ -431,12 +420,6 @@ impl Session {
                     self.tell(FromHelper::Copied { generation, text }).await;
                 }
             }
-        }
-    }
-
-    fn with_frames(&self, work: impl FnOnce(&Frames)) {
-        if let Some(frames) = &self.frames {
-            work(frames);
         }
     }
 

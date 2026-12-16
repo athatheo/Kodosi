@@ -178,7 +178,6 @@ fn moved_carets_reach_returning_readers_without_echoing_unchanged_positions() {
     assert_eq!(ben.place, json!({"from":4, "to":4}));
     assert!(point(&mut document, 0, 2).is_empty());
     assert!(point(&mut document, 1, 4).is_empty());
-    // A client can put its cursor before the insertion instead.
     assert!(matches!(point(&mut document, 1, 2).as_slice(),
         [Effect::Send { to, .. }] if to.len() == 2 && to.contains(&1) && to.contains(&3)));
 }

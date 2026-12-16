@@ -4,15 +4,11 @@ use flate2::{Decompress, FlushDecompress, Status};
 
 use super::{Result, invalid};
 
-// Live output has a fixed budget. A checkpoint can be much larger, so pack it
-// with the streaming encoder below instead of allocating its worst-case size.
 #[cfg(feature = "host")]
 pub(super) fn pack_output(input: &[u8], output: &mut [u8]) -> Result<Option<usize>> {
     use libdeflater::{CompressionError, CompressionLvl, Compressor};
     use std::cell::RefCell;
 
-    // Each call still produces an independent stream. Keep the large match
-    // tables on workers that handle output instead of allocating them per frame.
     thread_local! {
         static OUTPUT: RefCell<Option<Compressor>> = const { RefCell::new(None) };
     }

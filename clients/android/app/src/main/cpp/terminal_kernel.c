@@ -557,7 +557,6 @@ static GhosttyResult grapheme(GhosttyRenderStateRowCells cells, Output *output, 
     return result;
 }
 
-// Only a frame that fits marks its rows as drawn, so asking again with more room repeats them.
 static jint frame(Kernel *kernel, Output *output, bool every) {
     if (!kernel->admitted) {
         return -KERNEL_NOT_READY;

@@ -215,7 +215,7 @@ function mostIndent(view: DocxView): number {
   return Math.round(width * 20) - INDENT_STEP;
 }
 
-export function indented(view: DocxView, paragraph: ProseNode, step: 1 | -1): Attrs | null {
+function indented(view: DocxView, paragraph: ProseNode, step: 1 | -1): Attrs | null {
   if (inList(paragraph)) return levelled(paragraph, step);
   const now = indentOf(view, paragraph);
   if (step > 0) {
@@ -372,7 +372,7 @@ function removeEnd(transaction: Transaction, pos: number, name: TrackedEnd["name
   transaction.setNodeAttribute(pos, name, null);
 }
 
-export function decision(state: EditorState, accept: boolean, all: boolean): Transaction | null {
+function decision(state: EditorState, accept: boolean, all: boolean): Transaction | null {
   const { words, ends } = changesAt(state, all);
   if (words.length === 0 && ends.length === 0) return null;
   const stays = (name: string) => (name === "insertion" || name === "inserted") === accept;

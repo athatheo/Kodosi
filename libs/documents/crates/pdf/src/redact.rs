@@ -629,7 +629,6 @@ fn black_boxes(operations: &mut Vec<Operation>, rects: &[[f64; 4]]) {
     operations.push(Operation::new("Q", Vec::new()));
 }
 
-/// Rewrites the whole file, so redacted content cannot survive in an earlier revision.
 pub(crate) fn redact(file: &[u8], page: ObjectId, rects: &[[f64; 4]]) -> Result<Vec<u8>, String> {
     if rects.is_empty()
         || rects.iter().any(|&[left, bottom, right, top]| {

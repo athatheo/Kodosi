@@ -12,7 +12,7 @@
 #endif
 
 
-#define KODOSI_FFI_ABI_VERSION 18
+#define KODOSI_FFI_ABI_VERSION 19
 
 #define KODOSI_MAX_FRAME_BYTES 8388608
 
@@ -144,6 +144,13 @@
 #define KODOSI_TALK_HEAR_MAX_SAMPLES 16000
 #endif
 
+typedef struct kodosi_memory_usage_t {
+  uintptr_t lines;
+  uintptr_t max_lines;
+  uintptr_t max_bytes;
+  bool valid;
+} kodosi_memory_usage_t;
+
 typedef struct kodosi_start_failure_t {
   int32_t code;
   int32_t host_kind;
@@ -237,6 +244,8 @@ extern "C" {
  uint32_t kodosi_abi_version(void) ;
 
  uint32_t kodosi_protocol_version(void) ;
+
+ struct kodosi_memory_usage_t kodosi_dosi_memory_usage(const uint8_t *bytes, uintptr_t len) ;
 
  int32_t kodosi_set_language(const char *tag) ;
 

@@ -16,21 +16,7 @@ ColumnLayout {
     readonly property var info: Models.Launcher.agents.find(entry => entry.agent === agent) || null
     readonly property var modelSet: agent.length > 0 ? Models.Launcher.models[agent] : undefined
     readonly property var efforts: effortsFor(setup.model)
-    readonly property var instructions: Models.Dosi.instructions
-    readonly property var memoryDoc: Models.Dosi.memory
-    property string draft: ""
-    property bool editing: false
-    property string memoryDraft: ""
-    property bool editingMemory: false
     property bool saved: false
-    readonly property bool changed: instructions.loaded === true && draft !== instructions.text
-    readonly property bool memoryChanged: memoryDoc.loaded === true && memoryDraft !== memoryDoc.text
-    readonly property int maxMemoryLines: 200
-    readonly property int maxMemoryBytes: 12 * 1024
-    readonly property int maxMemoryKB: 12
-    readonly property int memoryLines: Models.Dosi.memoryLineCount(memoryDraft)
-    readonly property int memoryBytes: Models.Dosi.memoryByteCount(memoryDraft)
-    readonly property bool memoryOverLimit: memoryLines > maxMemoryLines || memoryBytes > maxMemoryBytes
 
     function effortsFor(id: var): var {
         return modelSet ? Models.Launcher.efforts(modelSet, id || "") : []
@@ -49,8 +35,6 @@ ColumnLayout {
         if (!visible)
             return
         Models.Launcher.refresh()
-        Models.Dosi.loadInstructions()
-        Models.Dosi.loadMemory()
         if (agent.length > 0)
             Models.Launcher.loadModels(agent)
     }
@@ -60,14 +44,6 @@ ColumnLayout {
     }
 
     Connections {
-        function onInstructionsChanged() {
-            if (!root.changed || (Models.Dosi.instructions.saving === false && !Models.Dosi.instructions.failed && !(Models.Dosi.instructions.message || "").length))
-                root.draft = Models.Dosi.instructions.text || ""
-        }
-        function onMemoryChanged() {
-            if (!root.memoryChanged || (Models.Dosi.memory.saving === false && !Models.Dosi.memory.failed && !(Models.Dosi.memory.message || "").length))
-                root.memoryDraft = Models.Dosi.memory.text || ""
-        }
         function onSaved() {
             root.saved = true
             savedLife.restart()
@@ -250,156 +226,92 @@ ColumnLayout {
             }
         }
     }
-    ListGroup {
+    component FileEditor: ColumnLayout {
+        id: field
+
+        required property Models.DosiFile file
+        readonly property bool memory: file === Models.Dosi.memory
+        readonly property string identifier: "settings.dosi." + file.name
+        readonly property string title: memory ? qsTr("Memory") : qsTr("Instructions")
+        readonly property var usage: memory && editing ? Models.Dosi.memoryUsage(file.text) : null
+        property bool editing: false
+        readonly property bool loaded: file.loaded
+
+        onLoadedChanged: {
+            if (!loaded)
+                editing = false
+        }
+        Component.onCompleted: {
+            if (visible)
+                file.load()
+        }
+
         Layout.fillWidth: true
         visible: Models.DesktopState.dosiOn
-        footer: root.editing ? qsTr("Saved in SOUL.md and synced across your computers.") : ""
-
-        ListRow {
-            title: qsTr("Instructions")
-            subtitle: root.instructions.edited === true ? qsTr("Yours") : qsTr("Standard")
-            iconName: "agent"
-            tint: KodosiTheme.tileTeal
-
-            RowLayout {
-                spacing: 6
-
-                KButton {
-                    visible: root.editing && root.instructions.edited === true
-                    compact: true
-                    variant: KButton.Ghost
-                    text: qsTr("Use the standard ones")
-                    enabled: root.instructions.saving !== true
-                    objectName: "settings.dosi.instructions.reset"
-                    Accessible.id: objectName
-                    onClicked: Models.Dosi.resetInstructions()
-                }
-                KButton {
-                    visible: root.editing && root.changed
-                    compact: true
-                    variant: KButton.Primary
-                    text: qsTr("Save")
-                    enabled: root.instructions.saving !== true
-                    objectName: "settings.dosi.instructions.save"
-                    Accessible.id: objectName
-                    onClicked: Models.Dosi.saveInstructions(root.draft)
-                }
-                KButton {
-                    visible: !(root.editing && root.changed)
-                    compact: true
-                    text: root.editing ? qsTr("Done") : qsTr("Edit")
-                    enabled: root.instructions.loaded === true
-                    objectName: "settings.dosi.instructions.edit"
-                    Accessible.id: objectName
-                    onClicked: {
-                        root.editing = !root.editing
-                        if (root.editing)
-                            Models.Dosi.loadInstructions()
-                    }
-                }
-            }
-        }
-    }
-    Item {
-        Layout.fillWidth: true
-        Layout.preferredHeight: Math.min(420, Math.max(240, editor.contentHeight + 22))
-        visible: Models.DesktopState.dosiOn && root.editing
-        opacity: unfold.progress
-        transform: Arrive { id: unfold; rise: 6 }
+        spacing: 8
         onVisibleChanged: {
             if (visible)
-                unfold.play()
+                file.load()
         }
 
-        Well {
-            anchors.fill: parent
-            radius: KodosiTheme.radiusLg
-        }
-        ScrollView {
-            id: editor
-            anchors.fill: parent
-            anchors.margins: 10
+        ListGroup {
+            Layout.fillWidth: true
+            footer: !field.editing ? "" : field.memory ? qsTr("Saved in MEMORY.md and synced across your computers.") : qsTr("Saved in SOUL.md and synced across your computers.")
 
-            TextArea {
-                text: root.draft
-                enabled: root.instructions.loaded === true
-                color: KodosiTheme.ink
-                selectionColor: KodosiTheme.accent
-                selectedTextColor: KodosiTheme.accentInk
-                font.family: "monospace"
-                font.pixelSize: KodosiTheme.fontFootnote
-                wrapMode: TextEdit.Wrap
-                background: null
-                objectName: "settings.dosi.instructions"
-                Accessible.id: objectName
-                Accessible.name: qsTr("Instructions")
-                onTextChanged: root.draft = text
-            }
-        }
-    }
-    ListGroup {
-        Layout.fillWidth: true
-        visible: Models.DesktopState.dosiOn
-        footer: root.editingMemory ? qsTr("Saved in MEMORY.md and synced across your computers.") : ""
+            ListRow {
+                title: field.title
+                subtitle: field.file.edited ? qsTr("Yours") : field.memory ? qsTr("Empty") : qsTr("Standard")
+                iconName: field.memory ? "pin" : "agent"
+                tint: field.memory ? KodosiTheme.tilePurple : KodosiTheme.tileTeal
 
-        ListRow {
-            title: qsTr("Memory")
-            subtitle: root.memoryDoc.edited === true ? qsTr("Yours") : qsTr("Empty")
-            iconName: "pin"
-            tint: KodosiTheme.tilePurple
+                RowLayout {
+                    spacing: 6
 
-            RowLayout {
-                spacing: 6
-
-                KButton {
-                    visible: root.editingMemory && root.memoryDoc.edited === true
-                    compact: true
-                    variant: KButton.Ghost
-                    text: qsTr("Clear")
-                    enabled: root.memoryDoc.saving !== true
-                    objectName: "settings.dosi.memory.reset"
-                    Accessible.id: objectName
-                    onClicked: Models.Dosi.resetMemory()
-                }
-                KButton {
-                    visible: root.editingMemory && root.memoryChanged
-                    compact: true
-                    variant: KButton.Primary
-                    text: qsTr("Save")
-                    enabled: root.memoryDoc.saving !== true && !root.memoryOverLimit
-                    objectName: "settings.dosi.memory.save"
-                    Accessible.id: objectName
-                    onClicked: Models.Dosi.saveMemory(root.memoryDraft)
-                }
-                KButton {
-                    visible: !(root.editingMemory && root.memoryChanged)
-                    compact: true
-                    text: root.editingMemory ? qsTr("Done") : qsTr("Edit")
-                    enabled: root.memoryDoc.loaded === true
-                    objectName: "settings.dosi.memory.edit"
-                    Accessible.id: objectName
-                    onClicked: {
-                        root.editingMemory = !root.editingMemory
-                        if (root.editingMemory)
-                            Models.Dosi.loadMemory()
+                    KButton {
+                        visible: field.editing && field.file.edited
+                        compact: true
+                        variant: KButton.Ghost
+                        text: field.memory ? qsTr("Clear") : qsTr("Use the standard ones")
+                        enabled: !field.file.saving
+                        objectName: field.identifier + ".reset"
+                        Accessible.id: objectName
+                        onClicked: field.file.restore()
+                    }
+                    KButton {
+                        visible: field.editing && field.file.dirty
+                        compact: true
+                        variant: KButton.Primary
+                        text: qsTr("Save")
+                        enabled: !field.file.saving && (!field.usage || field.usage.valid)
+                        objectName: field.identifier + ".save"
+                        Accessible.id: objectName
+                        onClicked: field.file.save()
+                    }
+                    KButton {
+                        visible: !(field.editing && field.file.dirty)
+                        compact: true
+                        text: field.editing ? qsTr("Done") : qsTr("Edit")
+                        enabled: field.loaded
+                        objectName: field.identifier + ".edit"
+                        Accessible.id: objectName
+                        onClicked: {
+                            field.editing = !field.editing
+                            if (field.editing)
+                                field.file.load()
+                        }
                     }
                 }
             }
         }
-    }
-    ColumnLayout {
-        Layout.fillWidth: true
-        visible: Models.DesktopState.dosiOn && root.editingMemory
-        spacing: 6
-
         Item {
             Layout.fillWidth: true
-            Layout.preferredHeight: Math.min(360, Math.max(180, memoryEditor.contentHeight + 22))
-            opacity: memoryUnfold.progress
-            transform: Arrive { id: memoryUnfold; rise: 6 }
+            Layout.preferredHeight: Math.min(field.memory ? 360 : 420, Math.max(field.memory ? 180 : 240, editor.contentHeight + 22))
+            visible: field.editing && field.loaded
+            opacity: unfold.progress
+            transform: Arrive { id: unfold; rise: 6 }
             onVisibleChanged: {
                 if (visible)
-                    memoryUnfold.play()
+                    unfold.play()
             }
 
             Well {
@@ -407,13 +319,12 @@ ColumnLayout {
                 radius: KodosiTheme.radiusLg
             }
             ScrollView {
-                id: memoryEditor
+                id: editor
                 anchors.fill: parent
                 anchors.margins: 10
 
                 TextArea {
-                    text: root.memoryDraft
-                    enabled: root.memoryDoc.loaded === true
+                    text: field.file.text
                     color: KodosiTheme.ink
                     selectionColor: KodosiTheme.accent
                     selectedTextColor: KodosiTheme.accentInk
@@ -421,10 +332,10 @@ ColumnLayout {
                     font.pixelSize: KodosiTheme.fontFootnote
                     wrapMode: TextEdit.Wrap
                     background: null
-                    objectName: "settings.dosi.memory"
+                    objectName: field.identifier
                     Accessible.id: objectName
-                    Accessible.name: qsTr("Memory")
-                    onTextChanged: root.memoryDraft = text
+                    Accessible.name: field.title
+                    onTextChanged: field.file.text = text
                 }
             }
         }
@@ -432,16 +343,27 @@ ColumnLayout {
             Layout.fillWidth: true
             Layout.leftMargin: 4
             Layout.rightMargin: 4
-            text: qsTr("%1/%2 lines · %3/%4 KB")
-                .arg(root.memoryLines)
-                .arg(root.maxMemoryLines)
-                .arg((root.memoryBytes / 1024).toFixed(1))
-                .arg(root.maxMemoryKB)
-            color: root.memoryOverLimit ? KodosiTheme.danger : KodosiTheme.inkFaint
+            visible: !!field.usage && field.loaded
+            text: field.usage ? qsTr("%1/%2 lines · %3/%4 KB")
+                .arg(field.usage.lines)
+                .arg(field.usage.maxLines)
+                .arg((field.usage.bytes / 1024).toFixed(1))
+                .arg(field.usage.maxBytes / 1024) : ""
+            color: field.usage && !field.usage.valid ? KodosiTheme.danger : KodosiTheme.inkFaint
             font.pixelSize: KodosiTheme.fontCaption
-            objectName: "settings.dosi.memory.usage"
+            objectName: field.identifier + ".usage"
+        }
+        PlainLabel {
+            Layout.fillWidth: true
+            visible: text.length > 0
+            text: field.file.message
+            color: KodosiTheme.danger
+            wrapMode: Text.WordWrap
         }
     }
+
+    FileEditor { file: Models.Dosi.instructions }
+    FileEditor { file: Models.Dosi.memory }
     ListGroup {
         Layout.fillWidth: true
         visible: Models.DesktopState.dosiOn
@@ -525,12 +447,5 @@ ColumnLayout {
             iconName: "check"
             tint: KodosiTheme.tileGreen
         }
-    }
-    PlainLabel {
-        Layout.fillWidth: true
-        visible: Models.DesktopState.dosiOn && text.length > 0
-        text: root.instructions.message || root.memoryDoc.message || ""
-        color: KodosiTheme.danger
-        wrapMode: Text.WordWrap
     }
 }

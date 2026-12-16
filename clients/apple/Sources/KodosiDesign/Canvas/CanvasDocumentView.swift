@@ -70,7 +70,6 @@ struct CanvasDocumentView: View {
     }
 }
 
-/// A `WebPage` attaches to one view at a time, so a second view of a file gets an uncached page.
 @MainActor
 public final class CanvasDocumentPages {
     private static let kept = Duration.seconds(300)
@@ -255,7 +254,6 @@ final class CanvasDocumentPage {
 
     func present() async {
         guard joined, !shown else { return }
-        // The editor joined in JavaScript, before WebKit presented the new document layer.
         try? await page.waitForCanvasDrawing()
         guard !Task.isCancelled, joined else { return }
         shown = true

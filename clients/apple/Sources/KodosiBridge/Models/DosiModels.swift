@@ -167,7 +167,11 @@ public struct DosiNotice: Decodable, Equatable, Sendable {
     public let text: String?
 }
 
-public struct DosiInstructions: Decodable, Equatable, Sendable {
+public struct DosiFile: Decodable, Equatable, Sendable {
+    public enum Kind: String, Sendable {
+        case instructions, memory
+    }
+
     public let text: String
     public let edited: Bool
 }

@@ -553,8 +553,6 @@ bool AgentLauncherModel::adoptTasks(const QJsonObject& result, qint64 requestedA
 {
     const auto rev = result.value(QStringLiteral("revision")).toInteger(-1);
     const auto entries = result.value(QStringLiteral("tasks")).toArray();
-    // Only a request made at the current revision can discover a restarted
-    // host. Drop delayed snapshots from before the latest change or restart.
     if (requestedAt != m_tasksRevision && (rev < m_tasksRevision || requestedAt > m_tasksRevision))
         return false;
     QStringList previouslyRunning;
@@ -687,7 +685,6 @@ void AgentLauncherModel::apply(const QJsonObject& event)
             adopt(result.value(QStringLiteral("choice")).toObject(), pending.asOf);
             auto agents = result.value(QStringLiteral("agents")).toArray().toVariantList();
             if (agents != m_agents) {
-                // An alias such as "default" can now point at another sign-in.
                 const auto before = usageSources(m_agents);
                 const auto after = usageSources(agents);
                 const bool sourcesChanged = before != after;

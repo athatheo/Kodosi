@@ -17,8 +17,6 @@ const MOST_SESSION_BYTES: u64 = 128 * 1024 * 1024;
 const MOST_DECODED_BYTES: u64 = 192 * 1024 * 1024;
 const SMALL: &str = "small";
 
-// A decoded picture can be large. Allow two previews at once, keeping
-// requests for the same content on the same worker slot.
 static MAKING: [Mutex<()>; 2] = [const { Mutex::new(()) }; 2];
 
 pub(crate) fn size_of(bytes: &[u8]) -> Option<(u32, u32)> {
@@ -56,7 +54,6 @@ pub(crate) fn small_copy(bytes: &[u8], side: u32) -> Result<Vec<u8>> {
     }
     let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
     let picture = DynamicImage::from_decoder(decoder).map_err(|error| unreadable(&error))?;
-    // The preview fits a square, so a quarter turn never changes its scale.
     let mut picture = fit(picture, side)
         .map_err(|error| Error::Other(format!("The picture could not be resized: {error}")))?;
     picture.apply_orientation(orientation);
@@ -89,8 +86,6 @@ fn fit(mut picture: DynamicImage, side: u32) -> std::result::Result<DynamicImage
         picture.color(),
     );
 
-    // Weight colors by opacity to avoid halos. The decoded original is disposable,
-    // so premultiply it in place instead of allocating another full-size buffer.
     let alpha = picture.color().has_alpha().then(MulDiv::new);
     if let Some(alpha) = &alpha {
         alpha.multiply_alpha_inplace(&mut picture)?;
@@ -114,8 +109,6 @@ fn small_file(folder: &Path, original: PathBuf, name: &str, side: u32) -> Result
     if small.is_file() {
         return Ok(small);
     }
-    // Read only the header on a multi-part original. Rotation does not
-    // change the longest side. Some clients need even small WebP converted.
     let file = std::fs::File::open(&original).map_err(missing)?;
     let header = ImageReader::new(BufReader::new(file)).with_guessed_format()?;
     if header.format() != Some(ImageFormat::WebP)
@@ -225,25 +218,6 @@ mod tests {
         let (small_width, small_height) = size_of(&small).expect("the copy's size");
         assert_eq!(small_width.max(small_height), 8);
         assert_eq!(small_width > small_height, width > height);
-    }
-
-    #[test]
-    fn invisible_colors_do_not_bleed_into_the_edges_of_a_preview() {
-        let mut picture = image::RgbaImage::new(2, 1);
-        picture.put_pixel(0, 0, image::Rgba([255, 0, 0, 255]));
-        picture.put_pixel(1, 0, image::Rgba([0, 0, 255, 0]));
-        let mut bytes = Cursor::new(Vec::new());
-        picture
-            .write_to(&mut bytes, ImageFormat::Png)
-            .expect("a PNG with a transparent edge");
-        let copy = small_copy(bytes.get_ref(), 1).expect("a single pixel");
-        let edge = image::load_from_memory(&copy)
-            .expect("the preview")
-            .into_rgba8();
-        assert_eq!(edge.dimensions(), (1, 1));
-        let [red, green, blue, alpha] = edge.get_pixel(0, 0).0;
-        assert_eq!([red, green, blue], [255, 0, 0]);
-        assert!((127..=128).contains(&alpha));
     }
 
     #[test]

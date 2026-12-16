@@ -1,31 +1,24 @@
 import Foundation
 
-public enum ListenSide: String, Sendable {
+package enum ListenSide: String, Sendable {
     case you, others
 }
 
-public struct ListenWord: Sendable, Equatable {
-    public var text: String
-    public var start: Double
-    public var end: Double
-    public var speaker: Int?
-
-    public init(text: String, start: Double, end: Double, speaker: Int? = nil) {
-        self.text = text
-        self.start = start
-        self.end = end
-        self.speaker = speaker
-    }
+package struct ListenWord: Sendable, Equatable {
+    package var text: String
+    package var start: Double
+    package var end: Double
+    package var speaker: Int?
 }
 
-public enum ListenEvent: Sendable {
+package enum ListenEvent: Sendable {
     case heard(side: ListenSide, words: [ListenWord], until: Double)
     case level(side: ListenSide, level: Double)
     case silent(side: ListenSide)
     case ended(any Error?)
 }
 
-public enum ListenFailure: Error, Sendable {
+package enum ListenFailure: Error, Sendable {
     case microphoneDenied
     case noMicrophone
     case noSound(OSStatus)

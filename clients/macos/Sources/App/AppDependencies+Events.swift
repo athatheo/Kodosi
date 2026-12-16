@@ -57,7 +57,6 @@ extension AppDependencies {
     }
 
     func receive(_ event: RuntimeEvent) throws {
-        // The notebook is of this computer, so its events come whatever the sign-in does.
         if event.type.hasPrefix("notes.") {
             notes.receive(event)
             return

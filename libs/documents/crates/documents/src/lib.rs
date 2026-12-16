@@ -58,8 +58,6 @@ struct Shared {
     formats: Formats,
     memory: Arc<Memory>,
     open: Mutex<HashMap<PathBuf, Slot>>,
-    // Joining an existing document need not wait on a different file's parser.
-    // Shutdown waits for all joins, including paths still being resolved.
     lifecycle: Arc<tokio::sync::RwLock<()>>,
     next_pipe: AtomicU64,
 }
@@ -100,15 +98,12 @@ impl Documents {
             if let Some(pipe) = worker.connect(id, viewer.clone()).await {
                 return Ok(pipe);
             }
-            // An idle timeout or removal won the race with Connect. Wait
-            // for the old writer to release this path before opening it again.
             worker.join().await;
             *slot = None;
         }
 
         let folder = self.shared.state.join(name_of(&path));
         let memory = Arc::clone(&self.shared.memory);
-        // A cancelled opener must leave the writer visible to shutdown.
         let (_joining, slot) = tokio::task::spawn_blocking(move || {
             *slot = Some(task::start(path, folder, format, memory)?);
             Ok::<_, OpenError>((joining, slot))
@@ -125,8 +120,6 @@ impl Documents {
         if let Some(slot) = open.get(path) {
             return Ok(Arc::clone(slot));
         }
-        // Count pending parsers toward the same open-document limit. A
-        // caller on its way to lock a slot already holds a strong reference.
         open.retain(|_, slot| {
             Arc::get_mut(slot).is_none_or(|slot| {
                 slot.get_mut()
@@ -200,7 +193,6 @@ impl Worker {
             })
             .await
             .ok()?;
-        // Build the pipe before waiting so cancellation queues Left too.
         let pipe = Pipe {
             id,
             commands: self.commands.clone(),

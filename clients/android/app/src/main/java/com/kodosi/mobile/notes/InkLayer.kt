@@ -70,7 +70,6 @@ internal class InkLayer(context: Context, private val web: WebView, private val 
 
     init {
         (web.parent as? ViewGroup)?.removeView(web)
-        // The keyboard's handwriting region can overlap the ink above and below an editable line.
         if (page.onyx) web.isAutoHandwritingEnabled = false
         addView(web, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     }
@@ -122,7 +121,6 @@ internal class InkLayer(context: Context, private val web: WebView, private val 
     }
 
     fun updatePrediction() {
-        // Predicted strokes can leave ghosts on e-paper.
         predictor = if (shapes == null || handwriting) {
             null
         } else {
@@ -196,7 +194,6 @@ internal class InkLayer(context: Context, private val web: WebView, private val 
         val index = event.actionIndex
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                // Android can start a new gesture without delivering the previous up.
                 cancelPen()
                 gesture = when {
                     !active && pencil(event, 0) -> Dropped
@@ -236,7 +233,6 @@ internal class InkLayer(context: Context, private val web: WebView, private val 
             if (!kept) {
                 BooxPen.repair(this, panel, erased)
             } else if (number == dried + 1 && !BooxPen.needsRepaint(this)) {
-                // The panel already shows this stroke. Don't replace it with a WebView frame on lift.
                 dry(number)
                 return
             }
@@ -306,7 +302,6 @@ internal class InkLayer(context: Context, private val web: WebView, private val 
         val samples = PenSamples(spec, pointer)
         samples.record(event)
         page.penDown(event.getX(index) / ink.scale, event.getY(index) / ink.scale)
-        // requestUnbufferedDispatch takes effect only on a gesture's first touch or on a move.
         return Pen(shape, samples, unbuffered = event.actionMasked == MotionEvent.ACTION_DOWN)
     }
 

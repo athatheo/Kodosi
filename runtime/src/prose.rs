@@ -120,8 +120,6 @@ pub fn blocks(text: &str, folder: Option<&str>, shown: &[&str]) -> Vec<Block> {
     read_blocks(&newlines(text), folder, shown, 0, usize::MAX).0
 }
 
-/// Reads a text that still grows. More text cannot change the first `settled` blocks, so the next
-/// reading can start at byte `from` with `drawn`, and all readings together draw no more than one.
 pub fn written(text: &str, folder: Option<&str>, shown: &[&str], drawn: usize) -> Written {
     let read = newlines(text);
     let lines = read.rfind('\n').map_or(0, |end| end + 1);
@@ -1441,7 +1439,6 @@ mod tests {
         for text in ["x\n\n".repeat(5_000), "- x\n\n# y\n\n".repeat(2_000)] {
             assert!(grown(&text, 4_001).len() <= MOST_BLOCKS);
         }
-        // Crossing MOST_TABLE_CELLS on an incomplete trailing line must never yield settled > blocks.len().
         let mut crossing = String::from(
             "| a |\n|---|\n| 1 |\n---\n\n| b |\n|---|\n| 2 |\n---\n\n| c1 | c2 | c3 | c4 |\n|---|---|---|---|",
         );

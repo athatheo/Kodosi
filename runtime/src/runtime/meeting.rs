@@ -76,7 +76,6 @@ impl Runtime {
                 return Ok(());
             }
             Command::MeetingReply { ticket, report, .. } => {
-                // Only the app that received this particular control can complete it.
                 if self
                     .answers()
                     .get(ticket)

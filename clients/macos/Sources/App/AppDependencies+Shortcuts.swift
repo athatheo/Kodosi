@@ -21,7 +21,6 @@ extension AppDependencies {
         let inNotes = place == .notes
         guard chord.key != "↩" || !(inNotes || window.firstResponder is NSText) else { return false }
         guard canPerform(action) else {
-            // Unhandled Minimize keys would reach the menus' Close item and close the window.
             return action.actsOnStage && (inNotes || workbench.stageTakesKeys && workbench.section != .sessions)
         }
         DispatchQueue.main.async { self.perform(action, number: number) }

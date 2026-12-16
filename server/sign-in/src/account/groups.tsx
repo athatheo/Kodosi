@@ -24,7 +24,7 @@ import {
 import { Shell } from "../frame/shell";
 import { BrandMark } from "../parts/brands";
 import { cn } from "../parts/cn";
-import { ActionRow, ItemRow, RowAction, RowIcon, rule } from "../parts/rows";
+import { ActionRow, composingKey, ItemRow, RowAction, RowIcon, rule } from "../parts/rows";
 import { Note, quietLink } from "../parts/text";
 import { IconTile, type Tint } from "../parts/tile";
 import {
@@ -605,8 +605,7 @@ function DetailRow({
             if (document.hasFocus()) onLeave();
           }}
           onKeyDown={(event) => {
-            // oxlint-disable-next-line typescript/no-deprecated -- Safari reports keyCode 229 instead of isComposing when confirming an IME entry
-            if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+            if (composingKey(event)) return;
             if (event.key === "Enter") event.currentTarget.blur();
             if (event.key === "Escape") onCancel();
           }}

@@ -23,8 +23,6 @@ final class VideoPlayer: VideoDisplay, @unchecked Sendable {
         #if os(macOS)
             layer.displaySyncEnabled = false
         #endif
-        // Build the shared pipeline while the first frame arrives and decodes.
-        // On this queue the first draw then picks up the most recent picture.
         drawing.async { _ = VideoGPU.shared }
     }
 
@@ -66,8 +64,6 @@ final class VideoPlayer: VideoDisplay, @unchecked Sendable {
     }
 
     func still() -> VideoStill? {
-        // Keep one read-only frame across a switch. The canvas releases it
-        // on the next live frame or under memory pressure.
         pictures.withLock { $0.newest ?? $0.shown }
     }
 
@@ -111,8 +107,6 @@ final class VideoPlayer: VideoDisplay, @unchecked Sendable {
     }
 
     private func draw() {
-        // Loading the pipeline or waiting for a drawable can take a frame.
-        // Keep accepting newer pictures and placement changes in the meantime.
         var resized = false
         if let gpu = VideoGPU.shared, let drawable = layer.nextDrawable() {
             let target = CGSize(width: drawable.texture.width, height: drawable.texture.height)
@@ -164,8 +158,6 @@ struct VideoPictures {
         return draw != .requested && draw != .retrying
     }
 
-    /// Only a static page has to wait for a missing drawable. New content
-    /// or a resize can start immediately and invalidate the delayed attempt.
     mutating func missed() -> UInt64? {
         guard draw == .requested else {
             draw = .idle
@@ -183,7 +175,6 @@ struct VideoPictures {
     }
 
     mutating func take(for target: CGSize) -> VideoStill? {
-        // A resize during nextDrawable can leave us with the previous size.
         guard draw != .idle, size == target, let picture = newest ?? shown else { return nil }
         draw = .idle
         newest = nil

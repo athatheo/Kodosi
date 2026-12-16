@@ -35,7 +35,6 @@ async fn a_late_address_from_the_old_network_cannot_replace_the_current_one() {
     let request = async |ip: Ipv4Addr| {
         let mut answer = [0; 32];
         let (_, from) = server.recv_from(&mut answer).await.unwrap();
-        // Binding success with one XOR-MAPPED-ADDRESS attribute.
         answer[..4].copy_from_slice(&[1, 1, 0, 12]);
         answer[20..26].copy_from_slice(&[0, 32, 0, 8, 0, 1]);
         answer[26..28].copy_from_slice(&(from.port() ^ 0x2112).to_be_bytes());
@@ -90,7 +89,6 @@ async fn a_viewer_reaches_the_host_that_expects_it_and_each_route_gets_its_own_l
     let (host, viewer) = (peers_of(&host_keys), peers_of(&viewer_keys));
     let address = on_this_computer(&host).await;
     let socket = viewer.bind().await.unwrap();
-    // The second lane has no dial candidates. It can only use the first connection.
     for candidates in [address, Vec::new()] {
         let pipe = Uuid::now_v7();
         let cancelled = host.expect(viewer_keys.signing_public(), pipe);

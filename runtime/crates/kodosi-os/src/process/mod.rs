@@ -40,7 +40,6 @@ impl Identity {
         let birth = imp::birth;
         #[cfg(windows)]
         let birth = {
-            // Take one process snapshot for the entire walk, never for a window or liveness check.
             let Some(parents) = imp::parents() else {
                 return false;
             };

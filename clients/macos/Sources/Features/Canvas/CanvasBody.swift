@@ -68,7 +68,6 @@ struct CanvasBody: View, Animatable {
     }
 }
 
-/// One shape casts the shadow, so that no compositing pass covers the layers of the stage.
 private nonisolated struct Silhouette: Shape {
     let lobes: Lobes
     let tab: CGRect?

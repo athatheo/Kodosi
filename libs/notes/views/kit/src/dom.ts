@@ -26,8 +26,6 @@ const ICONS = {
 
 export type IconName = keyof typeof ICONS;
 
-// A gesture owns one pointer. Dropping a preview never commits an edit, even
-// when the window disappears without a final pointer event.
 export function trackPointer(
   element: Element,
   down: PointerEvent,
@@ -129,7 +127,6 @@ export function pickerHeading(menu: HTMLElement): HTMLElement {
   return row;
 }
 
-// An element that moves loses the focus, so the children that are in place stay there.
 export function arrange(parent: Element, children: readonly Node[]): void {
   const kept = new Set<Node>(children);
   let at = parent.firstChild;
@@ -151,7 +148,6 @@ export function composingKey(event: KeyboardEvent): boolean {
   return event.isComposing || event.keyCode === 229;
 }
 
-/** Follow the order on screen without activating a button as focus moves. */
 export function moveFocus(
   event: KeyboardEvent,
   root: HTMLElement,

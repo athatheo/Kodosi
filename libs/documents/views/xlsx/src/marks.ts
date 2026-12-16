@@ -6,8 +6,6 @@ type Pane = Pick<
 >;
 type Bounds = Pick<DOMRect, "left" | "top" | "right" | "bottom">;
 
-// Cell coordinates are in the unscaled sheet. A selection can span all four
-// panes, but each pane scrolls independently. Join only the visible pieces.
 export function visibleMark(range: Bounds, panes: readonly Pane[], zoom: number): Bounds | null {
   let left = Infinity;
   let top = Infinity;

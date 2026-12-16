@@ -56,7 +56,6 @@ class DosiTalkService : Service() {
             Log.w(TAG, "A talk with Dosi cannot go on off the screen.", error)
             talks = false
         }
-        // Android ends an app whose service stops before it showed its notification.
         if (!talks) stopSelf()
         return START_NOT_STICKY
     }
@@ -113,7 +112,6 @@ class DosiTalkService : Service() {
         private var running: DosiTalkService? = null
 
         fun ensureChannel(context: Context) {
-            // Android shows a notification on a locked screen only from a channel that is not silent by its importance.
             val channel = NotificationChannel(
                 CHANNEL,
                 context.getString(R.string.dosi_talk_notification),
@@ -125,7 +123,6 @@ class DosiTalkService : Service() {
             context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
 
-        // Android lets an app start a microphone service only while the app is on the screen.
         fun start(context: Context) {
             if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                 talks = false

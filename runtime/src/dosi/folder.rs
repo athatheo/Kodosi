@@ -37,7 +37,6 @@ const READY_SKILLS: &[(&str, &str)] = &[
 const MAX_SKILLS: usize = 60;
 const MAX_HEADER_BYTES: u64 = 64 * 1024;
 const MAX_DESCRIPTION_BYTES: usize = 240;
-// Leave room for built-in instructions and the rest of the Windows command line.
 const MAX_INLINE_SECTION_BYTES: usize = 8 * 1024;
 const MAX_SYSTEM_PROMPT_BYTES: usize = 24 * 1024;
 
@@ -79,7 +78,6 @@ fn description(path: &Path) -> Option<String> {
         description: String,
     }
     let file = std::fs::File::open(path).ok()?;
-    // Read one extra byte so a truncated line cannot pass for a closing delimiter at EOF.
     let mut reader = BufReader::with_capacity(1024, file).take(MAX_HEADER_BYTES + 1);
     let mut header = String::new();
     reader.read_line(&mut header).ok()?;

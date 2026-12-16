@@ -40,7 +40,6 @@ public struct ProseBlock: Equatable, Sendable {
         } ?? []
     }
 
-    /// Resume at the UTF-8 offset and drawing count supplied by the last reading.
     public static func written(_ text: String, from: Int, folder: String?, shown: [String], drawn: Int) -> ProseWritten {
         let folder = Array((folder ?? "").utf8)
         let shown = Array(shown.joined(separator: "\n").utf8)

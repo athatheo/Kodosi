@@ -52,8 +52,6 @@ public:
 
     void stage(const QImage& picture, QRect changed)
     {
-        // Qt can skip drawing a covered item. The latest image contains
-        // everything that changed since the last successful upload.
         m_picture = picture;
         m_changed |= changed;
     }
@@ -185,8 +183,6 @@ QRect BrowserSurface::read(QImage& picture)
         if (start < end && end <= m_size.height())
             changed = QRect(0, start, m_size.width(), end - start);
     }
-    // Validate a small patch before touching the last good picture. For a
-    // large change or a picture still in use, one fresh copy costs less.
     const bool patch = changed.height() * 2 < m_size.height() && picture.isDetached();
     const auto frame = QImage(pixels, m_size.width(), m_size.height(), stride, QImage::Format_ARGB32_Premultiplied);
     auto copy = patch ? frame.copy(changed) : frame.copy();

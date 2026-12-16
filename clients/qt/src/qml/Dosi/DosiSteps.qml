@@ -353,7 +353,6 @@ Column {
             }
         }
 
-        // Decisions well
         Item {
             visible: root.decisionsOpen && root.decisions.length > 0
             width: parent.width

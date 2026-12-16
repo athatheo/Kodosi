@@ -295,7 +295,6 @@ async fn a_browser_opened_during_a_route_change_offers_only_the_current_media_fl
         let (route, link) = watch::channel(lanes.host.media());
         stream.link = link;
         if direct {
-            // A new link became available before the open was handled.
             stream.link.mark_changed();
         }
         let pipe = Uuid::now_v7();
@@ -309,7 +308,6 @@ async fn a_browser_opened_during_a_route_change_offers_only_the_current_media_fl
             .unwrap();
         let (_input, _frames) = answer_pipe(&mut commands).await;
         if !direct {
-            // The direct link failed after opening, before its offer was sent.
             assert!(matches!(
                 stream.pipes.queued.front(),
                 Some(Frame::MediaOffer { .. })
@@ -482,8 +480,6 @@ async fn typing_reaches_the_terminal_while_a_snapshot_or_output_is_stuck_in_the_
             });
         }
 
-        // Leave room for the first TLS message of a large output frame. A
-        // checkpoint must block before its first byte. The return path is open.
         let held = writer
             .reserve_many(writer.capacity() - usize::from(!checkpoint))
             .await

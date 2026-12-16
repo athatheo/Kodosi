@@ -142,8 +142,6 @@ impl Runtime {
         }
     }
 
-    // The timer may grant a quiet restart. Activity revokes it immediately,
-    // including work that starts and finishes between two timer ticks.
     pub(super) fn postpone_restart(&mut self) {
         self.restart.quiet_since = None;
         if let Some((true, stops)) = self.restart.told {

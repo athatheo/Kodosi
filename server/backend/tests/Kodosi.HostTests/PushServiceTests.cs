@@ -85,9 +85,9 @@ public sealed class PushServiceTests
             Assert.Equal(("alert", priority), (alert.Headers["apns-push-type"], alert.Headers["apns-priority"]));
             Assert.Equal((now + 3600).ToString(System.Globalization.CultureInfo.InvariantCulture), alert.Headers["apns-expiration"]);
         }
-        Assert.All(new[] { blocked, done, failed }, alert => Assert.Equal(SessionId.ToString(), alert.Headers["apns-collapse-id"]));
+        Assert.All([blocked, done, failed], alert => Assert.Equal(SessionId.ToString(), alert.Headers["apns-collapse-id"]));
         Assert.Equal(("background", "5", "0"), (background.Headers["apns-push-type"], background.Headers["apns-priority"], background.Headers["apns-expiration"]));
-        Assert.All(new[] { background, cleared }, sent => Assert.False(sent.Headers.ContainsKey("apns-collapse-id")));
+        Assert.All([background, cleared], sent => Assert.False(sent.Headers.ContainsKey("apns-collapse-id")));
         Assert.Equal(
             """{"aps":{"alert":{"loc-key":"%@ asks for permission","loc-args":["Claude Code"]},"sound":"default","mutable-content":1,"interruption-level":"active","relevance-score":1.0,"badge":2},"kodosi":{"terminal":"0196d0a1-8f3e-7c2a-9b4d-5e6f7a8b9c0d","agent":"claude","state":"blocked","kind":"permission","pushed":["0196d0a1-8f3e-7c2a-9b4d-5e6f7a8b9c0d","0196d0a1-8f3e-7c2a-9b4d-5e6f7a8b9c0e"]}}""",
             blocked.Body);

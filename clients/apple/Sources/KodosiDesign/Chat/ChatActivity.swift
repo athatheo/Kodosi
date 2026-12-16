@@ -203,7 +203,6 @@ private extension ChatTool {
     }
 }
 
-/// Remember the item even when older matches arrive or several tools share a row.
 struct ChatFindSelection: Equatable {
     let query: String
     let index: Int

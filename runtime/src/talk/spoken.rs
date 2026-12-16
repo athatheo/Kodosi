@@ -98,7 +98,6 @@ fn line(sentence: &Sentence) -> Option<Line> {
         .then_some(Line { written, said })
 }
 
-/// A fence can arrive split between two parts of the text.
 #[derive(Debug, Default)]
 struct Fences {
     inside: bool,

@@ -91,8 +91,6 @@ class TerminalFrame internal constructor(
     }
 }
 
-// A row that did not change keeps its cells from the frame before, and a row that changed takes the cells of a row that
-// only older frames held, so a frame stays whole until the read after the next one.
 internal class TerminalFrames {
     private val free = ArrayList<TerminalFrame.Line>()
     private var version = 0L
@@ -100,7 +98,6 @@ internal class TerminalFrames {
     private val glyphs = arrayOfNulls<String>(GLYPHS)
     private val bytes = ByteArray(255)
 
-    // Returns null when the buffer leaves out a row that the frame before does not have.
     fun read(buffer: ByteBuffer, previous: TerminalFrame?, images: List<TerminalImage>): TerminalFrame? {
         val cols = buffer.getShort(0).toInt() and 0xFFFF
         val rows = buffer.getShort(2).toInt() and 0xFFFF
@@ -174,7 +171,6 @@ internal class TerminalFrames {
         return at
     }
 
-    // Terminals repeat a few glyphs beyond ASCII, such as box drawing, so those keep one string each.
     private fun text(buffer: ByteBuffer, at: Int, length: Int): String {
         val lead = buffer.get(at).toInt() and 0xFF
         if (lead < 0x80 && length == 1) return ascii[lead]

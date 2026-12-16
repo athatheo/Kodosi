@@ -365,7 +365,6 @@ struct Phone {
 
 impl Phone {
     fn new(server: &Arc<Mutex<Server>>, user: Uuid) -> Self {
-        // Match the mobile runtime's resolved data root, including macOS /var.
         let parent = kodosi_os::fs::canonicalize(&std::env::temp_dir()).unwrap();
         let root = tempfile::tempdir_in(parent).unwrap();
         let (viewer, _) = Viewer::load(root.path());

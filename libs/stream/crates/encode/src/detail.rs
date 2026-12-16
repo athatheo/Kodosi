@@ -215,8 +215,6 @@ impl Layer {
         };
         let mut state = worker.shared.lock();
         state.compare(pixels, size, width * 4, region, changed);
-        // The encoder and the PNG worker read one immutable capture. Whichever
-        // releases the previous picture last can recycle its allocation.
         let previous = std::mem::replace(&mut state.pixels, Arc::clone(pixels));
         let ticket = Ticket {
             shared: Arc::downgrade(&worker.shared),
@@ -315,8 +313,6 @@ fn read_surface<T>(
     }
 }
 
-// A capture may be replaced in the encoder queue. Only the callback for
-// the actual submitted picture may publish its original-color pixels.
 pub(crate) fn emit(ticket: Option<&Ticket>, output: &dyn Output, mut frame: Encoded) -> bool {
     let Some((shared, stamp)) = ticket.and_then(|t| Some((t.shared.upgrade()?, t.stamp))) else {
         return output.frame(frame);
@@ -326,7 +322,6 @@ pub(crate) fn emit(ticket: Option<&Ticket>, output: &dyn Output, mut frame: Enco
     state.codec = frame.codec;
     frame.detail = state.describe(stamp, frame.kind, now);
     let described = frame.detail.is_some();
-    // No tile may overtake the picture that clears its blocks.
     state.shown = None;
     state.charge(frame.payload_len(), now);
     drop(state);
@@ -344,7 +339,6 @@ fn precedes(earlier: u32, later: u32) -> bool {
 
 #[derive(Default, Clone, Copy)]
 struct Block {
-    // The capture whose picture still has to clear the tile that viewers show.
     clear: Option<u32>,
     due: Option<Instant>,
     moving: bool,
@@ -366,8 +360,6 @@ impl Block {
 
     fn ready_at(&self, quiet: Option<Instant>) -> Option<Instant> {
         let due = self.due.filter(|_| self.clear.is_none())?;
-        // Do not encode a shower of tiny tiles in a video. When movement
-        // stops, all its blocks can be restored together at normal speed.
         Some(
             if self.moving
                 && !self.edit
@@ -399,9 +391,7 @@ impl Rect {
 
 struct State {
     stamp: u32,
-    // The first capture with the present size and region.
     since: u32,
-    // The last picture that left the encoder. A tile shows up on top of it.
     shown: Option<u32>,
     size: [u16; 2],
     region: Option<Region>,
@@ -474,9 +464,6 @@ impl State {
 
     #[cfg(target_os = "macos")]
     fn track(&mut self, mask: &[u32], changed: f64, now: Instant) {
-        // A Mac window can change its color rounding by one level across
-        // hundreds of glyphs and change back a second later. Keep the
-        // corrected pixels until we can check that these changes persisted.
         let faint = mask.iter().filter(|&&level| level == 1).count();
         let visible = mask.iter().filter(|&&level| level > 1).count();
         let starting = self.rounding.is_none();
@@ -506,7 +493,6 @@ impl State {
             }
             if let Some(rounding) = &mut self.rounding {
                 let shifts = &mut rounding.pending[i];
-                // Only defer the initial shift and its possible reversal, not a fade.
                 if level == 1 && (*shifts == 1 || (starting && block.due.is_none())) {
                     *shifts += 1;
                     continue;
@@ -601,8 +587,6 @@ impl State {
         let row = usize::from(size[0]) * 4;
         let now = Instant::now();
         let due = now + if changed < 0.02 { EDIT } else { SETTLE };
-        // Compare the actual source, not a screen-space damage estimate.
-        // A caret and a movie can change together without dirtying the text between them.
         let mut changes = 0;
         for (y, (old, new)) in self
             .pixels
@@ -635,8 +619,6 @@ impl State {
 
     #[cfg(target_os = "linux")]
     fn refine(&mut self, limit: usize, now: Instant) -> Vec<[u16; 4]> {
-        // Improve still text inside the video while its exact pixels are
-        // waiting for bandwidth. Never spend a whole frame on refinement.
         let mut areas = Vec::new();
         if self
             .last_motion
@@ -693,8 +675,6 @@ impl State {
                 while let Some(start) = row[x..].iter().position(|b| b.clear.is_some()) {
                     x += start;
                     let width = row[x..].iter().take_while(|b| b.clear.is_some()).count();
-                    // Capture can run ahead of an asynchronous encoder. Clear
-                    // the union of edits now and again with their own picture.
                     for b in &mut row[x..x + width] {
                         b.clear = b.clear.filter(|&edit| !precedes(edit, stamp));
                     }
@@ -775,8 +755,6 @@ impl State {
                 return Ok(self.area(i, now, quiet));
             } else if waiting.is_none() {
                 let area = self.area(i, now, quiet);
-                // Let isolated blocks join a larger patch, but never require a
-                // neighboring animation to stop before a still label can settle.
                 if area.width * area.height < 8
                     && let Some(at) = quiet.map(|at| at.min(due + MOVING)).filter(|at| *at > now)
                 {
@@ -843,8 +821,6 @@ fn png(bgra: &[u8], w: u16, h: u16) -> Option<Vec<u8>> {
     let mut encoder = png::Encoder::new(&mut data, w.into(), h.into());
     encoder.set_color(png::ColorType::Rgb);
     encoder.set_depth(png::BitDepth::Eight);
-    // Deflate's dictionary preserves runs of repeated glyphs across rows.
-    // The fast Huffman-only mode can send even a solid background verbatim.
     encoder.set_deflate_compression(png::DeflateCompression::Level(3));
     encoder.set_filter(png::Filter::NoFilter);
     encoder.write_header().ok()?.write_image_data(&rgb).ok()?;
@@ -1048,9 +1024,6 @@ fn work(shared: &Shared, output: &dyn Output) {
             }
         };
         let size = state.size;
-        // Limit a burst to about one video frame of wire time, and to a part
-        // of one beside motion. Compression runs without the capture lock and
-        // never blocks a new submission.
         let moving = state
             .last_motion
             .is_some_and(|at| now.saturating_duration_since(at) < SETTLE);
@@ -1065,7 +1038,6 @@ fn work(shared: &Shared, output: &dyn Output) {
         let mut rect = area.pixels(size);
         let mut data = png(&pixels, rect[2], rect[3]);
         if pixels.len() > 32_768 && data.as_ref().is_some_and(|p| p.len() > pixels.len() / 2) {
-            // Leave high-entropy content such as a photograph to the video.
             data = None;
         }
         while data.as_ref().is_some_and(|p| p.len() > budget) && (area.width > 1 || area.height > 1)
@@ -1105,7 +1077,6 @@ fn work(shared: &Shared, output: &dyn Output) {
                 start..start + area.width
             })
         };
-        // A different part of the picture can keep moving during compression.
         if rows().any(|row| {
             state.blocks[row]
                 .iter()
@@ -1116,8 +1087,6 @@ fn work(shared: &Shared, output: &dyn Output) {
         let tile = data
             .filter(|bytes| bytes.len() + state.spent <= MAX_REFRESH)
             .and_then(|png| Update::tile(stamp, size, rect, &png));
-        // While output is unlocked, a capture must invalidate this tile even
-        // if the callback has not yet reported whether it accepted it.
         for row in rows() {
             state.blocks[row].fill(Block::default());
         }

@@ -3,7 +3,6 @@ using Kodosi.Accounts;
 
 namespace Kodosi.Friends;
 
-// Reports only go to the log and look up no user, so they cannot enumerate usernames.
 internal static partial class Reports
 {
     public const int NoteBytes = 1000;

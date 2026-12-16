@@ -71,7 +71,6 @@ export async function inkImage(
           started = performance.now();
         }
       }
-      // The highlighters blend as a group, not once per crossing.
       if (tool === "marker" && colors.size) fill(1 - Number(getComputedStyle(swatch).opacity));
     }
     return await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));

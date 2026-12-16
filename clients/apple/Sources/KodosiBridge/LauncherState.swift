@@ -12,7 +12,6 @@ public final class LauncherState {
             let before = oldValue?.usageSources ?? [:]
             let after = catalog?.usageSources ?? [:]
             guard before != after else { return }
-            // An alias such as "default" can now point at another sign-in.
             usage = usage.filter { after[$0.key] != nil && after[$0.key] == before[$0.key] }
             usageRead = false
             readingUsage = false
@@ -252,8 +251,6 @@ public final class LauncherState {
 
     @discardableResult
     private func adoptTasks(_ reply: AgentTasksReply, requestedAt revision: UInt64?) -> Bool {
-        // The host counts from zero on each start. A lower snapshot is authoritative
-        // only if no other reply advanced or restarted the watch in the meantime.
         if let current = tasksRevision, revision != current, reply.revision < current || (revision ?? 0) > current {
             return false
         }

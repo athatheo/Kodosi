@@ -44,8 +44,6 @@ pub(super) fn copilot(
         Err(error) => return Err(format!("Copilot history unavailable: {error}")),
     };
 
-    // Read the cursor and its page from one snapshot. Use the same effective
-    // timestamp in both views, including sessions that have never been updated.
     let directory = directory.map(Path::to_string_lossy);
     let transaction = connection
         .transaction()
@@ -62,8 +60,6 @@ pub(super) fn copilot(
         .transpose()
         .map_err(|_| "History changed; reload the list")?;
 
-    // Keep summaries out of the sort. A page can be tiny even when the index
-    // has thousands of long titles and references to deleted transcripts.
     let without_rowid = transaction
         .query_row(
             "SELECT wr FROM pragma_table_list('sessions') WHERE schema = 'main'",
@@ -71,8 +67,6 @@ pub(super) fn copilot(
             |row| row.get::<_, bool>(0),
         )
         .map_err(|error| error.to_string())?;
-    // Row IDs stay within this snapshot. Fall back to the session ID when
-    // the table has no row IDs.
     let key = if without_rowid { "id" } else { "_rowid_" };
     let mut candidates = transaction
         .prepare(&format!(
@@ -105,7 +99,6 @@ pub(super) fn copilot(
         ))
         .map_err(|error| error.to_string())?;
 
-    // Only a readable transcript counts as lookahead for the next page.
     let mut page = Page::new(budget);
     for (index, row) in rows.enumerate() {
         if index >= storage::MAX_DIRECTORY_ENTRIES {

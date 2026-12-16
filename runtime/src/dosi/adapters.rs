@@ -712,7 +712,6 @@ impl Copilot {
                 .and_then(Value::as_str)
                 .unwrap_or("Copilot CLI failed to start a session.");
             let lower = message.to_ascii_lowercase();
-            // Models that do not support reasoningEffort reject session.create/resume when it is set.
             if self.setup_sent_effort && lower.contains("reasoning effort") {
                 if let Some(params) = self.setup_params.as_object_mut() {
                     params.remove("reasoningEffort");
@@ -777,7 +776,6 @@ impl Copilot {
         }
         let data = event.get("data").unwrap_or(&Value::Null);
         let kind = event.get("type").and_then(Value::as_str);
-        // Copilot can stream candidates from several models before it selects a reply.
         if matches!(
             kind,
             Some("assistant.message_delta" | "assistant.reasoning_delta" | "assistant.reasoning")
@@ -786,7 +784,6 @@ impl Copilot {
         {
             return Vec::new();
         }
-        // The message and public summary ID spaces can overlap.
         let field = |key: &str| data[key].as_str().unwrap_or_default();
         match kind {
             Some("assistant.message_delta" | "assistant.message") => {

@@ -24,7 +24,6 @@ private val SILENCE = ByteArray(Ffi.TALK_MICROPHONE_RATE / 2 * Short.SIZE_BYTES)
 
 private const val UNREAD_BYTES = Ffi.TALK_MICROPHONE_RATE * Short.SIZE_BYTES * 2
 
-// The recognizer loses words that come just after a session's start, as the next sentence does.
 internal class DosiTalkWords(
     context: Context,
     private val words: (done: String, pending: String, from: Double, to: Double, settled: Boolean) -> Unit,
@@ -57,7 +56,6 @@ internal class DosiTalkWords(
             unread = if (written == count) 0 else unread + count - written
         }
 
-        // Without silence after the sound, the recognizer loses a last short word.
         fun end(at: Double) {
             to = at
             write(SILENCE, SILENCE.size)
@@ -132,7 +130,6 @@ internal class DosiTalkWords(
     }
 
     fun tick(now: Long) {
-        // Not every recognizer takes its sound from an app, and one that does not fills the feed.
         if (synchronized(feeds) { feeds.lastOrNull()?.unread ?: 0 } >= UNREAD_BYTES) {
             Log.w(TAG, "The recognizer of a talk with Dosi does not take the microphone's sound.")
             stop()
@@ -156,7 +153,6 @@ internal class DosiTalkWords(
 
     private fun ended(settledWords: String?) {
         val feed = synchronized(feeds) {
-            // A second end of one session must not end the feed of the next.
             val feed = heard ?: return
             heard = null
             if (feed.to == null) {

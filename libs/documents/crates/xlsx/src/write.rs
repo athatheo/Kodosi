@@ -799,7 +799,6 @@ fn workbook_edits(
             if name.value() == sheet.name {
                 entries.push_str(&xml[range.clone()]);
             } else {
-                // The original may use single quotes, whitespace or entity references.
                 let value = name.range_value();
                 entries.push_str(&xml[range.start..value.start]);
                 entries.push_str(&escape(&sheet.name).replace('\'', "&apos;"));
@@ -964,7 +963,7 @@ fn recalculation_edit(
     Ok(())
 }
 
-fn font_xml(look: &Look) -> String {
+fn font_xml(look: &Look, (font, size): (&str, f64)) -> String {
     let mut xml = String::from("<font>");
     if look.bold {
         xml.push_str("<b/>");
@@ -978,14 +977,14 @@ fn font_xml(look: &Look) -> String {
     if look.underline {
         xml.push_str("<u/>");
     }
-    let _ = write!(xml, r#"<sz val="{}"/>"#, look.size.unwrap_or(11.0));
+    let _ = write!(xml, r#"<sz val="{}"/>"#, look.size.unwrap_or(size));
     if let Some(color) = &look.color {
         let _ = write!(xml, r#"<color rgb="FF{}"/>"#, escape(color));
     }
     let _ = write!(
         xml,
         r#"<name val="{}"/></font>"#,
-        escape(look.font.as_deref().unwrap_or("Calibri"))
+        escape(look.font.as_deref().unwrap_or(font))
     );
     xml
 }
@@ -1081,8 +1080,9 @@ fn add_looks(model: &Model, package: &mut Package<'_>, parts: &mut Parts) -> Res
     let mut fonts_added = String::new();
     let mut fills_added = String::new();
     let mut cells_added = String::new();
+    let default_font = model.default_font();
     for look in new_looks {
-        fonts_added.push_str(&font_xml(look));
+        fonts_added.push_str(&font_xml(look, default_font));
         fonts += 1;
         let fill = look.fill.as_ref().map_or(0, |fill| {
             let _ = write!(

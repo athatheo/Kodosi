@@ -22,7 +22,6 @@ struct Note {
 
 const LOW: f32 = 587.33;
 const HIGH: f32 = 880.0;
-/// A note that starts at once clicks.
 const RISE: f32 = 6.0;
 
 const fn note(pitch: f32, at: usize, rings: usize, loud: f32) -> Note {

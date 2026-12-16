@@ -15,8 +15,6 @@ use crate::network::untrusted;
 use crate::text::Text;
 
 const ACKNOWLEDGE_BYTES: u64 = 4 * 1024;
-// Coalesce small writes but settle a quiet tail promptly so recovery can
-// start as soon as the sender's in-flight count reaches zero.
 const ACKNOWLEDGE_DELAY: Duration = Duration::from_millis(20);
 const UNCONFIRMED_INPUT: u64 = 64 * 1024;
 const PROGRESS_SPACING: Duration = Duration::from_millis(100);
@@ -368,7 +366,6 @@ impl ViewerPipe {
                     };
                 }
             }
-            // The offer can arrive before the notification for its lane.
             (Video::Playing { media, .. }, Some(current)) if media.same(current) => {}
             (Video::Playing { .. }, _) => self.video = Video::Idle,
             _ => {}
@@ -454,7 +451,6 @@ impl<T: Transport> Viewer<T> {
         }
     }
 
-    /// A 404 counts as closed because session teardown can race ahead of the close reply.
     fn settle(&mut self, error: &Error) {
         if !self.ended && !matches!(error, Error::Backend { status: 404, .. }) {
             return;
@@ -594,7 +590,6 @@ impl<T: Transport> Viewer<T> {
         Ok(())
     }
 
-    // A bad request only fails its caller. A transport error ends the link.
     async fn send_request(
         &mut self,
         frame: Frame,

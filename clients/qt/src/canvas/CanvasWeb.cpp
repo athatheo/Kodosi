@@ -7,7 +7,6 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QHash>
-#include <QQmlEngine>
 #include <QtWebEngineCore/QWebEngineUrlRequestInfo>
 #include <QtWebEngineCore/QWebEngineUrlRequestInterceptor>
 #include <QtWebEngineCore/QWebEngineUrlRequestJob>
@@ -220,12 +219,12 @@ QQuickWebEngineProfile* CanvasWeb::viewProfile()
     return m_viewProfile;
 }
 
-QQuickWebEngineProfile* CanvasWeb::pageProfile(QObject* view)
+bool CanvasWeb::preparePage(QQuickWebEngineProfile* profile)
 {
-    auto* profile = new QQuickWebEngineProfile(view);
-    QQmlEngine::setObjectOwnership(profile, QQmlEngine::CppOwnership);
+    if (!profile || !profile->isOffTheRecord() || profile == QQuickWebEngineProfile::defaultProfile())
+        return false;
     profile->installUrlSchemeHandler(scheme, new PageHandler(m_canvas, profile));
     guard(profile);
-    return profile;
+    return true;
 }
 }

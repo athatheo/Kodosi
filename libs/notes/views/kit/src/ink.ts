@@ -116,7 +116,6 @@ export function thinned(points: readonly Point[], tolerance: number, width: numb
 
 const round = (value: number) => Math.round(value * 100) / 100;
 
-// Wind each join and tapered strip the same way so backtracking never cuts a hole in the fill.
 function outline(points: readonly Point[], width: number, from = 0, until = points.length): string {
   let path = "";
   let previousRadius = 0;
@@ -178,7 +177,6 @@ export function sameSketch(a: Ink["sketch"], b: Ink["sketch"]): boolean {
   });
 }
 
-/** Whether two sets of drawings are the same. A stroke never changes once it is drawn, so its ID stands for it. */
 export function sameInks(
   one: Readonly<Record<string, Ink>>,
   other: Readonly<Record<string, Ink>>,

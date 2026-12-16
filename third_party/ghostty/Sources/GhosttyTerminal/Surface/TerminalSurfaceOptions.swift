@@ -32,4 +32,16 @@ public struct TerminalSurfaceOptions: Sendable {
             || terminalConfiguration != nil
             || scrollbackLimitBytes != nil
     }
+
+    func rendered(over base: String) -> String {
+        let overrides = TerminalConfiguration(startingFrom: terminalConfiguration ?? .init()) {
+            if let fontSize {
+                $0.withFontSize(fontSize)
+            }
+            if let scrollbackLimitBytes {
+                $0.withCustom("scrollback-limit-bytes", String(scrollbackLimitBytes))
+            }
+        }
+        return overrides.rendered(over: base)
+    }
 }

@@ -95,7 +95,6 @@ pub(super) fn named(name: &str) -> Option<Box<dyn Agent>> {
     }
 }
 
-// JSON-RPC correlates responses by both the value and the type of the ID.
 pub(super) fn ask_name(request: &Value) -> Option<String> {
     match request {
         Value::Number(number) => Some(format!("r{number}")),
@@ -221,7 +220,6 @@ fn web_source(address: &str) -> Option<url::Url> {
         || url.fragment().is_some_and(|fragment| {
             url::form_urlencoded::parse(fragment.as_bytes()).any(|(key, _)| private_key(&key))
         });
-    // A source can be opened from another device; a loopback address there is not this source.
     (!private
         && crate::links::decide(address, Some("session host")).action
             == crate::links::LinkAction::Open)
@@ -324,9 +322,6 @@ pub(super) fn remember(items: &mut HashMap<String, String>, chat: &Chat, call: &
     items.insert(call.to_owned(), item);
 }
 
-// A withdrawal can precede the first fragment. Keep the ID in the bounded
-// index so a delayed event cannot create the row again. Tool calls share
-// this index and must survive a text withdrawal.
 pub(super) fn retract(items: &mut HashMap<String, String>, chat: &mut Chat, id: &str) {
     if id.is_empty() || id.len() > MOST_TARGET {
         return;

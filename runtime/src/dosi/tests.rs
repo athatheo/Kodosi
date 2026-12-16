@@ -444,7 +444,6 @@ fn copilot_jsonrpc_handles_setup_retries_streaming_tools_permissions_and_abort()
     assert_eq!(setup["method"], "session.create");
     assert_eq!(setup["params"]["reasoningEffort"], "low");
 
-    // Model rejects reasoningEffort -> adapter retries automatically without reasoningEffort.
     let retry = adapter.parse(
         &json!({
             "jsonrpc": "2.0",
@@ -460,7 +459,6 @@ fn copilot_jsonrpc_handles_setup_retries_streaming_tools_permissions_and_abort()
     assert_eq!(retry_req["method"], "session.create");
     assert!(retry_req["params"].get("reasoningEffort").is_none());
 
-    // Session created -> emits Conversation + session.send reply.
     let created = adapter.parse(
         &json!({
             "jsonrpc": "2.0",
@@ -477,7 +475,6 @@ fn copilot_jsonrpc_handles_setup_retries_streaming_tools_permissions_and_abort()
     assert_eq!(send_req["method"], "session.send");
     assert_eq!(send_req["params"]["prompt"], "Check api");
 
-    // A helper and an unselected model stream do not speak for Dosi.
     for event in [
         json!({"type":"assistant.message","agentId":"helper","data":{"messageId":"x","content":"helper"}}),
         json!({"type":"session.idle","agentId":"helper","data":{}}),
@@ -489,7 +486,6 @@ fn copilot_jsonrpc_handles_setup_retries_streaming_tools_permissions_and_abort()
         assert!(adapter.parse(&line.to_string()).is_empty());
     }
 
-    // Streaming reasoning, tool execution, permission auto-approval, text, and idle.
     let events = [
         json!({"jsonrpc":"2.0","method":"session.event","params":{"sessionId":"conv-cp","event":{"type":"assistant.reasoning","data":{"reasoningId":"r-empty","content":""}}}}),
         json!({"jsonrpc":"2.0","method":"session.event","params":{"sessionId":"conv-cp","event":{"type":"assistant.reasoning_delta","data":{"reasoningId":"m1","deltaContent":"Checking"}}}}),
@@ -558,12 +554,10 @@ fn copilot_jsonrpc_handles_setup_retries_streaming_tools_permissions_and_abort()
         }
     );
 
-    // Interrupt sends session.abort.
     let abort: Value = serde_json::from_str(&adapter.interrupt().unwrap()).unwrap();
     assert_eq!(abort["method"], "session.abort");
     assert_eq!(abort["params"]["sessionId"], "conv-cp");
 
-    // Missing session on resume emits SessionMissing.
     let mut resuming = Adapter::new(Agent::Copilot).unwrap();
     let resume_choice = super::adapters::Choice {
         resume: true,
@@ -582,7 +576,6 @@ fn copilot_jsonrpc_handles_setup_retries_streaming_tools_permissions_and_abort()
     );
     assert_eq!(missing, vec![Event::SessionMissing]);
 
-    // Copilot tool receipts map cleanly.
     let super::receipt::Shown::Receipt(view_receipt) =
         super::receipt::of("view", &json!({"path": "SOUL.md"}))
     else {

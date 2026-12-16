@@ -2,15 +2,18 @@
 
 import PackageDescription
 
-let swiftSettings: [SwiftSetting] = [
+let audioSettings: [SwiftSetting] = [
     .swiftLanguageMode(.v6),
+    .enableUpcomingFeature("ExistentialAny"),
+    .treatAllWarnings(as: .error),
+]
+
+let swiftSettings: [SwiftSetting] = audioSettings + [
     .defaultIsolation(MainActor.self),
     .enableUpcomingFeature("MemberImportVisibility"),
     .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
     .enableUpcomingFeature("InferIsolatedConformances"),
-    .enableUpcomingFeature("ExistentialAny"),
     .enableUpcomingFeature("ImmutableWeakCaptures"),
-    .treatAllWarnings(as: .error),
 ]
 
 let package = Package(
@@ -24,11 +27,29 @@ let package = Package(
     ],
     dependencies: [
         .package(path: "../apple"),
+        // FluidAudio text normalization would link a second Rust runtime into the app.
+        .package(url: "https://github.com/FluidInference/FluidAudio", exact: "0.18.7", traits: ["Diarizer"]),
     ],
     targets: [
         .target(
+            name: "KodosiListen",
+            dependencies: [
+                .product(name: "FluidAudio", package: "FluidAudio"),
+                .product(name: "KodosiAudio", package: "apple"),
+            ],
+            path: "Listen/Sources/KodosiListen",
+            swiftSettings: audioSettings,
+        ),
+        .testTarget(
+            name: "KodosiListenTests",
+            dependencies: ["KodosiListen"],
+            path: "Listen/Tests/KodosiListenTests",
+            swiftSettings: audioSettings,
+        ),
+        .target(
             name: "KodosiDesktopCore",
             dependencies: [
+                "KodosiListen",
                 .product(name: "KodosiKit", package: "apple"),
                 .product(name: "KodosiBridge", package: "apple"),
                 .product(name: "KodosiDesign", package: "apple"),

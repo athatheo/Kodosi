@@ -244,8 +244,6 @@ pub(super) struct Store {
     root: PathBuf,
 }
 
-// Read from the end so the newest records survive even when the last append
-// crossed the limit. The extra byte recognizes a line starting exactly there.
 fn log_tail(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
     let mut file = std::fs::File::open(path)?;
     let len = file.metadata()?.len();

@@ -27,7 +27,6 @@ struct SessionTileHeader: View {
     var find: (() -> Void)?
     let select: () -> Void
     let close: () -> Void
-    /// The name view starts again when renaming turns the drag off, so its draft lives here.
     @State private var draft = ""
 
     private var showsActions: Bool {

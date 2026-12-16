@@ -13,7 +13,7 @@ struct SettingsView: View {
                     Group {
                         switch workbench.settingsSection {
                         case .agents: AgentSettingsView()
-                        case .dosi: DosiSettingsView()
+                        case .dosi: DosiSettingsView().id(deps.accountEpoch)
                         case .browser: BrowserSettingsView()
                         case .documents: DocumentSettingsView()
                         case .devices: DeviceSettingsView()

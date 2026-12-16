@@ -249,7 +249,6 @@
         }
 
         private func reconcileAim() {
-            // A window can report no pointer. The next tap must land where the arrow stopped.
             if (target as? ScreenFeed)?.window == true { return }
             if dragging {
                 reconcile?.invalidate()
@@ -321,7 +320,6 @@
                 let dragged = dragging
                 dragging = false
                 if dragged, gesture.state == .cancelled || trackpad {
-                    // A delayed host pointer must not change where the drag ends.
                     heldInput.releaseButton(on: target, cancelled: gesture.state == .cancelled)
                     if gesture.state == .cancelled {
                         clearAim()

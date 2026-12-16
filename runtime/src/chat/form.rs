@@ -8,8 +8,6 @@ use super::{
     state::{Chat, start_of},
 };
 
-// Keep the displayed labels and the provider's actual values together for
-// the life of the question. The clients answer with the labels they saw.
 pub(super) struct Form(Vec<Field>);
 
 struct Field {
@@ -52,7 +50,6 @@ impl Form {
         }
         let mut keys = properties.keys().collect::<Vec<_>>();
         if numbered {
-            // Antigravity pairs q1 with q1_other and orders q10 after q2.
             keys.retain(|key| {
                 key.strip_suffix("_other")
                     .is_none_or(|base| !properties.contains_key(base))

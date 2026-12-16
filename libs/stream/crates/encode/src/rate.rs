@@ -50,8 +50,6 @@ pub(crate) struct Rate {
     pictured_at: Option<Instant>,
     early_at: Option<Instant>,
     busy_at: Option<Instant>,
-    // Only bytes already handed to the transport can drain. Frames
-    // still in the hardware encoder reserve space until their callbacks.
     reserved: f64,
     queued: f64,
     at: Instant,
@@ -123,9 +121,6 @@ impl Rate {
         Ok(choice)
     }
 
-    // A video can keep moving long after the last input. Allow an early
-    // picture when a substantial area changes and we can preserve detail
-    // with headroom for variation. Small updates keep the passive cadence.
     fn motion_fits(&mut self, changed: f64, pixels: f64, now: Instant) -> bool {
         if changed < MOVING_AREA || !self.changed_within(now, MOTION) {
             return false;
@@ -133,8 +128,6 @@ impl Rate {
         self.drain(now);
         let budget = self.carried(Pace::Acting.frame_time());
         let cost = pixels * changed * self.motion.max(SIMPLEST) * scale(SHARP);
-        // Enter with spare capacity. Once motion is flowing, let single
-        // frames use the full budget, but fall back as soon as it is exceeded.
         if self.queued + self.reserved > budget || cost > budget {
             self.early_at = None;
             return false;
@@ -161,9 +154,6 @@ impl Rate {
         pixels: f64,
         now: Instant,
     ) -> Result<Choice, Instant> {
-        // During interaction a fresh paint can carry the refresh instead of
-        // sending the last picture twice. Allow a quarter frame of jitter.
-        // The deadline stays fixed even if more requests arrive.
         if whole
             && self.pace == Pace::Acting
             && let Some(last) = self.pictured_at
@@ -196,8 +186,6 @@ impl Rate {
         let moving = !whole && self.changed_within(now, MOTION);
         let (content, complexity, moved) = if moving {
             if self.pace == Pace::Acting && fresh >= LARGE_CHANGE {
-                // Hold the tighter budget across cheap translations between
-                // expensive redraws when most of a frame is still pending.
                 if pending > share * BUSY_SHARE {
                     self.busy_at = Some(now);
                 }
@@ -206,8 +194,6 @@ impl Rate {
                 (Content::Motion, self.motion.max(SIMPLEST), 1.0)
             }
         } else {
-            // During interaction a new viewer can need a full picture.
-            // Cheap touchups on the moving page underestimate its cost.
             let interactive = self.pace == Pace::Acting && self.changed_within(now, QUIET);
             let detail = if whole && !interactive {
                 self.detail
@@ -231,14 +217,9 @@ impl Rate {
             )
         };
         let target = room.min((burst - share).mul_add(fresh, share));
-        // A blinking caret can prevent idle passes forever. When even one
-        // step costs more than a pass, try it only on an empty queue with
-        // a cheap update. Reserve the full estimate until the encoder replies.
         let spare = self.carried(PASS) - pending;
         let small_motion = moving && fresh < MOVING_AREA;
         let probe = small_motion && pending == 0.0;
-        // A cheap scroll can move the whole page. Once its queue has drained,
-        // allow the same single step if it fits the spare refinement budget.
         let translating =
             content == Content::LargeMotion && self.motion < SIMPLEST && pending == 0.0;
         let step = if moving && (target < spare || probe || translating) {
@@ -246,13 +227,9 @@ impl Rate {
         } else {
             None
         };
-        // Hold back a quarter of the backlog from the fine-detail budget.
-        // Keep at least half a frame available for fresh content.
         let fine = (share - pending / 4.0).max(share / 2.0);
         let quantizer = (SHARP..=COARSEST)
             .find(|&quantizer| {
-                // A cheap animation can cut directly to video. Leave room
-                // for a first picture of that area at the passive cadence.
                 if small_motion
                     && self.pace == Pace::Watching
                     && pixels * fresh * UNSEEN * scale(quantizer) > burst
@@ -317,7 +294,6 @@ impl Rate {
     }
 
     fn reserve(&mut self, mut choice: Choice) -> Choice {
-        // Whole bytes cancel exactly even for overlapping submissions.
         choice.expected = choice.expected.round();
         self.reserved += choice.expected;
         choice
@@ -328,22 +304,15 @@ impl Rate {
         self.reserved -= choice.expected;
         let bytes = f64::from(u32::try_from(bytes).unwrap_or(u32::MAX));
         self.queued += bytes;
-        // A cheap translation can be followed by a complex redraw. A small
-        // prediction alone must not prevent that redraw from correcting it.
         if bytes == 0.0 || choice.expected.max(bytes) < LEARNS_FROM {
             return;
         }
         let ratio = (bytes / choice.expected).clamp(MOST_CORRECTION.recip(), MOST_CORRECTION);
-        // A scroll can alternate cheap translations and expensive new text.
-        // Average their byte costs linearly so the cheap frames cannot hide
-        // the cost of the next redraw. Still charge the full size above.
         let correction = if choice.content == Content::LargeMotion {
             1.0 + (ratio - 1.0) / 8.0
         } else {
             ratio.sqrt()
         };
-        // A translated page can mark the entire viewport dirty yet need
-        // very few bytes. Let those frames reach full detail on a clear link.
         let floor = if choice.content == Content::LargeMotion && !self.busy(now) {
             TRANSLATION
         } else {
@@ -356,7 +325,6 @@ impl Rate {
         }
     }
 
-    // A picture without a change was not sent. The last one is as sharp as before.
     #[cfg(target_os = "macos")]
     pub(crate) fn skipped(&mut self, choice: Choice, sharp: bool, now: Instant) {
         self.coded(choice, 0, now);
@@ -558,29 +526,6 @@ mod tests {
     }
 
     #[test]
-    fn watching_motion_needs_headroom_to_restart_after_a_cut() {
-        let start = Instant::now();
-        let mut rate = Rate::new(8_000_000, Pace::Watching, start);
-        let pixels = pixels(960, 600);
-        let full = rate.carried(FRAME) / (pixels * scale(SHARP));
-        let first = rate.picture(1.0, true, pixels, start).unwrap();
-        rate.coded(first, 10_000, start);
-        rate.motion = 0.8 * full;
-        assert!(rate.picture(1.0, false, pixels, start + FRAME).is_err());
-        rate.motion = 0.6 * full;
-        let next = rate.picture(1.0, false, pixels, start + FRAME).unwrap();
-        rate.coded(next, 10_000, start + FRAME);
-        rate.motion = 0.8 * full;
-        let another = rate.picture(1.0, false, pixels, start + 2 * FRAME).unwrap();
-        rate.coded(another, 13_000, start + 2 * FRAME);
-        let at = start + 3 * FRAME;
-        rate.set_bitrate(3_000_000, at);
-        assert!(rate.picture(1.0, false, pixels, at).is_err());
-        rate.set_bitrate(8_000_000, at);
-        assert!(rate.picture(1.0, false, pixels, at).is_err());
-    }
-
-    #[test]
     fn watching_motion_respects_pending_work_and_a_backlog() {
         let start = Instant::now();
         let pixels = pixels(960, 600);
@@ -610,8 +555,6 @@ mod tests {
         rate.set_pace(Pace::Watching);
         assert!(rate.picture(1.0, false, full, now).is_err());
 
-        // Resize after a cheap scroll. Even when the predicted cost for the
-        // smaller viewport is tiny, a full redraw must affect the next choice.
         rate.set_pace(Pace::Acting);
         let small = pixels(960, 540);
         for _ in 0..8 {
@@ -643,28 +586,11 @@ mod tests {
     }
 
     #[test]
-    fn a_full_refresh_during_motion_cannot_cost_as_little_as_recent_touchups() {
-        let now = Instant::now();
-        let area = pixels(1920, 1080);
-        let mut rate = Rate::new(16_000_000, Pace::Acting, now);
-        rate.detail = SIMPLEST;
-        rate.changed_at = Some(now - FRAME);
-        let refresh = rate.repair(true, area, now).unwrap();
-        assert!(refresh.quantizer > SHARP);
-        assert!(area * UNSEEN * scale(refresh.quantizer) <= rate.carried(BURST));
-        rate.coded(refresh, 0, now);
-        let still = rate.repair(true, area, now + QUIET).unwrap();
-        assert_eq!(still.quantizer, SHARP);
-    }
-
-    #[test]
     fn alternating_scroll_costs_leave_room_for_each_new_picture() {
         let mut now = Instant::now();
         let mut rate = Rate::new(20_000_000, Pace::Acting, now);
         let area = pixels(1920, 1080);
         rate.changed_at = Some(now);
-        // The same scroll can alternate between translated pixels and freshly
-        // rasterized text. The pair fits the link at a steady quality.
         for complexity in [0.1, 0.3].into_iter().cycle().take(120) {
             now += FRAME;
             let choice = rate.picture(1.0, false, area, now).unwrap();

@@ -11,28 +11,20 @@ use super::{
     voice::LINE,
 };
 
-/// An agent's first sentence takes about a second.
 const FILL_AFTER: Duration = Duration::from_millis(1_600);
 const FILL_GAP: Duration = Duration::from_millis(1_500);
 const STEP_SETTLES: Duration = Duration::from_millis(300);
 const STILL_AGAIN: Duration = Duration::from_secs(30);
 const STILL_AT_MOST: Duration = Duration::from_mins(4);
 const UNREACHED_AFTER: Duration = Duration::from_secs(4);
-/// The echo of a line can reach the recognizer three seconds after the line started to play.
 const FILL_ECHO: Duration = Duration::from_secs(3);
 const SETTLE_AFTER: Duration = Duration::from_millis(250);
-/// The end of Dosi's text can reach the device a moment after the step that follows it.
 const WHOLE_AFTER: Duration = Duration::from_millis(400);
 const QUIET_AFTER: Duration = Duration::from_millis(600);
-/// The recognizer hears a played sentence up to a second after it played.
 const ECHO_AFTER: Duration = Duration::from_secs(1);
 const LOW_AFTER_NOISE: Duration = Duration::from_millis(700);
-/// A recognizer writes the first word of a voice about half a second after the voice starts.
 const WORDS_AFTER_VOICE: Duration = Duration::from_millis(900);
-/// A recognizer writes a word up to 1.5 s after the voice detector heard its voice end.
 const WORDS_AFTER_A_VOICE: Duration = Duration::from_millis(1_500);
-// The turn model already waits for silence. Allow a short gap for resumed speech
-// when the recognizer finishes early, without delaying a settled answer again.
 const SOUND_AFTER: Duration = Duration::from_millis(500);
 const NEWS_AFTER: Duration = Duration::from_millis(500);
 const NEWS_GAP: Duration = Duration::from_millis(2_500);
@@ -87,9 +79,7 @@ struct Utterance {
     pending: String,
     interrupted: bool,
     voiced: bool,
-    /// Echo cancelling leaves some of Dosi's voice in what the recognizer hears.
     said: String,
-    /// A recognizer rewrites its words of Dosi's voice when the person's words come.
     dosis_words: Vec<String>,
     said_before: String,
     over: Vec<u64>,
@@ -110,7 +100,6 @@ impl Utterance {
     fn own(&self) -> String {
         let text = self.text();
         if self.said.is_empty() && self.said_before.is_empty() && self.dosis_words.is_empty() {
-            // Without an echo to remove, start at the first word as after_words does.
             let first = text.find(char::is_alphanumeric).unwrap_or(text.len());
             return if first == 0 {
                 text
@@ -246,8 +235,6 @@ pub(crate) struct Floor {
     unsent: Option<String>,
 }
 
-/// A line that the talk says by itself, such as a wait line or news, from its start to the end of
-/// its sound.
 #[derive(Debug, Default)]
 struct OwnLine {
     step_id: Option<String>,
@@ -320,7 +307,6 @@ impl Floor {
         .min()
     }
 
-    /// A recognizer that settles words late writes them again after they went to Dosi.
     pub(crate) fn takes(&mut self, from: f64, to: f64) -> bool {
         if from < self.ended_through - OVERLAP {
             return false;
@@ -367,7 +353,6 @@ impl Floor {
             self.utterance.interrupted = true;
             actions.extend(self.interrupt());
         }
-        // A sentence of the answer that waits behind the line would go with it.
         if self.line.queued
             && self.utterance.voiced
             && self.answer.as_ref().is_none_or(|answer| answer.given == 0)
@@ -387,7 +372,6 @@ impl Floor {
                     continue;
                 }
                 utterance.over.push(*id);
-                // The recognizer writes a name that the voice spells.
                 for form in [answer.script.said(*id), answer.script.written(*id)] {
                     utterance.said.push('\n');
                     utterance.said.push_str(form.unwrap_or_default());
@@ -648,8 +632,6 @@ impl Floor {
         Some(self.tell(&line, now))
     }
 
-    /// The person did not hear news that they spoke over, so it comes again and Dosi does not learn
-    /// of it yet.
     fn stop_line(&mut self, now: Instant) -> Vec<Action> {
         if let Some(news) = self.line.news.take() {
             self.told.retain(|told| *told != news.0);
@@ -695,7 +677,6 @@ impl Floor {
         actions
     }
 
-    /// The person's words did not go to Dosi. The line tells it when the person is done speaking.
     pub(crate) fn unsent(&mut self, line: &str, now: Instant) -> Vec<Action> {
         let mut actions = self.not_sent();
         if self.quiet_until.is_some() {
@@ -706,8 +687,6 @@ impl Floor {
         actions
     }
 
-    /// The first sound of the talk after the person's words: the cue that they went, or the line
-    /// that they did not.
     fn sound_after_words(&mut self, now: Instant) -> Vec<Action> {
         if self.voice || self.words_by.is_some() || !self.utterance.own().is_empty() {
             self.quiet_until = Some(now + SETTLE_AFTER);
@@ -794,7 +773,6 @@ impl Floor {
         }
         let earliest = self.filled.as_ref().map_or(now, |(_, at)| *at + FILL_GAP);
         let due = earliest.max(now + STEP_SETTLES);
-        // Short, overlapping tool calls must not keep postponing the first sound.
         if wait.next.is_some_and(|next| next < due) {
             return;
         }
@@ -920,7 +898,6 @@ impl Floor {
             } else {
                 self.pulse = None;
             }
-            // Check that the computer is still reachable before repeating.
             if let Some(wait) = &mut self.wait {
                 wait.next.get_or_insert(now);
             }
@@ -1040,7 +1017,6 @@ impl Floor {
     fn fill(&mut self, reached: bool, now: Instant) -> Option<Action> {
         let busy = self.wait.is_some() && self.busy();
         let wait = self.wait.as_mut()?;
-        // Playback controls repetition, not the next reachability check.
         wait.check = now + UNREACHED_AFTER;
         if reached && wait.unreachable > 0 {
             wait.unreachable = 0;
@@ -1087,7 +1063,6 @@ impl Floor {
         Some(self.tell(&text, now))
     }
 
-    /// Schedule at most one pulse. Only playback of that pulse can request another.
     pub(super) fn feedback(&mut self, reached: bool, actions: &mut Vec<Action>) {
         let waiting = reached
             && self.wait.as_ref().is_some_and(|wait| wait.next.is_none())
@@ -1231,7 +1206,6 @@ impl Floor {
         if self.holds() {
             return actions;
         }
-        // Never put a waiting phrase that has not started in front of a real answer.
         if self.line.queued
             && !self.line.sounds
             && self.line.news.is_none()

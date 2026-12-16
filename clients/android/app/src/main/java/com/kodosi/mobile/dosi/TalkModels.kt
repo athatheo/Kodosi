@@ -16,7 +16,6 @@ internal object TalkModels {
         val digest = MessageDigest.getInstance("SHA-256").digest(pin).take(8).joinToString("") { "%02x".format(it) }
         val folder = File(root, digest)
 
-        // Check already-extracted copies without opening or rewriting the 94 MiB of model data.
         val sizes = Properties()
         open("TalkModels.sizes").use(sizes::load)
         check(sizes.isNotEmpty())
@@ -28,7 +27,6 @@ internal object TalkModels {
         }
         if (changed.isEmpty()) return folder
 
-        // Keep the previous version and every good file until its replacement is complete.
         val fresh = !folder.isDirectory
         if (fresh) check(folder.mkdirs())
         val partial = File(folder, ".partial")

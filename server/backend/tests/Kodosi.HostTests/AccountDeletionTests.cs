@@ -89,7 +89,7 @@ public sealed class AccountDeletionTests(PostgresFixture postgres)
         await feed.RunAsync(ct);
         await feed.RunAsync(ct);
 
-        Assert.Equal(new[] { "Bearer " + FakeKeycloak.AccessToken }, keycloak.Authorizations.Distinct());
+        Assert.Equal(["Bearer " + FakeKeycloak.AccessToken], keycloak.Authorizations.Distinct());
         Assert.Equal(1, keycloak.TokenRequests);
         Assert.All(keycloak.Reads, read => Assert.StartsWith("http://127.0.0.1:18084/admin/realms/kodosi/", read));
         await using (var scope = scopes.CreateAsyncScope())
@@ -97,7 +97,7 @@ public sealed class AccountDeletionTests(PostgresFixture postgres)
             var db = scope.ServiceProvider.GetRequiredService<Kodosi.Data.KodosiDbContext>();
             Assert.Equal("staying", (await db.Users.SingleAsync(ct)).Subject);
             var remembered = await db.DeletedAccounts.OrderBy(x => x.Subject).ToListAsync(ct);
-            Assert.Equal(new[] { "leaving", "removed-by-admin" }, remembered.Select(x => x.Subject));
+            Assert.Equal(["leaving", "removed-by-admin"], remembered.Select(x => x.Subject));
             Assert.All(remembered, x => Assert.Equal(deletedAt.ToUnixTimeMilliseconds(), x.DeletedAt.ToUnixTimeMilliseconds()));
         }
         using var gone = await leaving.Client.GetAsync("/api/me", ct);

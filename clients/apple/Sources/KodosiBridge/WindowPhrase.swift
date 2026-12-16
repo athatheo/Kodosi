@@ -1,8 +1,6 @@
 import Foundation
 import Synchronization
 
-/// Only the audio tap updates the detector. The action path can see an onset
-/// even before the next UI meter update or transcript has reached the main actor.
 package final class WindowMeter: @unchecked Sendable {
     private var detector = TalkVoice()
     private let latest = Atomic<TimeInterval>(-.infinity)
@@ -16,7 +14,6 @@ package final class WindowMeter: @unchecked Sendable {
     }
 }
 
-/// Window commands have a short endpoint and no tentative-text fallback.
 struct WindowPhrase {
     enum Step: Equatable { case wait, settle, discard, commit(String) }
 
@@ -53,8 +50,6 @@ struct WindowPhrase {
 
     mutating func tick(at now: Date) -> Step {
         guard let quiet, now.timeIntervalSince(quiet) >= Self.pause else { return .wait }
-        // A partial often includes trailing silence that the final trims.
-        // Require coverage of the speech, not the padding.
         let covered = voiced > through ? sealed + 0.12 >= voiced : sealed >= latest
         if words.confirmed, covered {
             let text = words.text.trimmingCharacters(in: .whitespacesAndNewlines)

@@ -213,8 +213,6 @@ fn shown_by_sessions(info: &AgentInfo, reported: &[PlanReading], now: u64) -> Op
     )
 }
 
-// A failed refresh can leave a good reading in the cache. Expire only
-// the windows that have reset, including during the cache's last minute.
 fn current(mut usage: AccountUsage, now_ms: u64) -> Option<AccountUsage> {
     usage.limits.retain(|limit| limit.active_at(now_ms));
     (!usage.limits.is_empty()).then_some(usage)
@@ -553,7 +551,6 @@ fn limit(minutes: Option<u32>, percent: f64, warned: bool, continues: bool) -> O
     if !percent.is_finite() || minutes == Some(0) {
         return None;
     }
-    // Rounding 99.5% to 100 tells people their last requests are gone.
     let used = if percent >= 100.0 {
         100
     } else {

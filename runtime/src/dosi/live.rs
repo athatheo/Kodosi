@@ -16,8 +16,6 @@ fn hash(value: impl Hash) -> u64 {
     hasher.finish()
 }
 
-// Wake subscribers using borrowed data. Only a device requesting the
-// changed version needs a copy and a place in the history of sent prefixes.
 #[cfg(feature = "host")]
 pub(super) fn version(turn: &str, items: &[&DosiItem]) -> u64 {
     hash((turn, items))
@@ -130,8 +128,6 @@ pub(super) fn take(
     if live.items.len() > MAX_LIVE_ITEMS {
         return None;
     }
-    // Validate the entire batch first. A bad suffix needs a full refresh
-    // and must leave every preceding item untouched.
     let mut places = [0; MAX_LIVE_ITEMS];
     let mut count = shown.len();
     for (index, DosiLiveItem { item, from }) in live.items.iter().enumerate() {

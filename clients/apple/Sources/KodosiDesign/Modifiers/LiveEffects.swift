@@ -368,7 +368,6 @@ struct Cursor: Hashable {
     }
 }
 
-/// Core Animation runs the glow, so its long fall costs no SwiftUI update on each frame.
 private struct Wash<Value: Equatable>: ViewModifier {
     @Environment(\.theme) private var theme
     let trigger: Value
@@ -394,7 +393,6 @@ struct Glow: Hashable {
     let color: Color
     let radius: CGFloat
 
-    /// A redraw for a new size picks the glow up where it is instead of starting it again.
     @MainActor
     static func draw(_ glow: Glow, _ canvas: LayerCanvas) {
         let elapsed = Date.now.timeIntervalSince(glow.at)

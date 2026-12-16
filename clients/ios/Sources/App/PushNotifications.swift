@@ -55,13 +55,11 @@ final class PushNotifications: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
-    /// Reads what iOS allows now, whether or not the person wants notifications on this device.
     func refresh() {
         lastSettled = nil
         refresh(registering: false)
     }
 
-    /// iOS asks the person once, so Kodosi asks when they have seen an agent that it tells them about.
     func askOnce() {
         guard ready, enabled, permission == .notAsked, !asking else { return }
         asking = true

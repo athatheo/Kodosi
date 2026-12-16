@@ -143,8 +143,6 @@ private enum TitleBarDrags {
 
     static func ensureMonitor() {
         guard watching == nil else { return }
-        // AppKit drops clicks on a non-key window when the hit view refuses first mouse, so those
-        // clicks never reach the responder chain; start the drag here and let the event still activate.
         watching = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { event in
             MainActor.assumeIsolated { handleFirstMouse(event) }
             return event
@@ -160,7 +158,6 @@ private enum TitleBarDrags {
     }
 
     static func startDrag(_ event: NSEvent, in window: NSWindow) {
-        // Ignore stale mouse-down events re-dispatched by a failed gesture recognizer after mouse-up.
         guard NSEvent.pressedMouseButtons & 1 != 0, lastDragEventNumber != event.eventNumber else { return }
         lastDragEventNumber = event.eventNumber
         window.performDrag(with: event)

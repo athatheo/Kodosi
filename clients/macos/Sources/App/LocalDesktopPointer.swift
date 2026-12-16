@@ -196,7 +196,6 @@ private struct WindowBar: View {
             DesktopPill(tools)
                 .environment(\.meetingUsesMicrophone, dependencies.listener.busy)
                 .fixedSize(horizontal: false, vertical: true)
-                // The panel casts the shadow. Keep the SwiftUI elevation inside its silhouette.
                 .clipShape(RoundedRectangle(cornerRadius: Radius.lg, style: .continuous))
                 .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded(.up) } action: { visible.barHeight = $0 }
         }

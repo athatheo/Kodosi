@@ -6,6 +6,7 @@
   "type": "module",
   "exports": "./src/index.ts",
   "dependencies": {
+    "@documents/client": "workspace:*",
     "@documents/words": "workspace:*",
     "lucide": "catalog:"
   }

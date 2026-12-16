@@ -18,7 +18,6 @@ function hexOf(bytes: Uint8Array): string {
 
 async function transformed(bytes: Uint8Array, stream: GenericTransformStream): Promise<Uint8Array> {
   const writer = stream.writable.getWriter();
-  // Drain while writing. A damaged input can reject both sides of the transform.
   const [result] = await Promise.all([
     new Response(stream.readable).arrayBuffer(),
     writer.write(bytes),

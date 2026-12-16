@@ -16,21 +16,59 @@ import {
 } from "@documents/client";
 import type { Changed, Peer } from "@documents/contract";
 import {
+  AddWorksheetMergeMutation,
   DISABLE_AUTO_FOCUS_KEY,
   HeaderMoveRenderController,
+  InsertColCommand,
+  InsertColMutation,
+  InsertRowCommand,
+  InsertRowMutation,
+  InsertSheetMutation,
   type IRender,
   IRenderManagerService,
+  MoveRangeMutation,
+  RemoveColCommand,
+  RemoveColMutation,
+  RemoveNumfmtMutation,
+  RemoveRowCommand,
+  RemoveRowMutation,
+  RemoveSheetCommand,
+  RemoveSheetMutation,
+  RemoveWorksheetMergeMutation,
+  SetColHiddenMutation,
+  SetColVisibleMutation,
+  SetFrozenMutation,
+  SetNumfmtMutation,
+  SetRangeValuesMutation,
+  SetRowHiddenMutation,
+  SetRowVisibleMutation,
+  SetScrollOperation,
+  SetSelectionsOperation,
+  SetWorksheetActiveOperation,
+  SetWorksheetColWidthMutation,
+  SetWorksheetNameCommand,
+  SetWorksheetNameMutation,
+  SetWorksheetRowHeightMutation,
+  SetWorksheetRowIsAutoHeightMutation,
   SheetInterceptorService,
   sheetContentViewportKeys,
   UniverSheetsCorePreset,
 } from "@univerjs/preset-sheets-core";
 import sheetsCoreEnUS from "@univerjs/preset-sheets-core/locales/en-US";
 import {
+  BooleanNumber,
+  CellValueType,
   createUniver,
   DateSystem,
+  Direction,
+  type ICellData,
   ICommandService,
   IContextService,
+  type IFreeze,
+  type IRange,
+  type IStyleData,
   IUndoRedoService,
+  type IWorkbookData,
   LifecycleStages,
   LocaleType,
   mergeLocales,
@@ -38,14 +76,7 @@ import {
   RANGE_TYPE,
 } from "@univerjs/presets";
 import { createElement, Pencil } from "lucide";
-import {
-  BOOLEAN_TYPE,
-  type CellUpdate,
-  cellOf,
-  cellPatch,
-  type UniverCell,
-  wholeColumns,
-} from "./cells";
+import { type CellUpdate, cellOf, cellPatch, wholeColumns } from "./cells";
 import "@univerjs/preset-sheets-core/lib/index.css";
 import { language } from "@documents/words";
 import { XlsxBar } from "./bar";
@@ -74,20 +105,13 @@ import {
   withoutSheet,
 } from "./change";
 import { SheetControl } from "./control";
-import { fromUniver, toUniver, type UniverStyle } from "./look";
+import { fromUniver, toUniver } from "./look";
 import { visibleMark } from "./marks";
 import "./xlsx.css";
 
 interface CellReader {
   look(row: number, column: number): CellChange;
   formula(row: number, column: number): string | null;
-}
-
-interface Range {
-  startRow: number;
-  endRow: number;
-  startColumn: number;
-  endColumn: number;
 }
 
 interface Mutation {
@@ -97,16 +121,9 @@ interface Mutation {
 
 type LineInfo = Record<string, { h?: number; w?: number } | undefined> | undefined;
 
-interface UniverFreeze {
-  startRow: number;
-  startColumn: number;
-  ySplit: number;
-  xSplit: number;
-}
-
 interface Selections {
   subUnitId: string;
-  selections: { range: Range }[];
+  selections: { range: IRange }[];
 }
 
 interface EditedCell {
@@ -152,58 +169,28 @@ const WIDTH_PADDING = 5;
 const PIXELS_PER_POINT = 4 / 3;
 const PAUSE_MS = 150;
 const MOST_PAUSES = 60;
-const DIRECTION_UP = 0;
-const DIRECTION_LEFT = 2;
-
-const SET_VALUES = "sheet.mutation.set-range-values";
-const INSERT_ROW = "sheet.mutation.insert-row";
-const REMOVE_ROW = "sheet.mutation.remove-rows";
-const INSERT_COLUMN = "sheet.mutation.insert-col";
-const REMOVE_COLUMN = "sheet.mutation.remove-col";
-const RENAME_SHEET = "sheet.mutation.set-worksheet-name";
-const INSERT_SHEET = "sheet.mutation.insert-sheet";
-const REMOVE_SHEET = "sheet.mutation.remove-sheet";
-const SET_WIDTH = "sheet.mutation.set-worksheet-col-width";
-const SET_HEIGHT = "sheet.mutation.set-worksheet-row-height";
-const ADD_MERGE = "sheet.mutation.add-worksheet-merge";
-const REMOVE_MERGE = "sheet.mutation.remove-worksheet-merge";
-const SET_NUMBER_FORMAT = "sheet.mutation.set.numfmt";
-const REMOVE_NUMBER_FORMAT = "sheet.mutation.remove.numfmt";
-const SET_ROW_HIDDEN = "sheet.mutation.set-row-hidden";
-const SET_ROW_VISIBLE = "sheet.mutation.set-row-visible";
-const SET_COLUMN_HIDDEN = "sheet.mutation.set-col-hidden";
-const SET_COLUMN_VISIBLE = "sheet.mutation.set-col-visible";
-const SET_FROZEN = "sheet.mutation.set-frozen";
-const SET_AUTO_HEIGHT = "sheet.mutation.set-worksheet-row-is-auto-height";
-const MOVE_RANGE = "sheet.mutation.move-range";
-const SET_SELECTIONS = "sheet.operation.set-selections";
-const SET_SCROLL = "sheet.operation.set-scroll";
-const SET_ACTIVE_SHEET = "sheet.operation.set-worksheet-active";
 
 const MENU = { "sheet.contextMenu.permission": { hidden: true } };
-const HIDDEN = 1;
-const CUSTOM_HEIGHT = 0;
-const AUTO_HEIGHT = 1;
 const NOTHING_FROZEN: Frozen = { top: 0, left: 0, rows: 0, columns: 0 };
 
 const STRUCTURE = {
   rows: {
-    insert: INSERT_ROW,
-    remove: REMOVE_ROW,
-    insertCommand: "sheet.command.insert-row",
-    removeCommand: "sheet.command.remove-row",
-    direction: DIRECTION_UP,
-    hide: SET_ROW_HIDDEN,
-    show: SET_ROW_VISIBLE,
+    insert: InsertRowMutation.id,
+    remove: RemoveRowMutation.id,
+    insertCommand: InsertRowCommand.id,
+    removeCommand: RemoveRowCommand.id,
+    direction: Direction.UP,
+    hide: SetRowHiddenMutation.id,
+    show: SetRowVisibleMutation.id,
   },
   columns: {
-    insert: INSERT_COLUMN,
-    remove: REMOVE_COLUMN,
-    insertCommand: "sheet.command.insert-col",
-    removeCommand: "sheet.command.remove-col",
-    direction: DIRECTION_LEFT,
-    hide: SET_COLUMN_HIDDEN,
-    show: SET_COLUMN_VISIBLE,
+    insert: InsertColMutation.id,
+    remove: RemoveColMutation.id,
+    insertCommand: InsertColCommand.id,
+    removeCommand: RemoveColCommand.id,
+    direction: Direction.LEFT,
+    hide: SetColHiddenMutation.id,
+    show: SetColVisibleMutation.id,
   },
 } as const;
 
@@ -215,7 +202,7 @@ function characterWidth(pixels: number): number {
   return (pixels - WIDTH_PADDING) / PIXELS_PER_CHARACTER;
 }
 
-function frozenOf({ startRow, startColumn, ySplit, xSplit }: UniverFreeze): Frozen {
+function frozenOf({ startRow, startColumn, ySplit, xSplit }: IFreeze): Frozen {
   return {
     top: ySplit > 0 ? Math.max(startRow - ySplit, 0) : 0,
     left: xSplit > 0 ? Math.max(startColumn - xSplit, 0) : 0,
@@ -224,7 +211,7 @@ function frozenOf({ startRow, startColumn, ySplit, xSplit }: UniverFreeze): Froz
   };
 }
 
-function univerFreeze({ top, left, rows, columns }: Frozen): UniverFreeze {
+function univerFreeze({ top, left, rows, columns }: Frozen): IFreeze {
   return {
     startRow: rows > 0 ? top + rows : -1,
     startColumn: columns > 0 ? left + columns : -1,
@@ -246,7 +233,7 @@ function lineData(
   const data: Record<string, object> = Object.fromEntries(
     Object.entries(sizes).map(([line, value]) => [line, size(value)]),
   );
-  for (const line of hidden) data[line] = { ...data[line], hd: HIDDEN };
+  for (const line of hidden) data[line] = { ...data[line], hd: BooleanNumber.TRUE };
   for (const [line, style] of Object.entries(styles))
     data[line] = { ...data[line], s: String(style) };
   return data;
@@ -263,18 +250,20 @@ function keepLinesInPlace(renders: IRenderManagerService): void {
   );
 }
 
-function lineRange(kind: "rows" | "columns", line: number): Range {
+function lineRange(kind: "rows" | "columns", line: number): IRange {
   return kind === "rows"
     ? { startRow: line, endRow: line, startColumn: 0, endColumn: 0 }
     : { startRow: 0, endRow: 0, startColumn: line, endColumn: line };
 }
 
-function workbookData(snapshot: Snapshot) {
-  const styles: Record<string, UniverStyle> = {};
+function workbookData(snapshot: Snapshot): IWorkbookData {
+  const styles: Record<string, IStyleData> = {
+    normal: { ff: snapshot.defaultFont.name, fs: snapshot.defaultFont.size },
+  };
   for (const [index, look] of snapshot.looks.entries()) styles[String(index)] = toUniver(look);
-  const sheets: Record<string, unknown> = {};
+  const sheets: IWorkbookData["sheets"] = {};
   for (const sheet of snapshot.sheets) {
-    const cellData: Record<string, Record<string, UniverCell>> = {};
+    const cellData: Record<string, Record<string, ICellData>> = {};
     for (const [row, cells] of Object.entries(sheet.cells)) {
       cellData[row] = Object.fromEntries(
         Object.entries(cells).map(([column, cell]) => [column, cellOf(cell)]),
@@ -283,6 +272,7 @@ function workbookData(snapshot: Snapshot) {
     sheets[sheet.id] = {
       id: sheet.id,
       name: sheet.name,
+      defaultStyle: "normal",
       rowCount: Math.max(sheet.rows + SPARE_ROWS, MIN_ROWS),
       columnCount: Math.max(sheet.columns + SPARE_COLUMNS, MIN_COLUMNS),
       cellData,
@@ -295,7 +285,7 @@ function workbookData(snapshot: Snapshot) {
       ),
       rowData: lineData(
         sheet.heights,
-        (height) => ({ h: height * PIXELS_PER_POINT, ia: CUSTOM_HEIGHT }),
+        (height) => ({ h: height * PIXELS_PER_POINT, ia: BooleanNumber.FALSE }),
         sheet.hiddenRows,
       ),
       freeze: univerFreeze(sheet.frozen),
@@ -313,24 +303,24 @@ function workbookData(snapshot: Snapshot) {
   };
 }
 
-function mergeRange([startRow, startColumn, endRow, endColumn]: Merge): Range {
+function mergeRange([startRow, startColumn, endRow, endColumn]: Merge): IRange {
   return { startRow, startColumn, endRow, endColumn };
 }
 
-function mergeOf(range: Range): Merge {
+function mergeOf(range: IRange): Merge {
   return [range.startRow, range.startColumn, range.endRow, range.endColumn];
 }
 
-function valueOf(cell: UniverCell | null | undefined): CellChange["value"] {
+function valueOf(cell: ICellData | null | undefined): CellChange["value"] {
   const value = cell?.v;
   if (value === undefined || value === null || value === "") return null;
-  return cell?.t === BOOLEAN_TYPE ? Boolean(value) : value;
+  return cell?.t === CellValueType.BOOLEAN ? Boolean(value) : value;
 }
 
 function wholeCell(
   row: number,
   column: number,
-  cell: UniverCell | null | undefined,
+  cell: ICellData | null | undefined,
   reader: CellReader,
 ): CellChange {
   return {
@@ -343,7 +333,7 @@ function wholeCell(
 function cellChange(
   row: number,
   column: number,
-  cell: UniverCell | null,
+  cell: ICellData | null,
   reader: CellReader,
 ): CellChange {
   const change: CellChange = cell && "s" in cell ? reader.look(row, column) : { row, column };
@@ -354,7 +344,7 @@ function cellChange(
 }
 
 function cellsOf(
-  rows: Record<string, Record<string, UniverCell | null>>,
+  rows: Record<string, Record<string, ICellData | null>>,
   reader: CellReader,
 ): CellChange[] {
   return Object.entries(rows).flatMap(([row, columns]) =>
@@ -365,7 +355,7 @@ function cellsOf(
 }
 
 function perLine<V>(
-  ranges: readonly Range[],
+  ranges: readonly IRange[],
   kind: "rows" | "columns",
   value: (line: number) => V | undefined,
 ): Record<string, V> {
@@ -410,14 +400,12 @@ class XlsxEditor implements Editor, Pictures {
   private render: IRender | undefined;
   private pendingMarks = 0;
   private remote = false;
-  private fileLooks = 0;
+  private fileLooks: Snapshot["looks"] = [];
   private rev = 0;
   private here: Place | null = null;
   private placeWaits = false;
   private editing: EditedCell | null = null;
-  private datesChanged = false;
-  // Changes that wait for the open cell, in the order of the document. The
-  // answer to this person's own change waits with them.
+  private workbookChanged = false;
   private held: (Ordered | "answer")[] = [];
   private links: SheetLink[] = [];
   private canEdit = false;
@@ -427,7 +415,7 @@ class XlsxEditor implements Editor, Pictures {
     this.root = root;
     this.client = client;
     this.status = new Status(root);
-    this.bar = new XlsxBar(root, this.status.element);
+    this.bar = new XlsxBar(this.status.element);
     root.append(this.bar.element);
     const holder = root.appendChild(document.createElement("div"));
     holder.className = "xlsx-holder";
@@ -441,7 +429,6 @@ class XlsxEditor implements Editor, Pictures {
       },
       { capture: true },
     );
-    // Keep Univer's hidden editor from taking focus back while a toolbar field is open.
     root.addEventListener("focusin", (event) => {
       if (event.target instanceof Node && !this.canvas.contains(event.target)) {
         this.context?.setContextValue(DISABLE_AUTO_FOCUS_KEY, true);
@@ -466,7 +453,11 @@ class XlsxEditor implements Editor, Pictures {
     if (this.held.includes("answer")) this.outbox.answered();
     const dropped = this.outbox.loaded(sent);
     if (dropped) this.outbox.clear();
-    const fitting = new SheetFitting(snapshot.sheets.map(({ id }) => id));
+    const fitting = new SheetFitting(
+      snapshot.sheets.map(({ id }) => id),
+      this.fileLooks,
+      snapshot.looks,
+    );
     this.outbox.move((change) => fitting.fit(change));
     if (dropped || fitting.lost) this.status.kept("");
     this.univer?.univer.dispose();
@@ -490,7 +481,7 @@ class XlsxEditor implements Editor, Pictures {
     });
     this.univer = made;
     this.editing = null;
-    this.datesChanged = false;
+    this.workbookChanged = false;
     this.held = [];
     this.marks.replaceChildren();
     this.marked.clear();
@@ -498,16 +489,16 @@ class XlsxEditor implements Editor, Pictures {
     this.placeWaits = false;
     this.rev = 0;
     this.render = undefined;
-    this.fileLooks = snapshot.looks.length;
+    this.fileLooks = snapshot.looks;
     this.links = snapshot.sheets.flatMap(linksOf);
     this.canEdit = person.canEdit;
-    made.univerAPI.createWorkbook(workbookData(snapshot) as never);
+    made.univerAPI.createWorkbook(workbookData(snapshot));
     const injector = made.univer.__getInjector();
     this.commands = injector.get(ICommandService);
     this.context = injector.get(IContextService);
     this.interceptor = injector.get(SheetInterceptorService);
     this.undo = injector.get(IUndoRedoService);
-    this.control = new SheetControl(made.univerAPI, this.commands, this.undo);
+    this.control = new SheetControl(made.univerAPI, this.commands, this.undo, snapshot.defaultFont);
     this.commands.onMutationExecutedForCollab((info, options) => {
       if (this.remote || options?.onlyLocal || options?.fromCollab) return;
       const change = this.changeOf(info.id, (info.params ?? {}) as Record<string, unknown>);
@@ -519,9 +510,10 @@ class XlsxEditor implements Editor, Pictures {
       }
     });
     this.commands.onCommandExecuted((info) => {
-      if (info.id === SET_SELECTIONS) this.placed(info.params as Selections);
-      else if (info.id === SET_SCROLL || info.id === SET_ACTIVE_SHEET) this.requestMarks();
-      if (info.id !== SET_SCROLL) this.bar.update();
+      if (info.id === SetSelectionsOperation.id) this.placed(info.params as Selections);
+      else if (info.id === SetScrollOperation.id || info.id === SetWorksheetActiveOperation.id)
+        this.requestMarks();
+      if (info.id !== SetScrollOperation.id) this.bar.update();
     });
     made.univerAPI.addEvent(made.univerAPI.Event.LifeCycleChanged, ({ stage }) => {
       if (stage !== LifecycleStages.Rendered) return;
@@ -570,10 +562,10 @@ class XlsxEditor implements Editor, Pictures {
       ?.getSheetBySheetId(sheet)
       ?.getRange(row, column);
     const style = range?.getCellData()?.s;
-    if (typeof style === "string" && /^\d+$/.test(style) && Number(style) < this.fileLooks) {
+    if (typeof style === "string" && /^\d+$/.test(style) && Number(style) < this.fileLooks.length) {
       return { row, column, style: Number(style) };
     }
-    const look = fromUniver((range?.getCellStyleData("cell") ?? {}) as UniverStyle);
+    const look = fromUniver(range?.getCellStyleData("cell") ?? {});
     return Object.keys(look).length > 0 ? { row, column, look } : { row, column, style: null };
   }
 
@@ -586,7 +578,7 @@ class XlsxEditor implements Editor, Pictures {
     };
   }
 
-  private restyled(sheet: string, ranges: readonly Range[]): Change | null {
+  private restyled(sheet: string, ranges: readonly IRange[]): Change | null {
     const cells: CellChange[] = [];
     for (const range of ranges) {
       for (let row = range.startRow; row <= range.endRow; row++) {
@@ -621,24 +613,24 @@ class XlsxEditor implements Editor, Pictures {
 
   private changeOf(id: string, params: Record<string, unknown>): Change | null {
     const sheet = params.subUnitId as string;
-    const range = params.range as Range;
+    const range = params.range as IRange;
     const reader = this.reader(sheet);
     switch (id) {
-      case SET_VALUES: {
-        const rows = (params.cellValue ?? {}) as Record<string, Record<string, UniverCell | null>>;
+      case SetRangeValuesMutation.id: {
+        const rows = (params.cellValue ?? {}) as Record<string, Record<string, ICellData | null>>;
         const cells = cellsOf(rows, reader);
         return cells.length > 0 ? { kind: "cells", sheet, cells } : null;
       }
-      case SET_NUMBER_FORMAT: {
-        const values = (params.values ?? {}) as Record<string, { ranges: Range[] }>;
+      case SetNumfmtMutation.id: {
+        const values = (params.values ?? {}) as Record<string, { ranges: IRange[] }>;
         return this.restyled(
           sheet,
           Object.values(values).flatMap((value) => value.ranges),
         );
       }
-      case REMOVE_NUMBER_FORMAT:
-        return this.restyled(sheet, params.ranges as Range[]);
-      case INSERT_ROW:
+      case RemoveNumfmtMutation.id:
+        return this.restyled(sheet, params.ranges as IRange[]);
+      case InsertRowMutation.id:
         return this.inserted(
           "rows",
           sheet,
@@ -646,9 +638,9 @@ class XlsxEditor implements Editor, Pictures {
           range.endRow - range.startRow + 1,
           params.rowInfo as LineInfo,
         );
-      case REMOVE_ROW:
+      case RemoveRowMutation.id:
         return this.lines("rows", sheet, range.startRow, range.startRow - range.endRow - 1);
-      case INSERT_COLUMN:
+      case InsertColMutation.id:
         return this.inserted(
           "columns",
           sheet,
@@ -656,20 +648,20 @@ class XlsxEditor implements Editor, Pictures {
           range.endColumn - range.startColumn + 1,
           params.colInfo as LineInfo,
         );
-      case REMOVE_COLUMN:
+      case RemoveColMutation.id:
         return this.lines(
           "columns",
           sheet,
           range.startColumn,
           range.startColumn - range.endColumn - 1,
         );
-      case RENAME_SHEET:
+      case SetWorksheetNameMutation.id:
         return { kind: "renameSheet", sheet, name: params.name as string };
-      case INSERT_SHEET: {
+      case InsertSheetMutation.id: {
         const made = params.sheet as {
           id: string;
           name: string;
-          cellData?: Record<string, Record<string, UniverCell | null>>;
+          cellData?: Record<string, Record<string, ICellData | null>>;
         };
         const added: Change = {
           kind: "addSheet",
@@ -682,65 +674,69 @@ class XlsxEditor implements Editor, Pictures {
           ? { kind: "group", changes: [added, { kind: "cells", sheet: made.id, cells }] }
           : added;
       }
-      case REMOVE_SHEET:
+      case RemoveSheetMutation.id:
         return { kind: "removeSheet", sheet };
-      case SET_WIDTH:
+      case SetWorksheetColWidthMutation.id:
         return {
           kind: "size",
           sheet,
           widths: perLine(
-            params.ranges as Range[],
+            params.ranges as IRange[],
             "columns",
             sized(params.colWidth as number, characterWidth),
           ),
         };
-      case SET_HEIGHT:
+      case SetWorksheetRowHeightMutation.id:
         return {
           kind: "size",
           sheet,
           heights: perLine(
-            params.ranges as Range[],
+            params.ranges as IRange[],
             "rows",
             sized(params.rowHeight as number, (pixels) => pixels / PIXELS_PER_POINT),
           ),
         };
-      case ADD_MERGE:
-        return { kind: "merges", sheet, add: (params.ranges as Range[]).map(mergeOf) };
-      case REMOVE_MERGE:
-        return { kind: "merges", sheet, remove: (params.ranges as Range[]).map(mergeOf) };
-      case SET_ROW_HIDDEN:
-      case SET_ROW_VISIBLE:
+      case AddWorksheetMergeMutation.id:
+        return { kind: "merges", sheet, add: (params.ranges as IRange[]).map(mergeOf) };
+      case RemoveWorksheetMergeMutation.id:
+        return { kind: "merges", sheet, remove: (params.ranges as IRange[]).map(mergeOf) };
+      case SetRowHiddenMutation.id:
+      case SetRowVisibleMutation.id:
         return {
           kind: "hidden",
           sheet,
-          rows: perLine(params.ranges as Range[], "rows", () => id === SET_ROW_HIDDEN),
+          rows: perLine(params.ranges as IRange[], "rows", () => id === SetRowHiddenMutation.id),
         };
-      case SET_COLUMN_HIDDEN:
-      case SET_COLUMN_VISIBLE:
+      case SetColHiddenMutation.id:
+      case SetColVisibleMutation.id:
         return {
           kind: "hidden",
           sheet,
-          columns: perLine(params.ranges as Range[], "columns", () => id === SET_COLUMN_HIDDEN),
+          columns: perLine(
+            params.ranges as IRange[],
+            "columns",
+            () => id === SetColHiddenMutation.id,
+          ),
         };
-      case SET_FROZEN:
-        return { kind: "freeze", sheet, ...frozenOf(params as unknown as UniverFreeze) };
-      case SET_AUTO_HEIGHT: {
+      case SetFrozenMutation.id:
+        return { kind: "freeze", sheet, ...frozenOf(params as unknown as IFreeze) };
+      case SetWorksheetRowIsAutoHeightMutation.id: {
         const fits = params.autoHeightInfo as number | Record<string, number | undefined>;
         const worksheet = this.univer?.univerAPI.getActiveWorkbook()?.getSheetBySheetId(sheet);
         return {
           kind: "size",
           sheet,
-          heights: perLine(params.ranges as Range[], "rows", (row) =>
-            (typeof fits === "number" ? fits : fits[row]) === CUSTOM_HEIGHT
+          heights: perLine(params.ranges as IRange[], "rows", (row) =>
+            (typeof fits === "number" ? fits : fits[row]) === BooleanNumber.FALSE
               ? (worksheet?.getRowHeight(row) ?? 0) / PIXELS_PER_POINT
               : null,
           ),
         };
       }
-      case MOVE_RANGE: {
+      case MoveRangeMutation.id: {
         const sides = [params.from, params.to] as {
           subUnitId: string;
-          value: Record<string, Record<string, UniverCell | null>>;
+          value: Record<string, Record<string, ICellData | null>>;
         }[];
         const changes = sides.flatMap<Change>(({ subUnitId, value }) => {
           const reader = this.reader(subUnitId);
@@ -787,7 +783,7 @@ class XlsxEditor implements Editor, Pictures {
   }
 
   batch(): unknown | null {
-    return this.datesChanged || this.held.length > 0 ? null : batchOf(this.outbox.next());
+    return this.workbookChanged || this.held.length > 0 ? null : batchOf(this.outbox.next());
   }
 
   private run(mutations: Mutation[]): void {
@@ -821,7 +817,7 @@ class XlsxEditor implements Editor, Pictures {
     );
     this.run([
       {
-        id: SET_VALUES,
+        id: SetRangeValuesMutation.id,
         params: { unitId: WORKBOOK, subUnitId: sheet, cellValue, isOverrideStyle: true },
       },
     ]);
@@ -870,7 +866,7 @@ class XlsxEditor implements Editor, Pictures {
       params,
     });
     const withoutPanes = (mutations: Mutation[] = []) =>
-      mutations.filter(({ id }) => id !== SET_FROZEN);
+      mutations.filter(({ id }) => id !== SetFrozenMutation.id);
     this.run([
       ...withoutPanes(intercepted?.preRedos),
       {
@@ -896,7 +892,7 @@ class XlsxEditor implements Editor, Pictures {
   private freeze(sheet: string, frozen: Frozen): void {
     this.run([
       {
-        id: SET_FROZEN,
+        id: SetFrozenMutation.id,
         params: { unitId: WORKBOOK, subUnitId: sheet, ...univerFreeze(frozen), resetScroll: false },
       },
     ]);
@@ -985,17 +981,15 @@ class XlsxEditor implements Editor, Pictures {
         const target = { ...unit, subUnitId: change.sheet };
         const rename = change.kind === "renameSheet";
         const params = rename ? { ...target, name: change.name, oldName } : target;
-        // Run the same reference updates as a local command without putting
-        // another editor's action on this person's undo stack.
         const intercepted = this.interceptor?.onCommandExecute({
-          id: rename ? "sheet.command.set-worksheet-name" : "sheet.command.remove-sheet",
+          id: rename ? SetWorksheetNameCommand.id : RemoveSheetCommand.id,
           params,
         });
         this.run([
           ...(intercepted?.preRedos ?? []),
           rename
-            ? { id: RENAME_SHEET, params }
-            : { id: REMOVE_SHEET, params: { ...target, subUnitName: oldName } },
+            ? { id: SetWorksheetNameMutation.id, params }
+            : { id: RemoveSheetMutation.id, params: { ...target, subUnitName: oldName } },
           ...(intercepted?.redos ?? []),
         ]);
         break;
@@ -1004,13 +998,14 @@ class XlsxEditor implements Editor, Pictures {
         const count = this.univer?.univerAPI.getActiveWorkbook()?.getNumSheets() ?? 0;
         this.run([
           {
-            id: INSERT_SHEET,
+            id: InsertSheetMutation.id,
             params: {
               ...unit,
               index: Math.min(change.index ?? count, count),
               sheet: mergeWorksheetSnapshotWithDefault({
                 id: change.id,
                 name: change.name,
+                defaultStyle: "normal",
                 rowCount: MIN_ROWS,
                 columnCount: MIN_COLUMNS,
                 cellData: {},
@@ -1028,7 +1023,7 @@ class XlsxEditor implements Editor, Pictures {
           ...(change.add?.length
             ? [
                 {
-                  id: ADD_MERGE,
+                  id: AddWorksheetMergeMutation.id,
                   params: {
                     ...unit,
                     subUnitId: change.sheet,
@@ -1040,7 +1035,7 @@ class XlsxEditor implements Editor, Pictures {
           ...(change.remove?.length
             ? [
                 {
-                  id: REMOVE_MERGE,
+                  id: RemoveWorksheetMergeMutation.id,
                   params: {
                     ...unit,
                     subUnitId: change.sheet,
@@ -1075,7 +1070,7 @@ class XlsxEditor implements Editor, Pictures {
       const line = Number(column);
       this.run([
         {
-          id: SET_WIDTH,
+          id: SetWorksheetColWidthMutation.id,
           params: {
             ...unit,
             ranges: [lineRange("columns", line)],
@@ -1094,31 +1089,38 @@ class XlsxEditor implements Editor, Pictures {
       ];
       if (height === null) {
         this.run([
-          { id: SET_AUTO_HEIGHT, params: { ...unit, ranges, autoHeightInfo: AUTO_HEIGHT } },
+          {
+            id: SetWorksheetRowIsAutoHeightMutation.id,
+            params: { ...unit, ranges, autoHeightInfo: BooleanNumber.TRUE },
+          },
         ]);
         this.run(this.interceptor?.generateMutationsOfAutoHeight({ ...unit, ranges }).redos ?? []);
       } else {
         this.run([
-          { id: SET_HEIGHT, params: { ...unit, ranges, rowHeight: height * PIXELS_PER_POINT } },
-          { id: SET_AUTO_HEIGHT, params: { ...unit, ranges, autoHeightInfo: CUSTOM_HEIGHT } },
+          {
+            id: SetWorksheetRowHeightMutation.id,
+            params: { ...unit, ranges, rowHeight: height * PIXELS_PER_POINT },
+          },
+          {
+            id: SetWorksheetRowIsAutoHeightMutation.id,
+            params: { ...unit, ranges, autoHeightInfo: BooleanNumber.FALSE },
+          },
         ]);
       }
     }
   }
 
-  // Univer sets the date system when it creates the workbook and formula
-  // worker. Finish the open cell first so its edit joins the outbox.
   get needsSnapshot(): boolean {
-    return this.datesChanged && !this.editing;
+    return this.workbookChanged && !this.editing;
   }
 
   apply(changed: Changed, own: boolean): void {
-    const change = changed.body as Change | { kind: "dateSystem" };
+    const change = changed.body as Change | { kind: "dateSystem" } | { kind: "styles" };
     if (own) {
       if (this.held.length > 0) this.held.push("answer");
       else this.answered();
-    } else if (change.kind === "dateSystem") {
-      this.datesChanged = true;
+    } else if (change.kind === "dateSystem" || change.kind === "styles") {
+      this.workbookChanged = true;
     } else this.receive({ rev: changed.rev, change });
     this.rev = changed.rev;
   }

@@ -132,7 +132,6 @@ val LightColors = KodosiColors(
     shadow = Color(0xFF2E1F0F)
 )
 
-// E-paper panels show 16 grays at multiples of 0x11, and fast modes turn text and lines lighter than #555 white.
 val PaperColors = KodosiColors(
     isDark = false,
     ground = Color.White,

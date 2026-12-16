@@ -6,8 +6,6 @@ import { rule } from "../../parts/rows";
 import { Stage } from "../stage";
 import type { Page } from "./props";
 
-// A suspended render must see the same import on retry. Most pages never
-// display rich text and can open without the HTML sanitizer.
 let renderer: Promise<typeof import("../sanitize-terms")> | undefined;
 
 function loadTerms() {

@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashSet};
 
 use document::{Assets, Ordered, Refused};
 use serde_json::{Map, Value};
@@ -53,7 +53,7 @@ pub(crate) fn apply(
     since: &[Ordered<Change>],
     assets: &Assets,
 ) -> Result<Change, Refused> {
-    match change {
+    let (steps, keep, sources) = match change {
         Change::Steps {
             steps,
             keep,
@@ -68,22 +68,7 @@ pub(crate) fn apply(
                     "The text moved. Move the steps and send them again.".to_owned(),
                 ));
             }
-            let (doc, touched) = run_steps(&model.doc, &steps).map_err(invalid)?;
-            let held = Held {
-                raws: &model.raws,
-                keep: &keep,
-                assets,
-            };
-            writable_change(&model.doc, &doc, &held).map_err(Refused::Invalid)?;
-            model.doc = doc;
-            model.raws.extend(keep.clone());
-            add_sources(model, &sources);
-            Ok(Change::Steps {
-                steps,
-                touched,
-                keep,
-                sources,
-            })
+            (steps, keep, sources)
         }
         Change::Ops { ops, track, author } => {
             for ordered in since {
@@ -103,67 +88,45 @@ pub(crate) fn apply(
             }
             let steps =
                 ops::to_steps(&model.doc, &ops, track, &author).map_err(Refused::Invalid)?;
-            let (doc, touched) = run_steps(&model.doc, &steps).map_err(invalid)?;
-            let held = Held {
-                raws: &model.raws,
-                keep: &BTreeMap::new(),
-                assets,
-            };
-            writable_change(&model.doc, &doc, &held).map_err(Refused::Invalid)?;
-            model.doc = doc;
-            Ok(Change::Steps {
-                steps,
-                touched,
-                keep: BTreeMap::new(),
-                sources: BTreeMap::new(),
-            })
+            (steps, BTreeMap::new(), BTreeMap::new())
         }
         Change::Merge { ops, keep, sources } => {
             let steps = ops::merge_steps(&model.doc, &ops).map_err(Refused::Invalid)?;
-            let (doc, touched) = run_steps(&model.doc, &steps).map_err(invalid)?;
-            let held = Held {
-                raws: &model.raws,
-                keep: &keep,
-                assets,
-            };
-            writable_change(&model.doc, &doc, &held).map_err(Refused::Invalid)?;
-            model.doc = doc;
-            model.raws.extend(keep.clone());
-            add_sources(model, &sources);
-            Ok(Change::Steps {
-                steps,
-                touched,
-                keep,
-                sources,
-            })
+            (steps, keep, sources)
+        }
+    };
+    let (doc, touched) = run_steps(&model.doc, &steps).map_err(invalid)?;
+    let held = Held {
+        raws: &model.raws,
+        keep: &keep,
+        assets,
+    };
+    writable_change(&model.doc, &doc, &held).map_err(Refused::Invalid)?;
+    model.doc = doc;
+    model
+        .raws
+        .extend(keep.iter().map(|(key, value)| (key.clone(), value.clone())));
+    if !sources.is_empty() {
+        for node in model.doc.content().children() {
+            if let Some(id) = block_id(node)
+                && let Some(xml) = sources.get(id)
+            {
+                model.sources.insert(
+                    id.to_owned(),
+                    Source {
+                        node: node.clone(),
+                        xml: xml.clone(),
+                    },
+                );
+            }
         }
     }
-}
-
-fn add_sources(model: &mut Model, sources: &BTreeMap<String, String>) {
-    if sources.is_empty() {
-        return;
-    }
-    let found: HashMap<&str, &Node> = model
-        .doc
-        .content()
-        .children()
-        .iter()
-        .filter_map(|block| Some((block_id(block)?, block)))
-        .collect();
-    let mut added = Vec::new();
-    for (id, xml) in sources {
-        if let Some(node) = found.get(id.as_str()) {
-            added.push((
-                id.clone(),
-                Source {
-                    node: (*node).clone(),
-                    xml: xml.clone(),
-                },
-            ));
-        }
-    }
-    model.sources.extend(added);
+    Ok(Change::Steps {
+        steps,
+        touched,
+        keep,
+        sources,
+    })
 }
 
 fn content_key(node: &Node) -> String {

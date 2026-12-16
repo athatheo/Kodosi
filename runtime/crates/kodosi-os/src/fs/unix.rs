@@ -100,8 +100,6 @@ pub(super) fn order_before_rename(file: &File) -> io::Result<()> {
         fcntl::{FcntlArg::F_BARRIERFSYNC, fcntl},
     };
 
-    // The barrier orders writes without draining the drive twice. Keep
-    // the full sync on volumes that do not implement write barriers.
     match fcntl(file, F_BARRIERFSYNC) {
         Ok(_) => Ok(()),
         Err(Errno::EINVAL | Errno::ENOTSUP | Errno::EOPNOTSUPP | Errno::ENOTTY) => file.sync_all(),

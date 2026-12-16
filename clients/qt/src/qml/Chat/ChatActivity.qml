@@ -32,7 +32,6 @@ Flickable {
     clip: true
     interactive: contentHeight > height
     boundsBehavior: Flickable.StopAtBounds
-    // Software-rendered Shape icons can escape a Flickable's clip.
     layer.enabled: interactive && GraphicsInfo.api === GraphicsInfo.Software
     ScrollBar.vertical: KScrollBar {
         id: bar

@@ -308,7 +308,6 @@ public enum CanvasError: LocalizedError, Equatable {
     }
 }
 
-/// A snapshot replaces all visible pointers. Motion changes just the named viewers.
 enum BrowserMessage: Decodable, Sendable {
     case motion([BrowserWindow.Pointer])
     case snapshot(BrowserWindow, pointers: [BrowserWindow.Pointer], copied: String?, icons: [String: String])

@@ -201,7 +201,6 @@ impl MentionNames {
                     if let Some(Target::Unique(index)) = end.name {
                         found.push((bounds[at - 1]..bounds[after], index));
                     }
-                    // An ambiguous full name must not fall back to a shorter session.
                     break;
                 }
                 here = end.shorter;

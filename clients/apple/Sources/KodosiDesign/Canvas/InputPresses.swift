@@ -1,8 +1,6 @@
 import CoreGraphics
 import KodosiBridge
 
-/// A gesture belongs to the view that started it. Only that view can complete it,
-/// including when its window resigns or SwiftUI replaces its feed mid-gesture.
 @MainActor
 struct InputPresses {
     private var drag: (button: ViewerInput.MouseButton, clicks: Int, point: CGPoint)?

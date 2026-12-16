@@ -21,7 +21,7 @@ ColumnLayout {
         if (root.linked.indexOf(url.toLowerCase()) >= 0)
             return
         Models.Projects.act({ type: "addRepository", url: url })
-        search.clear()
+        search.text = ""
         root.done()
     }
     function submit(): void {
@@ -37,37 +37,13 @@ ColumnLayout {
         search.forceActiveFocus()
     }
 
-    Item {
+    KSearchField {
+        id: search
         Layout.fillWidth: true
-        implicitHeight: 36
-
-        Well { anchors.fill: parent; radius: height / 2 }
-        RowLayout {
-            anchors.fill: parent
-            anchors.leftMargin: 12
-            anchors.rightMargin: 12
-            spacing: 8
-
-            KIcon { Layout.preferredWidth: KodosiTheme.scaled(13); Layout.preferredHeight: KodosiTheme.scaled(13); name: "search"; color: KodosiTheme.inkFaint }
-            TextInput {
-                id: search
-                Layout.fillWidth: true
-                color: KodosiTheme.ink
-                font.family: KodosiTheme.fontFamily
-                font.pixelSize: KodosiTheme.fontBody
-                selectionColor: KodosiTheme.accent
-                selectedTextColor: KodosiTheme.accentInk
-                clip: true
-                objectName: "project.repository.find"
-                Accessible.id: objectName
-                Accessible.name: qsTr("Find or paste a repository")
-                Accessible.role: Accessible.EditableText
-                onAccepted: root.submit()
-                Keys.onEscapePressed: root.done()
-
-                PlainLabel { visible: search.text.length === 0; text: qsTr("Find or paste a repository"); color: KodosiTheme.inkFaint }
-            }
-        }
+        objectName: "project.repository.find"
+        placeholderText: qsTr("Find or paste a repository")
+        onAccepted: root.submit()
+        Keys.onEscapePressed: root.done()
     }
     Rectangle {
         Layout.fillWidth: true

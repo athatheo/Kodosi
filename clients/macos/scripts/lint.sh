@@ -25,7 +25,7 @@ swiftlint="$main/clients/apple/.tools/swiftlint-$SWIFTLINT_VERSION/swiftlint"
 cd "$client"
 case "$mode" in
     all)
-        format_paths=(App Sources Tests Package.swift Listen/Sources Listen/Tests Listen/Package.swift ../apple/Sources ../apple/Tests ../apple/Package.swift)
+        format_paths=(App Sources Tests Package.swift Listen/Sources Listen/Tests ../apple/Sources ../apple/Tests ../apple/Package.swift)
         lint_paths=(App Sources Tests Listen/Sources Listen/Tests ../apple/Sources ../apple/Tests)
         ;;
     desktop)
@@ -33,7 +33,7 @@ case "$mode" in
         lint_paths=(App Sources Tests ../apple/Sources ../apple/Tests)
         ;;
     listen)
-        format_paths=(Listen/Sources Listen/Tests Listen/Package.swift)
+        format_paths=(Listen/Sources Listen/Tests Package.swift)
         lint_paths=(Listen/Sources Listen/Tests)
         ;;
 esac

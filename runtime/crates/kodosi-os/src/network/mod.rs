@@ -82,7 +82,6 @@ pub fn fast_startup() -> bool {
     imp::fast_startup()
 }
 
-// Some network cards wake only when the magic packet carries an empty password field.
 pub fn wake(from: &Link, sleepers: &[Hardware]) -> io::Result<()> {
     let socket = socket2::Socket::new(
         socket2::Domain::IPV4,
@@ -91,7 +90,6 @@ pub fn wake(from: &Link, sleepers: &[Hardware]) -> io::Result<()> {
     )?;
     socket.set_broadcast(true)?;
     socket.bind(&SocketAddrV4::new(from.address, 0).into())?;
-    // Without this, macOS sends the limited broadcast out of the card with the default route.
     #[cfg(unix)]
     if let Some(index) = std::num::NonZeroU32::new(from.index) {
         drop(socket.bind_device_by_index_v4(Some(index)));

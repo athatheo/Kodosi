@@ -71,7 +71,6 @@ pub(super) fn time_of(id: &str) -> Option<i64> {
         .checked_add(i64::from(nanos / 1_000_000))
 }
 
-/// The part of `text` around the byte `at`, on one line.
 #[cfg(feature = "host")]
 fn around(text: &str, at: usize) -> String {
     let start = text.floor_char_boundary(at.saturating_sub(FOUND_BYTES / 3));
@@ -190,7 +189,6 @@ impl Conversation {
         })
     }
 
-    /// The newest words of the person and of Dosi that have every one of `words`.
     #[cfg(feature = "host")]
     pub(super) fn search(&self, words: &str) -> Vec<super::DosiFound> {
         let words = words
@@ -513,8 +511,6 @@ impl Conversation {
         if reasoning {
             writing.began.get_or_insert_with(Instant::now);
         }
-        // A cut inside a multibyte character can leave room. Later
-        // fragments must not fill that gap with unrelated text.
         writing.clipped = append_clipped(current, text, MAX_TEXT_BYTES);
         Some(item.id.clone())
     }

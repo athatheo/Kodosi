@@ -12,8 +12,6 @@ const POLICY: Policy = Policy {
 };
 
 fn decision(input: Input, front: Option<bool>, activity: Activity, waited: Duration) -> Step {
-    // A window-scoped control in another app need not borrow the user's
-    // pointer or focus. Menus can raise even a background window.
     if matches!(input, Input::Control) && front == Some(false) {
         return Step::Proceed;
     }
@@ -42,7 +40,6 @@ pub(super) async fn defer(window: Window, input: Input) -> Result<(), Failure> {
     }
 }
 
-// The user can start a gesture or switch apps during the native read.
 pub(super) fn confirm(window: Window, input: Input) -> Result<(), Failure> {
     match step(window, input, POLICY.bound) {
         Step::Proceed => Ok(()),

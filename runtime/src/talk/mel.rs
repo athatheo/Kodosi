@@ -1,6 +1,3 @@
-//! The turn model reads the picture that Whisper's feature extractor makes: 80 bands of pitch for
-//! each hundredth of a second of the last 8 seconds.
-
 use std::sync::Arc;
 
 use rustfft::{Fft, FftPlanner, num_complex::Complex32};
@@ -32,7 +29,6 @@ impl Mel {
         }
     }
 
-    /// The turn model wants the silence before a shorter sound, not after it.
     pub(super) fn picture(&self, sound: &[f32]) -> Vec<f32> {
         let sound = &sound[sound.len().saturating_sub(SAMPLES)..];
         let padding = SAMPLES - sound.len();
@@ -49,7 +45,6 @@ impl Mel {
         for sample in &mut wave {
             *sample = (*sample - mean) * scale;
         }
-        // Whisper puts each frame's middle on a sample and mirrors the sound at its ends.
         let half = WINDOW / 2;
         let at = |index: usize| {
             if index < half {
@@ -65,8 +60,6 @@ impl Mel {
         let mut scratch = vec![Complex32::default(); self.fft.get_inplace_scratch_len()];
         let mut power = [0.0_f32; BINS];
         let mut loudest = f32::MIN;
-        // Windows entirely in the padding are identical, even after normalization.
-        // Keep the last such window and every window that overlaps the sound.
         let skip = padding.saturating_sub(half) / HOP;
         for number in skip..FRAMES {
             for (index, (value, weight)) in frame.iter_mut().zip(&self.window).enumerate() {
@@ -172,7 +165,6 @@ mod tests {
         }
     }
 
-    /// The numbers come from the feature extractor of the Whisper models for the same tone.
     #[test]
     fn the_picture_of_a_tone_matches_the_one_that_the_turn_model_learned_from() {
         let tone: Vec<f32> = (0..3 * RATE)

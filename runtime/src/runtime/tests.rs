@@ -217,14 +217,6 @@ async fn a_terminal_on_a_new_branch_keeps_its_folder_until_it_closes_unchanged()
 async fn slow_login_does_not_block_local_terminal_or_runtime_observation() {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
-    let received = Arc::new(tokio::sync::Notify::new());
-    let signal = Arc::clone(&received);
-    let server = tokio::spawn(async move {
-        let (socket, _) = listener.accept().await.unwrap();
-        signal.notify_one();
-        tokio::time::sleep(Duration::from_secs(30)).await;
-        drop(socket);
-    });
     let storage = tempfile::tempdir().unwrap();
     let mut config =
         Config::isolated(&kodosi_os::fs::canonicalize(storage.path()).unwrap()).unwrap();
@@ -243,8 +235,9 @@ async fn slow_login_does_not_block_local_terminal_or_runtime_observation() {
             request_id: Uuid::now_v7().to_string(),
         })
         .await;
-    timeout(Duration::from_secs(3), received.notified())
+    let (_socket, _) = timeout(Duration::from_secs(3), listener.accept())
         .await
+        .unwrap()
         .unwrap();
     let (_, _) = timeout(Duration::from_millis(500), runtime.handle.observe())
         .await
@@ -264,7 +257,6 @@ async fn slow_login_does_not_block_local_terminal_or_runtime_observation() {
         .await
         .expect("shutdown waited for login HTTP timeout");
     drop(runtime);
-    server.abort();
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -1560,8 +1552,6 @@ async fn corrections_wait_for_their_video_and_survive_a_busy_display() {
         );
     }
 
-    // A stalled correction window must still let a video repair pass.
-    // All the early patches are obsolete by the time the new key arrives.
     for i in 0..=8 {
         let patch = tile(82, i * 16);
         frames.send(patch.bytes().to_vec()).await.unwrap();
@@ -2461,7 +2451,6 @@ async fn the_browser_uses_the_owners_sign_ins_only_while_the_session_is_private(
             expected_runtime_incarnation_id: incarnation.to_string(),
             project_id: project_id.clone(),
         };
-        // The notice of the change arrives while its command still runs.
         runtime.administering.insert(id);
         runtime.sharing_changed(&json!({
             "sessionId": id, "incarnationId": incarnation, "sharedWith": [],

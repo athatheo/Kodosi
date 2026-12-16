@@ -204,7 +204,6 @@ final class CanvasFrame {
     @ObservationIgnored private let scripts: WKUserContentController
     @ObservationIgnored private var shown = 0
     @ObservationIgnored private var loaded = 0
-    /// Where the person reads, as x, y and whether at the end.
     @ObservationIgnored private var place: [Double]?
 
     init() {
@@ -229,7 +228,6 @@ final class CanvasFrame {
         scripts.removeAllScriptMessageHandlers()
     }
 
-    /// A page that a newer content stopped while it loaded keeps the place of the last whole page.
     func show(_ content: Data, revision: UInt64) async {
         let remembersPlace = self.revision != nil && loaded == shown
         shown += 1
@@ -253,7 +251,6 @@ final class CanvasFrame {
             _ = try? await page.callJavaScript("scrollTo(x, \(end))", arguments: ["x": place[0], "y": place[1]], contentWorld: .defaultClient)
         }
         if showing > 1 {
-            // A finished navigation can still be presenting pixels from the previous revision.
             do { try await page.waitForCanvasDrawing() } catch { return }
         }
         guard !Task.isCancelled, showing == shown else { return }

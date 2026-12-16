@@ -35,11 +35,9 @@ Window {
         : Qt.Window
     objectName: "window.notes"
     title: qsTr("Notes")
-    // QML makes a window that is declared inside another one transient for it: it stays above that one and shows only with it.
     transientParent: null
     visible: false
 
-    // A closed window loses its native window, and with it the frame that Windows needs.
     onClosing: close => {
         close.accepted = false;
         root.hide();

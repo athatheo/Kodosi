@@ -64,8 +64,6 @@ impl Place {
             && self.network == other.network
             && match (self.router, other.router) {
                 (Some(own), Some(other)) => own == other,
-                // A failed lookup cannot confirm that this is the public
-                // address the sleeping computer reported.
                 _ => other.public.is_none() || self.public == other.public,
             }
     }
@@ -293,7 +291,6 @@ pub(crate) enum Tested {
     Roused(Roused),
 }
 
-// Losing our own connection tells us nothing about whether a computer slept.
 #[derive(Default)]
 pub(crate) struct Hosts {
     pub(crate) heard: bool,

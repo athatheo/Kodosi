@@ -85,7 +85,6 @@ class DocumentLink(
         }
     }
 
-    /** True only when the runtime accepted every part on this pipe. */
     fun send(bytes: ByteArray, motion: Boolean = false): Boolean {
         val pipe = pipe ?: return false
         if (next == null || bytes.isEmpty()) return false

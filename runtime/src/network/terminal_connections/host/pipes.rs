@@ -110,8 +110,6 @@ impl Pipes {
                 response.await.ok()?.ok()
             };
             tokio::pin!(opening);
-            // Closing an idle canvas cancels its open. Already accepted edits
-            // still have to reach the document, even if the reader has gone.
             let ends = tokio::select! {
                 biased;
                 () = ready.closed() => {
@@ -165,8 +163,6 @@ impl Pipes {
     }
 
     pub(super) fn pending(&mut self) -> bool {
-        // Check for newly ready sources between sends, including during a
-        // continuous transfer. The select loop waits when none are ready.
         if self.listening() {
             let _ = self.read().now_or_never();
         }
@@ -174,8 +170,6 @@ impl Pipes {
     }
 
     pub(super) async fn read(&mut self) {
-        // A pipe holds at most one reliable message. Other pipes and media
-        // can keep moving while this message waits for network capacity.
         let (index, message) = poll_fn(|cx| {
             for (index, open) in self.open.iter_mut().enumerate() {
                 if open.pending.is_empty()
@@ -208,8 +202,6 @@ impl Pipes {
         if let Some(control) = self.queued.pop_front() {
             return Some(control);
         }
-        // Rotate after each part, so a large document transfer cannot put
-        // megabytes of data ahead of another canvas's next small update.
         for (index, open) in self.open.iter_mut().enumerate() {
             if let Some((more, part)) = pipe::take_part(&mut open.pending) {
                 let pipe = open.id;

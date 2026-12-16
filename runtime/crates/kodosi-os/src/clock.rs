@@ -1,6 +1,5 @@
 #![allow(unsafe_code)]
 
-/// Seconds that local time is ahead of UTC at `unix_secs`.
 #[cfg(unix)]
 pub fn utc_offset_at(unix_secs: i64) -> Option<i32> {
     use nix::libc;
@@ -15,7 +14,6 @@ pub fn utc_offset_at(unix_secs: i64) -> Option<i32> {
     i32::try_from(unsafe { local.assume_init() }.tm_gmtoff).ok()
 }
 
-/// Seconds that local time is ahead of UTC on Windows.
 #[cfg(windows)]
 pub fn utc_offset_at(_unix_secs: i64) -> Option<i32> {
     use windows_sys::Win32::Foundation::SYSTEMTIME;

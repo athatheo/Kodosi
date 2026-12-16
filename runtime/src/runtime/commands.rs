@@ -790,7 +790,6 @@ impl Runtime {
     }
 
     fn canvas_capacity(&self, interrupting: bool) -> Result<()> {
-        // A waiting tool or a full document queue must not take the owner's stop slot.
         if interrupting && self.jobs.len() < super::MAX_JOBS + 4 {
             Ok(())
         } else {
@@ -3002,7 +3001,6 @@ async fn create_session(
             }
         }
     });
-    // The person's shell starts while the agent's line is made, which can ask that shell too.
     let (start, opened) = tokio::join!(planned, opened);
     let (terminal, worktree, directory) = opened?;
     let start = match start {

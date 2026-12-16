@@ -1,10 +1,9 @@
 import Kodosi 1.0
 import QtQuick
 import QtWebChannel
-import QtWebEngine
 import Kodosi.Models 1.0 as Models
 
-WebEngineView {
+EditorWebView {
     id: root
 
     property bool up: false
@@ -28,7 +27,7 @@ WebEngineView {
         return list;
     }
 
-    readonly property string host: `
+    hostScript: `
         new QWebChannel(qt.webChannelTransport, ({ objects: { page } }) => {
           const sends = new Map();
           let asked = 0;
@@ -67,23 +66,7 @@ WebEngineView {
           page.started();
         });`
 
-    url: "kodosi-notes://view/index.html"
-    profile: Models.CanvasWeb.viewProfile
-    webChannel: channel
-    userScripts.collection: [{
-        name: "channel",
-        sourceUrl: "qrc:///qtwebchannel/qwebchannel.js",
-        injectionPoint: WebEngineScript.DocumentCreation,
-        worldId: WebEngineScript.MainWorld
-    }]
-    settings.javascriptCanOpenWindows: false
-    settings.localContentCanAccessFileUrls: false
-    settings.localContentCanAccessRemoteUrls: false
-    settings.errorPageEnabled: false
-    settings.focusOnNavigationEnabled: false
-    settings.navigateOnDropEnabled: false
-    settings.screenCaptureEnabled: false
-    settings.webRTCPublicInterfacesOnly: true
+    entryPoint: "kodosi-notes://view/index.html"
 
     function target(session: var): string {
         const program = session.program || "";
@@ -101,41 +84,12 @@ WebEngineView {
         else
             bridge.lowered();
     }
-    onLoadingChanged: info => {
-        if (info.status === WebEngineLoadingInfo.LoadSucceededStatus)
-            runJavaScript(root.host, WebEngineScript.MainWorld);
-    }
-    onNavigationRequested: request => {
-        if (request.url.toString() !== root.url.toString())
-            request.reject();
-    }
-    onRenderProcessTerminated: {
+    onRendererLost: {
         root.attached = false;
         root.ready = false;
-        root.reload();
-    }
-    onContextMenuRequested: request => request.accepted = true
-    onJavaScriptConsoleMessage: () => {}
-    onPermissionRequested: permission => permission.deny()
-    onFileDialogRequested: request => {
-        request.accepted = true;
-        request.dialogReject();
-    }
-    onJavaScriptDialogRequested: request => {
-        request.accepted = true;
-        request.dialogReject();
-    }
-    onColorDialogRequested: request => {
-        request.accepted = true;
-        request.dialogReject();
     }
 
-    WebChannel {
-        id: channel
-
-        registeredObjects: [bridge]
-    }
-    QtObject {
+    pageBridge: QtObject {
         id: bridge
 
         readonly property string language: Models.DesktopSettings.currentLanguage

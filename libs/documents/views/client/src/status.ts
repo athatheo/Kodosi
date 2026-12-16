@@ -1,7 +1,6 @@
 import type { ClosedReason, Peer } from "@documents/contract";
 import { say } from "@documents/words";
 
-// The native clients use the same palette and FNV-1a hash, so a person has one color in every app.
 const PEOPLE_COLORS = ["#3c8db5", "#8573d1", "#2f92a3", "#c2659a", "#b58428", "#b362b6", "#607fcc"];
 const HASH_START = 0xcbf29ce484222325n;
 const HASH_PRIME = 0x100000001b3n;
@@ -14,7 +13,7 @@ export function colorOf(person: string): string {
   return PEOPLE_COLORS[Number(hash % BigInt(PEOPLE_COLORS.length))] ?? "#3c8db5";
 }
 
-export function initialsOf(name: string): string {
+function initialsOf(name: string): string {
   const letters = name
     .trim()
     .split(/\s+/)
@@ -28,7 +27,7 @@ export function initialsOf(name: string): string {
 
 export class Status {
   readonly element = document.createElement("div");
-  private readonly state = document.createElement("span");
+  private readonly state = document.createElement("output");
   private readonly people = document.createElement("div");
   private readonly root: HTMLElement;
   private readonly marks = new Map<string, { name: string; person: string; mark: HTMLElement }>();
@@ -45,8 +44,6 @@ export class Status {
   }
 
   peers(peers: readonly Peer[]): void {
-    // Most peer messages move a caret. Keep the existing badges and their
-    // activity feedback unless the roster or an identity actually changed.
     const present = new Set(peers.map((peer) => peer.id));
     for (const [id, { mark }] of this.marks) {
       if (present.has(id)) continue;
@@ -59,6 +56,7 @@ export class Status {
       const mark = existing?.mark ?? this.people.appendChild(document.createElement("span"));
       const agent = id.startsWith("agent-");
       mark.className = agent ? "document-peer document-agent" : "document-peer";
+      mark.role = "img";
       mark.title = agent ? say("Agent · {name}", { name }) : name;
       mark.setAttribute("aria-label", mark.title);
       mark.textContent = initialsOf(name);
@@ -78,7 +76,8 @@ export class Status {
   }
 
   saved(waits: boolean): void {
-    this.state.textContent = waits ? say("Waiting to save") : say("Saved");
+    const text = waits ? say("Waiting to save") : say("Saved");
+    if (this.state.value !== text) this.state.value = text;
   }
 
   joined(recovery: boolean): void {
@@ -90,11 +89,10 @@ export class Status {
       return;
     }
     this.notice.remove();
-    this.state.textContent = "";
+    this.state.value = "";
   }
 
   away(): void {
-    // A host closure is followed by a transport disconnect.
     if (this.notice.classList.contains("document-closed") && this.notice.parentNode) return;
     this.showNotice(
       "document-away",
@@ -107,7 +105,7 @@ export class Status {
   }
 
   private showNotice(kind: string, text: string): void {
-    this.state.textContent = "";
+    this.state.value = "";
     this.notice.className = kind;
     this.notice.textContent = text;
     this.root.append(this.notice);

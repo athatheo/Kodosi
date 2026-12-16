@@ -82,7 +82,7 @@ export function defaultTableLines(): string[] {
   });
 }
 
-export interface TableHooks {
+interface TableHooks {
   onChange(lines: string[]): void;
   onRemove(): void;
   onExit(direction: -1 | 1): void;

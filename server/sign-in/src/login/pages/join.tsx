@@ -5,7 +5,15 @@ import { type KeyboardEvent, lazy, type ReactNode, useEffect, useRef, useState }
 import { buttonClass } from "../../parts/button";
 import { cn } from "../../parts/cn";
 import { Avatar } from "../../parts/person";
-import { Go, PasswordRow, rule, SignOutOthers, SwitchRow, TextRow } from "../../parts/rows";
+import {
+  composingKey,
+  Go,
+  PasswordRow,
+  rule,
+  SignOutOthers,
+  SwitchRow,
+  TextRow,
+} from "../../parts/rows";
 import { QuietLink, quietLink } from "../../parts/text";
 import { askOnPress, PersonCheckRow, usePersonCheck } from "../captcha";
 import type { I18n } from "../i18n";
@@ -223,7 +231,7 @@ function Steps({
     if (sound()) go(steps[steps.indexOf(step) + 1] as StepId);
   };
   const enter = (event: KeyboardEvent) => {
-    if (event.key !== "Enter" || step === last || event.nativeEvent.isComposing) return;
+    if (event.key !== "Enter" || step === last || composingKey(event)) return;
     event.preventDefault();
     next();
   };
@@ -497,7 +505,6 @@ function Steps({
               hide={msgStr("kdsHidePassword")}
               capsLock={msgStr("kdsCapsLock")}
             />
-            {/* Keycloak expects the password twice, so this hidden field repeats it. */}
             <input ref={again} type="hidden" id="password-confirm" name="password-confirm" />
             <PolicyTags
               i18n={i18n}

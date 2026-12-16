@@ -5,7 +5,6 @@ enum AppWindow: String {
     case main
     case notes
 
-    /// SwiftUI gives the window of a scene the scene's id.
     init?(_ window: NSWindow?) {
         guard let id = window?.identifier?.rawValue else { return nil }
         self.init(rawValue: id)

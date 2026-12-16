@@ -109,7 +109,6 @@ async fn accept(tcp: &TcpListener) -> TcpStream {
     loop {
         match tcp.accept().await {
             Ok((stream, _)) => return stream,
-            // Too many open files, for example. The next connection can work again.
             Err(problem) => {
                 tracing::warn!(%problem, "the driver port of a window took no connection");
                 tokio::time::sleep(Duration::from_millis(100)).await;

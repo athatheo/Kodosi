@@ -179,7 +179,6 @@ async fn relay(
     drop(tokio::io::copy_bidirectional(&mut codex, &mut server).await);
 }
 
-/// Signals once the server sends its first WebSocket byte after the HTTP 101 upgrade.
 struct Answered<S> {
     inner: S,
     ready: Option<oneshot::Sender<()>>,
@@ -454,8 +453,6 @@ where
             "clientInfo": {"name": "kodosi", "title": "Kodosi", "version": env!("CARGO_PKG_VERSION")},
             "capabilities": {
                 "experimentalApi": true,
-                // Chat uses public summaries and per-file edits. Skip the raw
-                // provider stream, terminal input and repeated full turn diffs.
                 "optOutNotificationMethods": [
                     "item/reasoning/textDelta",
                     "rawResponseItem/completed",
@@ -508,8 +505,6 @@ impl Calls {
         let Value::Object(mut message) = serde_json::from_str(text.as_str()).ok()? else {
             return None;
         };
-        // Move history pages and tool outputs into the event without copying
-        // the entire JSON tree on the socket reader.
         let id = message.remove("id");
         if let Some(method) = message.remove("method") {
             let mut event = json!({"k": "note"});

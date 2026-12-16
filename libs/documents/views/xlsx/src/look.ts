@@ -1,3 +1,12 @@
+import {
+  BooleanNumber,
+  HorizontalAlign,
+  type IStyleData,
+  type Nullable,
+  VerticalAlign,
+  WrapStrategy,
+} from "@univerjs/presets";
+
 export interface Look {
   bold?: boolean;
   italic?: boolean;
@@ -13,24 +22,23 @@ export interface Look {
   wrap?: boolean;
 }
 
-export interface UniverStyle {
-  bl?: number;
-  it?: number;
-  ul?: { s: number };
-  st?: { s: number };
-  cl?: { rgb: string };
-  fs?: number;
-  ff?: string;
-  bg?: { rgb: string };
-  n?: { pattern: string };
-  ht?: number;
-  vt?: number;
-  tb?: number;
-}
+export const ALIGN_TO_UNIVER = {
+  left: HorizontalAlign.LEFT,
+  center: HorizontalAlign.CENTER,
+  right: HorizontalAlign.RIGHT,
+};
+export const VERTICAL_TO_UNIVER = {
+  top: VerticalAlign.TOP,
+  center: VerticalAlign.MIDDLE,
+  bottom: VerticalAlign.BOTTOM,
+};
 
-export const ALIGN_TO_UNIVER: Record<string, number> = { left: 1, center: 2, right: 3 };
-export const VERTICAL_TO_UNIVER: Record<string, number> = { top: 1, center: 2, bottom: 3 };
-const WRAP = 3;
+export function alignment<T extends string>(
+  choices: Record<T, number>,
+  value: Nullable<number>,
+): T | null {
+  return (Object.keys(choices) as T[]).find((key) => choices[key] === value) ?? null;
+}
 
 function hash(color: string): string {
   return `#${color}`;
@@ -40,26 +48,26 @@ function bare(color: string): string {
   return color.replace(/^#/, "").toUpperCase();
 }
 
-export function toUniver(look: Look): UniverStyle {
-  const style: UniverStyle = {};
-  if (look.bold) style.bl = 1;
-  if (look.italic) style.it = 1;
-  if (look.underline) style.ul = { s: 1 };
-  if (look.strike) style.st = { s: 1 };
+export function toUniver(look: Look): IStyleData {
+  const style: IStyleData = {};
+  if (look.bold) style.bl = BooleanNumber.TRUE;
+  if (look.italic) style.it = BooleanNumber.TRUE;
+  if (look.underline) style.ul = { s: BooleanNumber.TRUE };
+  if (look.strike) style.st = { s: BooleanNumber.TRUE };
   if (look.color) style.cl = { rgb: hash(look.color) };
   if (look.size) style.fs = look.size;
   if (look.font) style.ff = look.font;
   if (look.fill) style.bg = { rgb: hash(look.fill) };
   if (look.numberFormat) style.n = { pattern: look.numberFormat };
-  const align = look.align && ALIGN_TO_UNIVER[look.align];
-  if (align) style.ht = align;
-  const vertical = look.vertical && VERTICAL_TO_UNIVER[look.vertical];
-  if (vertical) style.vt = vertical;
-  if (look.wrap) style.tb = WRAP;
+  if (look.align && Object.hasOwn(ALIGN_TO_UNIVER, look.align))
+    style.ht = ALIGN_TO_UNIVER[look.align as keyof typeof ALIGN_TO_UNIVER];
+  if (look.vertical && Object.hasOwn(VERTICAL_TO_UNIVER, look.vertical))
+    style.vt = VERTICAL_TO_UNIVER[look.vertical as keyof typeof VERTICAL_TO_UNIVER];
+  if (look.wrap) style.tb = WrapStrategy.WRAP;
   return style;
 }
 
-export function fromUniver(style: UniverStyle): Look {
+export function fromUniver(style: IStyleData): Look {
   const look: Look = {};
   if (style.bl) look.bold = true;
   if (style.it) look.italic = true;
@@ -70,12 +78,10 @@ export function fromUniver(style: UniverStyle): Look {
   if (style.ff) look.font = style.ff;
   if (style.bg?.rgb) look.fill = bare(style.bg.rgb);
   if (style.n?.pattern) look.numberFormat = style.n.pattern;
-  for (const [name, value] of Object.entries(ALIGN_TO_UNIVER)) {
-    if (style.ht === value) look.align = name;
-  }
-  for (const [name, value] of Object.entries(VERTICAL_TO_UNIVER)) {
-    if (style.vt === value) look.vertical = name;
-  }
-  if (style.tb === WRAP) look.wrap = true;
+  const align = alignment(ALIGN_TO_UNIVER, style.ht);
+  const vertical = alignment(VERTICAL_TO_UNIVER, style.vt);
+  if (align) look.align = align;
+  if (vertical) look.vertical = vertical;
+  if (style.tb === WrapStrategy.WRAP) look.wrap = true;
   return look;
 }

@@ -10,7 +10,7 @@
 #include <utility>
 #include <thread>
 
-static_assert(KODOSI_FFI_ABI_VERSION == 18, "KodosiQT requires FFI ABI 18");
+static_assert(KODOSI_FFI_ABI_VERSION == 19, "KodosiQT requires FFI ABI 19");
 
 namespace kodosi {
 namespace {
@@ -416,7 +416,6 @@ void RuntimeBridge::deliverEvent(const QByteArray& payload)
         return;
     }
     const auto user = object.value(QStringLiteral("accountUserId")).toString();
-    // The notebook is of this computer, so its events come whatever the sign-in does.
     if (!type.startsWith(QStringLiteral("notes."))) {
         std::lock_guard lock(m_accountMutex);
         if (*epoch < m_accountEpoch)

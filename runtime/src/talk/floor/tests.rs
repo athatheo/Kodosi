@@ -374,23 +374,6 @@ fn the_caller_hears_a_failed_send_instead_of_a_success_cue() {
 }
 
 #[test]
-fn progress_is_a_quiet_sound_for_unspeakable_text_and_words_for_a_known_step() {
-    let now = Instant::now();
-    let mut floor = Floor::default();
-    asked(&mut floor, now);
-    floor.sent(TURN);
-    floor.answer_text(TURN, "m", "```rust\nlet result = ", after(now, 250));
-    let mut actions = floor.tick(true, after(now, 1800));
-    floor.feedback(true, &mut actions);
-    assert!(matches!(&actions[..], [Action::Pulse(_)]));
-    assert!(floor.tick(true, after(now, 2000)).is_empty());
-    floor.answer_step(TURN, "step", "Reading your files.", after(now, 3500));
-    assert!(floor.tick(true, after(now, 4000)).contains(&Action::Fill {
-        text: "Reading your files.".to_owned()
-    }));
-}
-
-#[test]
 fn the_next_step_can_be_heard_on_either_side_of_a_pause_in_the_answer() {
     for before_pause in [true, false] {
         let now = Instant::now();

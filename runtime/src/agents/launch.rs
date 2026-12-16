@@ -468,8 +468,6 @@ impl Launcher {
         place.map(|place| u8::try_from(place).unwrap_or(u8::MAX))
     }
 
-    /// A start does not wait for the person's shell to list the agents again: an older list serves
-    /// it, and the new one comes in the background.
     pub(crate) async fn known_catalog(
         self: &Arc<Self>,
         refresh: bool,

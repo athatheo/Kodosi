@@ -18,7 +18,7 @@ const SCHEME_NAMES: Record<string, string> = { bg1: "lt1", tx1: "dk1", bg2: "lt2
 
 export type Theme = Record<string, string>;
 
-export interface Level {
+interface Level {
   size?: string;
   bold?: boolean;
   italic?: boolean;

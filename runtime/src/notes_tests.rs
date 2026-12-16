@@ -402,8 +402,6 @@ async fn a_notebook_stays_open_after_sign_out_and_sends_what_it_took_at_the_next
     let server = NotesServer::start().await;
     let mut mac = Device::sign_in(&server).await;
     mac.write("Finish the total").await;
-    // A server write can precede its acknowledgment on this device. The next
-    // edit switches unsent from false to true only after both have happened.
     mac.hear(|frame| frame["type"] == "sync" && frame["unsent"] == false)
         .await;
     assert_eq!(server.versions(), [1]);
@@ -441,7 +439,6 @@ async fn signing_out_between_a_write_and_its_reply_keeps_the_following_edit() {
     assert_eq!(book["unsent"], true);
     let final_text = "Finish the total\n[ ] Ask Leo";
     mac.write(final_text).await;
-    // An already unsent notebook stays unsent without a second notification.
     assert_eq!(mac.book().await["unsent"], true);
     assert_eq!(server.versions(), [1]);
     let _ = reply.send(());

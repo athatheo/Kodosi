@@ -116,8 +116,6 @@ private struct FocusCorners: Shape {
     }
 }
 
-/// Leave the control readable when pointing or after a press. A pixel
-/// target has no surrounding control, so its tip never moves.
 private struct PointerPlacement {
     let viewport: CGSize
     let box: CGRect

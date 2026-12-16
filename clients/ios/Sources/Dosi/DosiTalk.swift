@@ -53,7 +53,6 @@ final class DosiTalk {
     @ObservationIgnored private var heardWords = false
     @ObservationIgnored private var ending = false
 
-    /// Final words can reach the app a moment after the recognizer says that it settled them.
     private static let lateWords = Duration.milliseconds(80)
     private static let mostToGetReady = Duration.seconds(120)
     private static let mostToEnd = Duration.seconds(4)
@@ -208,7 +207,6 @@ final class DosiTalk {
         }
     }
 
-    /// The person can be away from the screen, so they hear the end of a talk that stops by itself.
     private func lose(audible: Bool) {
         guard phase != .off, !ending else { return }
         if !heardWords {
@@ -256,7 +254,6 @@ final class DosiTalk {
     private func hear(_ result: TalkResult) {
         heardWords = heardWords || result.words.contains { $0.isLetter || $0.isNumber }
         if result.final {
-            // A recognizer can settle speech as punctuation alone; the words that it heard stay.
             let words = result.words.contains { $0.isLetter || $0.isNumber } ? result.words : pending
             pending = ""
             runtime.talkWords(done: words, pending: "", from: result.start, to: result.end, settled: false)

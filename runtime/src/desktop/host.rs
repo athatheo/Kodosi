@@ -290,8 +290,6 @@ fn geometry(source: &Source) -> Geometry {
 }
 
 impl WindowRun {
-    // The first press and its release must carry the same stamp even when
-    // the viewer receives the new writer state between those two events.
     fn input_generation(&self, viewer: &Viewer) -> Option<u64> {
         if self.owner.as_ref().is_some_and(|owner| !owner.same(viewer)) {
             return None;
@@ -461,7 +459,6 @@ impl WindowRun {
             _ => return Ok(None),
         };
         let part = |v: f64, size: f64| (10000.0 * v / size).round().clamp(0.0, 10000.0) as u32;
-        // UI Automation reports physical screen pixels; other frames use window points.
         let scale = if cfg!(windows) && matches!(op, Operation::Act { .. }) {
             source.scale
         } else {
@@ -949,8 +946,6 @@ impl Session {
         });
     }
 
-    // Never queue idle work behind an action or hold up physical interruption.
-    // Checks don't spend a user request, renew the grant, or publish unchanged views.
     fn check_view(&self, run: &WindowRun) {
         let session = self.clone();
         let id = run.id.clone();
@@ -1114,7 +1109,6 @@ impl Session {
         self.stop_at(id, None, reason)
     }
 
-    // Physical input can supersede a slow open. The cancelled opener never owns the new turn.
     fn stop_transition(&self, id: &str, generation: u64, reason: &'static str) {
         self.stop_at(Some(id), Some(generation), reason);
     }
@@ -1370,8 +1364,6 @@ impl Session {
             (run.id.clone(), run.cancellation.clone(), source, point)
         };
         let work = async {
-            // Live already rebound this point in live_act. Its worker never
-            // accepts the agent's private observation requests.
             if point.is_some() && matches!(writer, Writer::Live(..)) {
                 return Ok(Outcome::Checked);
             }

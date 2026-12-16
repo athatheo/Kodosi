@@ -113,7 +113,7 @@ class PptxEditor implements Editor, Pictures {
   constructor(root: HTMLElement, client: Client) {
     this.client = client;
     this.status = new Status(root);
-    this.bar = new Bar(root, say("Slides"));
+    this.bar = new Bar(say("Slides"));
     root.append(this.bar.element);
     const body = root.appendChild(document.createElement("div"));
     body.className = "slides-body";
@@ -310,8 +310,6 @@ class PptxEditor implements Editor, Pictures {
     this.undoKey?.show({ enabled: this.undoes.length > 0 });
     const deck = this.deck;
     const slide = this.slide();
-    // Destroying a stage can end a drag synchronously. It no longer owns
-    // the selected shape once a new slide or snapshot replaces it.
     this.holding = false;
     this.stage?.destroy();
     this.stage = undefined;
@@ -542,8 +540,6 @@ class PptxEditor implements Editor, Pictures {
   }
 
   private drawPicture(group: Konva.Group, asset: string, width: number, height: number): void {
-    // Reserve the correct stacking position while decoding. Images arriving
-    // together update the existing layer in a single animation frame.
     const picture = new Konva.Image({ image: undefined, width, height, listening: false });
     group.add(picture);
     let pending = this.images.get(asset);

@@ -115,7 +115,6 @@ internal class VideoDetail(private val redraw: () -> Unit) {
                     return
                 }
             }
-            // Do not hold up MediaCodec or the UI while inflating a PNG.
             val tile = data.takeIf { it[1] != CLEAR }?.decode()
             synchronized(this) {
                 if (next() === data) {

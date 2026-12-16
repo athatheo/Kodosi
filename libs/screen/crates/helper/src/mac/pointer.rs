@@ -77,8 +77,6 @@ impl Pointing {
             .and_then(sources::bounds)
             .filter(|&bounds| sources::contains(bounds, at));
         let pointer = if let Some(bounds) = bounds {
-            // A temporary failure to publish the shape does not mean that
-            // the pointer left the capture. Keep it until the next tick.
             let Some(shape) = self.shape() else { return };
             Some(Pointer {
                 x: at.x - bounds.origin.x,
@@ -97,8 +95,6 @@ impl Pointing {
     }
 
     fn report(&mut self, at: CGPoint, pointer: Option<Pointer>, now: Instant) {
-        // A stationary pointer can still change shape, or its window can move.
-        // Recheck on the very next tick after a change or a full channel.
         if self.cursor.is_at(pointer) {
             self.resting = Some((at, now + IDLE_CHECK));
             return;
@@ -200,7 +196,6 @@ mod tests {
         assert!(!pointing.resting_at(CGPoint::new(-59., 5.), now));
         assert!(!pointing.resting_at(at, now + IDLE_CHECK));
 
-        // The window moved out from under the pointer while the link was full.
         pointing.report(at, None, now + IDLE_CHECK);
         assert!(!pointing.resting_at(at, now + IDLE_CHECK));
         assert_eq!(

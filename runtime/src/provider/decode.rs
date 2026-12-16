@@ -81,8 +81,6 @@ pub(super) fn claude_user_text(value: &Value) -> Option<String> {
     claude_prompt(&text).then_some(text)
 }
 
-// Claude records local commands and notifications as user rows. Session
-// history supplies only the joined text, without the live prompt origin.
 pub(crate) fn claude_prompt(text: &str) -> bool {
     let text = text.trim_start();
     if text.is_empty() || text.starts_with("[Request interrupted") {

@@ -504,7 +504,6 @@ impl Runtime {
         self.on_screen()
     }
 
-    /// Only while `watch_dosi` can ask: a time that passes unused would keep the loop busy.
     pub(super) fn dosi_due(&self) -> Option<Instant> {
         self.dosi_watch.next.filter(|_| {
             !self.dosi_watch.asking

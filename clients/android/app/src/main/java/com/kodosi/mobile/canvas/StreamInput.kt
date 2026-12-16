@@ -141,7 +141,6 @@ internal abstract class StreamInput(context: Context, private val feed: VideoFee
             }
         }
     ).apply {
-        // GestureDetector also uses this listener for double taps, whose second tap then skips onSingleTapUp.
         setOnDoubleTapListener(null)
     }
 
@@ -232,7 +231,6 @@ internal abstract class StreamInput(context: Context, private val feed: VideoFee
 
     private fun reconcileAim() {
         removeCallbacks(reconcile)
-        // A window can report no pointer. The next tap must land where the arrow stopped.
         if (!dragging && (feed as? ScreenFeed)?.run == null) postDelayed(reconcile, 180L)
     }
 
@@ -294,7 +292,6 @@ internal abstract class StreamInput(context: Context, private val feed: VideoFee
                     val next = Fingers(event)
                     if (pairAt >= 0 && !next.moved(last, touchSlop)) return
                     pairAt = -1L
-                    // Compare with the initial spacing so a gradual pinch can take over a scroll.
                     val span = scrollSpan
                     if (span != null && kotlin.math.abs(span - next.span) >= touchSlop) scrollSpan = null
                     val location = if (scrollSpan != null) aim() else null
@@ -327,7 +324,6 @@ internal abstract class StreamInput(context: Context, private val feed: VideoFee
                 val dragged = dragging
                 dragging = false
                 if (dragged && trackpad) {
-                    // The last move is authoritative even if the host pointer is still catching up.
                     releaseLastPoint()
                     reconcileAim()
                 } else if (dragged) {
@@ -492,7 +488,6 @@ internal abstract class StreamInput(context: Context, private val feed: VideoFee
         return object : BaseInputConnection(this, false) {
             private var composing = ""
 
-            // A queued keyboard callback may arrive after a new picture or editor.
             private fun current() = editor === this && interactive && isAttachedToWindow && isFocused
 
             override fun closeConnection() {

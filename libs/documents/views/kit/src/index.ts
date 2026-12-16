@@ -80,7 +80,6 @@ function setTheme(element: HTMLElement, theme: Theme | undefined): void {
 export function mount(element: HTMLElement, options: Options): View & Pictures {
   const client = new Client(options.ready);
   let editor: FileEditor | undefined;
-  // Before the editor loads, remember the last connection event, including a disconnect.
   let waitingPipe: Pipe | null | undefined;
   element.classList.add("document-view");
   if (options.render) element.dataset.render = "";

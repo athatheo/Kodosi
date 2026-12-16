@@ -72,8 +72,6 @@ final class CallTap {
               let format = AVAudioFormat(streamDescription: &stream)
         else { throw ListenFailure.noSound(kAudioHardwareUnspecifiedError) }
         let current = TapFormat(format)
-        // The device holds only the tap. An output device in it would add its own input, such as a
-        // headset's microphone, to the buffers, and would bind the tap to that device.
         let aggregate: [String: Any] = [
             kAudioAggregateDeviceNameKey: "Kodosi",
             kAudioAggregateDeviceUIDKey: UUID().uuidString,
@@ -112,7 +110,6 @@ final class CallTap {
         }
     }
 
-    /// The timer does not keep the tap, so the tap never ends on the timer's queue.
     private static func follow(
         _ bundleID: String, refresher: TapRefresher, on queue: DispatchQueue,
     ) -> any DispatchSourceTimer {

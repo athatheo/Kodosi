@@ -55,7 +55,6 @@ internal static partial class ConnectionEndpoints
                 await RequireApprovedAsync(scopes, user.Id, deviceId, handshake.Token);
                 connection = new DeviceConnection(socket, user.Id, deviceId, directory.Relays, clock, hosts);
                 connection.ExtendUntil(expires);
-                // Re-check only if a device revocation swept the directory while approval was in flight.
                 if (directory.Register(connection) != beforeRevocation)
                     await RequireApprovedAsync(scopes, user.Id, deviceId, handshake.Token);
             }
@@ -181,7 +180,6 @@ internal static partial class ConnectionEndpoints
                     {
                         var beforeRevocation = directory.SessionRevocation(connection.UserId, open.SessionId);
                         var afterRevocation = directory.Open(connection, open.Pipe, await AuthorizedAsync(sessions, open, connection.UserId, admission));
-                        // Re-check only if a matching revocation swept the directory while authorization was in flight.
                         if (afterRevocation != beforeRevocation)
                         {
                             try { await AuthorizedAsync(sessions, open, connection.UserId, admission); }

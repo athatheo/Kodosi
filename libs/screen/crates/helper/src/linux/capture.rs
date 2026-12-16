@@ -250,7 +250,6 @@ impl Shown {
             })
             .register()
             .map_err(|error| error.to_string())?;
-        // Metadata requested later reallocates the buffers and loses the first cursor bitmap.
         let params: Vec<Vec<u8>> = imports
             .then(|| format(Some(LINEAR)))
             .into_iter()
@@ -415,8 +414,6 @@ impl Drawing {
     }
 
     fn negotiated(&mut self, stream: &pw::stream::Stream, param: Option<&Pod>) {
-        // A redraw can arrive between negotiation and the first new frame.
-        // Both the held pixels and borrowed GPU surfaces use the old layout.
         self.release(stream);
         self.imported.clear();
         self.format = None;
@@ -509,8 +506,6 @@ impl Drawing {
             return;
         };
         self.release(stream);
-        // Keep the latest full buffer for a later zoom or pan, even when
-        // only pixels outside the shared area have changed.
         self.held = Some(newest);
         if let Some(changed) = changed {
             self.draw(changed);
@@ -536,7 +531,6 @@ impl Drawing {
         let Some(video) = lent.video(format) else {
             return;
         };
-        // A normal frame following a blank one has to restore the full view.
         self.fresh = matches!(video, Image::Black);
         let (crop, region) = self.crop(format);
         let target = (self.wanted.width, self.wanted.height);
@@ -607,7 +601,6 @@ impl Drawing {
         region: Option<Region>,
         changed: f64,
     ) -> bool {
-        // A producer can change the plane within a recycled PipeWire buffer.
         let plane = Plane {
             fd: buffer.fd.as_raw_fd(),
             offset: buffer.offset,
@@ -746,8 +739,6 @@ impl Lent<'_> {
         Some(Image::Pixels(pixels, stride / 4))
     }
 
-    // None means all reported damage lies outside this view. Missing or
-    // invalid metadata cannot establish that, so keep the picture.
     fn changed(&self, format: Format, crop: Crop, target: (u32, u32)) -> Option<f64> {
         let Some((regions, size)) = self.meta(spa_sys::SPA_META_VideoDamage) else {
             return Some(1.0);
@@ -785,7 +776,6 @@ impl Lent<'_> {
             } else if width >= -(crop.width / f64::from(target.0)).max(1.0)
                 && height >= -(crop.height / f64::from(target.1)).max(1.0)
             {
-                // The resize filter can sample pixels just outside the crop.
                 edge = true;
             }
         }
@@ -884,8 +874,6 @@ impl Position {
     }
 }
 
-// PipeWire may stop producing buffers as soon as a pointer stops moving.
-// Wait for room before sampling the latest position, including after a new shape.
 async fn send_pointer(mut changes: watch::Receiver<Option<Position>>, say: mpsc::Sender<Bytes>) {
     let mut known = CursorCache::default();
     while changes.changed().await.is_ok() {
@@ -1219,7 +1207,6 @@ mod tests {
         else {
             panic!("expected the cursor shape before its position")
         };
-        // The shape filled the only slot. Move again before the sending task can resume.
         pointing.place((5., 6.));
         assert_eq!(
             output.recv().await.unwrap(),

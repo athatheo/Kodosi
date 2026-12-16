@@ -197,7 +197,6 @@ struct Actor<R> {
     next: u64,
     unacknowledged: VecDeque<(u64, Bytes)>,
     unacknowledged_bytes: usize,
-    // The tail still to resend on a new path. No new records enter until it drains.
     replay: usize,
     progress: tokio::time::Instant,
     delivered: u64,
@@ -297,8 +296,6 @@ impl<R: Transport> Actor<R> {
         Ok(())
     }
 
-    // Route changes and replies must wait for the current write to finish.
-    // Ordered input can be delivered immediately, even with no outbound credit.
     fn accept(&mut self, mut message: Bytes) -> Result<Option<u64>> {
         match message.try_get_u8().map_err(|_| broken())? {
             DATA => {
@@ -371,7 +368,6 @@ impl<R: Transport> Actor<R> {
         self.send_record(index).await
     }
 
-    // Keep processing input during backpressure, including when reconnecting.
     async fn send_record(&mut self, index: usize) -> Result<()> {
         let (sequence, payload) = &self.unacknowledged[index];
         self.told = self.delivered;
@@ -722,8 +718,6 @@ impl Finder {
     pub(super) fn heard(&mut self, frame: Frame) {
         match (&mut self.side, frame) {
             (Side::Viewer { answers }, Frame::PathAnswer { addresses }) => {
-                // During handoff two offers can overlap. Only the newest
-                // answer on this ordered channel describes the current path.
                 drop(answers.send(addresses));
             }
             #[cfg(feature = "host")]
@@ -795,8 +789,6 @@ async fn look(
         if !own && !relays {
             return;
         }
-        // Keep the relay carrying work. A route change only cancels the
-        // attempt to find a faster path, including a pending address reply.
         let find = async {
             let addresses = if own {
                 peers.addresses().await
@@ -862,8 +854,6 @@ async fn look(
         tokio::select! {
             () = tokio::time::sleep(pause) => {}
             Ok(()) = changes.changed() => failures = 0,
-            // If a fresh answer arrived during the first failed dial, renew
-            // the offer now. Further failures keep the normal backoff.
             Ok(()) = answers.changed(), if own && !reached && failures == 1 => {}
         }
     }

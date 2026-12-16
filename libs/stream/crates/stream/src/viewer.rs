@@ -49,8 +49,6 @@ impl Queue {
         let Some(sent) = self.flight.remove(index) else {
             return false;
         };
-        // Grow only on actual receipts. Bound optional traffic to what this
-        // viewer can carry in one uncongested round trip, not the owner's rate.
         let elapsed = now.saturating_duration_since(sent.at);
         let round = self.shortest.map_or(elapsed, |old| old.min(elapsed));
         self.shortest = Some(round);
@@ -69,7 +67,6 @@ impl Queue {
             return Some(frame);
         }
         let next = self.tiles.front()?;
-        // A lost receipt must not disable refinements for the rest of the session.
         if self
             .flight
             .front()
@@ -121,7 +118,6 @@ impl Pictures {
             let Some(tile) = detail::Update::decode(message).filter(detail::Update::is_tile) else {
                 return false;
             };
-            // A newly typed word should not wait behind a whole-page cleanup.
             if tile.bytes().len() <= 2048
                 && let Some(index) = queue.tiles.iter().position(|old| old.bytes().len() > 2048)
             {
@@ -369,7 +365,6 @@ impl Input {
         )
     }
 
-    /// Ends something that is held. It must arrive even when other input has to wait.
     pub const fn releases(&self) -> bool {
         matches!(
             self,
@@ -396,8 +391,6 @@ impl Input {
     }
 }
 
-/// Only the controller can hold input. Remember one pointer gesture and the
-/// outstanding physical keys so that a handover can end each exactly once.
 #[derive(Default)]
 pub struct Pressed {
     button: MouseButton,
@@ -422,7 +415,6 @@ impl Pressed {
     // Reject unmatched releases even if the device has regained control since
     // the press (for example, after a source change).
     pub fn accept(&mut self, input: &Input) -> bool {
-        // Bound state even if a broken client keeps sending new codes without key-up.
         const MOST_HELD_KEYS: usize = 256;
         match input {
             Input::Mouse {

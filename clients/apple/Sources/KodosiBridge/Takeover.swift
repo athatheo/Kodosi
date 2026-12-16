@@ -156,8 +156,6 @@ package final class Takeover {
         if phrase.hear(result, at: now) { interrupt() }
         words = phrase.text
         if !words.isEmpty { lastWord = now }
-        // Overlap a read with the rest of the utterance. Only a final phrase
-        // can reach a chooser or a press.
         if !result.final, !words.isEmpty, preview == nil {
             let read = Task { [weak self] in
                 guard let self, let control else { throw CancellationError() }
@@ -170,8 +168,6 @@ package final class Takeover {
     }
 
     private func interrupt() {
-        // Meter onset gets here before the words. Invalidate even a decision
-        // whose answer is already queued on the main actor.
         turn += 1
         preview?.read.cancel()
         preview = nil

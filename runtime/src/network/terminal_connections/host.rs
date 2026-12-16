@@ -23,7 +23,6 @@ use crate::{
 const VIEWERS: usize = crate::protocol::TERMINAL_VIEWERS_MOST;
 const HEARTBEAT: Duration = Duration::from_secs(15);
 const LATE_HEARTBEATS: u32 = 2;
-// Recheck input and revocation between output bursts even on a wide open path.
 const SEND_BURST: usize = 4;
 const KEYFRAME_SPACING: Duration = Duration::from_millis(500);
 const EXACT_AFTER_QUIET: Duration = Duration::from_secs(1);
@@ -827,8 +826,6 @@ impl<'a, T: Transport> Stream<'a, T> {
         }
     }
 
-    // Both recovering the visible grid and filling in scrollback require
-    // draining the window. Do not refill it with canvas data once either is due.
     fn snapshot_at(&self) -> Option<tokio::time::Instant> {
         if !self.parts.is_empty() {
             return None;
@@ -845,7 +842,6 @@ impl<'a, T: Transport> Stream<'a, T> {
     }
 
     async fn send_ready(&mut self, remaining: &mut usize) -> Result<Option<End>> {
-        // Rebuild media offers before sending anything queued for the old route.
         while *remaining > 0 && !self.link.has_changed().unwrap_or(false) {
             if self
                 .snapshot_at()
@@ -870,9 +866,6 @@ impl<'a, T: Transport> Stream<'a, T> {
             }
 
             let terminal = !self.parts.is_empty() || (self.live && !self.waiting.is_empty());
-            // Count across ACKs so even a narrow link gives a ready canvas
-            // a turn. An echo may already be in the publication queue before
-            // the select loop has moved it into the terminal send queue.
             let canvas_turn = self.terminal_run >= SEND_BURST - 1;
             if !terminal && self.live && !canvas_turn && !self.output.is_empty() {
                 break;
@@ -880,8 +873,6 @@ impl<'a, T: Transport> Stream<'a, T> {
             let canvas =
                 self.parts.is_empty() && (!terminal || canvas_turn) && self.pipes.pending();
             if !terminal && !canvas {
-                // Canvas frames share the terminal's window. Only end the
-                // delivery sample when both producers have actually run dry.
                 if self.live && self.output.is_empty() {
                     self.pacer.idle();
                 }
@@ -974,8 +965,6 @@ impl<'a, T: Transport> Stream<'a, T> {
         if self.requests.try_send(request).is_err() {
             return Ok(Captured::Again);
         }
-        // The host can take time to prepare the checkpoint. Keep the input
-        // path open without restarting its deadline or consuming the barrier.
         let response = tokio::time::timeout(Duration::from_secs(5), response);
         tokio::pin!(response);
         let cut = loop {
@@ -1136,8 +1125,6 @@ impl<'a, T: Transport> Stream<'a, T> {
     }
 
     async fn drain(&mut self) -> Result<()> {
-        // Once the terminal has ended, finish the ordered tail without
-        // accepting new commands or letting a refresh discard the tail.
         while let Some(frame) = self.next_frame() {
             self.channel.send(&frame).await?;
         }
@@ -1225,7 +1212,6 @@ impl<'a, T: Transport> Stream<'a, T> {
                 }));
             }
             Frame::PipeOpen { pipe, key, name } => {
-                // A pending route change will link every open pipe together.
                 let media = self.link.borrow();
                 self.pipes.open(
                     pipe,
@@ -1297,8 +1283,6 @@ impl<'a, T: Transport> Stream<'a, T> {
         }
         receiving.bytes.extend_from_slice(bytes);
         let received = receiving.bytes.len() as u64;
-        // Receipt offsets are cumulative. Keep just the latest while a write
-        // is blocked, and send it before the final answer to this upload.
         self.file_arrival = Some(FileArrival {
             id,
             received,

@@ -101,7 +101,6 @@ impl Talks {
     }
 
     pub(super) fn snapshot(&self) -> Option<Value> {
-        // Until the first update, the phones are still waiting for audio to be ready.
         if self.open.as_ref().is_some_and(|open| !open.announced) {
             return None;
         }

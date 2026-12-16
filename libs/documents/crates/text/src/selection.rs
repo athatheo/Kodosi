@@ -43,7 +43,6 @@ impl Selection {
     }
 
     pub fn map<'a>(places: impl Iterator<Item = &'a mut Value>, schema: &Schema, steps: &[Value]) {
-        // Decode each step once, even when several people are reading the file.
         let mut selections: Vec<_> = places
             .filter_map(|place| Self::read(place).map(|selection| (place, selection)))
             .collect();

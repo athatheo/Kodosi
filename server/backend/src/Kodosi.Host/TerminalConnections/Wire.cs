@@ -132,8 +132,6 @@ internal sealed class MessageReader(WebSocket socket) : IDisposable
 
     public async ValueTask<WebSocketMessageType?> ReadAsync(int maximum, CancellationToken ct)
     {
-        // Keep a larger receive buffer for a run of terminal data, then
-        // shrink on the next small message. Never retain an oversized frame.
         if (buffer.Length > Usual && (Length <= Usual || buffer.Length > RelayBlockBytes))
             Replace(ArrayPool<byte>.Shared.Rent(Usual), 0);
         Length = 0;

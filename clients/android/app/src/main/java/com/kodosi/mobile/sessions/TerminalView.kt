@@ -112,9 +112,6 @@ class TerminalView(
         reading?.ask()
     }
 
-    // Reads the frames for one attachment of the view, off the main thread, so that a long write of a program never
-    // holds up a draw. The kernel takes the rows of the frame before last for the next frame, so a read waits until
-    // the view drew the last frame. What a read brings after the view detached is dropped.
     private inner class Reading : Runnable {
         private var asked = false
         private var busy = false
@@ -794,7 +791,6 @@ class TerminalView(
         }
     }
 
-    // A canvas that is not hardware accelerated cannot replay the records of the rows, so it draws every row.
     private class RowNodes(private val name: String, private val row: (Canvas, TerminalFrame, Int, Float) -> Unit) {
         private var nodes = arrayOfNulls<RenderNode>(0)
         private var versions = LongArray(0)
@@ -814,7 +810,6 @@ class TerminalView(
                     it.setClipToBounds(false)
                     nodes[at] = it
                 }
-                // The system drops the records of a window that it hides, and those rows record again.
                 if (versions[at] != frame.version(at) || !node.hasDisplayList()) {
                     node.setPosition(0, at * cellHeight, frame.cols * cellWidth, (at + 1) * cellHeight)
                     val recording = node.beginRecording()

@@ -3,7 +3,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub use stream::{Codec, Encoded, Format, FrameKind, Pace, Region};
+pub use stream::{Codec, Encoded, EncoderCommand, Format, FrameKind, Pace, Region, Settings};
 #[cfg(target_os = "macos")]
 pub use videotoolbox::prepare_bgra;
 
@@ -38,9 +38,6 @@ fn due(pace: Pace, last: Option<Instant>, now: Instant) -> Result<(), Instant> {
     if now + slack >= frame {
         return Ok(());
     }
-    // During interaction an isolated update should go out at the next
-    // frame boundary. At 30 Hz, allow the newer of two 60 Hz captures
-    // to replace the pending picture even if the second arrives late.
     Err(match pace {
         Pace::Acting => frame,
         Pace::Watching => frame + slack,
@@ -97,24 +94,14 @@ pub struct Crop {
     pub height: f64,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Settings {
-    pub format: Format,
-    pub bitrate: u32,
-    pub pace: Pace,
-}
-
-pub struct Encoder(Backend);
-
-enum Backend {
+pub struct Encoder {
+    settings: Settings,
     #[cfg(target_os = "macos")]
-    VideoToolbox(videotoolbox::Encoder),
+    backend: videotoolbox::Encoder,
     #[cfg(not(target_os = "macos"))]
-    Pixels {
-        encoder: pixels::Encoder,
-        #[cfg(target_os = "linux")]
-        importer: Option<vaapi::Importer>,
-    },
+    backend: pixels::Encoder,
+    #[cfg(target_os = "linux")]
+    importer: Option<vaapi::Importer>,
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -147,9 +134,10 @@ impl Encoder {
 
     pub fn new(settings: Settings, output: Arc<dyn Output>) -> Self {
         #[cfg(target_os = "macos")]
-        return Self(Backend::VideoToolbox(videotoolbox::Encoder::new(
-            settings, output,
-        )));
+        return Self {
+            settings,
+            backend: videotoolbox::Encoder::new(settings, output),
+        };
         #[cfg(not(target_os = "macos"))]
         Self::pixels(
             settings,
@@ -159,8 +147,6 @@ impl Encoder {
         )
     }
 
-    /// PipeWire needs to know whether it can negotiate DMA-BUF before
-    /// capture starts. Pixel-only producers can leave setup to the worker.
     #[cfg(target_os = "linux")]
     pub fn with_imports(settings: Settings, output: Arc<dyn Output>) -> Self {
         Self::pixels(settings, output, true)
@@ -176,8 +162,9 @@ impl Encoder {
         let prepared = if imports { vaapi::open() } else { None };
         #[cfg(target_os = "linux")]
         let importer = prepared.as_deref().map(vaapi::Importer::new);
-        Self(Backend::Pixels {
-            encoder: pixels::Encoder::start(settings, output.clone(), move |shared| {
+        Self {
+            settings,
+            backend: pixels::Encoder::start(settings, output.clone(), move |shared| {
                 #[cfg(target_os = "linux")]
                 let gpu = if imports { prepared } else { vaapi::open() };
                 #[cfg(target_os = "linux")]
@@ -190,46 +177,34 @@ impl Encoder {
             }),
             #[cfg(target_os = "linux")]
             importer,
-        })
+        }
     }
 
     #[cfg(target_os = "macos")]
     pub fn stills(format: Format, output: Arc<dyn Output>) -> Self {
-        Self(Backend::VideoToolbox(videotoolbox::Encoder::stills(
-            format, output,
-        )))
+        let settings = Settings {
+            format,
+            bitrate: 0,
+            pace: Pace::Acting,
+        };
+        Self {
+            settings,
+            backend: videotoolbox::Encoder::start(settings, output, true),
+        }
     }
 
     pub fn encode(&mut self, picture: Picture<'_>, region: Option<Region>, changed: f64) {
-        match &mut self.0 {
-            #[cfg(target_os = "macos")]
-            Backend::VideoToolbox(encoder) => encoder.encode(picture, region, changed),
-            #[cfg(not(target_os = "macos"))]
-            Backend::Pixels { encoder, .. } => encoder.encode(picture, region, changed),
-        }
+        self.backend.encode(picture, region, changed);
     }
 
     #[cfg(target_os = "linux")]
     pub fn imports(&self) -> bool {
-        match &self.0 {
-            Backend::Pixels {
-                encoder,
-                importer: Some(_),
-            } => !pixels::lock(encoder.shared()).gpu_stopped,
-            Backend::Pixels { importer: None, .. } => false,
-        }
+        self.importer.is_some() && !pixels::lock(self.backend.shared()).gpu_stopped
     }
 
     #[cfg(target_os = "linux")]
     pub fn import(&self, buffer: &Dmabuf<'_>) -> Option<Imported> {
-        let Backend::Pixels {
-            importer: Some(importer),
-            ..
-        } = &self.0
-        else {
-            return None;
-        };
-        importer.import(buffer).map(Imported)
+        self.importer.as_ref()?.import(buffer).map(Imported)
     }
 
     #[cfg(target_os = "linux")]
@@ -241,72 +216,48 @@ impl Encoder {
         region: Option<Region>,
         changed: f64,
     ) -> bool {
-        let Backend::Pixels {
-            encoder,
-            importer: Some(importer),
-        } = &mut self.0
-        else {
+        let Some(importer) = &mut self.importer else {
             return false;
         };
-        importer.encode(encoder, &frame.0, crop, size, region, changed)
+        importer.encode(&mut self.backend, &frame.0, crop, size, region, changed)
     }
 
-    pub fn want_key(&mut self) {
-        match &mut self.0 {
-            #[cfg(target_os = "macos")]
-            Backend::VideoToolbox(encoder) => encoder.want_key(),
-            #[cfg(not(target_os = "macos"))]
-            Backend::Pixels { encoder, .. } => encoder.want_key(),
+    pub fn configure(&mut self, next: Settings) {
+        if next.format != self.settings.format {
+            self.backend.set_format(next.format);
         }
-    }
-
-    pub fn recover(&mut self, marks: &[u64]) {
-        match &mut self.0 {
-            #[cfg(target_os = "macos")]
-            Backend::VideoToolbox(encoder) => encoder.recover(marks),
-            #[cfg(not(target_os = "macos"))]
-            Backend::Pixels { encoder, .. } => {
-                let _ = marks;
-                encoder.want_key();
-            }
+        if next.bitrate != self.settings.bitrate {
+            self.backend.set_bitrate(next.bitrate);
         }
-    }
-
-    pub fn held(&mut self, marks: &[u64]) {
-        match &mut self.0 {
-            #[cfg(target_os = "macos")]
-            Backend::VideoToolbox(encoder) => encoder.held(marks),
-            #[cfg(not(target_os = "macos"))]
-            Backend::Pixels { .. } => {
-                let _ = marks;
-            }
+        if next.pace != self.settings.pace {
+            self.backend.set_pace(next.pace);
         }
+        self.settings = next;
     }
 
-    pub fn set_bitrate(&mut self, bitrate: u32) {
-        match &mut self.0 {
+    pub fn command(&mut self, command: &EncoderCommand) {
+        match *command {
+            EncoderCommand::Keyframe => self.backend.want_key(),
             #[cfg(target_os = "macos")]
-            Backend::VideoToolbox(encoder) => encoder.set_bitrate(bitrate),
+            EncoderCommand::Recover(ref marks) => self.backend.recover(marks),
             #[cfg(not(target_os = "macos"))]
-            Backend::Pixels { encoder, .. } => encoder.set_bitrate(bitrate),
-        }
-    }
-
-    pub fn set_pace(&mut self, pace: Pace) {
-        match &mut self.0 {
+            EncoderCommand::Recover(_) => self.backend.want_key(),
             #[cfg(target_os = "macos")]
-            Backend::VideoToolbox(encoder) => encoder.set_pace(pace),
+            EncoderCommand::Held(ref marks) => self.backend.held(marks),
             #[cfg(not(target_os = "macos"))]
-            Backend::Pixels { encoder, .. } => encoder.set_pace(pace),
-        }
-    }
-
-    pub fn set_format(&mut self, format: Format) {
-        match &mut self.0 {
-            #[cfg(target_os = "macos")]
-            Backend::VideoToolbox(encoder) => encoder.set_format(format),
-            #[cfg(not(target_os = "macos"))]
-            Backend::Pixels { encoder, .. } => encoder.set_format(format),
+            EncoderCommand::Held(_) => {}
+            EncoderCommand::Format(format) => self.configure(Settings {
+                format,
+                ..self.settings
+            }),
+            EncoderCommand::Bitrate(bitrate) => self.configure(Settings {
+                bitrate,
+                ..self.settings
+            }),
+            EncoderCommand::Pace(pace) => self.configure(Settings {
+                pace,
+                ..self.settings
+            }),
         }
     }
 }

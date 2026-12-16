@@ -8,7 +8,6 @@ export function dayOf(date: Date): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
-/** Noon keeps daylight saving shifts on the same calendar day. */
 export function dateOf(day: string): Date {
   const [year, month, date] = day.split("-").map(Number);
   return new Date(year ?? 1970, (month ?? 1) - 1, date ?? 1, 12);
@@ -156,13 +155,12 @@ export function monthLabel(year: number, monthIndex: number): string {
 
 export function weekdayLetters(): string[] {
   const fmt = new Intl.DateTimeFormat(language(), { weekday: "narrow" });
-  // 2024-01-01 is a Monday.
   return Array.from({ length: 7 }, (_, i) => fmt.format(new Date(2024, 0, 1 + i, 12)));
 }
 
 export function monthGrid(year: number, monthIndex: number): CalendarCell[] {
   const first = new Date(year, monthIndex, 1, 12);
-  const offset = (first.getDay() + 6) % 7; // Monday = 0
+  const offset = (first.getDay() + 6) % 7;
   const daysInMonth = new Date(year, monthIndex + 1, 0, 12).getDate();
   const total = Math.ceil((offset + daysInMonth) / 7) * 7;
   const cells: CalendarCell[] = [];

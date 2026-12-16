@@ -11,8 +11,6 @@ internal enum class VideoCodec(val wire: Int, val mime: String) {
     H264(0, MediaFormat.MIMETYPE_VIDEO_AVC),
     HEVC(1, MediaFormat.MIMETYPE_VIDEO_HEVC);
 
-    // Kodosi sends a self-contained keyframe. Stop at its first slice so a
-    // large picture does not have to be scanned or copied to read the format.
     fun pictureSize(frame: ByteBuffer): IntSize? {
         val hevc = this == HEVC
         val sps = if (hevc) HEVC_SEQUENCE else H264_SEQUENCE
@@ -138,7 +136,6 @@ private fun Bits.hevcSize(): IntSize {
     flag()
     skip(GENERAL_PROFILE_TIER_LEVEL)
     if (subLayers > 0) {
-        // Two presence bits per sublayer, padded to eight pairs.
         val flags = bits(16)
         repeat(subLayers) { index ->
             val pair = flags shr (14 - 2 * index)
@@ -175,7 +172,6 @@ private class Bits(private val bytes: ByteBuffer, private var at: Int, private v
         require(at < end)
         var byte = bytes[at++].toInt() and 0xff
         if (zeros == 2 && byte == 3) {
-            // Skip the emulation prevention byte in the encoded parameter set.
             require(at < end)
             byte = bytes[at++].toInt() and 0xff
             zeros = 0

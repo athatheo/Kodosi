@@ -7,8 +7,6 @@
 #include <span>
 
 namespace kodosi {
-// One video worker writes stereo packets. The native audio callback can ask
-// for any number of frames and must never wait on the worker or the UI.
 class BrowserSound final {
 public:
     explicit BrowserSound(std::uint32_t stream)

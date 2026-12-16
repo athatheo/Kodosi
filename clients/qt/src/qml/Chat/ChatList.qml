@@ -32,8 +32,6 @@ ListView {
                     : thread ? thread.indexOfKey(anchor) : model.findIndex(row => row.id === anchor)
         if (index < 0)
             return false
-        // Resizing usually leaves the row on screen. Avoid moving to its
-        // beginning for one frame before restoring the reader's offset.
         const visible = itemAtIndex(index)
         if (!visible || visible.y >= contentY + height || visible.y + visible.height <= contentY)
             positionViewAtIndex(index, ListView.Beginning)

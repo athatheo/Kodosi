@@ -233,7 +233,6 @@ final class NotesPage {
         case .hide:
             _ = try? await page.callJavaScript("notesHost.hide()", contentWorld: .page)
         case .finish:
-            // Keep processing incoming frames while the editor waits for the last receipt.
             _ = try? await page.callJavaScript(
                 "notesHost.afterSaves(() => webkit.messageHandlers.finished.postMessage(true))",
                 contentWorld: .page,

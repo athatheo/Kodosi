@@ -40,7 +40,7 @@ public final class RuntimeHandle: Sendable {
         return body(snapshot.pointer)
     }
 
-    public static let expectedFFIABIVersion: Int32 = 18
+    public static let expectedFFIABIVersion: Int32 = 19
 
     public static let expectedProtocolVersion: UInt32 = 151
 

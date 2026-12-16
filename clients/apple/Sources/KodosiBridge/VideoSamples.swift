@@ -64,8 +64,6 @@ struct VideoSamples {
         var ranges: [Range<Int>] = []
         var start: Int?
         var at = 2
-        // Annex B delimiters end in 01 after at least two zero bytes.
-        // Skip directly to candidates, including in large keyframes.
         while at < bytes.count, let one = memchr(base + at, 1, bytes.count - at) {
             let marker = base.distance(to: UnsafeRawPointer(one))
             at = marker + 1

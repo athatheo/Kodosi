@@ -45,8 +45,6 @@ pub fn route(datagram: &[u8]) -> Option<(u8, u16)> {
     Some((kind, flow))
 }
 
-// One Opus packet fits in a single datagram. It has its own clock and
-// must not advance the video sequence or trigger shard retransmission.
 pub fn sound(flow: u16, message: &[u8]) -> Bytes {
     let mut packet = BytesMut::with_capacity(3 + message.len());
     packet.put_u8(SOUND);
@@ -125,7 +123,6 @@ impl Packed {
         self.sent_at = Vec::new();
     }
 
-    // A frame can still arrive intact if only redundant shards were left.
     fn report_shortfall(&mut self, lost: &mut Vec<u32>) {
         if self.unsent().len() > self.recoveries && !self.told {
             self.told = true;
@@ -140,8 +137,6 @@ impl Packed {
     }
 
     fn retry_until(&self, rtt: Duration) -> Instant {
-        // Resending shard zero updates its individual timer, but the viewer
-        // still gives up four seconds after the original transmission.
         let arrival = self.first_sent_at + LONGEST_FRAME.saturating_sub(rtt / 2);
         self.forget_at().min(arrival)
     }
@@ -184,8 +179,6 @@ impl Packer {
         let starts_over = starts_over(message);
         if starts_over {
             for earlier in &mut self.frames {
-                // Keep the id for late reports and loss accounting, but a
-                // superseded frame can never be sent or retransmitted again.
                 earlier.supersede();
             }
             self.again.clear();
@@ -201,13 +194,10 @@ impl Packer {
             .protection
             .parity(originals, packet_bytes, link, ahead, now)
             .min(MOST_SHARDS - originals);
-        // Only parity needs fixed-width input. Borrow the originals until the final
-        // datagrams are built and pad only the short tail for Reed-Solomon.
         let piece = |index: usize| {
             let start = (index * shard_bytes).min(message.len());
             &message[start..(start + shard_bytes).min(message.len())]
         };
-        // Keep the codec's output borrowed until the datagrams are built.
         let mut encoder = if parity == 0 {
             None
         } else {
@@ -400,8 +390,6 @@ impl Packer {
         if missing.is_empty() {
             return;
         }
-        // A whole frame can be thousands of shards. Deduplicate overlapping
-        // requests once per report, preserving the viewer's request order.
         let mut pending = self
             .again
             .iter()
@@ -446,9 +434,6 @@ impl Packer {
         if !missed.told {
             self.lost.extend(missed.id);
         }
-        // No delta in this chain can be decoded after the viewer gives up
-        // on its reference. Stop at a refresh or a gap in the video IDs,
-        // which may be a switch to reliable delivery.
         let mut last = missed.frame;
         if missed.rest != Rest::Passed
             && let Some(mut id) = missed.id
@@ -458,7 +443,6 @@ impl Packer {
                 if next.starts_over || next.id != Some(id) {
                     break;
                 }
-                // Keep delivery accounting for pictures already on the wire.
                 next.report_shortfall(&mut self.lost);
                 next.supersede();
                 last = next.frame;
@@ -552,7 +536,6 @@ impl Protection {
             return parity.clamp(1, MOST_SHARDS);
         }
 
-        // A repair packet is at most 10% overhead only from ten originals up.
         if originals < 10 || link.rtt < LEAST_WAIT || link.pacing == 0 {
             return 0;
         }
@@ -564,8 +547,6 @@ impl Protection {
             };
         }
 
-        // Between bursts of loss, cover one missing packet if the entire
-        // update can leave within half an interactive frame interval.
         let recent = self
             .lossy_until
             .is_some_and(|until| now < until + RECENT_LOSS);
@@ -777,7 +758,6 @@ impl Assembly {
             let piece = shard
                 .as_deref()
                 .or_else(|| restored.as_ref()?.restored_original(index))?;
-            // Appending padding before truncating can double the buffer.
             let take = piece.len().min(self.length - whole.len());
             whole.put_slice(&piece[..take]);
         }
@@ -785,7 +765,6 @@ impl Assembly {
     }
 
     fn packet_time(&self) -> Duration {
-        // Limit how much a single stalled packet can extend the deadline.
         let gaps = u32::try_from(self.arrived.saturating_sub(1)).unwrap_or(u32::MAX);
         self.last_at
             .saturating_duration_since(self.first_at)
@@ -796,20 +775,15 @@ impl Assembly {
 
     fn quiet(&self, spacing: Duration, rtt: Duration) -> Duration {
         let quiet = (self.widest.max(spacing) * QUIET_GAPS).max(QUIET);
-        // Leave room for the reply even if an earlier picture was delayed.
         let budget = frame_wait(rtt).saturating_sub(rtt + WAIT_MARGIN);
         quiet.min(budget.max(self.packet_time()).max(QUIET))
     }
 
     fn timeout(&self, rtt: Duration) -> Duration {
-        // On narrow links, allow one packet interval before asking and one
-        // to carry the reply. Repeated requests never restart this timer.
         frame_wait(rtt).max(rtt + self.packet_time() * 2 + WAIT_MARGIN)
     }
 }
 
-// Queue only final outcomes. A gap can close between ticks, so describe
-// missing shards directly from the assembly when a report has room for them.
 struct Report {
     flow: u16,
     room: usize,
@@ -1446,8 +1420,6 @@ mod tests {
         let shards = pack(&mut packer, &last, sent);
         let received = sent + rtt / 2;
         viewer.shard(&shards[0], received);
-        // At a 5 ms feedback cadence, reserving only the measured packet
-        // spacing would leave 3 ms for an 8 ms round trip.
         for step in 1..=7 {
             let tick = received + REPORT_EVERY * step;
             let Some(report) = viewer.tick(tick, rtt, ROOM).1 else {
@@ -1547,8 +1519,6 @@ mod tests {
         let sent = drain(&mut packer, at);
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0], first[1]);
-        // Report the confirmed loss and unsent update. The picture
-        // already on the wire still gets its own delivery report.
         assert_eq!(packer.lost(), [u32::MAX, 1]);
         let mut arrived = Report::new(1, ROOM);
         assert!(arrived.add(0, COMPLETE, None));
@@ -1564,7 +1534,6 @@ mod tests {
         let mut viewer = Unpacker::new(1);
         let key = pack(&mut packer, &message(1, 1900, true), now);
         let dependent = pack(&mut packer, &message(2, 1900, false), now);
-        // Picture 3 may have arrived over a reliable transport.
         let later = pack(&mut packer, &message(4, 1900, false), now);
         viewer.shard(&key[0], now);
         let at = now + frame_wait(RTT);

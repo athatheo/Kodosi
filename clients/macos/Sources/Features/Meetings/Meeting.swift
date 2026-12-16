@@ -1,6 +1,7 @@
 import Foundation
 import KodosiBridge
 import KodosiDesign
+import KodosiListen
 
 struct MeetingTarget: Decodable, Equatable {
     let sessionId: String
@@ -34,7 +35,7 @@ extension CommandSink {
         ]).value("meeting")
     }
 
-    func hear(call: String, side: CallListenSide, words: [CallListenWord], until: Double) throws {
+    func hear(call: String, side: ListenSide, words: [ListenWord], until: Double) throws {
         func milliseconds(_ seconds: Double) -> JSONValue {
             .int(Int64((min(86400, max(0, seconds)) * 1000).rounded()))
         }
@@ -68,7 +69,7 @@ private struct MeetingAction: Decodable {
 }
 
 extension AppDependencies {
-    func startMeeting(_ source: CallListenSource, target: MeetingTarget?, notes: Bool) {
+    func startMeeting(_ source: ListenSource, target: MeetingTarget?, notes: Bool) {
         guard !listener.busy, !listener.recordingOnHost else { return }
         if let target {
             guard session(target.sessionId).flatMap(MeetingTarget.init) == target else { return }
@@ -117,14 +118,14 @@ extension AppDependencies {
         }
         switch action.kind {
         case .sources:
-            let names = listener.driver.apps().map { clean($0.name, limit: 200) }.filter { !$0.isEmpty }
+            let names = ListenSource.apps().map { clean($0.name, limit: 200) }.filter { !$0.isEmpty }
             return ["state": .string("sources"), "apps": .array(names.prefix(256).map(JSONValue.string))]
         case .start:
             guard !listener.busy, !listener.recordingOnHost else {
                 return failure(String(localized: "A meeting is already being recorded."))
             }
             guard action.everyoneKnows == true, let name = action.source, let notes = action.notes,
-                  let source = CallListenSource.named(name, in: listener.driver.apps())
+                  let source = ListenSource.named(name, in: ListenSource.apps())
             else {
                 return failure(String(localized: "Choose a meeting source."))
             }

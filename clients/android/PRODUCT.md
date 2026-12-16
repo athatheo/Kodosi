@@ -1,12 +1,8 @@
 # Kodosi for Android
 
-See [PRODUCT.md](../../docs/PRODUCT.md) for shared product decisions and [DESIGN.md](DESIGN.md) for
-the visual system.
-
-The Android app watches, answers, and controls sessions running on your computers or shared by
-friends, launches new sessions on your computers, and joins projects. Starting an agent inside an
-existing idle session and viewing provider conversation history remain desktop-only. Requires
-Android 15 or newer.
+See [mobile access](../../docs/PRODUCT.md#mobile-access) for session controls, projects and
+canvas gestures, and [DESIGN.md](DESIGN.md) for the visual system.
+Android 15 or newer is required.
 
 ## Sign-in and device linking
 
@@ -89,28 +85,15 @@ presentations, PDFs, and text files edit live, images support zoom, and the shar
 provides tabs, history, named remote cursors, keyboard input, and downloads. The address bar
 shows the site name and expands to edit the full address. On a phone, **More** holds Back,
 Forward and Reload when they don't fit beside it.
-Pinch to read a detail and use two fingers to move around the page. Only your view changes;
-everyone else keeps their place.
 
-On a session of one of your Macs, the canvas can show that Mac's screen, with a picker for its
-displays and windows. One finger taps, drags, and scrolls as in the shared browser, and two fingers
-zoom and move the view. The zoom stays with each session, and turning the phone keeps the picture
-playing. When another device controls the screen, the phone shows what that device shows until you
-act on it. Text copied on the Mac lands on the phone's clipboard, and a paste on the phone gives the
-Mac the phone's clipboard first.
+When viewing a computer's screen, the phone keeps each session's zoom level and continues
+playing through rotation. It follows another device's choice of display or window until you
+take control.
 
-With Trackpad on, slide to move the pointer, tap to click, hold and move to drag, or tap with two
-fingers to right-click. Two fingers scroll at the pointer even when zoomed in. Pinch to zoom. When
-you control the desktop, moving the pointer towards an edge brings more of the desktop into view.
-
-The screen and the shared browser handle what recovers by itself: while their picture comes back,
-they rest on the last one, dimmed, and say "Reconnecting" only if it takes a while. Opening an
-asleep browser wakes it. They use one line only when someone must act or wait (the Mac is locked,
-asleep, offline, on another account, not sharing, or not allowed to record or be controlled), and
-offer Try again only after an unexpected failure.
-
-While the phone runs hot, the shared browser and the screen show a softer picture, and a sharp one
-again once it cools down.
+The screen and shared browser keep the last picture dimmed during a connection loss and show
+“Reconnecting” only after a delay. Opening a sleeping browser wakes it. A single line explains
+when the computer is locked, asleep, offline, using another account, missing permissions or
+no longer sharing. Only an unexpected failure gets a **Try again** action.
 
 ## Projects, friends, and Dosi
 

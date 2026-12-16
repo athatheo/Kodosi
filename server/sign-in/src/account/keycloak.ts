@@ -98,7 +98,6 @@ function refusal(data: RawRefusal | undefined): Refused | null {
   );
 }
 
-// keycloak-js uses Promise.withResolvers, which Safari lacks before 17.4.
 if (!Promise.withResolvers)
   Promise.withResolvers = <T>() => {
     let resolve!: PromiseWithResolvers<T>["resolve"];

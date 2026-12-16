@@ -40,7 +40,6 @@ export class Margin {
       else this.hooks.toggled(at);
     });
     this.root.addEventListener("pointerdown", (event) => {
-      // Keeping focus in the text run on a tap reopens a dismissed Android keyboard.
       if (event.pointerType === "touch") return;
       if (event.target instanceof Element && event.target.closest("[data-sort='box']"))
         event.preventDefault();
@@ -74,7 +73,6 @@ export class Margin {
     });
   }
 
-  /** Finds the lines that get a control, and marks the names of a copy page's blocks. */
   private mark(): Wanted[] {
     const { lines } = this.editor;
     const wanted: Wanted[] = [];

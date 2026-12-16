@@ -315,7 +315,6 @@ class AccountStore(private val commands: CommandSink, private val words: Words, 
     }
 
     fun testWake(confirmed: ComputerPower) {
-        // A local network permission prompt can outlive the machine details.
         if (!confirmed.canTest || state.value.readyForSleep(confirmed.deviceId) != confirmed) return
         commands.perform("power.test", fields("deviceId" to confirmed.deviceId))
     }

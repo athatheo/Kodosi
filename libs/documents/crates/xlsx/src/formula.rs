@@ -128,7 +128,6 @@ type ReferenceEnds = (Reference, Option<Reference>);
 type MapReference<'a> =
     dyn Fn(Option<&str>, Reference, Option<Reference>) -> Option<ReferenceEnds> + 'a;
 
-// A removed sheet invalidates its references even when a later tab reuses the name.
 pub(crate) type SheetEdits = BTreeMap<String, Option<String>>;
 
 enum Edit<'a> {
@@ -192,7 +191,6 @@ fn rewrite(formula: &str, edit: Edit<'_>) -> String {
         match first {
             '"' | '\'' => index = quoted_end(&letters, start),
             '[' if matches!(edit, Edit::Sheets(_)) => {
-                // Structured references can contain headings like [Data!A1].
                 while index < letters.len() {
                     let c = letters[index];
                     index += 1;
@@ -247,7 +245,6 @@ fn rewrite(formula: &str, edit: Edit<'_>) -> String {
                         copy_reference(&letters, index, Some(&sheet), &prefix, change, &mut out);
                 }
                 Edit::Sheets(names) => {
-                    // [Book]Data!A1 belongs to another workbook.
                     if sheet.contains('[') || (start > 0 && matches!(letters[start - 1], ']' | '#'))
                     {
                         out.extend(&letters[start..index]);

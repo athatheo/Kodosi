@@ -30,8 +30,6 @@ impl Incoming {
         }
     }
 
-    // Keep the rest of the connection responsive. A closed or overloaded
-    // consumer ends its own pipe without dropping a fragment from the middle.
     pub(super) fn accept(&mut self, part: Bytes, more: bool) -> Result<bool> {
         if part.len() > MOST_PIPE_FRAME - self.filling.len() {
             return Err(invalid("A document frame exceeds its bound."));

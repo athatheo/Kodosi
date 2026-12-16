@@ -1,167 +1,86 @@
-import Foundation
 import GhosttyKit
 
 @MainActor
 public final class TerminalController {
-    struct PreparedConfig {
-        let rawValue: ghostty_config_t
-        let managedConfigURL: URL?
-        let renderedContents: String
-    }
-
-    struct ConfigurationIssue: Error, CustomStringConvertible {
-        let description: String
-
-        init(_ description: String) {
-            self.description = description
-        }
-    }
-
-    enum ConfigSource: Sendable, Hashable {
-        case none
-        case generated(String)
-    }
-
     public static let shared = TerminalController()
+    private static let initializeRuntime: Void = {
+        ghostty_init(0, CommandLine.unsafeArgv)
+    }()
 
-    static let defaultRenderedConfig = TerminalConfiguration.default.rendered
-    private static var runtimeInitialized = false
-
-    nonisolated(unsafe) var app: ghostty_app_t?
-    nonisolated(unsafe) var config: ghostty_config_t?
+    private(set) var app: ghostty_app_t?
+    private(set) var config: GhosttyConfig?
     var retainedBridges: [TerminalCallbackBridge] = []
-    var configSource: ConfigSource
-    var managedConfigURL: URL?
-    var renderedConfigContents: String = TerminalController.defaultRenderedConfig
+    private let base: String
+    private let theme: TerminalTheme
+    private var effectiveColorScheme: TerminalColorScheme = .light
 
-    private let baseConfigSource: ConfigSource
-    private var baseConfigTemplate: String = ""
-
-    let terminalConfiguration: TerminalConfiguration
-
-    let theme: TerminalTheme
-
-    private(set) var effectiveColorScheme: TerminalColorScheme = .light
-
-    var renderedConfig: String {
-        renderedConfigContents
-    }
-
-    public convenience init() {
-        self.init(configuration: .default)
-    }
-
-    public convenience init(
-        configuration: TerminalConfiguration,
+    public init(
+        configuration: TerminalConfiguration = .default,
         theme: TerminalTheme = .default
     ) {
-        self.init(
-            configSource: .generated(configuration.rendered),
-            theme: theme
-        )
-    }
-
-    private init(
-        configSource: ConfigSource = .none,
-        theme: TerminalTheme = .default,
-        terminalConfiguration: TerminalConfiguration = .init()
-    ) {
-        Self.initializeRuntimeIfNeeded()
-
-        baseConfigSource = configSource
+        _ = Self.initializeRuntime
         self.theme = theme
-        self.terminalConfiguration = terminalConfiguration
-        self.configSource = configSource
-
-        applyInitialConfig(source: configSource)
-        baseConfigTemplate = renderedConfigContents
-
-        reconfigure()
-        createApp()
-    }
-
-    @discardableResult
-    func setColorScheme(_ scheme: TerminalColorScheme) -> Bool {
-        let previous = effectiveColorScheme
-        guard scheme != previous else {
-            if let app {
-                ghostty_app_set_color_scheme(app, scheme.ghosttyValue)
+        let light = theme.configuration(for: .light)
+        let requested = configuration.rendered
+        if let prepared = Self.initialConfig(base: requested, theme: light) {
+            base = requested
+            config = prepared
+        } else {
+            base = TerminalConfiguration.default.rendered
+            if base != requested {
+                config = Self.initialConfig(base: base, theme: light)
             }
-            return false
         }
+        guard let config else { return }
+        let userdata = Unmanaged.passUnretained(self).toOpaque()
 
-        let resolved = resolveEffectiveConfig(colorScheme: scheme)
-        guard applyResolvedConfig(
-            resolved,
-            applyState: { effectiveColorScheme = scheme }
-        ) else {
-            return false
-        }
-
-        if let app {
-            ghostty_app_set_color_scheme(app, scheme.ghosttyValue)
-        }
-
-        return true
-    }
-
-    @discardableResult
-    private func reconfigure() -> Bool {
-        applyResolvedConfig(resolveEffectiveConfig())
-    }
-
-    private func resolveEffectiveConfig() -> (
-        source: ConfigSource, contents: String
-    ) {
-        resolveEffectiveConfig(
-            theme: theme,
-            terminalConfiguration: terminalConfiguration,
-            colorScheme: effectiveColorScheme
+        var runtimeConfig = ghostty_runtime_config_s(
+            userdata: userdata,
+            supports_selection_clipboard: false,
+            wakeup_cb: terminalControllerWakeupCallback,
+            action_cb: terminalControllerActionCallback,
+            read_clipboard_cb: terminalControllerReadClipboardCallback,
+            confirm_read_clipboard_cb: terminalControllerConfirmReadClipboardCallback,
+            write_clipboard_cb: terminalControllerWriteClipboardCallback,
+            close_surface_cb: terminalControllerCloseSurfaceCallback
         )
+
+        app = ghostty_app_new(&runtimeConfig, config.rawValue)
     }
 
-    private func resolveEffectiveConfig(
-        theme: TerminalTheme? = nil,
-        terminalConfiguration: TerminalConfiguration? = nil,
-        colorScheme: TerminalColorScheme? = nil
-    ) -> (source: ConfigSource, contents: String) {
-        let nextTheme = theme ?? self.theme
-        let nextTerminalConfiguration = terminalConfiguration ?? self.terminalConfiguration
-        let nextColorScheme = colorScheme ?? effectiveColorScheme
-        let themeConfig = nextTheme.configuration(for: nextColorScheme)
-        if nextTerminalConfiguration.isEmpty, themeConfig.isEmpty {
-            return (baseConfigSource, baseConfigTemplate)
+    private static func initialConfig(base: String, theme: TerminalConfiguration) -> GhosttyConfig? {
+        if !theme.isEmpty, let themed = GhosttyConfig(theme.rendered(over: base)) {
+            return themed
         }
-
-        let contents = GhosttyConfigRenderer.render(
-            baseContents: baseConfigTemplate,
-            configuration: nextTerminalConfiguration,
-            theme: themeConfig
-        )
-        return (.generated(contents), contents)
+        return GhosttyConfig(base)
     }
 
-    /// Surfaces draw on Ghostty's renderer threads, so a wakeup only drains the app's mailbox.
+    func setColorScheme(_ scheme: TerminalColorScheme) {
+        guard let app else { return }
+        if scheme != effectiveColorScheme {
+            let contents = theme.configuration(for: scheme).rendered(over: base)
+            if contents != config?.contents {
+                guard let next = GhosttyConfig(contents) else { return }
+                ghostty_app_update_config(app, next.rawValue)
+                for bridge in retainedBridges {
+                    guard let surface = bridge.rawSurface else { continue }
+                    ghostty_surface_update_config(surface, (bridge.surfaceConfig ?? next).rawValue)
+                }
+                config = next
+            }
+            effectiveColorScheme = scheme
+        }
+        ghostty_app_set_color_scheme(app, scheme.ghosttyValue)
+    }
+
     public func tick() {
         guard let app else { return }
         ghostty_app_tick(app)
     }
 
-    private static func initializeRuntimeIfNeeded() {
-        guard !runtimeInitialized else { return }
-        runtimeInitialized = true
-        ghostty_init(0, CommandLine.unsafeArgv)
-    }
-
-    deinit {
+    isolated deinit {
         if let app {
             ghostty_app_free(app)
-        }
-        if let config {
-            ghostty_config_free(config)
-        }
-        if let managedConfigURL {
-            try? FileManager.default.removeItem(at: managedConfigURL)
         }
     }
 }

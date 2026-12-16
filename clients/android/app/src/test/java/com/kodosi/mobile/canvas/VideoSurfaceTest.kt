@@ -61,7 +61,6 @@ class VideoSurfaceTest {
             pipes.receive(event("document.opened", """"pipe":"$pipe""""))
             runCurrent()
 
-            // A newly attached decoder asks for a keyframe. A detached view ignores the delta.
             fun delta() = pipes.frame(pipe, VideoCodec.H264.wire, false, null, ByteBuffer.allocate(4))
             assertFalse(delta())
             feed.surface(next, 500, 800, 1f)

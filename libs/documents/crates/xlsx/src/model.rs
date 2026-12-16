@@ -205,7 +205,6 @@ fn line_keys<'de, D: Deserializer<'de>, V: Deserialize<'de>>(
         .collect()
 }
 
-/// Only the host knows where an externally added tab lives in the workbook.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SheetSource {
     pub(crate) number: u32,
@@ -222,6 +221,11 @@ pub struct SheetSource {
 pub enum Change {
     DateSystem {
         date1904: bool,
+    },
+    Styles {
+        first: usize,
+        end: usize,
+        looks: Vec<Look>,
     },
     Cells {
         sheet: String,
@@ -323,8 +327,6 @@ impl Model {
         self.sheets.iter().find(|sheet| sheet.id == id)
     }
 
-    // The agent addresses a sheet by its visible name. A sheet named "1"
-    // can be different from the one with workbook id "1".
     pub(crate) fn named(&self, name: &str) -> Option<&Sheet> {
         self.sheets
             .iter()
@@ -342,9 +344,24 @@ impl Model {
         self.sheets.iter_mut().find(|sheet| sheet.id == id)
     }
 
+    pub(crate) fn default_font(&self) -> (&str, f64) {
+        let normal = self.looks.first();
+        let name = normal
+            .and_then(|look| look.font.as_deref())
+            .filter(|name| !name.is_empty());
+        let size = normal
+            .and_then(|look| look.size)
+            .filter(|size| size.is_finite() && *size > 0.0);
+        (name.unwrap_or("Calibri"), size.unwrap_or(11.0))
+    }
+
     pub(crate) fn snapshot(&self) -> serde_json::Value {
         let sheets: Vec<serde_json::Value> = self.sheets.iter().map(Sheet::snapshot).collect();
-        json!({ "sheets": sheets, "looks": self.looks, "date1904": self.dates_from_1904 })
+        let (font, size) = self.default_font();
+        json!({
+            "sheets": sheets, "looks": self.looks, "date1904": self.dates_from_1904,
+            "defaultFont": { "name": font, "size": size }
+        })
     }
 }
 

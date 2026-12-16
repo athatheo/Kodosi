@@ -3,7 +3,6 @@
 SHA-256. With --output-dir <dir>, also copy them there with TalkModels.lock, by which an app knows
 its copy. Prints the folder that holds them."""
 
-# Xcode runs this with its own Python 3.9.
 from __future__ import annotations
 
 import argparse

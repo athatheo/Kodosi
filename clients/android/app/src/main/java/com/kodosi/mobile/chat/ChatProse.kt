@@ -321,7 +321,6 @@ internal fun ChatProse(text: String, live: Boolean, modifier: Modifier = Modifie
     val paper = KodosiTheme.colors.paper
     val blocks = if (writing != null) {
         val growing = remember(writing, folder, shown) { GrowingProse(folder, shown) }
-        // A rewrite and its words must reach the reader on the same refresh.
         val version = if (paper && live) stepped(writing) else writing.version
         val current = growing.read(version)
         if (!live) {
@@ -356,7 +355,6 @@ internal fun stepped(writing: ChatWriting): ChatWriting.Version = stepped(writin
 private fun <T> stepped(source: Any, read: () -> T): T {
     var shown by remember(source) { mutableStateOf(Snapshot.withoutReadObservation(read)) }
     LaunchedEffect(source) {
-        // E-paper only needs the newest text at each refresh. Sleep until an edit when idle.
         snapshotFlow(read).conflate().collect {
             shown = it
             delay(STREAM_STEP_MILLIS)

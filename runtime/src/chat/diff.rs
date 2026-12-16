@@ -15,8 +15,6 @@ pub(super) struct Change {
     pub(super) lines: Vec<ChangeLine>,
 }
 
-// Compare only the changed region and three lines of context on either side.
-// The common byte runs may end inside a character. Slice only at a newline.
 fn around_edit<'a>(old: &'a str, new: &'a str) -> (&'a str, &'a str) {
     let head = old
         .bytes()
@@ -57,7 +55,6 @@ pub(super) fn between(old: &str, new: &str) -> Change {
     let removed = line_count(old);
     let added = line_count(new);
     if removed == 0 || added == 0 || removed.saturating_mul(added) > MOST_PAIRS {
-        // Keep both sides visible even when the whole file was replaced.
         let show_removed = MOST_LINES - added.min(MOST_LINES / 2);
         for line in old.lines().take(show_removed) {
             change.push(ChangeSign::Removed, line);
@@ -186,7 +183,6 @@ pub(super) fn detail_many(mut files: Vec<FileChange>) -> Option<ToolDetail> {
     for (index, file) in files.iter_mut().enumerate() {
         added = added.saturating_add(file.added);
         removed = removed.saturating_add(file.removed);
-        // Even the last file gets a preview. Pass unused lines on to the rest.
         file.lines.truncate(budget / (count - index));
         budget -= file.lines.len();
         let room = MOST_LINES.saturating_sub(lines.len());

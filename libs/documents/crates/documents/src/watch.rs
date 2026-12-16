@@ -47,7 +47,6 @@ impl Watch {
                 self.missing = false;
                 State::Present(Stamp::of(&metadata))
             }
-            // Editors that unlink before renaming briefly leave no file.
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
                 if self.missing {
                     return State::Removed;
@@ -61,8 +60,6 @@ impl Watch {
         }
     }
 
-    // Commands can cancel this wait. Keep the deadline on the watch, and
-    // never let a burst of writes postpone the file check indefinitely.
     pub(super) async fn changed(&mut self) {
         loop {
             tokio::select! {
@@ -81,8 +78,6 @@ impl Watch {
 }
 
 fn listen(path: &Path, wake: Arc<Notify>) -> Option<RecommendedWatcher> {
-    // Watch the parent so atomic saves keep working after the inode changes.
-    // The periodic check covers network mounts and missing OS notifications.
     let target = path.to_owned();
     let handler = move |event: notify::Result<Event>| {
         if let Ok(event) = event

@@ -93,8 +93,6 @@ impl Decisions {
     }
 
     pub(crate) async fn choose(&self, words: String, labels: Vec<String>) -> Option<usize> {
-        // The agent may have kept the window active past the server's idle
-        // deadline. Only reopen an account already checked for this session.
         let sleeping = self.inbox.lock().await.as_ref()?.is_closed();
         if sleeping && !self.ready().await {
             return None;
@@ -168,7 +166,6 @@ async fn serve(mut server: Process, mut requests: mpsc::Receiver<Question>) {
         if q.reply.is_closed() || !(1..=9).contains(&q.labels.len()) {
             continue;
         }
-        // Other turns can spend the allowance while this process stays warm.
         let Ok(Ok(quota)) =
             timeout(WAIT, server.request(Agent::Copilot, id, "account.getQuota")).await
         else {

@@ -1,6 +1,6 @@
 use bytes::Bytes;
 use serde::{Deserialize, Serialize};
-use stream::{Codec, Encoded, Format, FrameKind, Pace, Size};
+use stream::{Codec, Encoded, EncoderCommand, FrameKind, Settings, Size};
 
 use crate::message::{Dialog, MenuItem};
 
@@ -8,7 +8,7 @@ pub const AS_ROOT: i32 = 73;
 
 pub const MOST_ICON: usize = 12 * 1024;
 
-pub const VERSION: u32 = 8;
+pub const VERSION: u32 = 9;
 
 const FRAME_HEADER: usize = 8 + 1 + 1 + 8;
 const KEY: u8 = 1;
@@ -54,35 +54,14 @@ pub enum ToEngine {
     Capture {
         window: i64,
         tab: i64,
-        bitrate: u32,
-        format: Format,
-        pace: Pace,
-    },
-    Format {
-        window: i64,
-        format: Format,
+        settings: Settings,
     },
     Stop {
         window: i64,
     },
-    Keyframe {
+    Encoder {
         window: i64,
-    },
-    Recover {
-        window: i64,
-        marks: Vec<u64>,
-    },
-    Held {
-        window: i64,
-        marks: Vec<u64>,
-    },
-    Bitrate {
-        window: i64,
-        bitrate: u32,
-    },
-    Pace {
-        window: i64,
-        pace: Pace,
+        command: EncoderCommand,
     },
     Layer {
         window: i64,
@@ -162,7 +141,6 @@ pub struct EngineTab {
     pub target: Option<String>,
     pub title: String,
     pub address: String,
-    /// Changes even when a rapid switch away and back is coalesced.
     pub selection: Option<u32>,
     pub loading: bool,
     pub blocked: u32,

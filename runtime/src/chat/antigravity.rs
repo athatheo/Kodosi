@@ -161,7 +161,6 @@ impl Antigravity {
         match (tag, result) {
             ("session", Some(result)) => {
                 if name == "load" {
-                    // A load may omit the ID. It cannot redirect queued work.
                     if result
                         .get("sessionId")
                         .is_some_and(|id| id.as_str() != self.conversation.as_deref())
@@ -446,8 +445,6 @@ impl Antigravity {
         }
         let update = params.get("update").unwrap_or(&Value::Null);
         let kind = text(update, "sessionUpdate");
-        // Session metadata and replies to earlier calls can arrive while a
-        // follow-up is in flight. They don't confirm the agent read it.
         if matches!(
             kind,
             "user_message_chunk" | "agent_message_chunk" | "agent_thought_chunk" | "tool_call"
@@ -623,8 +620,6 @@ impl Antigravity {
         if let Some(item) = self.items.get(id) {
             return item.clone();
         }
-        // A new tool separates messages. Updates to an earlier command can
-        // arrive between two fragments of the same reply.
         self.told = None;
         self.finish_writing(chat);
         let item = chat.push(
@@ -885,7 +880,6 @@ impl Agent for Antigravity {
         self.linked = false;
         self.clear_plan(chat);
         if let Some(handed) = self.turn.take().and_then(|turn| turn.handed) {
-            // A connection loss doesn't tell us whether the steer was applied.
             chat.return_unconfirmed(&handed.queued);
         }
         self.now = None;

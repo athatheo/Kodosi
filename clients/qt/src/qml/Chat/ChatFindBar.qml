@@ -39,14 +39,12 @@ RowLayout {
             hit.row === matches[start + i].row && hit.target === matches[start + i].target && hit.id === matches[start + i].id))
             return
         const next = matches.slice(0, start).concat(hits, matches.slice(end))
-        // Publish rows and position together so inserting history never opens a different tool.
         const previous = currentHit
         let kept = -1
         if (previous) {
             kept = next.findIndex(hit => hit.id === previous.id && hit.target === previous.target)
             if (kept >= 0 && next[kept].row === previous.row)
                 next[kept] = previous
-            // A command can move to a different group as its history arrives.
             if (kept < 0)
                 kept = next.findIndex(hit => hit.target === previous.target)
         }

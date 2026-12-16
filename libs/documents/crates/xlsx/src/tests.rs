@@ -100,7 +100,6 @@ fn no_edit_means_the_same_bytes() {
 
 #[test]
 fn the_editor_and_queries_use_the_workbooks_dates_after_saving() {
-    // Both serials represent July 5, 2011 in their respective workbooks.
     for (property, serial, date1904) in [
         ("", 40729.0, false),
         (r#"<workbookPr date1904="1"/>"#, 39267.0, true),
@@ -318,8 +317,16 @@ fn a_workbook_saves_with_its_chart_sheet_as_it_is() {
 }
 
 #[test]
-fn a_new_look_adds_to_the_style_table_and_keeps_the_old_ones() {
-    let file = xlsx_file();
+fn a_new_look_keeps_the_workbook_font_and_existing_styles() {
+    let styles = STYLES.replace(
+        r#"<sz val="11"/><name val="Calibri"/>"#,
+        r#"<sz val="13.5"/><name val="Cambria"/>"#,
+    );
+    let file = xlsx_file_with(
+        &SHEET.replace(" x14ac:custom=\"kept\"", " ht=\"20\""),
+        WORKBOOK,
+        &styles,
+    );
     let mut model = read(&file);
     ops(
         &mut model,
@@ -344,11 +351,132 @@ fn a_new_look_adds_to_the_style_table_and_keeps_the_old_ones() {
         .as_u64()
         .unwrap();
     assert_eq!(style, 2);
+    assert_eq!(
+        snapshot["defaultFont"],
+        json!({ "name": "Cambria", "size": 13.5 })
+    );
+    assert_eq!(snapshot["looks"][2]["font"], "Cambria");
+    assert_eq!(snapshot["looks"][2]["size"], 13.5);
     assert_eq!(snapshot["looks"][2]["fill"], "00FF00");
     assert_eq!(snapshot["looks"][2]["numberFormat"], "0.00%");
     assert_eq!(snapshot["looks"][2]["strike"], true);
     assert_eq!(snapshot["looks"][2]["vertical"], "center");
     assert_eq!(snapshot["looks"][1]["color"], "FF0000");
+}
+
+#[test]
+fn an_invalid_style_in_an_outside_edit_cannot_commit_just_the_calendar_or_lose_the_value() {
+    use document::{Document, Effect, Input};
+
+    let original = xlsx_file();
+    let mut live = Document::<Xlsx>::open(original.clone(), 1, Default::default()).unwrap();
+    let outside = |style| Input::FileChanged {
+        file: xlsx_file_with(
+            &part(&original, "xl/worksheets/sheet1.xml").replace(
+                r#"<c r="A2"><v>3"#,
+                &format!(r#"<c r="A2" s="{style}"><v>42"#),
+            ),
+            &WORKBOOK.replace("<sheets>", r#"<workbookPr date1904="true"/><sheets>"#),
+            STYLES,
+        ),
+        writer: "Alice".to_owned(),
+    };
+
+    assert!(live.step(outside(99)).is_empty());
+    assert_eq!(live.rev(), 0);
+    assert_eq!(live.model(), &read(&original));
+    assert!(live.step(outside(1)).contains(&Effect::FileTaken));
+    assert!(live.model().dates_from_1904);
+    assert_eq!(cell_value(live.model(), "A2"), 42.0);
+    assert_eq!(live.model().sheets[0].cells[&(1, 0)].style, Some(1));
+}
+
+#[test]
+fn an_outside_format_keeps_pending_values_and_local_styles_at_the_same_index() {
+    let file = xlsx_file();
+    let original = read(&file);
+    let mut local = original.clone();
+    ops(&mut local, vec![set("A2", Value::Number(42.0))]).unwrap();
+    format(
+        &mut local,
+        "B1:B1048576",
+        crate::model::Look {
+            italic: true,
+            ..Default::default()
+        },
+    );
+    let mut other = original.clone();
+    format(
+        &mut other,
+        "A2",
+        crate::model::Look {
+            underline: true,
+            ..Default::default()
+        },
+    );
+    let outside = saved(&other, &file);
+    for update in Xlsx::compare(&original, &read(&outside)) {
+        change(&mut local, update);
+    }
+
+    let reopened = read(&saved(&local, &outside));
+    assert_eq!(cell_value(&reopened, "A2"), 42.0);
+    let sheet = &reopened.sheets[0];
+    let own = sheet.cells[&(0, 1)].style.unwrap();
+    let imported = sheet.cells[&(1, 0)].style.unwrap();
+    assert_eq!(sheet.column_styles[&1], own);
+    assert!(reopened.looks[own as usize].italic);
+    assert!(reopened.looks[imported as usize].underline);
+}
+
+#[test]
+fn replacing_a_style_slot_cannot_retarget_pending_or_stale_editor_changes() {
+    let file = xlsx_file();
+    let base = read(&file);
+    let mut outside = base.clone();
+    outside.looks[1].color = Some("0000FF".to_owned());
+    let updates = Xlsx::compare(&base, &outside);
+    assert!(!updates.is_empty());
+    assert!(
+        Xlsx::sendable(
+            &base,
+            &Change::Group {
+                changes: updates.clone()
+            }
+        )
+        .is_err()
+    );
+
+    let paint = || {
+        serde_json::from_value::<Change>(json!({
+            "kind":"cells", "sheet":"1", "cells":[{"row":1,"column":0,"style":1}]
+        }))
+        .unwrap()
+    };
+    let mut edited = base.clone();
+    change(&mut edited, paint());
+    assert!(!Xlsx::can_merge(&base, &edited, &outside, &[]));
+    assert!(Xlsx::can_merge(&base, &base, &outside, &[]));
+
+    let mut current = base;
+    let since: Vec<_> = updates
+        .into_iter()
+        .map(|update| {
+            change(&mut current, update.clone());
+            document::Ordered {
+                rev: 1,
+                seq: 0,
+                author: "File".into(),
+                client: "file:test".into(),
+                change: update,
+            }
+        })
+        .collect();
+    assert!(matches!(
+        Xlsx::apply(&mut current, paint(), &since, &mut Assets::default()),
+        Err(Refused::Behind(_))
+    ));
+    assert_eq!(current, outside);
 }
 
 fn format(model: &mut Model, range: &str, look: crate::model::Look) {
@@ -498,8 +626,6 @@ fn a_file_can_keep_sheet_names_that_new_edits_cannot_choose() {
         change(&mut outside, added);
     }
     let theirs = saved(&outside, &file);
-    // A different writer chooses its own part names. An edit after import
-    // has to land in that same part on the next save.
     let rels = "xl/_rels/workbook.xml.rels";
     let original = "xl/worksheets/sheetN2.xml";
     let theirs = package::rewrite(

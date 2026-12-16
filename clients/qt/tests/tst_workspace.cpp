@@ -133,6 +133,42 @@ private slots:
         QCOMPARE(last.value(QStringLiteral("type")).toString(), QStringLiteral("session.disconnect"));
         QCOMPARE(last.value(QStringLiteral("sessionId")).toString(), test::id(7));
     }
+    void dosiFileRepliesPreserveNewerEditsAndStopAtSignOut()
+    {
+        Fixture f;
+        f.workspace.apply(accountEvent(test::id(50), 1), 1);
+        auto* file = f.workspace.dosi().memory();
+        const auto reply = [&](const QJsonObject& command, const QString& text) {
+            f.workspace.apply({ { QStringLiteral("type"), QStringLiteral("dosi.result") },
+                { QStringLiteral("operation"), command.value(QStringLiteral("type")) },
+                { QStringLiteral("requestId"), command.value(QStringLiteral("requestId")) },
+                { QStringLiteral("memory"), QJsonObject { { QStringLiteral("text"), text }, { QStringLiteral("edited"), true } } } }, 1);
+        };
+        file->load();
+        reply(f.commands.values.last(), QStringLiteral("first"));
+        file->load();
+        const auto refresh = f.commands.values.last();
+        file->setText(QStringLiteral("second"));
+        file->save();
+        const auto write = f.commands.values.last();
+        QCOMPARE(write.value(QStringLiteral("text")).toString(), QStringLiteral("second"));
+        file->setText(QStringLiteral("third"));
+        reply(refresh, QStringLiteral("earlier"));
+        QVERIFY(file->saving());
+        reply(write, QStringLiteral("second"));
+        QVERIFY(file->dirty() && !file->saving());
+        QCOMPARE(file->text(), QStringLiteral("third"));
+        file->restore();
+        QVERIFY(f.commands.values.last().value(QStringLiteral("text")).isNull());
+        f.workspace.abandonPending(QStringLiteral("lost"));
+        QVERIFY(file->dirty() && !file->saving());
+        QCOMPARE(file->text(), QStringLiteral("third"));
+        file->save();
+        const auto late = f.commands.values.last();
+        f.workspace.apply(accountEvent({}, 2), 2);
+        reply(late, QStringLiteral("third"));
+        QVERIFY(!file->loaded() && file->text().isEmpty());
+    }
     void accountChangeClearsViewsAndPending()
     {
         Fixture f;
@@ -182,7 +218,6 @@ private slots:
             return QJsonObject { { QStringLiteral("accounts"), QJsonArray { account, work } } };
         };
 
-        // A visible menu can open while the first catalog is still in flight.
         auto visible = connect(&launcher, &kodosi::AgentLauncherModel::usageSourcesChanged,
             &launcher, &kodosi::AgentLauncherModel::refreshUsage);
         launcher.refreshUsage();

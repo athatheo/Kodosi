@@ -1,6 +1,3 @@
-//! Each voice reads a date, a version, a price or a path wrongly in its own way, and all voices
-//! read plain words right.
-
 const ONES: [&str; 20] = [
     "zero",
     "one",

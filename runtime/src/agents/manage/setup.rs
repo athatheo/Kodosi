@@ -1,4 +1,3 @@
-//! Global agent packages whose postinstall replaces a placeholder executable.
 use std::path::Path;
 
 use tokio::io::AsyncReadExt as _;
@@ -57,7 +56,6 @@ pub(super) async fn option(
                 }
                 Some(11) => {}
                 None => return Err(blocked("pnpm", agent)),
-                // pnpm 12 keeps the approval for the existing global package.
                 _ => return Ok(None),
             }
             Ok(Some(format!("--allow-build={package}")))
@@ -72,7 +70,6 @@ fn npm(config: &str, package: &str, agent: Agent) -> Result<Option<String>, Text
         return Err(blocked("npm", agent));
     }
     match (value("allow-scripts="), value("strict-allow-scripts=")) {
-        // Older npm runs scripts by default and has no allow list.
         (Some("undefined"), Some("undefined")) => Ok(None),
         (Some(""), Some("false")) => Ok(Some(format!("--allow-scripts={package}"))),
         // A command-line allow list overrides the user's policy. Have npm

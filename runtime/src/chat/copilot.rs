@@ -64,8 +64,6 @@ struct Helper {
     item: String,
     call: String,
     background: bool,
-    // Only pending calls can still ask for permission. The last one is
-    // the visible step until it completes, even if others finish first.
     calls: Vec<(String, ChatTool)>,
 }
 
@@ -154,7 +152,6 @@ impl Copilot {
             planning: self.planning,
             permissions: self.permissions,
             tier: self.tier.take(),
-            // Late command receipts still belong to the previous transcript.
             sent: self.sent,
             senders: std::mem::take(&mut self.senders),
             ..Self::default()
@@ -250,7 +247,6 @@ impl Copilot {
             }
             "assistant.server_tool_progress" => self.search(chat, data, at),
             "assistant.service_tier_wait" if self.current(data) => self.retrying(chat, data),
-            // Automatic threshold compaction runs alongside the visible turn.
             "session.compaction_start" if text(data, "trigger") != "threshold" => {
                 if let Some(turn) = &mut self.turn {
                     turn.compacting = Some(words(data, "compactionAttemptId").unwrap_or_default());
@@ -370,8 +366,6 @@ impl Copilot {
         self.turn.as_ref().and_then(|turn| turn.id.as_deref()) == Some(text(data, "turnId"))
     }
 
-    // Copilot rotates the event ID during a hosted search. The output
-    // position identifies the call, but only within this model response.
     fn search(&mut self, chat: &mut Chat, data: &Value, at: u64) {
         let (Some(turn), Some(index)) = (&mut self.turn, data["outputIndex"].as_u64()) else {
             return;
@@ -551,8 +545,6 @@ impl Copilot {
             return;
         }
         if let Some(handed) = self.handed.take_if(|handed| handed.text == said) {
-            // Repeated prompts can have different authors. Keep names only
-            // for events that Copilot can identify in its retained history.
             if let Some(author) = &handed.by
                 && !id.is_empty()
                 && id.len() <= MOST_TARGET
@@ -687,7 +679,6 @@ impl Copilot {
             .find(|shown| shown.id == item)
             .filter(|shown| shown.at != 0)
             .and_then(|shown| at.checked_sub(shown.at));
-        // A successful task receipt can mean the helper has just launched.
         let success = tool_succeeded(data);
         if !success {
             self.helpers.retain(|_, helper| helper.item != item);
@@ -1035,8 +1026,6 @@ impl Copilot {
         };
         self.helpers
             .retain(|_, helper| helper.background && !turn.stopped && !turn.failed);
-        // The assistant can accept another prompt while an attached command
-        // is still producing output. Only session.idle includes that work.
         chat.finish_open(
             assistant_idle && !turn.stopped && !turn.failed,
             |id, tool| {
@@ -1044,8 +1033,6 @@ impl Copilot {
                     && !self.helpers.values().any(|helper| helper.item == id)
             },
         );
-        // Withdrawing a queued message can itself end the turn. Wait for
-        // the extension to say which messages it got back before retiring them.
         if !self.stopping {
             self.retire_handed(chat);
         }

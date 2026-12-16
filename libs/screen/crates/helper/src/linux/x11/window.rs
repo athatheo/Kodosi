@@ -221,9 +221,7 @@ impl Catalog {
         self.bounds(x, window, target.pid)
     }
 
-    /// Asks the window manager to bring the window to the front and give it the keyboard.
     pub(super) fn activate(&self, x: &RustConnection, target: WindowId) -> Option<()> {
-        // The window manager holds back an app that asks, but not a pager.
         const PAGER: u32 = 2;
         let window = Window::try_from(target.native).ok()?;
         let ask = ClientMessageEvent::new(32, window, self.active, [PAGER, CURRENT_TIME, 0, 0, 0]);
@@ -231,7 +229,6 @@ impl Catalog {
         x.send_event(false, self.root, mask, ask).ok()?.check().ok()
     }
 
-    /// Whether input at this point of the screen reaches the window, and no other on top of it.
     pub(super) fn under(&self, x: &RustConnection, target: WindowId, at: (i16, i16)) -> bool {
         let mut window = self.root;
         for _ in 0..32 {
@@ -251,7 +248,6 @@ impl Catalog {
     }
 
     pub(super) fn listen(&self, x: &RustConnection, motion: bool) -> Option<()> {
-        // Raw events name the device that they come from since version 2.1.
         x.xinput_xi_query_version(2, 2).ok()?.reply().ok()?;
         let presses = XIEventMask::RAW_KEY_PRESS | XIEventMask::RAW_BUTTON_PRESS;
         let events = if motion {
@@ -278,8 +274,6 @@ impl Catalog {
     }
 }
 
-/// Whether a program made this input and not a hand. This helper and the agent's driver use
-/// the XTEST devices, and the driver can also plug in a pointer of its own.
 pub(super) fn injected(x: &RustConnection, device: u16) -> bool {
     x.xinput_xi_query_device(device)
         .ok()

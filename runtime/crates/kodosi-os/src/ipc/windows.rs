@@ -93,7 +93,6 @@ impl Listener {
                 next,
             } => {
                 if let Err(error) = next.connect().await {
-                    // A failed pipe instance accepts no other client until it is disconnected.
                     *next = create(name, descriptor, false)?;
                     return Err(error);
                 }
@@ -176,7 +175,6 @@ async fn bind_file(directory: &Path, path: &Path) -> io::Result<Listener> {
     })
 }
 
-// Tokio lacks AF_UNIX support on Windows, where an AF_UNIX socket works as a `TcpStream`.
 fn ready(socket: Socket) -> io::Result<TcpStream> {
     socket.set_nonblocking(true)?;
     TcpStream::from_std(socket.into())

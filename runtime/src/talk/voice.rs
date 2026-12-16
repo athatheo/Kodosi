@@ -19,15 +19,12 @@ use ptts::{
 
 pub const RATE: u32 = 24_000;
 const HELPERS: usize = 1;
-/// Phonon puts about 0.15 s of silence before each sentence and 0.75 s after it.
 const SILENCE: f32 = 0.003;
 const PIECE: usize = RATE as usize / 100;
 const LEAD: usize = 3 * PIECE;
 const PAUSE: usize = 25 * PIECE;
 const SLOW: f32 = 0.8;
 const ENOUGH: usize = RATE as usize / 2;
-/// Phonon makes the start of a sentence at an uneven pace, so with less sound ahead a short stop of
-/// the voice stops the first word.
 const AHEAD: usize = RATE as usize / 10;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -293,7 +290,6 @@ impl Voice {
         let _emit = self.orders.emit();
         let mut queue = self.orders.lock();
         let wave = self.orders.wave.load(Ordering::Acquire);
-        // A cue needs no speech model. Keep it behind earlier speech, such as a farewell.
         if let Say::Sound(samples) = say
             && queue.active != Some(wave)
             && queue.pending.is_empty()
@@ -331,7 +327,6 @@ fn speak(
     failed: &impl Fn(Option<u64>, String),
 ) -> ptts::Result<()> {
     static THREADS: Once = Once::new();
-    // By default xn starts a thread for each core and keeps each one busy while it waits.
     THREADS.call_once(|| {
         xn::threadpool::start_pool_with(
             xn::threadpool::PoolConfig {
@@ -355,7 +350,6 @@ fn speak(
             weights: None,
         },
     )?;
-    // Require the bundled embedding. Optional registration can silently change Dosi's voice.
     let voice = checkpoint
         .builder(Lang::En)
         .device(DeviceKind::Cpu)
@@ -464,7 +458,6 @@ fn speak(
             Ok(true) => end(),
             Ok(false) => {}
             Err(error) => {
-                // The app waits for the end of each sentence whose sound it started to play.
                 if started.get().is_some() {
                     end();
                 }

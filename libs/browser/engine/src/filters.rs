@@ -67,7 +67,6 @@ pub(crate) fn load() {
 }
 
 fn network_filters(lists: impl IntoIterator<Item = String>) -> Engine {
-    // CEF only asks us to cancel requests. No renderer consumes cosmetic selectors.
     let options = ParseOptions {
         rule_types: RuleTypes::NetworkOnly,
         ..Default::default()

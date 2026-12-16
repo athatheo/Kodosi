@@ -34,7 +34,6 @@ enum Privacy {
         AXIsProcessTrusted()
     }
 
-    /// Reads Screen Recording from a fresh helper child so "Later" updates match without relaunch.
     static func freshScreenRecording() async -> Bool {
         let helper = Bundle.main.bundleURL.appending(path: "Contents/Helpers/kodosi-screen")
         guard FileManager.default.isExecutableFile(atPath: helper.path(percentEncoded: false)) else {
@@ -143,8 +142,6 @@ final class PrivacyGuide {
     private func acceptedDrop() {
         switch pane {
         case .fullDiskAccess, .screenRecording:
-            // Keep the handoff active while System Settings stays frontmost for macOS's relaunch prompt,
-            // without covering its authentication sheet.
             dropped = true
             panel?.orderOut(nil)
         default:

@@ -387,7 +387,6 @@ impl Shell {
             ));
             drop(AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null()));
             drop(AppendMenuW(menu, MF_STRING, STOP, PCWSTR(stop.as_ptr())));
-            // Windows closes the menu on an outside click only while its owner window is in front.
             let _ = SetForegroundWindow(self.window);
             let _ = TrackPopupMenuEx(
                 menu,

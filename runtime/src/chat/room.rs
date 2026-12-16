@@ -444,8 +444,6 @@ impl Room {
                 if !self.hears(&link) {
                     drop(reply.send(Asked::Closed));
                 } else if self.chat.asks().iter().any(|open| open.id == ask) {
-                    // A newly opened request supersedes an uncollected answer
-                    // with the same native ID.
                     self.decisions.remove(&ask);
                     self.waits.insert(ask, reply);
                 } else if let Some(decision) = self.decisions.remove(&ask) {
@@ -485,7 +483,6 @@ impl Room {
                 drop(reply.send(result));
             }
             Job::CanvasFiles { generation, files } => {
-                // A slow show must not cross a conversation reset or provider replacement.
                 if self.generation == generation && self.is_linked() {
                     for (key, name) in files {
                         if !self.chat.items().iter().any(|item| matches!(
@@ -564,7 +561,6 @@ impl Room {
     }
 
     fn retire_link(&mut self) {
-        // Extensions repeat a whole batch, including hello, on a lost reply.
         if let Some(link) = self.link.take() {
             if self.retired.len() == MOST_RETIRED_LINKS {
                 self.retired.pop_front();
@@ -648,7 +644,6 @@ impl Room {
                 return;
             };
             let taken = match attached {
-                // A retry of an accepted message only needs its receipt.
                 _ if self.taken.contains(&id) => Ok(()),
                 _ if destination != self.chat.destination() => {
                     Err(text!("This message was not sent to the new conversation."))
@@ -812,7 +807,6 @@ impl Room {
                             .try_send(encoded(&ChatFrame::AnswerRejected(ask)))
                             .is_err()
                     {
-                        // A reconnect also reconciles the sender's pending replies.
                         self.viewers.remove(&viewer);
                     }
                 }
@@ -839,8 +833,6 @@ impl Room {
             self.stop = None;
             return;
         }
-        // Questions have their own waiting channel. For an ordinary interrupt,
-        // wait until the provider can collect it before marking the turn stopped.
         if self.chat.asks().is_empty() && self.poll.as_ref().is_none_or(|poll| poll.is_closed()) {
             return;
         }
@@ -973,8 +965,6 @@ impl Room {
 
     fn tell(&mut self) {
         self.stop_if_current();
-        // Asking an adapter for commands hands it the queued message. Keep
-        // the message removable until there is a provider ready to take it.
         if self.poll.as_ref().is_some_and(|poll| !poll.is_closed())
             && let Some(agent) = &mut self.agent
         {

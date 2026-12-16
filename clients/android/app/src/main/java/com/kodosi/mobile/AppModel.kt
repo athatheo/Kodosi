@@ -208,7 +208,6 @@ class AppModel(
     )
     private val launchers = mutableMapOf<String, Launcher>()
 
-    // A terminal of an earlier runtime or account is not in this set, so it closes when its screen goes.
     private val terminals = HashSet<TerminalConnection>()
     private val keptTerminals = LinkedHashMap<String, TerminalConnection>()
     internal val documents = DocumentPages(application, canvas, scope, ::notify)
@@ -483,7 +482,6 @@ class AppModel(
     }
 
     fun receive(event: RuntimeEvent) {
-        // The notebook is of this device, so its events come whatever the sign-in does.
         if (event.type.startsWith("notes.")) {
             notes.receive(event)
             return

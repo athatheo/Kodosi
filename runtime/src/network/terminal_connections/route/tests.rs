@@ -166,8 +166,6 @@ async fn replay_accepts_input_and_skips_newly_acknowledged_records_before_live_o
         );
     }
 
-    // Leave room only for the resume response. While replay is blocked, the
-    // peer sends Ctrl+C and confirms three records from the previous path.
     let held = writer.reserve_many(writer.capacity() - 1).await.unwrap();
     peer.send(&mut Some(numbered(RESUME, 0))).await.unwrap();
     assert_eq!(peer.receive().await.unwrap().unwrap(), numbered(RESUME, 0));
@@ -179,8 +177,6 @@ async fn replay_accepts_input_and_skips_newly_acknowledged_records_before_live_o
         .unwrap();
     assert_eq!(input.as_deref(), Some(b"\x03".as_slice()));
     drop(held);
-    // Complete any writes that were already in flight. The third record
-    // could not have started and must no longer be replayed.
     let mut next = peer.receive().await.unwrap().unwrap();
     for sequence in [1, 2] {
         if next == data(u64::from(sequence), 0, &[sequence]) {
@@ -203,7 +199,6 @@ async fn a_direct_path_lost_mid_replay_keeps_input_and_resumes_in_order_on_the_r
     assert!(paths.attach(Lane::memory(outgoing, incoming, CancellationToken::new())));
     peer.send(numbered(RESUME, 0)).await.unwrap();
     assert!(paths.went_direct().await);
-    // The single direct slot holds the resume confirmation.
     peer.send(data(1, 0, b"key")).await.unwrap();
     let input = tokio::time::timeout(LATE, host.receive())
         .await
@@ -237,8 +232,6 @@ async fn a_full_relay_keeps_delivering_input_and_resumes_the_same_record() {
     let held = writer.reserve_many(writer.capacity()).await.unwrap();
     let (mut host, _paths) = Route::new(relay, Role::Host);
 
-    // The last send can only finish after the actor has taken the first
-    // payload. No record can have reached the peer yet.
     for index in 0..=SENDING {
         host.send(&mut Some(index.to_be_bytes().to_vec()))
             .await
@@ -268,7 +261,6 @@ async fn a_blocked_direct_write_does_not_hold_up_incoming_keystrokes() {
     assert!(paths.attach(Lane::memory(outgoing, incoming, CancellationToken::new())));
     peer.send(numbered(RESUME, 0)).await.unwrap();
     assert!(paths.went_direct().await);
-    // The resume response fills the only writer slot.
     host.send(&mut Some(b"screen".to_vec())).await.unwrap();
     tokio::time::timeout(Duration::from_secs(1), async {
         while host.outgoing.capacity() < SENDING {
@@ -475,8 +467,6 @@ async fn two_finders_take_a_view_straight_and_its_channel_goes_on_over_the_lane(
                 }
                 frame = hosted.receive() => host_finder.heard(frame.unwrap().unwrap().0),
                 frame = view.receive() => {
-                    // The relay delivers a previous empty answer and then the
-                    // fresh one before the finder gets another turn.
                     viewer_finder.heard(Frame::PathAnswer { addresses: Vec::new() });
                     viewer_finder.heard(frame.unwrap().unwrap().0);
                 }

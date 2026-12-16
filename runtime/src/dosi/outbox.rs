@@ -6,8 +6,6 @@ use super::{DosiItem, DosiRecord, chat::MAX_WAITING};
 use crate::{Error, Result};
 
 const MAX_PENDING: usize = 512;
-// A disconnected host can keep producing replies. Bound the additional
-// text across the queue without displacing prompts or turn boundaries.
 const EXTRA_REPLY_BYTES: usize = 4 * 1024 * 1024;
 const MAX_BYTES: usize = 1024 * 1024;
 
@@ -54,7 +52,6 @@ enum Head {
     Ready,
     Writing,
     Retry,
-    // The outstanding callback still owns the front slot.
     Retired,
 }
 
@@ -97,8 +94,6 @@ impl Outbox {
         self.failed.iter()
     }
 
-    // A removed computer can own several queued turns. Commit the withdrawals
-    // and their notices together so recovery sees the same state as the chat.
     pub(super) fn fail(&mut self, turns: &[String], failures: Vec<Failed>) {
         let mut save = !failures.is_empty();
         for turn in turns {
@@ -170,15 +165,11 @@ impl Outbox {
         Ok(self.next())
     }
 
-    // Keep one on-disk format. Borrow the queued payloads during serialization,
-    // including attachments, and omit a withdrawal before committing it in memory.
     fn save(&mut self, change: Change<'_>) -> io::Result<()> {
         let requests = self
             .requests()
             .filter(|record| !matches!(change, Change::Withdraw(turn) if typed_turn(record) == Some(turn)))
             .collect::<Vec<_>>();
-        // Commit a withdrawal through the same synced rename even when it
-        // removes the last request. A plain unlink can be lost on power failure.
         if requests.is_empty() && self.failed.is_empty() && !matches!(change, Change::Withdraw(_)) {
             match std::fs::remove_file(&self.path) {
                 Err(error) if error.kind() == io::ErrorKind::NotFound => {}
@@ -222,8 +213,6 @@ impl Outbox {
         if self.writing() || self.recovering {
             return None;
         }
-        // Finishing a Begin or a previous write can expose a typed request.
-        // Never send it until recovery knows that delivery may have started.
         let unmarked = self
             .pending
             .front()
@@ -250,7 +239,6 @@ impl Outbox {
                 self.head = Head::Retry;
                 return None;
             }
-            // fail() commits the request and its notice in the same replacement.
             if matches!(self.pending.front(), Some(DosiRecord::Ask { .. })) {
                 self.head = Head::Ready;
                 return self.pending.front().cloned();
@@ -332,7 +320,6 @@ impl Outbox {
         Ok(sent)
     }
 
-    // A receipt or a removed device is authoritative even if storage is unavailable.
     pub(super) fn retract(&mut self, turn: &str) {
         if self.forget(turn) {
             self.checkpoint();

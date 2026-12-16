@@ -133,8 +133,6 @@ impl Session {
         first: usize,
     ) -> Option<Self> {
         let shape = Shape { width, height };
-        // H.264 is supported by every viewer. Keep the requested format
-        // separate so a working fallback survives until a resize or format change.
         let hevc = gpu
             .hevc
             .iter()

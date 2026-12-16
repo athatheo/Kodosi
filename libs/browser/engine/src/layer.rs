@@ -31,14 +31,10 @@ use crate::{
     link::Link,
 };
 
-// One shown, one being copied, and independent readers for video and a still.
-// Grow only when every existing surface is busy.
 const MOST_SURFACES: usize = 4;
 const REDRAW_MS: i64 = 16;
 const BGRA: u32 = u32::from_be_bytes(*b"BGRA");
 const BYTES_PER_PIXEL: usize = 4;
-// Small updates cost less CPU than submitting a blit on unified memory.
-// Leave larger transfers to the GPU.
 const PATCH_PIXELS: usize = 1024 * 1024 / BYTES_PER_PIXEL;
 const SETTLE: Duration = Duration::from_millis(500);
 const STILL_EVERY: Duration = Duration::from_secs(3);
@@ -414,8 +410,6 @@ impl Layer {
     ) -> Option<Surface> {
         self.spare
             .retain(|surface| (surface.width, surface.height) == (width, height));
-        // A held picture can miss multiple paints. Accumulate the damage
-        // even on a frame for which we cannot get a free surface.
         let damage = damage(rects, width, height);
         let reset = self.painting.replace(painting) != Some(painting);
         for surface in self.spare.iter_mut().chain(&mut self.shown) {

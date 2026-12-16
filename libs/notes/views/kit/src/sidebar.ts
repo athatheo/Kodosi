@@ -18,8 +18,8 @@ import { arrange, button, composingKey, icon, iconButton, label, make, moveFocus
 import { extractPreview } from "./lines";
 
 export type RailMode = "notes" | "calendar";
-export type ContentFilter = "all" | "notes" | "prompts" | "tasks" | "ink" | "files";
-export type SortMode = "updated" | "created" | "title";
+type ContentFilter = "all" | "notes" | "prompts" | "tasks" | "ink" | "files";
+type SortMode = "updated" | "created" | "title";
 
 export interface NoteItem {
   readonly leaf: string;
@@ -48,9 +48,9 @@ interface NoteRow {
   category?: string;
 }
 
-export const UNCATEGORIZED = "__uncategorized__";
+const UNCATEGORIZED = "__uncategorized__";
 
-export interface SidebarFilter {
+interface SidebarFilter {
   query: string;
   date: DateRange;
   content: ContentFilter;
@@ -399,9 +399,7 @@ export class Sidebar {
       this.searchInput.focus();
     });
 
-    this.newBtn.addEventListener("click", () =>
-      this.hooks.created(this.filter.category === UNCATEGORIZED ? "" : this.filter.category),
-    );
+    this.newBtn.addEventListener("click", () => this.hooks.created(this.activeCategory));
 
     this.categoryPopover.addEventListener("beforetoggle", (event) => {
       if (event.newState === "open") this.drawCategoryPopover();

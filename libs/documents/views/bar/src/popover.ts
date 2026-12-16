@@ -5,12 +5,15 @@ const TIP_DELAY = 450;
 const TIP_WARM = 600;
 const GAP = 6;
 
-export function viewOf(element: HTMLElement): HTMLElement {
+export function decorativeIcon(node: IconNode): SVGElement {
+  return createElement(node, { "aria-hidden": "true" });
+}
+
+function viewOf(element: HTMLElement): HTMLElement {
   return element.closest<HTMLElement>(".document-view") ?? document.body;
 }
 
 function place(box: HTMLElement, anchor: HTMLElement, align: "start" | "end" | "middle"): void {
-  // The keyboard can pan or shrink just the visible part of a WebView.
   const view = window.visualViewport;
   const x = (view?.offsetLeft ?? 0) + GAP;
   const y = (view?.offsetTop ?? 0) + GAP;
@@ -19,7 +22,6 @@ function place(box: HTMLElement, anchor: HTMLElement, align: "start" | "end" | "
   box.style.setProperty("--bar-width", `${width}px`);
   box.style.setProperty("--bar-height", `${height}px`);
   const room = anchor.getBoundingClientRect();
-  // Measure the final layout, independent of the opening animation.
   const w = box.offsetWidth;
   const h = box.offsetHeight;
   const below = room.bottom + GAP;
@@ -244,7 +246,7 @@ function menuOf(entries: readonly MenuEntry[], done: () => void) {
     if (icons) {
       const icon = item.appendChild(document.createElement("span"));
       icon.className = "bar-menu-icon";
-      if (entry.icon) icon.append(createElement(entry.icon));
+      if (entry.icon) icon.append(decorativeIcon(entry.icon));
     }
     const label = item.appendChild(document.createElement("span"));
     label.className = "bar-menu-label";
@@ -258,7 +260,7 @@ function menuOf(entries: readonly MenuEntry[], done: () => void) {
     if (entry.checked !== undefined) {
       const check = item.appendChild(document.createElement("span"));
       check.className = "bar-menu-check";
-      if (entry.checked) check.append(createElement(Check));
+      if (entry.checked) check.append(decorativeIcon(Check));
     }
     item.addEventListener("click", () => {
       done();

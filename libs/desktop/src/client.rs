@@ -65,14 +65,12 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
 
     pub async fn stop(mut self) -> bool {
         if self.writing {
-            // A partial command cannot be completed or followed by another frame.
             return false;
         }
         let confirmed = async {
             if self.acknowledged().await != Some(true) {
                 return false;
             }
-            // The bridge closes its writer only after the owned process has exited.
             matches!(self.stream.read(&mut [0; 1]).await, Ok(0))
         };
         matches!(

@@ -31,8 +31,6 @@ impl Encoder {
     }
 }
 
-/// Keep one out-of-order packet for one tick. A second missing interval
-/// is concealed by Opus. A longer interruption starts a new audio history.
 #[derive(Default)]
 pub struct Playback {
     decoder: Option<Box<OpusDecoder>>,
@@ -46,13 +44,10 @@ impl Playback {
         let Some(packet) = Packet::decode(message) else {
             return;
         };
-        // Restricted low delay sends one 10 ms CELT frame. Reject a
-        // different duration or a multi-frame payload before decoding.
         if packet.opus[0] & 0x9b != 0x90 {
             return;
         }
         if self.stream != Some(packet.stream) {
-            // The app increments its listener number for every unmute.
             if self
                 .stream
                 .is_some_and(|old| packet.stream.wrapping_sub(old) > i32::MAX as u32)

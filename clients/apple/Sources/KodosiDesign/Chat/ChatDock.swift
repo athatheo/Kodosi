@@ -32,7 +32,6 @@ struct ChatDock<ModelKey: View>: View {
         @State private var caretRequest: (utf16: Int, token: Int)?
         @State private var caretToken = 0
     #endif
-    /// Words came into the draft from outside its field, and the person goes on after them.
     @State private var continues = false
     @State private var picked = 0
     @State private var modelOpen = false
@@ -522,7 +521,6 @@ private struct ChatDockActivity: View {
     let waiting: [ChatQueued]
     let showTerminal: () -> Void
 
-    // Keep disclosure state when the available room changes or the keyboard appears.
     @State private var reading: String?
     @State private var tasksOpen = false
     @State private var helpersOpen = false
@@ -772,8 +770,6 @@ struct ChatModeLabel: View {
 }
 
 public extension EnvironmentValues {
-    /// The chat's message field may take the keyboard: on a Mac, while its tile is in view and not
-    /// under the canvas.
     @Entry var chatTakesKeys = true
 }
 

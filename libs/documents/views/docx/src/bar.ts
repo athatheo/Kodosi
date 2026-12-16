@@ -2,8 +2,9 @@ import {
   Bar,
   type Choice,
   closePopover,
+  colourRow,
   fieldPanel,
-  fits,
+  fontRow,
   footOf,
   gap,
   keyOf,
@@ -20,11 +21,10 @@ import {
   type Swatch,
   segmentsOf,
   sizeGridOf,
-  stepperOf,
+  sizeStepper,
   swatchesOf,
   wellOf,
 } from "@documents/bar";
-import { cssString } from "@documents/client";
 import { language, say } from "@documents/words";
 import type { Editor } from "@tiptap/core";
 import { redo, redoDepth, undo, undoDepth } from "@tiptap/pm/history";
@@ -39,7 +39,6 @@ import {
   ArrowUp,
   ArrowUpToLine,
   Ban,
-  Baseline,
   Bold,
   Check,
   FileDiff,
@@ -74,29 +73,8 @@ import type { DocxView } from "./styles";
 import * as tables from "./tables";
 
 const SIZES = [8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 24, 28, 36, 48, 72];
-const FONTS = [
-  "Aptos",
-  "Arial",
-  "Calibri",
-  "Cambria",
-  "Courier New",
-  "Georgia",
-  "Helvetica",
-  "Times New Roman",
-  "Verdana",
-];
-const COLORS: readonly Swatch[] = [
-  { value: null, label: say("Automatic"), fill: "var(--well)", icon: Baseline },
-  { value: "7F7F7F", label: say("Gray"), fill: "#7F7F7F" },
-  { value: "C00000", label: say("Dark red"), fill: "#C00000" },
-  { value: "E97132", label: say("Orange"), fill: "#E97132" },
-  { value: "00B050", label: say("Green"), fill: "#00B050" },
-  { value: "0070C0", label: say("Blue"), fill: "#0070C0" },
-  { value: "002060", label: say("Dark blue"), fill: "#002060" },
-  { value: "7030A0", label: say("Purple"), fill: "#7030A0" },
-];
 const HIGHLIGHTS: readonly Swatch[] = [
-  { value: null, label: say("No highlight"), fill: "var(--well)", icon: Ban },
+  { value: null, label: say("No highlight"), icon: Ban },
   { value: "yellow", label: say("Yellow"), fill: "#FFFF00" },
   { value: "green", label: say("Bright green"), fill: "#00FF00" },
   { value: "cyan", label: say("Turquoise"), fill: "#00FFFF" },
@@ -181,12 +159,8 @@ function nameOf(name: string): string {
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
-function sizeText(size: number): string {
-  return String(Math.round(size * 2) / 2);
-}
-
 export class DocxBar {
-  private readonly bar: Bar;
+  private readonly bar = new Bar(say("Format"));
   private editor: Editor | undefined;
   private view: DocxView = { styles: null, numbering: null, page: null };
   private refresh: (() => void) | undefined;
@@ -195,9 +169,8 @@ export class DocxBar {
   private tracked = false;
   private readonly end: readonly HTMLElement[];
 
-  constructor(root: HTMLElement, end: readonly HTMLElement[]) {
+  constructor(end: readonly HTMLElement[]) {
     this.end = end;
-    this.bar = new Bar(root, say("Format"));
   }
 
   get element(): HTMLElement {
@@ -431,49 +404,26 @@ export class DocxBar {
   private textPanel(): HTMLElement {
     const editor = this.editor;
     if (!editor) return panelOf([]);
-    const anchor = this.bar.element;
     const look = commands.textLook(editor.state);
     const rows: PanelRow[] = [];
-    if (!fits(anchor, "mid")) rows.push([say("Style"), this.stylePicker().element]);
-    const font = pickerOf({
-      label: say("Font"),
-      width: 200,
-      entries: () => {
-        const current = commands.fontOf(this.view, editor.state);
-        const names = FONTS.includes(current) ? FONTS : [current, ...FONTS];
-        return names.map((name) => ({
-          label: name,
-          checked: name === current,
-          look: { fontFamily: `${cssString(name)}, sans-serif` },
-          run: () => {
-            commands.setTextLook(editor, { font: name });
-            font.show(name);
-          },
-        }));
-      },
-    });
-    font.show(commands.fontOf(this.view, editor.state));
-    rows.push([say("Font"), font.element]);
-    const size = stepperOf(say("Size"), (larger) => {
-      const now = commands.sizeOf(this.view, editor.state);
-      const next = larger
-        ? (SIZES.find((step) => step > now) ?? now)
-        : (SIZES.findLast((step) => step < now) ?? now);
-      commands.setTextLook(editor, { size: String(Math.round(next * 2)) });
-      showSize();
-    });
-    const showSize = () => {
-      const now = commands.sizeOf(this.view, editor.state);
-      size.show(sizeText(now), now > (SIZES[0] ?? 0), now < (SIZES.at(-1) ?? 0));
-    };
-    showSize();
-    rows.push([say("Size"), size.element]);
-    rows.push([
-      say("Colour"),
-      swatchesOf(say("Colour"), COLORS, look.color ?? null, (color) =>
-        commands.setTextLook(editor, { color }),
+    if (!this.bar.shows("mid")) rows.push([say("Style"), this.stylePicker().element]);
+    rows.push(
+      fontRow(
+        () => commands.fontOf(this.view, editor.state),
+        (font) => commands.setTextLook(editor, { font }),
       ),
-    ]);
+    );
+    const size = sizeStepper(
+      SIZES,
+      () => commands.sizeOf(this.view, editor.state),
+      (points) => commands.setTextLook(editor, { size: String(Math.round(points * 2)) }),
+    );
+    rows.push([say("Size"), size.element]);
+    rows.push(
+      colourRow(look.color ? "#" + look.color : null, (color) =>
+        commands.setTextLook(editor, { color: color?.slice(1) ?? null }),
+      ),
+    );
     rows.push([
       say("Highlight"),
       swatchesOf(say("Highlight"), HIGHLIGHTS, look.highlight ?? null, (highlight) =>
@@ -481,7 +431,7 @@ export class DocxBar {
       ),
     ]);
     rows.push([say("Effects"), marksWell(editor, say("Effects"), EFFECTS).element]);
-    if (!fits(anchor, "wide")) {
+    if (!this.bar.shows("wide")) {
       const align = segmentsOf(say("Alignment"), ALIGNS, (value) => {
         commands.setAlign(editor, value);
         align.show(value);

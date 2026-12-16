@@ -83,7 +83,6 @@ impl Session {
             else {
                 continue;
             };
-            // Stable across catalog refreshes, not across host or application restarts.
             let key = self.host.0.keys.hash_one((process, source.native));
             windows.push(WindowEntry {
                 window: DesktopWindow {
@@ -323,7 +322,6 @@ impl Session {
                                 )
                                 .await;
                         }
-                        // A routed run owns one video link. Only its origin replaces it.
                         if program == Caller::Peer {
                             return Ok(Reply::Status {
                                 state: "switch".into(),

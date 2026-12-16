@@ -79,8 +79,6 @@ private struct TerminalChunkRecorder: Sendable {
         channel.continuation.yield(data)
     }
 
-    /// A different subscription cannot coalesce with the writes under test.
-    /// Its arrival proves the queue has finished delivering them, including retries.
     func drain(_ queue: TerminalInputQueue) async -> [Data] {
         queue.enqueue(Data([0]), sessionId: "s1", coalescingToken: .max, send: { _ in
             channel.continuation.finish()

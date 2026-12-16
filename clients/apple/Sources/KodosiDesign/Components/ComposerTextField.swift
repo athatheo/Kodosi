@@ -355,7 +355,6 @@
         }
 
         func syncDocumentWidth() {
-            // AppKit can restore legacy scrollers on attachment, narrowing a line as it wraps.
             if scrollerStyle != .overlay {
                 scrollerStyle = .overlay
             }
@@ -393,8 +392,6 @@
         private var fittedFont: NSFont?
         private var lineHeight: CGFloat = 18
 
-        /// SwiftUI probes multiple widths, including infinity. Resizing the live container
-        /// to answer those probes rewraps the editor and scrolls its caret on every key.
         private lazy var measuringContainer: NSTextContainer = {
             let container = NSTextContainer(size: .zero)
             container.lineFragmentPadding = 0
@@ -420,12 +417,10 @@
         }
 
         override public func scrollToVisible(_ rect: NSRect) -> Bool {
-            // AppKit scrolls the insertion point before SwiftUI has grown the field by a line.
             guard frame.height > maxHeight else { return false }
             return super.scrollToVisible(rect)
         }
 
-        /// Fast O(1) check avoiding full TextKit layout when a huge paste already fills the max box height.
         var isCappedByLength: Bool {
             let utf8 = string.utf8
             if utf8.count > 2048 {

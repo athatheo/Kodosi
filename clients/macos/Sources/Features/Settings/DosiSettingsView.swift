@@ -1,24 +1,15 @@
 import AppKit
 import KodosiBridge
 import KodosiDesign
+import KodosiKit
 import SwiftUI
 
 struct DosiSettingsView: View {
-    private static let maxMemoryLines = 200
-    private static let maxMemoryBytes = 12 * 1024
-    private static let maxMemoryKB = maxMemoryBytes / 1024
-
     @Environment(AppDependencies.self) private var deps
     @Environment(\.theme) private var theme
-    @State private var instructions: DosiInstructions?
-    @State private var draft = ""
-    @State private var saving = false
+    @State private var instructions = DosiDraft()
+    @State private var memory = DosiDraft()
     @State private var renewing = false
-    @State private var editing = false
-    @State private var memory: DosiInstructions?
-    @State private var memoryDraft = ""
-    @State private var savingMemory = false
-    @State private var editingMemory = false
     @State private var message: String?
     @State private var saves = 0
     @State private var saved = false
@@ -79,8 +70,6 @@ struct DosiSettingsView: View {
                 await deps.launcher.loadModels(agent)
             }
         }
-        .task(id: "\(deps.accountEpoch):\(deps.dosi.snapshot?.instructionsEdited ?? false)") { await loadInstructions() }
-        .task(id: "\(deps.accountEpoch):\(deps.dosi.snapshot?.memoryEdited ?? false)") { await loadMemory() }
         .task(id: saves) {
             guard saves > 0 else { return }
             withAnimation(theme.motion.snappy) { saved = true }
@@ -106,8 +95,8 @@ struct DosiSettingsView: View {
                 }
             }
         }
-        instructionsGroup
-        memoryGroup
+        DosiFileEditor(kind: .instructions, draft: $instructions)
+        DosiFileEditor(kind: .memory, draft: $memory)
         ListGroup {
             ListRow(String(localized: "Dosi's folder"), subtitle: deps.dosi.snapshot?.folder, monoSubtitle: true,
                     symbol: .folder, tint: TileTint.amber)
@@ -194,181 +183,6 @@ struct DosiSettingsView: View {
         }
     }
 
-    private var instructionsGroup: some View {
-        let changed = instructions.map { draft != $0.text } ?? false
-        return VStack(alignment: .leading, spacing: 8) {
-            ListGroup(footer: editing ? "Saved in SOUL.md and synced across your computers." : nil) {
-                ListRow(String(localized: "Instructions"),
-                        subtitle: instructions?.edited == true ? String(localized: "Yours") : String(localized: "Standard"),
-                        symbol: .agent, tint: TileTint.teal)
-                {
-                    HStack(spacing: 6) {
-                        if editing, instructions?.edited == true {
-                            Button("Use the standard ones") { save(nil) }
-                                .buttonStyle(.kodosi(.ghost, size: .small)).disabled(saving)
-                                .accessibilityIdentifier("settings.dosi.instructions.reset")
-                        }
-                        if editing, changed {
-                            Button("Save") { save(draft) }
-                                .buttonStyle(.kodosi(.primary, size: .small)).disabled(saving)
-                                .accessibilityIdentifier("settings.dosi.instructions.save")
-                                .transition(AnyTransition.pop)
-                        } else {
-                            Button(editing ? "Done" : "Edit") {
-                                editing.toggle()
-                                if editing {
-                                    Task { await loadInstructions() }
-                                }
-                            }
-                            .buttonStyle(.kodosi(.secondary, size: .small)).disabled(instructions == nil)
-                            .accessibilityIdentifier("settings.dosi.instructions.edit")
-                        }
-                    }
-                }
-            }
-            if editing {
-                TextEditor(text: $draft)
-                    .font(scaled: 12, design: .monospaced).foregroundStyle(theme.colors.ink)
-                    .scrollContentBackground(.hidden)
-                    .frame(minHeight: 240, maxHeight: 420)
-                    .padding(10)
-                    .well(Radius.lg)
-                    .accessibilityIdentifier("settings.dosi.instructions")
-                    .transition(.opacity)
-            }
-        }
-        .clipped()
-        .animation(theme.motion.snappy, value: changed)
-        .animation(theme.motion.fade, value: editing)
-    }
-
-    private var memoryGroup: some View {
-        let changed = memory.map { memoryDraft != $0.text } ?? false
-        let lines = Self.memoryLineCount(memoryDraft)
-        let bytes = memoryDraft.utf8.count
-        let kb = String(format: "%.1f", Double(bytes) / 1024.0)
-        let overLimit = lines > Self.maxMemoryLines || bytes > Self.maxMemoryBytes
-        return VStack(alignment: .leading, spacing: 8) {
-            ListGroup(footer: editingMemory ? "Saved in MEMORY.md and synced across your computers." : nil) {
-                ListRow(String(localized: "Memory"),
-                        subtitle: memory?.edited == true ? String(localized: "Yours") : String(localized: "Empty"),
-                        symbol: .pin, tint: TileTint.purple)
-                {
-                    HStack(spacing: 6) {
-                        if editingMemory, memory?.edited == true {
-                            Button("Clear") { saveMemory(nil) }
-                                .buttonStyle(.kodosi(.ghost, size: .small)).disabled(savingMemory)
-                                .accessibilityIdentifier("settings.dosi.memory.reset")
-                        }
-                        if editingMemory, changed {
-                            Button("Save") { saveMemory(memoryDraft) }
-                                .buttonStyle(.kodosi(.primary, size: .small)).disabled(savingMemory || overLimit)
-                                .accessibilityIdentifier("settings.dosi.memory.save")
-                                .transition(AnyTransition.pop)
-                        } else {
-                            Button(editingMemory ? "Done" : "Edit") {
-                                editingMemory.toggle()
-                                if editingMemory {
-                                    Task { await loadMemory() }
-                                }
-                            }
-                            .buttonStyle(.kodosi(.secondary, size: .small)).disabled(memory == nil)
-                            .accessibilityIdentifier("settings.dosi.memory.edit")
-                        }
-                    }
-                }
-            }
-            if editingMemory {
-                VStack(alignment: .leading, spacing: 8) {
-                    TextEditor(text: $memoryDraft)
-                        .font(scaled: 12, design: .monospaced).foregroundStyle(theme.colors.ink)
-                        .scrollContentBackground(.hidden)
-                        .frame(minHeight: 180, maxHeight: 360)
-                        .padding(10)
-                        .well(Radius.lg)
-                        .accessibilityIdentifier("settings.dosi.memory")
-                    Text("\(lines)/\(Self.maxMemoryLines) lines · \(kb)/\(Self.maxMemoryKB) KB")
-                        .appTextStyle(.caption).monospacedDigit()
-                        .foregroundStyle(overLimit ? theme.colors.danger : theme.colors.inkFaint)
-                        .padding(.horizontal, 4)
-                        .accessibilityIdentifier("settings.dosi.memory.usage")
-                }
-                .transition(.opacity)
-            }
-        }
-        .clipped()
-        .animation(theme.motion.snappy, value: changed)
-        .animation(theme.motion.fade, value: editingMemory)
-    }
-
-    private static func memoryLineCount(_ text: String) -> Int {
-        var bytes = text.utf8[...]
-        while let last = bytes.last, last == 0x0A || last == 0x0D {
-            bytes = bytes.dropLast()
-        }
-        guard !bytes.isEmpty else { return 0 }
-        var lines = 1
-        var previous: UInt8 = 0
-        for byte in bytes {
-            if byte == 0x0A {
-                lines += 1
-            } else if byte == 0x0D {
-                lines += 1
-            } else if previous == 0x0D {
-                // standalone CR already counted above
-            }
-            if byte == 0x0A, previous == 0x0D {
-                lines -= 1
-            }
-            previous = byte
-        }
-        return lines
-    }
-
-    private func loadInstructions() async {
-        guard instructions.map({ draft == $0.text }) ?? true else { return }
-        do {
-            let loaded = try await deps.dosi.instructions()
-            instructions = loaded
-            draft = loaded.text
-        } catch { message = error.localizedDescription }
-    }
-
-    private func save(_ text: String?) {
-        saving = true
-        Task {
-            defer { saving = false }
-            do {
-                let saved = try await deps.dosi.writeInstructions(text)
-                instructions = saved
-                draft = saved.text
-                message = nil
-            } catch { message = error.localizedDescription }
-        }
-    }
-
-    private func loadMemory() async {
-        guard memory.map({ memoryDraft == $0.text }) ?? true else { return }
-        do {
-            let loaded = try await deps.dosi.memory()
-            memory = loaded
-            memoryDraft = loaded.text
-        } catch { message = error.localizedDescription }
-    }
-
-    private func saveMemory(_ text: String?) {
-        savingMemory = true
-        Task {
-            defer { savingMemory = false }
-            do {
-                let saved = try await deps.dosi.writeMemory(text)
-                memory = saved
-                memoryDraft = saved.text
-                message = nil
-            } catch { message = error.localizedDescription }
-        }
-    }
-
     private func pick(account: String?? = .none, model: String?? = .none, effort: String?? = .none) {
         guard let agent else { return }
         var next = choice.pick(agent)
@@ -394,6 +208,144 @@ struct DosiSettingsView: View {
                 message = nil
                 saves += 1
             } catch { message = error.localizedDescription }
+        }
+    }
+}
+
+struct DosiDraft {
+    struct Request {
+        let id = UUID()
+        let text: String
+        let writing: Bool
+    }
+
+    var text = ""
+    private(set) var stored: DosiFile?
+    private var pending: Request?
+    var saving: Bool { pending?.writing == true }
+    var changed: Bool { stored.map { text != $0.text } ?? false }
+
+    mutating func begin(writing: Bool) -> Request? {
+        guard !saving, writing || !changed else { return nil }
+        let request = Request(text: text, writing: writing)
+        pending = request
+        return request
+    }
+
+    mutating func finish(_ request: Request, with file: DosiFile?) -> Bool {
+        guard pending?.id == request.id else { return false }
+        pending = nil
+        if let file {
+            stored = file
+            if text == request.text { text = file.text }
+        }
+        return true
+    }
+}
+
+private struct DosiFileEditor: View {
+    @Environment(AppDependencies.self) private var deps
+    @Environment(\.theme) private var theme
+    let kind: DosiFile.Kind
+    @Binding var draft: DosiDraft
+    @State private var editing = false
+    @State private var message: String?
+
+    private var memory: Bool { kind == .memory }
+    private var identifier: String { "settings.dosi.\(kind.rawValue)" }
+    private var footer: LocalizedStringKey {
+        memory ? "Saved in MEMORY.md and synced across your computers." : "Saved in SOUL.md and synced across your computers."
+    }
+
+    private var usage: kodosi_memory_usage_t? {
+        guard editing, memory else { return nil }
+        var text = draft.text
+        return text.withUTF8 { kodosi_dosi_memory_usage($0.baseAddress, UInt($0.count)) }
+    }
+
+    var body: some View {
+        let usage = usage
+        let edited = draft.stored?.edited == true
+        let original = memory ? String(localized: "Empty") : String(localized: "Standard")
+        VStack(alignment: .leading, spacing: 8) {
+            ListGroup(footer: editing ? footer : nil) {
+                ListRow(memory ? String(localized: "Memory") : String(localized: "Instructions"),
+                        subtitle: edited ? String(localized: "Yours") : original,
+                        symbol: memory ? .pin : .agent, tint: memory ? TileTint.purple : TileTint.teal)
+                {
+                    HStack(spacing: 6) {
+                        if editing, edited {
+                            Button(memory ? "Clear" : "Use the standard ones") { save(nil) }
+                                .buttonStyle(.kodosi(.ghost, size: .small)).disabled(draft.saving)
+                                .accessibilityIdentifier("\(identifier).reset")
+                        }
+                        if editing, draft.changed {
+                            Button("Save") { save(draft.text) }
+                                .buttonStyle(.kodosi(.primary, size: .small)).disabled(draft.saving || usage?.valid == false)
+                                .accessibilityIdentifier("\(identifier).save")
+                                .transition(AnyTransition.pop)
+                        } else {
+                            Button(editing ? "Done" : "Edit") {
+                                editing.toggle()
+                                if editing { Task { await load() } }
+                            }
+                            .buttonStyle(.kodosi(.secondary, size: .small)).disabled(draft.stored == nil)
+                            .accessibilityIdentifier("\(identifier).edit")
+                        }
+                    }
+                }
+            }
+            if editing {
+                VStack(alignment: .leading, spacing: 8) {
+                    TextEditor(text: $draft.text)
+                        .font(scaled: 12, design: .monospaced).foregroundStyle(theme.colors.ink)
+                        .scrollContentBackground(.hidden)
+                        .frame(minHeight: memory ? 180 : 240, maxHeight: memory ? 360 : 420)
+                        .padding(10)
+                        .well(Radius.lg)
+                        .accessibilityIdentifier(identifier)
+                    if let usage {
+                        let kb = String(format: "%.1f", Double(draft.text.utf8.count) / 1024)
+                        Text("\(Int(usage.lines))/\(Int(usage.max_lines)) lines · \(kb)/\(Int(usage.max_bytes) / 1024) KB")
+                            .appTextStyle(.caption).monospacedDigit()
+                            .foregroundStyle(usage.valid ? theme.colors.inkFaint : theme.colors.danger)
+                            .padding(.horizontal, 4)
+                            .accessibilityIdentifier("\(identifier).usage")
+                    }
+                }
+                .transition(.opacity)
+            }
+            if let message { ErrorNote(message: message) }
+        }
+        .clipped()
+        .animation(theme.motion.snappy, value: draft.changed)
+        .animation(theme.motion.fade, value: editing)
+        .task(id: memory ? deps.dosi.snapshot?.memoryEdited : deps.dosi.snapshot?.instructionsEdited) { await load() }
+    }
+
+    private func load() async {
+        guard let request = draft.begin(writing: false) else { return }
+        await update(request, account: deps.accountEpoch) { try await deps.dosi.read(kind) }
+    }
+
+    private func save(_ text: String?) {
+        guard let request = draft.begin(writing: true) else { return }
+        let epoch = deps.accountEpoch
+        Task {
+            await update(request, account: epoch) { try await deps.dosi.write(text, to: kind) }
+        }
+    }
+
+    private func update(_ request: DosiDraft.Request, account: UInt64, action: () async throws -> DosiFile) async {
+        guard account == deps.accountEpoch else { return }
+        do {
+            let file = try await action()
+            guard !Task.isCancelled, account == deps.accountEpoch else { return }
+            if draft.finish(request, with: file) { message = nil }
+        } catch {
+            if !Task.isCancelled, account == deps.accountEpoch, draft.finish(request, with: nil) {
+                message = error.localizedDescription
+            }
         }
     }
 }

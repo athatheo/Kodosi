@@ -319,8 +319,6 @@ fn new_file(file: &Path, from: Option<&Path>) -> Result<String, Failed> {
     Ok(format!("Made {}.\n", file.display()))
 }
 
-// Another participant can create the destination while we build the document.
-// Publish the completed file only if the name is still free.
 fn publish_new(file: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let mut staging = tempfile::Builder::new();
     staging.prefix(".kodosi-");
@@ -338,7 +336,6 @@ fn publish_new(file: &Path, bytes: &[u8]) -> std::io::Result<()> {
     if refused.error.kind() == std::io::ErrorKind::AlreadyExists {
         return Err(refused.error);
     }
-    // exFAT and some network disks cannot rename a file and keep an existing one.
     let mut made = std::fs::File::create_new(file)?;
     made.write_all(bytes)
         .and_then(|()| made.sync_data())
@@ -504,7 +501,6 @@ async fn forget_idle(seats: Weak<Mutex<Seats>>) {
         };
         let mut seats = lock(&seats);
         seats.retain(|_, slot| {
-            // A holder or waiter owns another reference, even between commands.
             let Some(idle) = Arc::get_mut(slot) else {
                 return true;
             };
@@ -537,8 +533,6 @@ impl Agents {
         path: &Path,
     ) -> Result<OwnedMappedMutexGuard<Option<Seat>, Seat>, Failed> {
         let path = documents::real_path(path).await?;
-        // Reserve the slot before joining. Commands for the same viewer and file
-        // must share a client and its sequence numbers, even on first use.
         let slot = {
             let mut seats = lock(&self.seats);
             if seats.is_empty() {

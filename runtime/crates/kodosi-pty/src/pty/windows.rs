@@ -238,7 +238,6 @@ impl KodosiPty {
             &environment,
             working_dir,
         )?;
-        // Holding this reference keeps the output pipe open after the last process exits.
         drop(hresult(unsafe { (api.release)(console.handle) }));
         let (input, requests) = std_mpsc::channel();
         spawn_writer(input_write, requests)?;
@@ -584,7 +583,6 @@ fn start(
     let mut information = PROCESS_INFORMATION::default();
     let application = wide(application.as_os_str());
     let directory = directory.map(|directory| wide(directory.as_os_str()));
-    // A host started in a new process group ignores Ctrl+C, and children inherit that.
     unsafe { SetConsoleCtrlHandler(None, 0) };
     // Windows refuses a job startup attribute for a packaged app while another instance runs.
     if unsafe {
@@ -674,7 +672,6 @@ fn resolve_program(program: &Path, working_dir: Option<&Path>) -> Result<PathBuf
             .and_then(kodosi_os::process::find_executable)
             .unwrap_or_default()
     };
-    // App execution aliases are reparse points that only `symlink_metadata` can read.
     if std::fs::symlink_metadata(&candidate).is_ok_and(|metadata| !metadata.is_dir()) {
         Ok(candidate)
     } else {

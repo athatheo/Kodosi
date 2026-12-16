@@ -298,7 +298,6 @@ async fn connect_or_spawn(root: &Path, kind: ClientKind) -> Result<Client> {
         if exited.is_none() {
             exited = child.try_wait()?;
             if exited.is_some() {
-                // One final probe in case another host won the lock just before our child exited.
                 if let Ok(client) = Client::connect(root, kind).await {
                     return Ok(client);
                 }

@@ -32,7 +32,6 @@ pub(super) struct Codex {
     previous_thread: Option<String>,
     follows: Follows,
     passed: VecDeque<String>,
-    // A thread/read reply can arrive after a newer top-level thread started.
     observed: u64,
     selected: Option<u64>,
     turn: Option<Turn>,
@@ -108,8 +107,6 @@ enum Pause {
 }
 
 impl Turn {
-    // For an inline review, Codex starts a worker under the review turn. Only
-    // the worker ID can interrupt it, but the review ID reports completion.
     fn identify(&mut self, turn: &Value) {
         self.id = words(turn, "id");
         if let Some(root) = words(turn, "rootTurnId") {
@@ -117,8 +114,6 @@ impl Turn {
         }
     }
 
-    // A pause changes only the live indicator. Other tools can finish in
-    // parallel, and a delayed wake-up must not clear a newer wait.
     fn observe_pause(&mut self, method: &str, params: &Value) {
         match method {
             "error" if params["willRetry"] == true => self.pause = Some(Pause::Retry),
@@ -249,8 +244,6 @@ impl Codex {
             }
             ("read", Some(result)) => {
                 if let Some(thread) = result.get("thread") {
-                    // Initial loaded threads share priority zero. Live observations
-                    // take precedence, even if their metadata arrives out of order.
                     self.consider(chat, thread, name.parse().unwrap_or_default());
                 }
             }
@@ -259,7 +252,6 @@ impl Codex {
                     self.follows = Follows::Yes;
                     if let Some(thread) = result.get("thread") {
                         describe(chat, thread);
-                        // Joining mid-turn does not replay turn/started.
                         if text(&thread["status"], "type") == "active" && self.last_ended.is_none()
                         {
                             self.turn.get_or_insert_default();
@@ -267,7 +259,6 @@ impl Codex {
                     }
                     settings(chat, result);
                     self.saw_settings(result);
-                    // Live events may already have delivered part of this page.
                     self.request_history(chat, name);
                 }
                 None => {
@@ -352,7 +343,6 @@ impl Codex {
         let Some(expected) = self.handed[index].steering.take() else {
             return;
         };
-        // The target turn can finish before the server acknowledges the steer.
         let target = self
             .turn
             .as_mut()
@@ -499,8 +489,6 @@ impl Codex {
         );
     }
 
-    // Only Kodosi knows which participant sent a prompt. Carry the names
-    // across the history request by provider item ID, without keeping text.
     fn keep_senders(&mut self, chat: &Chat) {
         let senders = chat
             .items()
@@ -540,9 +528,6 @@ impl Codex {
         self.held = false;
     }
 
-    // Codex can announce a new thread before its first turn is on disk.
-    // If activity changes while resume is pending, keep that signal until
-    // the reply. A successful resume already requests the missed history.
     fn activity_changed(&mut self) {
         match self.follows {
             Follows::No => self.follow(),
@@ -648,12 +633,9 @@ impl Codex {
                     self.look(text(params, "threadId"));
                 }
             }
-            // When the terminal resumes a thread, other clients only get `thread/goal/cleared`.
             "thread/goal/cleared" if !ours => self.look(text(params, "threadId")),
             _ if !ours => {}
             "thread/reverted" => {
-                // Editing an earlier prompt replaces history under the same thread ID.
-                // Codex already restored its settings and kept the subscription.
                 let thread = text(params, "threadId");
                 if let Some(turn) = self.turn.take() {
                     self.reverted_turns.extend(turn.id);
@@ -679,7 +661,6 @@ impl Codex {
                     }
                     self.turn.get_or_insert_default();
                 }
-                // A short first turn can finish before the observer attaches.
                 "idle" if self.follows != Follows::Yes && self.turn.take().is_some() => {
                     self.activity_changed();
                 }
@@ -740,8 +721,6 @@ impl Codex {
             "item/started" | "item/completed"
                 if text(&params["item"], "type") == "exitedReviewMode" =>
             {
-                // On reconnect we may only have seen the worker in history.
-                // The following agentMessage is the user-facing result, including on cancellation.
                 if let Some(active) = &mut self.turn
                     && active.root.as_deref() == Some(turn_id)
                 {
@@ -777,7 +756,6 @@ impl Codex {
                     return Vec::new();
                 }
                 let known = self.items.get(id);
-                // Keep the exact proposal the user is being asked to approve.
                 if known.is_none_or(|row| {
                     chat.tool(row).is_some_and(|tool| {
                         tool.state == ToolState::Running
@@ -801,8 +779,6 @@ impl Codex {
                     chat.mcp_progress(id, text(params, "message"));
                 }
             }
-            // A command can keep running beyond its turn. Reply and plan text
-            // must stay with the active turn, even while a plan awaits approval.
             "item/agentMessage/delta"
                 if current
                     || self
@@ -853,7 +829,6 @@ impl Codex {
             }
             _ => {}
         }
-        // The first item can identify the turn before its start is observed.
         if ours
             && let Some(turn) = &mut self.turn
             && (turn.pause.is_some() || matches!(method, "error" | "item/started"))
@@ -864,14 +839,11 @@ impl Codex {
         Vec::new()
     }
 
-    // A turn summary normally contains just the answer. A fuller page can
-    // fill holes between live rows and finish tools that missed their result.
     fn completed_items(&mut self, chat: &mut Chat, turn: &Value, at: u64) {
         let mut missing = Vec::new();
         for item in list(turn, "items") {
             let kind = text(item, "type");
             let Some(shown) = self.items.get(text(item, "id")) else {
-                // Queued prompts and compaction notices have their own lifetimes.
                 if !matches!(
                     kind,
                     "userMessage" | "contextCompaction" | "subAgentActivity"
@@ -897,8 +869,6 @@ impl Codex {
                 }
                 self.adopt_history(chat, prior);
             }
-            // Replaying a finished tool can duplicate pictures or overwrite
-            // more detailed output with a summary.
             if finish {
                 self.item(chat, item, at, true);
             }
@@ -916,8 +886,6 @@ impl Codex {
             "" => moderation["moderated"] != true,
             _ => false,
         };
-        // An explicitly empty completion retracts a draft. A missing text
-        // field leaves the streamed text in place.
         if !visible || (done && item["text"] == "") {
             retract(&mut self.items, chat, id);
         } else if let Some(shown) = self.items.get(id) {
@@ -931,7 +899,6 @@ impl Codex {
             }
         } else {
             let words = text(item, "text");
-            // Codex starts with an empty item. The first delta creates the row.
             if words.is_empty() {
                 return;
             }
@@ -943,8 +910,6 @@ impl Codex {
         }
     }
 
-    // Joining an active thread can miss both start events. Only an accepted
-    // foreground stream identifies the turn. Old commands may still be writing.
     fn identify_stream(&mut self, params: &Value) {
         if let Some(turn) = &mut self.turn
             && turn.id.is_none()
@@ -1067,8 +1032,6 @@ impl Codex {
             .1
     }
 
-    // Newer Codex sessions can report the helper lifecycle without a
-    // collaboration call. Show the launch once and update its child in place.
     fn activity(&mut self, chat: &mut Chat, item: &Value, at: u64) {
         let id = text(item, "agentThreadId");
         if id.is_empty() || id.len() > MOST_TARGET {
@@ -1078,7 +1041,6 @@ impl Codex {
             "started" => ToolState::Running,
             "completed" => ToolState::Done,
             "interrupted" => ToolState::Stopped,
-            // "interacted" only means someone sent the agent a message.
             _ => return,
         };
         let child = self.child(id);
@@ -1091,7 +1053,6 @@ impl Codex {
         if let Some(model) = words(item, "model") {
             child.model = model;
         }
-        // Preserve a specific error or interruption on generic completion.
         if state.is_open() || child.state.is_none_or(ToolState::is_open) {
             child.update(state);
         }
@@ -1119,8 +1080,6 @@ impl Codex {
         }
     }
 
-    // Older calls may arrive after live activity, or vice versa. Keep one
-    // bounded set of agents and update existing cards without adding steps.
     fn restore_children(&mut self, chat: &mut Chat, prior: VecDeque<(String, Child)>) {
         if self.children.is_empty() {
             self.children = prior;
@@ -1258,7 +1217,6 @@ impl Codex {
             }
             ("commandExecution" | "fileChange", known) if done || known.is_none() => {
                 let previous = known.as_deref().and_then(|id| chat.tool(id));
-                // Keep streamed command output. A completed edit can replace the proposal.
                 let mut tool = if kind == "fileChange" {
                     let Some(file) = change(item, places).or_else(|| previous.cloned()) else {
                         return;
@@ -1453,8 +1411,6 @@ impl Codex {
             }
         };
         let mut body = pictured(&said, by, pictures);
-        // Keep the original for echo matching and attachment parsing. Text
-        // inside an answer is never a Kodosi handoff or file instruction.
         if let ChatBody::Person { text: display, .. } = &mut body
             && let Some(answer) = question_reply(&said)
             && list(item, "content")
@@ -1473,8 +1429,6 @@ impl Codex {
         })
     }
 
-    // Codex's terminal is another client of the same server. For requests
-    // it alone can present, expose only the route there, never the fields.
     fn terminal_question(&mut self, chat: &mut Chat, id: String) {
         self.asked.remove(&id);
         chat.ask(ChatAsk {
@@ -1676,7 +1630,6 @@ impl Codex {
     }
 
     fn request_history(&mut self, chat: &Chat, thread: &str) {
-        // A delayed page from before a revert still has the same thread ID.
         self.call(
             &format!("history:{}", chat.destination()),
             "thread/turns/list",
@@ -1695,8 +1648,6 @@ impl Codex {
         result: &Value,
         reverted_by: HashMap<String, ChatPerson>,
     ) {
-        // A prompt and a later command can both arrive before the reply
-        // between them. Use known rows as anchors without replaying them.
         let mut prior = Self {
             reverted_by,
             ..Self::default()
@@ -1723,8 +1674,6 @@ impl Codex {
                     if let Some(shown) = self.items.get(text(item, "id")) {
                         if let Some(body) = history.after(shown) {
                             overlap = true;
-                            // A delta may arrive before the history page. Only a confirmed
-                            // completion can replace that draft without guessing at offsets.
                             if matches!(body, ChatBody::Text { live: true, .. })
                                 && text(item, "type") == "agentMessage"
                                 && (!active || item["completedAtMs"].is_u64())
@@ -1735,8 +1684,6 @@ impl Codex {
                         continue;
                     }
                     let at = item["startedAtMs"].as_u64().unwrap_or(at);
-                    // Text items have no status. A partial reply at the end
-                    // of an active page must still accept deltas and the final text.
                     let streaming = current
                         && items.peek().is_none()
                         && item["completedAtMs"].is_null()
@@ -1752,8 +1699,6 @@ impl Codex {
                 {
                     return;
                 }
-                // History records the worker as interrupted even after a successful review.
-                // Keep its prompt and let the following review supply the single turn end.
                 if text(turn, "status") == "interrupted"
                     && let Some(next) = turns.last()
                     && text(turn, "rootTurnId") == text(next, "id")
@@ -1763,8 +1708,6 @@ impl Codex {
                     continue;
                 }
                 if overlap || self.last_ended.as_deref() == Some(id) {
-                    // The live end belongs to this turn. A later turn on the same
-                    // page may still have replies that arrived before we joined.
                     history.after_turn();
                     continue;
                 }
@@ -1779,8 +1722,6 @@ impl Codex {
         for (item, at) in finished {
             self.message(chat, item, at, true);
         }
-        // A completed plan item can already be in the active turn when
-        // we join. Its live completion may contain no items at all.
         if current && self.plan.is_none() {
             self.plan = prior.plan.take();
         }
@@ -1840,7 +1781,6 @@ impl Agent for Codex {
         self.reverted_by.clear();
         self.stopped.clear();
         self.children.clear();
-        // Old cards can outlive the bounded thread metadata cache.
         chat.change_children(|child| {
             child.state.is_open().then(|| ChatChild {
                 state: ToolState::Stopped,
@@ -2103,8 +2043,6 @@ impl Agent for Codex {
     }
 }
 
-// Codex records answers to non-blocking questions as a structured user
-// message. Only transform an entire reply. Quoted examples remain literal.
 fn question_reply(said: &str) -> Option<String> {
     let mut message = said.trim();
     if message.starts_with("# Context from my IDE setup:\n") {
@@ -2229,7 +2167,6 @@ fn state_of(item: &Value, done: bool) -> ToolState {
         "failed" => ToolState::Failed,
         "declined" => ToolState::Denied,
         "interrupted" => ToolState::Stopped,
-        // These two Codex items have no status field, even in history.
         "" if done && matches!(text(item, "type"), "webSearch" | "imageView") => ToolState::Done,
         _ => ToolState::Running,
     }

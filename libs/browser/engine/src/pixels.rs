@@ -1,5 +1,3 @@
-//! Local offscreen presentation. The host tells only a local viewer which
-//! engine process owns the mapping. Remote viewers continue to use the encoder.
 use std::{
     io,
     ops::Range,
@@ -53,8 +51,6 @@ impl Layer {
             .as_ref()
             .is_none_or(|old| old.size != (width, height));
         if changed {
-            // Keep the previous mapping alive through allocation so a resize always
-            // gets a different descriptor, even when the viewer skips a repaint.
             match Surface::new(width, height) {
                 Ok(surface) => self.surface = Some(surface),
                 Err(error) => {
@@ -70,8 +66,6 @@ impl Layer {
         if let Some(surface) = self.surface.as_mut()
             && surface.paint(pixels, rows)
         {
-            // Send after the release store. The link keeps only the latest
-            // notification per window, including a resize that overtakes it.
             self.link.send(&FromEngine::Layer {
                 window: self.window,
                 context: surface.mapping.context(),
@@ -91,8 +85,6 @@ struct Header {
     height: u16,
     revision: u32,
     generation: AtomicU32,
-    // Start (low 16 bits) and exclusive end of this paint, per slot. A
-    // viewer that misses a generation reads the entire published slot.
     rows: [AtomicU32; 2],
 }
 
@@ -152,8 +144,6 @@ impl Surface {
         let generation = header.generation.load(Ordering::Relaxed).wrapping_add(1);
         let slot = generation as usize & 1;
         let start = size_of::<Header>() + slot * bytes;
-        // The inactive slot is two paints behind. Both slots must get a full
-        // picture after a resize, tab switch or skipped paint.
         let height = self.size.1;
         let changed = if self.previous.is_some() && rows.start < rows.end && rows.end <= height {
             rows
@@ -289,7 +279,6 @@ impl Mapping {
 
     fn context(&self) -> u32 {
         use std::os::windows::io::AsRawHandle;
-        // Windows uses the low 32 bits of a shared kernel handle across processes.
         self.handle.as_raw_handle() as usize as u32
     }
 }

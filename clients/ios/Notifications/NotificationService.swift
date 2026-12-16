@@ -30,7 +30,6 @@ final class NotificationService: UNNotificationServiceExtension {
             if content.badge == nil {
                 center.setBadgeCount(0)
             }
-            // iOS can end the extension once contentHandler runs, so this query awaits the removal.
             center.getDeliveredNotifications { _ in deliver(content) }
         }
     }

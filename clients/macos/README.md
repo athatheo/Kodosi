@@ -5,7 +5,7 @@ Native Swift app embedding the Rust runtime and Ghostty.
 ## Build and run
 
 In addition to the [shared toolchains](../../docs/DEVELOPMENT.md#toolchains), you need an Apple
-silicon Mac running macOS 26.6+, Xcode 27.2+, and the pinned Rust toolchain. The first build
+silicon Mac running macOS 26.6+ and Xcode 27.2+. The first build
 downloads the pinned SwiftLint, SwiftFormat, and XcodeGen versions (defined in
 [Tools.env](../apple/Tools.env)) into `clients/apple/.tools/`.
 
@@ -19,7 +19,8 @@ against the disposable Keycloak from `server/sign-in/keycloak.sh` at `localhost:
 `KODOSI__AUTH__ISSUER`). Run `clients/macos/scripts/build.sh release` to build against the
 production service.
 
-Run `clients/macos/scripts/lint.sh` for Swift formatting, SwiftLint, and icons, `swift test --package-path clients/apple`, `swift test --package-path clients/macos`, and `swift test --package-path clients/macos/Listen` for host-less unit tests, and `clients/macos/scripts/build.sh --check-strings` to verify the app build and string catalogs.
+The [Apple checks](../../docs/DEVELOPMENT.md#commands) cover the desktop app and meeting
+transcription in one Swift package.
 
 ## CLI integration
 

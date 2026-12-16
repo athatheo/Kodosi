@@ -146,8 +146,6 @@ fn normalized(words: &str) -> String {
         .to_lowercase()
 }
 
-// Both spoken and typed requests use this grammar. Never put a field's
-// payload into the phrase offered to a model, even for an incomplete command.
 fn instruction(words: &str) -> Option<(Action, String)> {
     let words = words.trim();
     let text = normalized(words);
@@ -384,8 +382,6 @@ impl Session {
                         .all(|b| r.controls.contains_key(&b.reference))
             })
             .ok_or("stale_view")?;
-        // A read started on a speech partial warms the next final phrase,
-        // but offers no control and cannot authorize a model call or input.
         if words.is_none() {
             run.handoff = Some((Instant::now(), observation));
         }

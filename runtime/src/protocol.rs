@@ -121,7 +121,6 @@ pub enum ListenSide {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ListenWord {
     pub text: String,
-    /// Milliseconds from the start of the call.
     pub start: u32,
     pub end: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1133,7 +1132,6 @@ pub enum Command {
         #[serde(rename = "itemId")]
         item_id: String,
     },
-    /// A local agent controls the app's recorder. No target means Dosi.
     #[serde(rename = "meeting.control")]
     MeetingControl {
         #[serde(rename = "requestId")]
@@ -1149,7 +1147,6 @@ pub enum Command {
         ticket: String,
         report: MeetingReport,
     },
-    /// Only the recording app opens a transcript and feeds it recognized words.
     #[serde(rename = "meeting.start")]
     MeetingStart {
         #[serde(rename = "requestId")]
@@ -1160,11 +1157,8 @@ pub enum Command {
         #[serde(rename = "utcOffsetMinutes")]
         utc_offset_minutes: i16,
         notes: bool,
-        /// A meeting of the people in one room, which only the microphone hears. The engine tells
-        /// all their voices apart, the person's too, so all words come on the others' side.
         room: bool,
     },
-    /// The words that an engine heard on one side of the call, in the order of their times.
     #[serde(rename = "meeting.heard")]
     MeetingHeard {
         #[serde(rename = "requestId")]
@@ -1172,7 +1166,6 @@ pub enum Command {
         call: String,
         side: ListenSide,
         words: Vec<ListenWord>,
-        /// The time of the call, in milliseconds, up to which this side has no more words.
         until: u32,
     },
     #[serde(rename = "meeting.stop")]
@@ -1977,7 +1970,6 @@ pub enum EventBody {
     },
     #[serde(rename = "notes.frame")]
     NotesFrame { frame: String },
-    /// The open notebook is of the device, not of the account. None is open while the name is absent.
     #[serde(rename = "notes.state")]
     NotesState {
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3654,9 +3646,6 @@ impl Command {
                 text: Some(instructions),
                 ..
             } => writing(instructions, "instructions", MAX_INSTRUCTIONS_BYTES)?,
-            Self::DosiWriteMemory {
-                text: Some(memory), ..
-            } if memory.trim().is_empty() => {}
             Self::DosiWriteMemory {
                 text: Some(memory), ..
             } => crate::dosi::check_memory(memory)?,

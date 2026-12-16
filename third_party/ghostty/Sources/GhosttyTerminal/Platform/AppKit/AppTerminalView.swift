@@ -52,7 +52,6 @@ open class AppTerminalView: NSView {
             session.observeScreenChanges(nil)
             return
         }
-        // A title or prompt mark can arrive before the first visible text.
         session.observeScreenChanges(core.onScreenChange)
         guard session.readViewportText()?.contains(where: { !$0.isWhitespace }) == true else { return }
         session.observeScreenChanges(nil)
@@ -81,7 +80,6 @@ open class AppTerminalView: NSView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    /// Ghostty gives the view its layer when it creates the surface.
     func commonInit() {
         wantsLayer = true
 

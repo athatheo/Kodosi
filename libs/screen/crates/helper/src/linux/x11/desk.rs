@@ -51,7 +51,6 @@ const WHEEL_DOWN: u8 = 5;
 const WHEEL_LEFT: u8 = 6;
 const WHEEL_RIGHT: u8 = 7;
 const ACTIVATING: Duration = Duration::from_millis(300);
-// An ordinary owner screen has no run. Run fence serials start at one.
 pub(super) const SCREEN_WRITER: u64 = 0;
 const LEVELS: [Level; 4] = [
     Level {
@@ -657,7 +656,6 @@ impl Desked {
             self.let_go();
             let _ = self.fence(None, None);
         }
-        // A run ends with its window. A shared screen goes on with the whole display.
         let goes_on = writer.is_none_or(|writer| writer == Some(SCREEN_WRITER));
         drop(
             self.events
@@ -727,8 +725,6 @@ impl Desked {
             {
                 self.cancel_read();
                 if self.copies.is_some() && changed.owner != self.window && changed.owner != NONE {
-                    // An older owner may still be writing the next INCR chunk. Each
-                    // transfer needs its own property, including across a stop/start.
                     self.requestor = clipboard_window(&self.x, self.root).ok();
                     self.convert(self.atoms.targets, changed.timestamp);
                 }

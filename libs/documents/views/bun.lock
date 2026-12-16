@@ -15,6 +15,7 @@
       "name": "@documents/bar",
       "version": "0.1.0",
       "dependencies": {
+        "@documents/client": "workspace:*",
         "@documents/words": "workspace:*",
         "lucide": "catalog:",
       },

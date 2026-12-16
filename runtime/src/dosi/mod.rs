@@ -522,24 +522,39 @@ pub struct DosiLog {
     pub devices: std::collections::BTreeSet<String>,
 }
 
-pub(crate) fn memory_lines(text: &str) -> usize {
+fn memory_lines(text: &str) -> usize {
     text.trim_end_matches(['\r', '\n']).lines().count()
 }
 
+#[derive(Debug, Clone, Copy, Default)]
+pub struct MemoryUsage {
+    pub lines: usize,
+    pub valid: bool,
+}
+
+pub fn memory_usage(text: &str) -> MemoryUsage {
+    let lines = memory_lines(text);
+    let fits = text.len() <= MAX_MEMORY_BYTES && lines <= MAX_MEMORY_LINES;
+    MemoryUsage {
+        lines,
+        valid: !text.contains('\0') && (fits || text.trim().is_empty()),
+    }
+}
+
 pub(crate) fn check_memory(text: &str) -> crate::Result<()> {
+    if memory_usage(text).valid {
+        return Ok(());
+    }
     if text.contains('\0') {
         return Err(crate::Error::Invalid(
             "memory must not contain NUL bytes".to_owned(),
         ));
     }
-    if text.len() > MAX_MEMORY_BYTES || memory_lines(text) > MAX_MEMORY_LINES {
-        return Err(crate::Error::Refused(text!(
-            "Dosi's memory has at most {lines} lines and {kib} KB.",
-            lines = MAX_MEMORY_LINES,
-            kib = MAX_MEMORY_BYTES / 1024,
-        )));
-    }
-    Ok(())
+    Err(crate::Error::Refused(text!(
+        "Dosi's memory has at most {lines} lines and {kib} KB.",
+        lines = MAX_MEMORY_LINES,
+        kib = MAX_MEMORY_BYTES / 1024,
+    )))
 }
 
 #[cfg(feature = "host")]

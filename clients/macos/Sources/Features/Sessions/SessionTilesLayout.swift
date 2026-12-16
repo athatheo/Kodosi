@@ -22,7 +22,6 @@ nonisolated struct SessionTilesLayout: Layout {
         proposal.replacingUnspecifiedDimensions(by: CGSize(width: 800, height: 600))
     }
 
-    /// SwiftUI's own answer places every tile again each time a view around the stage measures itself.
     func explicitAlignment(
         of _: HorizontalAlignment, in _: CGRect, proposal _: ProposedViewSize, subviews _: Subviews, cache _: inout [String: CGSize],
     ) -> CGFloat? {

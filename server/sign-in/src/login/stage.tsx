@@ -190,7 +190,6 @@ export function Stage({
     if (event.target instanceof HTMLInputElement && refusal) setAnswered(refusal);
   };
   const blockRepeat = (event: SubmitEvent) => {
-    // Catch a second submit before React renders and before a form saves a new code.
     if (!retryTimer.current) return;
     event.preventDefault();
     event.stopPropagation();

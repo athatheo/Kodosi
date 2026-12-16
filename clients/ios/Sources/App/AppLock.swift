@@ -17,7 +17,6 @@ final class AppLock {
         static var current: Proof? {
             let context = LAContext()
             guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) else { return nil }
-            // The type of biometry stays known while it is off for Kodosi or has nobody enrolled.
             guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) else { return .passcode }
             return switch context.biometryType {
             case .faceID: .faceID

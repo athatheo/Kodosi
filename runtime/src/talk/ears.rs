@@ -17,7 +17,6 @@ const VOICE_MODEL: &str = "silero_vad_16k_op15.onnx";
 const TURN_MODEL: &str = "smart-turn-v3.2-gpu.onnx";
 
 const CHUNK: usize = 512;
-/// Silero VAD reads each chunk after the last 64 samples of the chunk before it.
 const CONTEXT: usize = 64;
 const MEMORY: usize = 128;
 const VOICE: f32 = 0.5;
@@ -26,8 +25,6 @@ const CHUNKS_TO_START: u32 = 4;
 const CHUNKS_TO_STOP: u32 = 7;
 pub(super) const STOPS_AFTER: Duration =
     Duration::from_millis(CHUNKS_TO_STOP as u64 * CHUNK as u64 * 1_000 / mel::RATE as u64);
-/// At each stop of a voice the turn model cut real speakers 4 times a minute, and after 0.7 s of
-/// silence once in 2 minutes.
 const CHUNKS_TO_JUDGE: u32 = 22;
 const LEAD: usize = mel::RATE / 5 + CHUNKS_TO_START as usize * CHUNK;
 const FINISHED: f32 = 0.5;
@@ -103,8 +100,6 @@ impl Ears {
     }
 
     pub(super) fn new_words(&self) {
-        // Wake a quiet listener immediately. If the queue is full the next
-        // accepted samples will carry the boundary instead.
         self.microphone.new_words.store(true, Ordering::Release);
         self.microphone.hear(&[]);
     }
@@ -153,8 +148,6 @@ fn listen(
     heard: &Arc<dyn Fn(Heard) + Send + Sync>,
 ) -> TractResult<()> {
     let (voice, turn) = load(models)?;
-    // Keep the small speech detector's workspace for every 32 ms chunk.
-    // Release the larger turn model's workspace between questions.
     let mut voice = voice.spawn()?;
     let turn_generation = Arc::new(AtomicU64::new(0));
     let judge_slot = Arc::new((Mutex::new(JudgeSlot::default()), Condvar::new()));
@@ -258,9 +251,6 @@ fn listen(
                     heard(Heard::Voice(false));
                 } else if let Some(chunks) = quiet.as_mut() {
                     *chunks += 1;
-                    // A new syllable can already be audible while the detector
-                    // is confirming it. Wait for that run to resolve before
-                    // scoring the pause or asking Android to end recognition.
                     if *chunks >= CHUNKS_TO_JUDGE && run == 0 {
                         quiet = None;
                         let generation = turn_generation.fetch_add(1, Ordering::AcqRel) + 1;
@@ -273,7 +263,6 @@ fn listen(
                     }
                 }
             }
-            // Keep only the partial chunk for the next microphone callback.
             pending.drain(..chunks.len() * CHUNK);
         }
         Ok(())

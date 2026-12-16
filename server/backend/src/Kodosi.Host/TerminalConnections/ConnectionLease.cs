@@ -10,7 +10,6 @@ public sealed partial class ConnectionLease(DatabaseConnection database, Connect
     private const long Key = 0x4B4F444F5349;
     internal static readonly TimeSpan HolderSilence = TimeSpan.FromSeconds(30);
     internal static readonly TimeSpan ProbeInterval = TimeSpan.FromSeconds(5);
-    // The database keeps the lease for HolderSilence, so a late answer is no reason to stop every terminal.
     private static readonly TimeSpan ProbeWait = TimeSpan.FromSeconds(15);
     private enum Attempt { Held, Other, Unreachable }
     private readonly CancellationTokenSource stopping = new();
@@ -115,7 +114,6 @@ public sealed partial class ConnectionLease(DatabaseConnection database, Connect
                     Environment.ExitCode = 1;
                     lifetime.StopApplication();
                 }
-                // The deadline stops service immediately. Drain the command before closing its connection.
                 await check;
                 return;
             }

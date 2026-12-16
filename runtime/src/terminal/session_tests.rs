@@ -479,9 +479,7 @@ async fn revoked_pending_input_is_discarded_before_a_real_pty_write() {
     actor.run().await;
 }
 
-#[tokio::test]
-async fn only_a_device_of_the_owner_tells_the_host_that_the_terminal_was_seen() {
-    let (session, mut changes, _root) = shell("exec /bin/cat").await;
+async fn connect_friend_and_owner(session: &TerminalSession) -> (Uuid, Uuid) {
     let owner = Uuid::now_v7().to_string();
     session
         .host_requests
@@ -506,6 +504,13 @@ async fn only_a_device_of_the_owner_tells_the_host_that_the_terminal_was_seen() 
             .await
             .expect("viewer");
     }
+    (friend_view, owner_view)
+}
+
+#[tokio::test]
+async fn only_a_device_of_the_owner_tells_the_host_that_the_terminal_was_seen() {
+    let (session, mut changes, _root) = shell("exec /bin/cat").await;
+    let (friend_view, owner_view) = connect_friend_and_owner(&session).await;
     let seen = |changes: &mut mpsc::Receiver<SessionChange>| {
         std::iter::from_fn(|| changes.try_recv().ok())
             .filter(|change| matches!(change, SessionChange::Seen { .. }))
@@ -522,30 +527,7 @@ async fn only_a_device_of_the_owner_tells_the_host_that_the_terminal_was_seen() 
 #[tokio::test]
 async fn only_a_device_of_the_owner_puts_this_computers_screen_on_the_canvas_or_watches_it() {
     let (session, _changes, _root) = shell("exec /bin/cat").await;
-    let owner = Uuid::now_v7().to_string();
-    session
-        .host_requests
-        .send(HostRequest::ResetPresence {
-            owner: Some(owner.clone()),
-        })
-        .await
-        .expect("owner");
-    let (friend_view, owner_view) = (Uuid::now_v7(), Uuid::now_v7());
-    for (connection_id, user_id) in [
-        (friend_view, Uuid::now_v7().to_string()),
-        (owner_view, owner),
-    ] {
-        session
-            .host_requests
-            .send(HostRequest::Connected {
-                connection_id,
-                user_id,
-                device_id: Uuid::now_v7().to_string(),
-                lifetime: CancellationToken::new(),
-            })
-            .await
-            .expect("viewer");
-    }
+    let (friend_view, owner_view) = connect_friend_and_owner(&session).await;
     let not_the_owner = text!("Only the devices of this computer's owner watch its screen.");
     let unavailable = text!("This computer cannot share its screen.");
     for (connection_id, refusal) in [(friend_view, &not_the_owner), (owner_view, &unavailable)] {

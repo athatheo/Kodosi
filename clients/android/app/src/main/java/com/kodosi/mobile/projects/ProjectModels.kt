@@ -35,7 +35,6 @@ data class ProjectMessage(
 ) {
     fun isOwn(userId: String?): Boolean = agent == null && authorId == userId
 
-    // Users can also delete messages that their agents posted.
     fun deletable(userId: String?): Boolean = !deleted && authorId == userId
 }
 

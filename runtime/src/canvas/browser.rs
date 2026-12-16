@@ -1028,7 +1028,6 @@ fn matches_flag(word: &str, flag: &str) -> bool {
     false
 }
 
-/// Read the command and its operands without copying a script or the text being typed.
 fn positional(arguments: &[String]) -> impl Iterator<Item = &str> {
     let mut rest = arguments.iter().map(String::as_str).peekable();
     let mut literal = false;
@@ -1272,7 +1271,6 @@ async fn prepare(places: &Places) -> Result<(), Text> {
     .map_err(|error| Text::plain(format!("The browser folder could not be made: {error}")))
 }
 
-/// One interpretation for the live pointer, the last action and Dosi's step.
 pub(crate) struct BrowserCommand<'a> {
     name: &'a str,
     operand: Option<&'a str>,
@@ -1297,7 +1295,6 @@ impl<'a> BrowserCommand<'a> {
             "scrollintoview" => Some((Scroll, operand)),
             "scroll" | "swipe" => Some((Scroll, None)),
             "find" => {
-                // find nth <index> <selector> [action], or find <locator> <value> [action].
                 let action = rest.nth(if operand == Some("nth") { 2 } else { 1 });
                 let kind = match action {
                     Some("fill" | "type" | "press") => Type,
@@ -1493,8 +1490,6 @@ pub(super) fn left_profiles(data_root: &Path, returning: &HashSet<Uuid>) -> Vec<
 }
 
 impl Viewed for shared_browser::Pipe {
-    // Keep backpressure at the browser mailbox, where stale sound can
-    // expire and superseded pictures can still be retired.
     const OUTGOING: usize = 4;
 
     async fn send(&self, message: Vec<u8>) -> bool {

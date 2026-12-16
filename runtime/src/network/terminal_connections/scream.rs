@@ -232,8 +232,6 @@ impl Window {
     }
 
     fn queue_backoff(&self, backoff: f64, span: Duration) -> f64 {
-        // Queue reactions are at most once per round trip. Only total
-        // the delivery samples when one of those reactions needs them.
         let bytes: f64 = self.acked.iter().map(|(_, bytes)| bytes).sum();
         let bitrate = 8.0 * bytes / span.as_secs_f64();
         if self.target_bitrate >= bitrate * ACKED_BITRATE_MARGIN {

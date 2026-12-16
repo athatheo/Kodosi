@@ -17,7 +17,6 @@ const MOST_SAVED_STATES: usize = 32;
 
 pub type PipeId = u64;
 
-// A single journal record holds compact JSON and, only for an imported base, its raw bytes.
 pub fn journal_parts(record: &[u8]) -> (&[u8], Option<&[u8]>) {
     match record.iter().position(|byte| *byte == b'\n') {
         Some(end) => (&record[..end], Some(&record[end + 1..])),
@@ -330,8 +329,6 @@ impl<F: Format> Document<F> {
         let Some(seat) = self.seats.get_mut(&pipe) else {
             return effects;
         };
-        // A refused edit reloads the snapshot through the existing pipe.
-        // Keep the caret and avoid announcing the same person again.
         let reloading = seat.client.is_some();
         seat.client = Some(client.clone());
         let seq = self.seqs.get(&client).copied();
@@ -363,8 +360,6 @@ impl<F: Format> Document<F> {
             catchup: true,
         };
         effects.push(catchup(joined));
-        // A retry only announces the first failure. Include an outstanding
-        // warning in catch-up, even when the snapshot fills the normal queue.
         if self.waits {
             effects.push(catchup(self.waiting_to_save()));
         }
@@ -532,8 +527,6 @@ impl<F: Format> Document<F> {
         let Some(seat) = self.seats.get_mut(&pipe) else {
             return Vec::new();
         };
-        // Editors can report the position we already mapped through an edit.
-        // Compare in the same revision so a correction still reaches everyone.
         if seat.place == body {
             return Vec::new();
         }
@@ -574,8 +567,6 @@ impl<F: Format> Document<F> {
         let Ok(query) = serde_json::from_value::<F::Query>(body) else {
             return vec![Effect::Drop { pipe }];
         };
-        // CLI seats use this prefix for presentation only. Access still comes
-        // from the viewer. An editor's queries must never move its caret.
         let mut effects = Vec::new();
         if let Some(seat) = self.seats.get(&pipe)
             && seat
@@ -614,23 +605,31 @@ impl<F: Format> Document<F> {
             return Vec::new();
         };
         let imported = F::base_asset(&new).map(|_| file);
-        // A replacement base and its overlay changes must commit as one record.
         if imported.is_some() && changes.len() > 1 {
             return Vec::new();
         }
+        drop(new);
+        let mut staged = (changes.len() > 1).then(|| self.model.clone());
+        let model = staged.as_mut().unwrap_or(&mut self.model);
+        let Ok(accepted) = changes
+            .into_iter()
+            .map(|change| F::apply(model, change, &[], &mut assets))
+            .collect::<Result<Vec<_>, _>>()
+        else {
+            return Vec::new();
+        };
+        if let Some(model) = staged {
+            self.model = model;
+        }
         let mut effects = vec![Effect::FileTaken];
-        for change in changes {
-            match F::apply(&mut self.model, change, &[], &mut assets) {
-                Ok(change) => effects.extend(self.ordered(
-                    change,
-                    writer.to_owned(),
-                    format!("file:{writer}"),
-                    0,
-                    imported,
-                )),
-                Err(_) if imported.is_some() => return Vec::new(),
-                Err(_) => {}
-            }
+        for change in accepted {
+            effects.extend(self.ordered(
+                change,
+                writer.to_owned(),
+                format!("file:{writer}"),
+                0,
+                imported,
+            ));
         }
         self.assets = assets;
         effects

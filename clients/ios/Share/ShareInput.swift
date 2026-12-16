@@ -125,8 +125,6 @@ enum ShareInput {
         case words(String), url(URL)
     }
 
-    /// Share hosts can vend an NSURL under the file's content type, including public.plain-text.
-    /// Ask for their object, not an NSString coercion or the bytes of its keyed archive.
     private static func suppliedText(from provider: NSItemProvider, as type: UTType) async throws -> Supplied? {
         try await withCheckedThrowingContinuation { answer in
             provider.loadItem(forTypeIdentifier: type.identifier, options: nil) { item, _ in

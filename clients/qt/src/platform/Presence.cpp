@@ -35,8 +35,6 @@ PresenceDecision decidePresence(const PresenceFacts& facts, const std::chrono::m
 {
     if (facts.away)
         return { .state = Presence::Away, .next = std::nullopt };
-    // The desktop can deliver its idle notification before the input that
-    // ended it. Direct input in the active window takes precedence.
     if (facts.active && facts.kodosiInputAge < awayTime)
         return { .state = Presence::Kodosi, .next = awayTime - facts.kodosiInputAge };
     if (facts.system) {

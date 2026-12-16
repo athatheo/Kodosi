@@ -69,7 +69,6 @@ struct NotesWindowView: View {
             guard let window = AppWindow.notes.window else { return }
             window.level = pinned ? .floating : .normal
             guard !window.styleMask.contains(.fullScreen) else { return }
-            // AppKit lets a window have a full-screen space of its own or join another one, not both.
             if pinned {
                 window.collectionBehavior.remove(.fullScreenPrimary)
                 window.collectionBehavior.formUnion([.fullScreenAuxiliary, .moveToActiveSpace])

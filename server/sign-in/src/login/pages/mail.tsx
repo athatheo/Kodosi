@@ -40,7 +40,6 @@ function useResend(seconds: number, resent: boolean) {
     const steadyStart = performance.now();
     const duration = Math.max(seconds * 1000, resent ? SENT_SHOWN_MS : 0);
     let timer: number;
-    // The tab may sleep in the inbox. A clock correction must not extend the wait.
     const refresh = () => {
       window.clearTimeout(timer);
       const passed = Math.max(performance.now() - steadyStart, Date.now() - start);

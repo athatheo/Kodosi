@@ -37,8 +37,6 @@ final class AppUpdater {
     private(set) var started = false
     private(set) var waiting = false
     private(set) var critical = false
-    // Sparkle announces installation once, even if AppKit cancels the first
-    // quit and the installer asks again. Only abort ends that installation.
     private var installing = false
     private var request: Task<Void, Never>?
     var restarting: Bool { installing || request != nil }
@@ -134,8 +132,6 @@ final class AppUpdater {
         automatic && quiet && locallyQuiet()
     }
 
-    /// A cancelled app quit keeps Sparkle's pending install available. A
-    /// failed update cycle invalidates its handler and requires a new check.
     private func updateAborted() {
         install = nil
         installing = false

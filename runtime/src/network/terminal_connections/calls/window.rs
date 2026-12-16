@@ -82,8 +82,6 @@ pub(super) async fn accept(
     }
 }
 
-// A dedicated owner channel, never a general remote command. Video gets its
-// own connection so a slow decoder cannot queue an interruption behind it.
 async fn carry<T: Transport>(
     channel: &mut Channel<T>,
     pipe: Uuid,
@@ -91,8 +89,6 @@ async fn carry<T: Transport>(
 ) -> Result<()> {
     let mut pending = Bytes::new();
     let mut reading = Vec::new();
-    // A whole message that waits for a slow reader. Reading stops meanwhile,
-    // so the other computer drops pictures instead of losing this link.
     let mut held = None;
     let mut writing = false;
     let mut ping = tokio::time::interval(Duration::from_secs(2));

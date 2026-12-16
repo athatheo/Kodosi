@@ -13,5 +13,4 @@ if cliStatus != KODOSI_CLI_NOT_INVOKED {
 }
 
 DesktopApp.makeUpdateDriver = { SparkleUpdateDriver() }
-DesktopApp.makeListenDriver = { KodosiListenDriver() }
 DesktopApp.main()

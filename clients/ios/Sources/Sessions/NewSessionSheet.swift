@@ -385,8 +385,6 @@ struct NewSessionSheet: View {
         launcher.choose(.pick(pick))
     }
 
-    /// The first prompt sits with the start key above the keyboard: in the page, SwiftUI lets the lines that a growing
-    /// text field adds go under the keyboard.
     private func startBar(_ launcher: LauncherState, agent: AgentInfo?) -> some View {
         VStack(spacing: 12) {
             if agent != nil, !draft.chatOnly {

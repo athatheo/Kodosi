@@ -4,7 +4,6 @@
     import os
     import Synchronization
 
-    /// The runtime calls it from two of its threads, never at the same time for one wave.
     public protocol TalkSpeaker: AnyObject, Sendable {
         func sound(_ samples: UnsafeBufferPointer<Float>, of sentence: UInt64, wave: UInt64)
         func ended(_ sentence: UInt64, wave: UInt64)
@@ -26,7 +25,6 @@
 
         @MainActor
         func talkPlay(through speaker: any TalkSpeaker) -> Bool {
-            // The runtime calls only while it runs, and this object lives longer than its runtime.
             let userdata = Unmanaged.passUnretained(self).toOpaque()
             talkSpeaker.current = speaker
             let registered = talk("play") { kodosi_talk_play($0, Self.onTalkSound, userdata) }

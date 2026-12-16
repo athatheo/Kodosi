@@ -17,7 +17,7 @@ public:
     static void registerScheme();
     [[nodiscard]] bool available() const { return m_available; }
     [[nodiscard]] QQuickWebEngineProfile* viewProfile();
-    Q_INVOKABLE QQuickWebEngineProfile* pageProfile(QObject* view);
+    Q_INVOKABLE bool preparePage(QQuickWebEngineProfile* profile);
 
 private:
     CanvasModel& m_canvas;

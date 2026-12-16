@@ -95,7 +95,6 @@ enum SystemPresenceSignals {
         observe(workspace, NSWorkspace.sessionDidBecomeActiveNotification, reporter) { $0.returned(.switchedOut) }
     }
 
-    /// The Mac can sleep before an async task runs, so these observers report synchronously.
     private static func observe(
         _ center: NotificationCenter, _ name: Notification.Name, _ reporter: PresenceReporter,
         _ change: @escaping @MainActor (PresenceReporter) -> Void,

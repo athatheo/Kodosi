@@ -98,8 +98,6 @@ impl Store {
         ))
     }
 
-    /// The count of the files that this version could not read. Each stays where it is, so that a
-    /// version that can read it finds it again.
     pub(crate) fn unread(&self) -> usize {
         self.unread.len()
     }

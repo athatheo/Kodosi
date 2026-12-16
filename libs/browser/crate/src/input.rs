@@ -5,9 +5,6 @@ use stream::viewer::{Input, KeyAction, MouseAction, MouseButton, Pressed};
 
 use crate::devtools::{Answer, Devtools, Slot};
 
-/// Chromium's mouse and keyboard state belongs to one DevTools session.
-/// Keep space for the matching releases before delivering a press, even when
-/// pointer traffic or a large paste fills the shared command queue.
 #[derive(Default)]
 pub(crate) struct Device {
     session: Option<String>,
@@ -79,7 +76,6 @@ impl Device {
             self.releases.push(slot);
         }
         let accepted = self.pressed.accept(event);
-        // Repeats need just one key-up. Rejected presses need none.
         if reserve != 0 {
             self.trim();
         }
@@ -96,9 +92,6 @@ impl Device {
         let mut answer = None;
         for mut event in std::mem::take(&mut self.pressed).released() {
             if let Input::Mouse { x, y, clicks, .. } = &mut event {
-                // A normal up at the last point activates the pressed link. Stop
-                // native drag-and-drop and clear pointer capture outside the page
-                // before sending the matching up. A zero clickCount alone still clicks.
                 tools.send_reserved(
                     self.releases.pop()?,
                     "Input.cancelDragging",
@@ -121,7 +114,6 @@ impl Device {
     }
 }
 
-// Serialize pointer parameters directly into the command on the motion path.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Mouse {

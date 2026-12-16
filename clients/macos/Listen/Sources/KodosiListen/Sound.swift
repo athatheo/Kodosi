@@ -9,7 +9,6 @@ final class SoundBatcher: @unchecked Sendable {
     private static let gap = 3200
     static let buffered = 6000
     private static let silence = [Float](repeating: 0, count: batch)
-    /// A converter can retain part of a long device buffer for the next call.
     private static let piece: AVAudioFrameCount = 2048
 
     let sound: AsyncStream<[Float]>

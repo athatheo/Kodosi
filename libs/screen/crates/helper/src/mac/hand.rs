@@ -139,7 +139,6 @@ unsafe extern "C-unwind" fn heard(
     if CGEvent::integer_value_field(Some(event_ref), CGEventField::EventSourceUserData) != MARK {
         let field = |key| CGEvent::integer_value_field(Some(event_ref), key);
         let pid = TARGET.load(Ordering::Acquire);
-        // While an agent works in a window, its own clicks come from a program too.
         let by_hand = field(CGEventField::EventSourceUnixProcessID) == 0;
         if pid == 0 || by_hand {
             LOCAL.store(now().max(1), Ordering::Relaxed);

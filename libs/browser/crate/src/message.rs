@@ -34,7 +34,6 @@ pub struct State {
     /// Any process that knows this ID can show the page, so only a local hosting view receives it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub layer: Option<u32>,
-    /// On Linux and Windows the layer is an anonymous mapping in this child process.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub layer_process: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]

@@ -24,8 +24,6 @@ pub(crate) struct Link {
     active: Arc<Mutex<HashMap<i64, Active>>>,
 }
 
-// A static page may never paint again. Keep the newest display update per
-// window independently of the bounded queue of ordinary browser events.
 #[derive(Default)]
 struct Layers {
     pending: Mutex<VecDeque<(i64, Message)>>,
@@ -107,8 +105,6 @@ impl Link {
         let Ok(text) = serde_json::to_string(report) else {
             return false;
         };
-        // Reports take priority on the socket. Retire the previous
-        // selection's pictures before publishing the new tabs.
         if let FromEngine::Tabs { tabs } = report {
             let mut active = self.active.lock().unwrap_or_else(PoisonError::into_inner);
             *active = tabs
@@ -166,7 +162,6 @@ pub(crate) struct Pictures {
 impl stream_encode::Output for Pictures {
     fn frame(&self, picture: Encoded) -> bool {
         if self.lifetime.strong_count() == 0 {
-            // A retired encoder has nothing to repair.
             return true;
         }
         if picture.kind != FrameKind::Key && self.broken.load(Ordering::Acquire) {
@@ -195,8 +190,6 @@ impl stream_encode::Output for Pictures {
     }
 
     fn failed(&self, problem: String) {
-        // Order failures with selection changes, including a quick
-        // restart on the same tab. A preview has no video to restart.
         if self.still {
             return;
         }
@@ -285,8 +278,6 @@ async fn carry(
     }
 }
 
-// Reports precede media. Give pictures and audio equal access when
-// several windows are producing both, skipping retired producers.
 async fn next_media(
     frames: &mut mpsc::Receiver<Queued>,
     hearing: &mut mpsc::Receiver<crate::sound::Chunk>,

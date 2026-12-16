@@ -91,7 +91,6 @@ struct AgentLines: View {
     }
 }
 
-/// A thought while the agent writes it.
 struct LiveLines: View {
     @Environment(\.onScreen) private var onScreen
     @Environment(\.proseFolder) private var folder
@@ -422,8 +421,6 @@ private struct ProseRow: View, Equatable {
 }
 
 private extension View {
-    /// Asks for the text's layout only while the cursor shows: the question alone sets the text again
-    /// each time a view around it is laid out.
     @ContentBuilder
     func cursorAfterLastLine(_ shown: Bool) -> some View {
         if shown {

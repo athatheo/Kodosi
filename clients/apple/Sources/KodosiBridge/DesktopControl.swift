@@ -91,7 +91,6 @@ public final class DesktopControl {
     package private(set) var decisions = false
     @ObservationIgnored private var checkingDecisions: Task<Bool?, Never>?
     public package(set) var failure: String?
-    /// A Takeover that does not start ends its run at once. Its reason must outlive the run.
     @ObservationIgnored private var refused = false
     @ObservationIgnored private let commands: CommandSink
     private var available = false
@@ -225,7 +224,6 @@ public final class DesktopControl {
             endTakeover()
             feed.authorize(nil)
             guard let run = state?.run else { return }
-            // Another computer can be slow to answer. It also stops when this one goes away.
             let stopping = Task { _ = try? await ask(["do": .string("stop"), "run": .string(run)]) }
             let limit = Task {
                 try? await Task.sleep(for: .seconds(2))

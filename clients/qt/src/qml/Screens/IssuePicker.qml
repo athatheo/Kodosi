@@ -48,36 +48,12 @@ ColumnLayout {
         visible: active
         sourceComponent: RepositoryPicker {}
     }
-    Item {
+    KSearchField {
+        id: search
         Layout.fillWidth: true
-        implicitHeight: 36
         visible: root.repositories.length > 0
-
-        Well { anchors.fill: parent; radius: height / 2 }
-        RowLayout {
-            anchors.fill: parent
-            anchors.leftMargin: 12
-            anchors.rightMargin: 12
-            spacing: 8
-
-            KIcon { Layout.preferredWidth: KodosiTheme.scaled(13); Layout.preferredHeight: KodosiTheme.scaled(13); name: "search"; color: KodosiTheme.inkFaint }
-            TextInput {
-                id: search
-                Layout.fillWidth: true
-                color: KodosiTheme.ink
-                font.family: KodosiTheme.fontFamily
-                font.pixelSize: KodosiTheme.fontBody
-                selectionColor: KodosiTheme.accent
-                selectedTextColor: KodosiTheme.accentInk
-                clip: true
-                objectName: "project.issue.find"
-                Accessible.id: objectName
-                Accessible.name: qsTr("Find an issue")
-                Accessible.role: Accessible.EditableText
-
-                PlainLabel { visible: search.text.length === 0; text: qsTr("Find an issue"); color: KodosiTheme.inkFaint }
-            }
-        }
+        objectName: "project.issue.find"
+        placeholderText: qsTr("Find an issue")
     }
     ListView {
         Layout.fillWidth: true
@@ -136,7 +112,7 @@ ColumnLayout {
             onClicked: {
                 Models.Projects.act({ type: "importIssue", repositoryId: modelData.repositoryId, number: modelData.number })
                 if (modelData.byNumber)
-                    search.clear()
+                    search.text = ""
             }
         }
     }

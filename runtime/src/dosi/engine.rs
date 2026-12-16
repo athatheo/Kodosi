@@ -482,8 +482,6 @@ impl Engine {
         self.saved.on
     }
 
-    /// A call that Dosi listens to is work too, so that the computer neither sleeps nor restarts
-    /// for an update during it.
     pub(crate) fn works(&self) -> bool {
         self.phase != Phase::Idle || self.transcript.is_some()
     }
@@ -594,8 +592,6 @@ impl Engine {
                         self.memory_edited = normalized.is_some();
                         self.saved.mirrored_memory = Some(hash);
                         self.save();
-                        // What Dosi wrote to its memory during a tool-using turn is in its conversation already;
-                        // external edits (outside a turn or during a pure-text turn) require restarting the agent.
                         if !after_turn || !self.turn_ran_tool {
                             self.restart_process();
                         }
@@ -1499,7 +1495,6 @@ impl Engine {
         message: Option<String>,
         out: &mut Output,
     ) {
-        // A failed server can still send an idle event without a turn identifier.
         if failed {
             self.end_process();
         }
@@ -1631,7 +1626,6 @@ impl Engine {
             Some(Event::TurnEnd { failed, message }) => {
                 self.finish_for(Some(agent), failed, message.or(error), out);
             }
-            // A provider can run a prompt before sending its first reply.
             _ => {
                 let reason = error.unwrap_or_else(|| {
                     text!("Dosi lost contact with the agent. Check what ran before sending again.")
@@ -1896,7 +1890,7 @@ impl Engine {
         text: Option<&str>,
         out: &mut Output,
     ) -> Result<DosiInstructions> {
-        if let Some(text) = text.filter(|text| !text.trim().is_empty()) {
+        if let Some(text) = text {
             check_memory(text)?;
         }
         let text = normalized_memory(text);
@@ -2070,7 +2064,6 @@ fn read_edited_file(
     if file.take(most).read_to_end(&mut bytes).is_err() {
         return LocalFileEdit::Unchanged;
     }
-    // Compare the size first. The cut can fall inside a character of a file that is too large.
     if bytes.len() > max_bytes {
         return LocalFileEdit::TooLarge;
     }

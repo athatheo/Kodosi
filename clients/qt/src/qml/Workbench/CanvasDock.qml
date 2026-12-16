@@ -237,7 +237,6 @@ Row {
 
             property var choices: []
 
-            // QML Menu does not close cleanly if a clicked item disappears mid-trigger, so the menu shows a snapshot.
             onAboutToShow: choices = root.closed
             Instantiator {
                 model: openMenu.choices

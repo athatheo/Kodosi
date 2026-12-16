@@ -285,7 +285,6 @@ impl Play {
     }
 }
 
-// All three clients replay these frames through their normal decoders.
 #[test]
 fn the_reply_replay_matches_the_reconnected_transcript() {
     let mut frames = include_str!("fixtures/clients/replies.jsonl")
@@ -1208,8 +1207,6 @@ fn codex_replaying_an_overlapping_review_worker_does_not_steal_the_review_turn()
     let tag = format!("history:{}", play.chat.destination());
     play.take(&json!({"k":"reply","tag":tag,"r":{"data":[review, worker]}}));
     codex_note(&mut play, "turn/completed", json!({"turn":later}));
-    // Replaying a page containing the completed review pair plus the later turn
-    // must keep one Turn(Done) per completed turn without duplicating the review end.
     play.take(&json!({"k":"reply","tag":tag,"r":{"data":[later, review, worker]}}));
     assert_eq!(play.ends(), [TurnEnd::Done, TurnEnd::Done]);
     assert_eq!(play.answers(), ["Looks good.", "Follow-up."]);
@@ -1432,7 +1429,6 @@ fn codex_restores_the_visible_prefix_without_replacing_a_live_reply() {
             "item/completed",
             json!({"turnId":"work","item":middle}),
         );
-        // An observer can miss item/completed. The final turn often includes just this answer.
         let close = json!({"turn":{"id":"work","status":"completed","items":[last]}});
         codex_note(&mut play, "turn/completed", close.clone());
         codex_note(&mut play, "turn/completed", close);
@@ -1736,8 +1732,6 @@ fn codex_active_history_keeps_the_turn_controllable_and_the_live_suffix_bounded(
         json!({"itemId":"next","turnId":"working","delta":"Live."}),
     );
     assert_eq!(play.answers().last(), Some(&"Live."));
-    // A late page fills a gap near the bottom after the retained window
-    // has filled up. Replaying it must keep the same live suffix.
     let recent = json!({"k":"reply","tag":tag,"r":{"data":[
         {"id":"working","status":"inProgress","items":[
             items.last().unwrap(),
@@ -2557,7 +2551,6 @@ fn copilot_retracts_only_the_refused_attempt_and_keeps_the_retry_in_one_turn() {
     assert_eq!(play.answers(), ["I checked.", "Draft", "Unfinished"]);
     play.take(&wait("request"));
     assert_eq!(play.view.now, Some(ChatNow::Retrying));
-    // Late deliveries from the failed stream must not revive the draft.
     for (kind, data) in [
         ("assistant.message_start", json!({"messageId":"partial"})),
         ("assistant.message_start", json!({"messageId":"unseen"})),
@@ -4364,8 +4357,6 @@ async fn delayed_controls_do_not_reach_a_new_conversation_or_interrupt_its_next_
         [json!({"do":"set","key":"mode","value":"auto"})]
     );
 
-    // A stop can also be waiting for a provider that has no open poll.
-    // The empty message acts as a barrier on the viewer's ordered pipe.
     send(&viewer, &stop(fresh.revision)).await;
     accepted(&mut viewer, &message(&fresh.destination, "barrier", "")).await;
     assert!(
@@ -5055,7 +5046,6 @@ fn streamed_previews_match_every_snapshot_across_unicode_cuts_and_large_bursts()
         let thread = play.agent.conversation().unwrap();
         let start = json!({"k":"note","m":"item/started","p":{"threadId":thread,
             "item":{"type":"commandExecution","id":"job","command":"list","status":"inProgress"}}});
-        // Output can arrive before the first frame with the new command.
         play.agent.apply(&mut play.chat, &start);
         let id = play.chat.items().last().unwrap().id.clone();
         let mut expected = String::new();

@@ -81,7 +81,6 @@ enum Refusal {
 pub struct Answer {
     pub frames: Vec<String>,
     pub artwork: Option<crate::ArtworkRequest>,
-    /// The notebook now has something that the other devices lack.
     pub changed: bool,
 }
 
@@ -158,7 +157,6 @@ impl Notes {
         Ok(notes)
     }
 
-    /// The count of the note files that this version could not read.
     pub fn unreadable(&self) -> usize {
         self.store.unread()
     }
@@ -584,8 +582,6 @@ impl Notes {
         }
         let old = chunks::referenced(&next);
         if theirs.missing_ink(&self.units) {
-            // A manifest may precede its blocks on a paginated read. Keep the last complete
-            // revision editable until the whole new one is safely on disk.
             next.waiting = Some((version, theirs));
             self.store.keep(unit, &next)?;
             self.units.insert(unit.to_owned(), next);
@@ -671,7 +667,6 @@ impl Notes {
                 frames.push(json);
                 continue;
             }
-            // Both the part and its enclosing runtime event quote the JSON again.
             let mut rest = json.as_str();
             let mut parts = Vec::new();
             while !rest.is_empty() {
@@ -3057,7 +3052,6 @@ mod tests {
             said(&notes.frame(&put_file.to_string()).unwrap().frames)[0],
             ToView::FileSaved { ok: true, .. }
         ));
-        // Mark the file as synced (version > 0) so reclamation writes a tombstone.
         notes.push().unwrap().unwrap();
         notes.pushed(1).unwrap();
 
@@ -3079,7 +3073,6 @@ mod tests {
             ToView::Saved { body: None, .. }
         ));
         let rev = notes.rev(leaf);
-        // Canonical deletion removes both the marker and the file map entry: no correction body!
         let del = serde_json::json!({
             "type": "edit", "view": "v", "leaf": leaf, "seq": 2, "epoch": notes.epoch, "base": rev,
             "change": {
@@ -3092,7 +3085,6 @@ mod tests {
             said(&notes.frame(&del.to_string()).unwrap().frames)[0],
             ToView::Saved { body: None, .. }
         ));
-        // First Undo with ZERO client putFile frames (e.g. delayed or unseen getFile reply).
         let rev = notes.rev(leaf);
         let undo = serde_json::json!({
             "type": "edit", "view": "v", "leaf": leaf, "seq": 3, "epoch": notes.epoch, "base": rev,
@@ -3115,7 +3107,6 @@ mod tests {
         );
         drop(notes);
 
-        // Immediately open a fresh store/view: both the leaf and the file bytes are durably intact.
         let mut reopened = Notes::open(folder.path()).unwrap();
         open(&mut reopened, "v2", "2026-11-28");
         assert_eq!(text(&reopened, leaf), original);
@@ -3278,7 +3269,6 @@ mod tests {
             .unwrap();
         let rev = notes.rev(leaf);
 
-        // Interrupted transfer: part 0 sent, then view closes -> partial buffer dropped, no mutation.
         let rebase = serde_json::json!({
             "type": "edit",
             "view": "v",
@@ -3297,7 +3287,6 @@ mod tests {
             .unwrap();
         assert!(notes.partials.is_empty());
 
-        // Reopen and reject mismatched inner identity or nested non-edit payloads.
         open(&mut notes, "v", "2026-11-28");
         let nested = serde_json::json!({
             "type": "editPart", "view": "v", "leaf": leaf, "seq": 1, "epoch": notes.epoch,
@@ -3311,7 +3300,6 @@ mod tests {
         assert!(!notes.frame(&nested2.to_string()).unwrap().changed);
         assert_eq!(text(&notes, leaf), remote);
 
-        // Retry with duplicate part 0 + completion merges both sides atomically with one receipt.
         assert!(notes.frame(&parts[0]).unwrap().frames.is_empty());
         assert!(notes.frame(&parts[0]).unwrap().frames.is_empty());
         let mut final_frames = Vec::new();
@@ -3323,7 +3311,6 @@ mod tests {
             ToView::Saved { body: Some(body), .. }
                 if body.text == format!("RemoteTitle\n!Title\n{}", "b".repeat(270 * 1024))
         ));
-        // Retrying the last part after commit is idempotent via the durable receipt.
         let dup = notes.frame(parts.last().unwrap()).unwrap();
         assert!(!dup.changed);
         assert!(matches!(&said(&dup.frames)[0], ToView::Saved { .. }));
@@ -3357,7 +3344,6 @@ mod tests {
         notes.frame(&del.to_string()).unwrap();
         drop(notes);
 
-        // Restart Rust (in-memory reclaimed_files is empty) and attempt Undo with NO putFile.
         let mut restarted = Notes::open(folder.path()).unwrap();
         open(&mut restarted, "v", "2026-11-28");
         let rev = restarted.rev(leaf);
@@ -3376,7 +3362,6 @@ mod tests {
         ));
         assert_eq!(text(&restarted, leaf), "");
 
-        // Intentionally path-only attachment (localPath set, never had a blob unit) is allowed.
         let path_only = serde_json::json!({
             "type": "edit", "view": "v", "leaf": leaf, "seq": 4, "epoch": restarted.epoch, "base": rev,
             "change": {
@@ -3462,13 +3447,11 @@ mod tests {
         });
         notes.frame(&del.to_string()).unwrap();
 
-        // Simulate an I/O failure on writing `file-paper.new` during proactive client `putFile`.
         let blocker = folder.path().join("file-paper.new");
         std::fs::create_dir(&blocker).unwrap();
         assert!(notes.frame(&put_file.to_string()).is_err());
         std::fs::remove_dir(&blocker).unwrap();
 
-        // Once disk recovers, Undo still restores the blob from `reclaimed_files` without MissingFiles.
         let rev = notes.rev(leaf);
         let undo = serde_json::json!({
             "type": "edit", "view": "v", "leaf": leaf, "seq": 3, "epoch": notes.epoch, "base": rev,
@@ -3967,7 +3950,6 @@ mod tests {
                 .any(|msg| matches!(msg, ToView::FileChanged { id } if id == "f1"))
         );
 
-        // Unreferenced unsynced local file is deleted completely by DropFile.
         let orphan = ToNotes::PutFile {
             view: "p".to_owned(),
             id: "orphan1".to_owned(),

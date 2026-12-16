@@ -27,8 +27,6 @@ pub(crate) struct Event {
 
 type Pending = Arc<Mutex<HashMap<u64, oneshot::Sender<Result<Value, Error>>>>>;
 
-// A resize may stop waiting for a mouse event, or the caller may cancel
-// a page command. Neither case should leave a sender in the reply table.
 pub(crate) struct Answer {
     pending: Pending,
     id: u64,

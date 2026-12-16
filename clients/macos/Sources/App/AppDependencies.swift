@@ -127,7 +127,7 @@ final class AppDependencies {
          notificationDriver: any DesktopNotificationDriving = SystemNotificationDriver(),
          presenceSource: PresenceSource = .system,
          updateDriver: any AppUpdateDriver = NoopUpdateDriver(),
-         listenDriver: any CallListenDriver = NoopListenDriver(), dosiDictation: ChatTalk = ChatTalk())
+         dosiDictation: ChatTalk = ChatTalk())
     {
         sessionNotifications = SessionNotifications(driver: notificationDriver)
         self.storageBootstrap = storageBootstrap
@@ -151,7 +151,7 @@ final class AppDependencies {
         dosi = DosiStore(commands: commands)
         self.dosiDictation = dosiDictation
         listener = CallListener(commands: commands, folder: storageBootstrap.root.appending(path: "listen-models"),
-                                defaults: defaults, driver: listenDriver)
+                                defaults: defaults)
         updater = AppUpdater(driver: updateDriver) { [presence, listener, dosi] in
             presence.quietForRestart && !listener.busy && !listener.recordingOnHost && !dosi.workingHere
                 && NSApp?.modalWindow == nil && NSApp?.windows.contains(where: { $0.attachedSheet != nil }) != true

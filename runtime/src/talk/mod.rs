@@ -39,7 +39,6 @@ use pause::{Pause, Step};
 use reach::Reach;
 use voice::Voice;
 
-/// A forgotten talk must not keep the microphone.
 const IDLE: Duration = Duration::from_mins(10);
 const CLOSING: Duration = Duration::from_secs(3);
 
@@ -186,9 +185,6 @@ impl Talk {
             return Vec::new();
         }
         let heard = !words.done.trim().is_empty() || !words.pending.trim().is_empty();
-        // iOS acknowledges settlement separately, without a transcript or
-        // audio range. A timed result belongs entirely to its own utterance,
-        // including the final flag and any empty correction.
         if settled && !heard && words.from == 0.0 && words.to == 0.0 {
             let step = self.pause.final_words();
             return self.step(step, now);

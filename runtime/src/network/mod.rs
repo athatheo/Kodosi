@@ -276,7 +276,6 @@ impl Moment {
         passed > awake + SHORTEST_SLEEP
     }
 
-    /// On Windows the monotonic clock also counts the time of a sleep.
     #[cfg(feature = "host")]
     pub(crate) fn slept_through(self, later: Self) -> bool {
         later.wall.duration_since(self.wall).unwrap_or_default() > SHORTEST_SLEEP

@@ -3,48 +3,44 @@ import QtQuick
 import QtWebEngine
 import Kodosi.Models 1.0 as Models
 
-WebEngineView {
+LocalWebView {
     id: root
 
     required property string address
     required property string sessionId
-    property var place: null
+    property point place
+    property bool prepared: false
     property string shown: ""
 
     function selection(done: var): void {
         runJavaScript("getSelection().toString()", WebEngineScript.ApplicationWorld, result => done(String(result || "")));
     }
     function show(): void {
-        if (root.address.length === 0 || root.address === root.shown)
+        if (!prepared || address.length === 0 || address === shown)
             return;
-        if (root.shown.length === 0) {
-            root.shown = root.address;
-            root.url = root.address;
-            return;
-        }
-        runJavaScript("[scrollX, scrollY]", WebEngineScript.ApplicationWorld, position => {
-            root.place = position;
-            root.shown = root.address;
-            root.url = root.address;
-        });
+        if (shown.length > 0 && !loading)
+            place = scrollPosition;
+        shown = address;
+        url = shown;
     }
 
-    profile: Models.CanvasWeb.pageProfile(root)
+    WebEngineProfilePrototype {
+        id: privateProfile
+    }
+
     backgroundColor: KodosiTheme.sheet
-    settings.javascriptCanOpenWindows: false
-    settings.javascriptCanAccessClipboard: false
-    settings.localContentCanAccessFileUrls: false
-    settings.localContentCanAccessRemoteUrls: false
     settings.pluginsEnabled: true
     settings.pdfViewerEnabled: true
-    settings.errorPageEnabled: false
-    settings.focusOnNavigationEnabled: false
-    settings.navigateOnDropEnabled: false
-    settings.screenCaptureEnabled: false
     settings.playbackRequiresUserGesture: true
-    settings.webRTCPublicInterfacesOnly: true
 
-    Component.onCompleted: show()
+    Component.onCompleted: {
+        const page = privateProfile.instance();
+        if (!Models.CanvasWeb.preparePage(page))
+            return;
+        root.profile = page;
+        root.prepared = true;
+        root.show();
+    }
     onAddressChanged: show()
     onNavigationRequested: request => {
         const target = request.url.toString();
@@ -54,31 +50,15 @@ WebEngineView {
             return;
         request.reject();
         if (request.navigationType === WebEngineNavigationRequest.LinkClickedNavigation && request.userInitiated)
-            Models.Canvas.follow(root.sessionId, request.url);
+            root.linkRequested(request.url);
     }
-    onNewWindowRequested: request => {
-        if (request.userInitiated)
-            Models.Canvas.follow(root.sessionId, request.requestedUrl);
-    }
+    onLinkRequested: target => Models.Canvas.follow(root.sessionId, target)
     onLoadingChanged: info => {
-        if (info.status !== WebEngineLoadingInfo.LoadSucceededStatus || !root.place)
+        if (info.status !== WebEngineLoadingInfo.LoadSucceededStatus || info.url.toString() !== root.shown)
             return;
-        runJavaScript("scrollTo(" + Number(root.place[0]) + ", " + Number(root.place[1]) + ")", WebEngineScript.ApplicationWorld);
-        root.place = null;
-    }
-    onContextMenuRequested: request => request.accepted = true
-    onJavaScriptConsoleMessage: () => {}
-    onPermissionRequested: permission => permission.deny()
-    onFileDialogRequested: request => {
-        request.accepted = true;
-        request.dialogReject();
-    }
-    onJavaScriptDialogRequested: request => {
-        request.accepted = true;
-        request.dialogReject();
-    }
-    onColorDialogRequested: request => {
-        request.accepted = true;
-        request.dialogReject();
+        if (root.place.x || root.place.y) {
+            runJavaScript("scrollTo(" + root.place.x + ", " + root.place.y + ")", WebEngineScript.ApplicationWorld);
+            root.place = Qt.point(0, 0);
+        }
     }
 }

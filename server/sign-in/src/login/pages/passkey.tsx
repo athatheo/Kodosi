@@ -3,7 +3,7 @@ import { useScript as useNewPasskey } from "keycloakify/login/pages/WebauthnRegi
 import { FingerprintPattern, RotateCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-import { ActionRow, SignOutOthers, TextRow } from "../../parts/rows";
+import { ActionRow, composingKey, SignOutOthers, TextRow } from "../../parts/rows";
 import { quietLink } from "../../parts/text";
 import { IconTile } from "../../parts/tile";
 import { Stage } from "../stage";
@@ -114,7 +114,7 @@ export function NewPasskey({ kcContext, i18n }: Page<"webauthn-register.ftl">) {
           autoComplete="off"
           maxLength={64}
           onKeyDown={(event) => {
-            if (event.key !== "Enter") return;
+            if (event.key !== "Enter" || composingKey(event)) return;
             event.preventDefault();
             document.getElementById(PASSKEY_BUTTON)?.click();
           }}

@@ -24,8 +24,6 @@ public final class DocumentLink: Sendable {
         var onFrame: @Sendable (Data) -> Void = { _ in }
         var onNews: @Sendable (News) -> Void = { _ in }
 
-        /// A retired pipe can still have events in transit. Every new registration
-        /// gets a fresh identity, including retries after a gap in the event stream.
         mutating func prepare() -> String {
             let opening = UUIDv7.generate()
             pipe = opening
@@ -51,7 +49,6 @@ public final class DocumentLink: Sendable {
     private let key: String
     private let videoPipes: VideoPipes?
     private let state = Mutex(State())
-    /// Video callbacks must not wait for outgoing multipart writes.
     private let callbacks = Mutex(VideoCalls())
 
     init(commands: CommandSink, session: String, key: String, videoPipes: VideoPipes? = nil) {

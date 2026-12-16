@@ -55,8 +55,6 @@ extension RuntimeHandle: VideoWatching {
     }
 
     public func unwatch(_ pipe: String) {
-        // VideoPipes already removed this unique connection from callback routing.
-        // The native gate can wait for a decoder that's finishing a frame.
         guard let generation = currentGeneration() else { return }
         DispatchQueue.global(qos: .userInitiated).async { [self] in
             video(pipe, "unwatch", generation: generation) { kodosi_video_unwatch($0, $1) }

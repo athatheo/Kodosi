@@ -2,8 +2,9 @@ import {
   Bar,
   type Choice,
   closePopover,
+  colourRow,
   fieldPanel,
-  fits,
+  fontRow,
   footOf,
   gap,
   keyOf,
@@ -19,11 +20,10 @@ import {
   rule,
   type Swatch,
   segmentsOf,
-  stepperOf,
+  sizeStepper,
   swatchesOf,
   wellOf,
 } from "@documents/bar";
-import { cssString } from "@documents/client";
 import { say } from "@documents/words";
 import {
   ALargeSmall,
@@ -31,7 +31,6 @@ import {
   AlignVerticalJustifyEnd,
   AlignVerticalJustifyStart,
   Ban,
-  Baseline,
   Bold,
   type IconNode,
   Italic,
@@ -55,17 +54,6 @@ import {
 import type { Align, CellLook, MarkName, SheetControl, SheetName, Vertical } from "./control";
 
 const SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36, 48, 72];
-const FONTS = [
-  "Aptos",
-  "Arial",
-  "Calibri",
-  "Cambria",
-  "Courier New",
-  "Georgia",
-  "Helvetica",
-  "Times New Roman",
-  "Verdana",
-];
 const FORMATS: readonly { label: string; pattern: string; hint: string }[] = [
   { label: say("General"), pattern: "", hint: "1234.5" },
   { label: say("Number"), pattern: "#,##0.00", hint: "1,234.50" },
@@ -85,25 +73,15 @@ const FUNCTIONS: readonly { label: string; name: string }[] = [
   { label: say("Largest"), name: "MAX" },
   { label: say("Smallest"), name: "MIN" },
 ];
-const COLORS: readonly Swatch[] = [
-  { value: null, label: say("Automatic"), fill: "var(--well)", icon: Baseline },
-  { value: "#7F7F7F", label: say("Gray"), fill: "#7F7F7F" },
-  { value: "#C00000", label: say("Dark red"), fill: "#C00000" },
-  { value: "#E97132", label: say("Orange"), fill: "#E97132" },
-  { value: "#00B050", label: say("Green"), fill: "#00B050" },
-  { value: "#0070C0", label: say("Blue"), fill: "#0070C0" },
-  { value: "#002060", label: say("Dark blue"), fill: "#002060" },
-  { value: "#7030A0", label: say("Purple"), fill: "#7030A0" },
-];
 const FILLS: readonly Swatch[] = [
-  { value: null, label: say("No fill"), fill: "var(--well)", icon: Ban },
-  { value: "#FFFF00", label: say("Yellow"), fill: "#FFFF00" },
-  { value: "#FFF2CC", label: say("Light yellow"), fill: "#FFF2CC" },
-  { value: "#E2EFDA", label: say("Light green"), fill: "#E2EFDA" },
-  { value: "#DDEBF7", label: say("Light blue"), fill: "#DDEBF7" },
-  { value: "#FCE4D6", label: say("Light orange"), fill: "#FCE4D6" },
-  { value: "#D9D2E9", label: say("Light purple"), fill: "#D9D2E9" },
-  { value: "#EDEDED", label: say("Light gray"), fill: "#EDEDED" },
+  { value: null, label: say("No fill"), icon: Ban },
+  { value: "#FFFF00", label: say("Yellow") },
+  { value: "#FFF2CC", label: say("Light yellow") },
+  { value: "#E2EFDA", label: say("Light green") },
+  { value: "#DDEBF7", label: say("Light blue") },
+  { value: "#FCE4D6", label: say("Light orange") },
+  { value: "#D9D2E9", label: say("Light purple") },
+  { value: "#EDEDED", label: say("Light gray") },
 ];
 const ALIGNS: readonly Choice<Align>[] = [
   { value: "left", label: say("Align left"), icon: TextAlignStart },
@@ -126,19 +104,14 @@ function formatName(pattern: string): string {
   return FORMATS.find((format) => format.pattern === pattern)?.label ?? say("Custom");
 }
 
-function sizeText(size: number): string {
-  return String(Math.round(size * 2) / 2);
-}
-
 export class XlsxBar {
-  private readonly bar: Bar;
+  private readonly bar = new Bar(say("Format"));
   private refresh: (() => void) | undefined;
   private pending = 0;
   private readonly status: HTMLElement;
 
-  constructor(root: HTMLElement, status: HTMLElement) {
+  constructor(status: HTMLElement) {
     this.status = status;
-    this.bar = new Bar(root, say("Format"));
   }
 
   get element(): HTMLElement {
@@ -292,24 +265,17 @@ export class XlsxBar {
   }
 
   private sizeStepper(control: SheetControl, fits?: "wide") {
-    const stepper = stepperOf(
-      say("Size"),
-      (larger) => {
-        const now = control.look()?.size ?? 11;
-        const next = larger
-          ? (SIZES.find((step) => step > now) ?? now)
-          : (SIZES.findLast((step) => step < now) ?? now);
-        control.setSize(next);
-        refresh(control.look());
-      },
+    const size = (look: CellLook | null) => look?.size ?? control.defaultFont.size;
+    const stepper = sizeStepper(
+      SIZES,
+      () => size(control.look()),
+      (points) => control.setSize(points),
       fits,
     );
-    const refresh = (look: CellLook | null) => {
-      const now = look?.size ?? 11;
-      stepper.show(sizeText(now), now > (SIZES[0] ?? 0), now < (SIZES.at(-1) ?? 0));
+    return {
+      element: stepper.element,
+      refresh: (look: CellLook | null) => stepper.show(size(look)),
     };
-    refresh(control.look());
-    return { element: stepper.element, refresh };
   }
 
   private sheetPicker(control: SheetControl, canEdit: boolean) {
@@ -387,37 +353,21 @@ export class XlsxBar {
 
   private textPanel(control: SheetControl): HTMLElement {
     const look = control.look();
-    const anchor = this.bar.element;
     const rows: PanelRow[] = [];
-    const font = pickerOf({
-      label: say("Font"),
-      width: 200,
-      entries: () => {
-        const current = control.look()?.font ?? "Arial";
-        const names = FONTS.includes(current) ? FONTS : [current, ...FONTS];
-        return names.map((name) => ({
-          label: name,
-          checked: name === current,
-          look: { fontFamily: `${cssString(name)}, sans-serif` },
-          run: () => {
-            control.setFont(name);
-            font.show(name);
-          },
-        }));
-      },
-    });
-    font.show(look?.font ?? "Arial");
-    rows.push([say("Font"), font.element]);
-    if (!fits(anchor, "wide")) rows.push([say("Size"), this.sizeStepper(control).element]);
-    rows.push([
-      say("Colour"),
-      swatchesOf(say("Colour"), COLORS, look?.color ?? null, (color) => control.setColor(color)),
-    ]);
+    rows.push(
+      fontRow(
+        () => control.look()?.font ?? control.defaultFont.name,
+        (font) => control.setFont(font),
+      ),
+    );
+    const wide = this.bar.shows("wide");
+    if (!wide) rows.push([say("Size"), this.sizeStepper(control).element]);
+    rows.push(colourRow(look?.color ?? null, (color) => control.setColor(color)));
     rows.push([
       say("Fill"),
       swatchesOf(say("Fill"), FILLS, look?.fill ?? null, (fill) => control.setFill(fill)),
     ]);
-    if (!fits(anchor, "wide")) {
+    if (!wide) {
       const align = segmentsOf(say("Alignment"), ALIGNS, (value) => {
         control.setAlign(value);
         align.show(value);
@@ -444,7 +394,7 @@ export class XlsxBar {
     ]);
     wrap.show([{ active: look?.wrap ?? false }]);
     rows.push([say("Wrap"), wrap.element]);
-    if (!fits(anchor, "mid")) rows.push([say("Format"), this.formatPicker(control).element]);
+    if (!this.bar.shows("mid")) rows.push([say("Format"), this.formatPicker(control).element]);
     return panelOf(
       rows,
       footOf([

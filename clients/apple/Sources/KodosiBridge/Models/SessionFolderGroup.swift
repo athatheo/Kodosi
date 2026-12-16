@@ -76,7 +76,6 @@ public struct SessionListing: Sendable {
         folderOrder: [String] = [],
         hostLabel: (RuntimeSession) -> String = \.hostLabel,
     ) {
-        // Keep indices until we know where each session will be displayed.
         let hosts = Dictionary(grouping: sessions.indices) { index in
             let session = sessions[index]
             return session.kind == .local ? "local" : session.hostDeviceId ?? session.ownerUserId ?? session.id
@@ -98,7 +97,6 @@ public struct SessionListing: Sendable {
             shown.reserveCapacity(members.count)
             for index in members {
                 let session = sessions[index]
-                // A pinned agent still sets the default for "New session here".
                 if session.program != nil, newest.map({ sessions[$0].id < session.id }) ?? true {
                     newest = index
                 }

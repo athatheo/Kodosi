@@ -48,8 +48,6 @@ struct Page {
 
 impl Shown {
     fn attach(&mut self, channel: u32) -> mpsc::Receiver<Vec<u8>> {
-        // Replace the old page before parsing. A delayed open can then only
-        // finish with a closed receiver, never take over a reloaded window.
         let (input, incoming) = mpsc::channel(1);
         self.page = Some(Page { channel, input });
         incoming

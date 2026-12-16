@@ -11,12 +11,9 @@ device clock is off.
 
 ## Deploying to Keycloak
 
-Build the theme JAR into `dist_keycloak/` with `bun run theme` (requires Node.js and Maven), and
-build the extension JAR into `extension/target/` with `extension/maven.sh package` (uses Docker;
-a local Maven 3.10+ with Java 21 builds it too). Drop both JARs into Keycloak's `providers/`
-directory and set the realm's login, account, and email themes to `kodosi`.
-
-Realm configuration:
+Run the [sign-in checks](../../docs/DEVELOPMENT.md#commands) to produce the theme JAR in
+`dist_keycloak/` and the extension JAR in `extension/target/`. Put both in Keycloak's `providers/`
+directory. Set the realm's login, account and email themes to `kodosi`.
 
 - In the registration flow, place `kodosi-mail-code` before the registration form, and place
   `kodosi-confirmed-email` inside the form right after user creation.
@@ -42,24 +39,18 @@ Realm configuration:
 
 ## Local development
 
-Use Docker and [Node.js](https://nodejs.org) 22.12 or newer. To match the nightly build,
-use the LTS version in [.node-version](.node-version).
-`python3 ../../scripts/dev/bun.py` installs the version of Bun pinned in
-[.bun-version](../../.bun-version) into `.tools/bun/` and prints its path.
-The commands below and `./keycloak.sh` use that Bun.
+Use [the pinned Bun](../../docs/DEVELOPMENT.md#toolchains), [Node.js](.node-version) and Docker.
+From `server/sign-in`, run `bun ci`. Both `bun run theme` and `extension/maven.sh` use the
+[project Maven wrapper](tools/maven/mvn), which verifies Maven, runs it in a pinned JDK
+container and caches dependencies in the main checkout's `.tools/maven/`.
 
-- `"$(python3 ../../scripts/dev/bun.py)" ci` installs the locked dependencies.
-- `"$(python3 ../../scripts/dev/bun.py)" run dev`: preview every page with mock data at
-  `http://localhost:3184`. Use `?scene=<name>` for a single page, `?sheet=0,12` for a 12-up
-  contact sheet, and `?lang=de` for localization (using Keycloak's language tags, e.g. `zh-CN` for
-  Simplified Chinese).
-- `./keycloak.sh`: starts a disposable Keycloak instance with the theme, extension, and a local
-  mailbox, printing their URLs. Use `./keycloak.sh code` to trigger a CLI device login,
-  `./keycloak.sh check pass|block|ask|refuse|off` to simulate CAPTCHA responses, and
-  `./keycloak.sh down` to tear everything down. Override `KODOSI_SIGN_IN_RIG`,
-  `KODOSI_SIGN_IN_KEYCLOAK_PORT`, and `KODOSI_SIGN_IN_MAILBOX_PORT` to run a second instance in
-  parallel.
-- Theme & extension check: `"$(python3 ../../scripts/dev/bun.py)" run lint && "$(python3 ../../scripts/dev/bun.py)" run format:check && "$(python3 ../../scripts/dev/bun.py)" run build && extension/maven.sh -q verify`.
+- `bun run dev` previews the pages with sample data at `http://localhost:3184`.
+  Select a page with `?scene=<name>`, a contact sheet with `?sheet=0,12` or a language with
+  `?lang=de`. Use Keycloak language tags, including `zh-CN` for Simplified Chinese.
+- `./keycloak.sh` starts a disposable Keycloak and mailbox and prints their URLs.
+  Use `./keycloak.sh code` for a CLI device login, `./keycloak.sh check pass|block|ask|refuse|off`
+  for CAPTCHA responses and `./keycloak.sh down` to stop both services. For a second instance,
+  set `KODOSI_SIGN_IN_RIG`, `KODOSI_SIGN_IN_KEYCLOAK_PORT` and `KODOSI_SIGN_IN_MAILBOX_PORT`.
 
 ## Implementation notes
 

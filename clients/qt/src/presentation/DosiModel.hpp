@@ -20,6 +20,53 @@ namespace kodosi {
 class SessionCatalogModel;
 class Workspace;
 
+class DosiModel;
+
+class DosiFile final : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(QString name READ name CONSTANT FINAL)
+    Q_PROPERTY(QString text READ text WRITE setText NOTIFY changed FINAL)
+    Q_PROPERTY(bool edited READ edited NOTIFY changed FINAL)
+    Q_PROPERTY(bool loaded READ loaded NOTIFY changed FINAL)
+    Q_PROPERTY(bool dirty READ dirty NOTIFY changed FINAL)
+    Q_PROPERTY(bool saving READ saving NOTIFY changed FINAL)
+    Q_PROPERTY(QString message READ message NOTIFY changed FINAL)
+
+public:
+    DosiFile(DosiModel& owner, QString name);
+
+    QString name() const { return m_name; }
+    QString text() const { return m_text; }
+    void setText(const QString& text);
+    bool edited() const { return m_edited; }
+    bool loaded() const { return m_stored.has_value(); }
+    bool dirty() const { return m_stored && m_text != *m_stored; }
+    bool saving() const { return m_saving; }
+    QString message() const { return m_message; }
+
+    Q_INVOKABLE void load();
+    Q_INVOKABLE void save();
+    Q_INVOKABLE void restore();
+
+signals:
+    void changed();
+
+private:
+    friend class DosiModel;
+    DosiModel& m_owner;
+    const QString m_name;
+    QString m_text;
+    std::optional<QString> m_stored;
+    QString m_request;
+    QString m_message;
+    bool m_edited = false;
+    bool m_saving = false;
+
+    void submit(QJsonValue text);
+    void finish(const QJsonObject& event, const QString& submitted);
+    void clear();
+};
+
 class DosiModel final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString state READ state NOTIFY changed FINAL)
@@ -38,8 +85,8 @@ class DosiModel final : public QObject {
     Q_PROPERTY(QVariantMap terminalQuestions READ terminalQuestions NOTIFY changed FINAL)
     Q_PROPERTY(QVariantMap touches READ touches NOTIFY touchesChanged FINAL)
     Q_PROPERTY(QVariantMap details READ details NOTIFY changed FINAL)
-    Q_PROPERTY(QVariantMap instructions READ instructions NOTIFY instructionsChanged FINAL)
-    Q_PROPERTY(QVariantMap memory READ memory NOTIFY memoryChanged FINAL)
+    Q_PROPERTY(kodosi::DosiFile* instructions READ instructions CONSTANT FINAL)
+    Q_PROPERTY(kodosi::DosiFile* memory READ memory CONSTANT FINAL)
     Q_PROPERTY(QString draft READ draft WRITE setDraft NOTIFY draftChanged FINAL)
     Q_PROPERTY(QStringList attachmentNames READ attachmentNames NOTIFY draftChanged FINAL)
     Q_PROPERTY(bool sendingFiles READ sendingFiles NOTIFY draftChanged FINAL)
@@ -65,8 +112,8 @@ public:
     QVariantMap terminalQuestions() const { return m_terminalQuestions; }
     QVariantMap touches() const { return m_touches; }
     QVariantMap details() const;
-    QVariantMap instructions() const { return m_instructions; }
-    QVariantMap memory() const { return m_memory; }
+    DosiFile* instructions() { return &m_instructions; }
+    DosiFile* memory() { return &m_memory; }
     QString draft() const { return m_draft; }
     void setDraft(const QString& draft);
     QStringList attachmentNames() const;
@@ -84,14 +131,7 @@ public:
     Q_INVOKABLE void answer(const QString& itemId, const QStringList& choices);
     Q_INVOKABLE void renew();
     Q_INVOKABLE void choose(const QVariantMap& change);
-    Q_INVOKABLE void loadInstructions();
-    Q_INVOKABLE void saveInstructions(const QString& text);
-    Q_INVOKABLE void resetInstructions();
-    Q_INVOKABLE void loadMemory();
-    Q_INVOKABLE void saveMemory(const QString& text);
-    Q_INVOKABLE void resetMemory();
-    Q_INVOKABLE static int memoryLineCount(const QString& text);
-    Q_INVOKABLE static int memoryByteCount(const QString& text);
+    Q_INVOKABLE static QVariantMap memoryUsage(const QString& text);
     Q_INVOKABLE void loadEarlier();
     Q_INVOKABLE void open(const QString& place, const QString& value);
     Q_INVOKABLE void show(const QString& itemId, const QString& sessionId, const QString& key);
@@ -103,8 +143,6 @@ public:
 signals:
     void changed();
     void touchesChanged();
-    void instructionsChanged();
-    void memoryChanged();
     void draftChanged();
     void canvasChanged();
     void asked();
@@ -112,10 +150,12 @@ signals:
 
 private:
     friend class Workspace;
+    friend class DosiFile;
 
     struct Pending {
         QString operation;
         QString value;
+        DosiFile* file = nullptr;
     };
     struct Prose {
         ProseReading reading;
@@ -136,8 +176,8 @@ private:
     QVariantMap m_terminalQuestions;
     QVariantMap m_touches;
     QSet<QString> m_touched;
-    QVariantMap m_instructions;
-    QVariantMap m_memory;
+    DosiFile m_instructions;
+    DosiFile m_memory;
     QHash<QString, Pending> m_pending;
     QString m_seenTurn;
     QString m_draft;
@@ -160,7 +200,8 @@ private:
     void touch(const QVariantMap& item);
     void receiveResult(const QJsonObject& event);
     void receiveError(const QJsonObject& event);
-    void request(const QString& type, QJsonObject values = {}, std::optional<QString> tracked = std::nullopt);
+    QString request(const QString& type, QJsonObject values = {},
+        std::optional<QString> tracked = std::nullopt, DosiFile* file = nullptr);
     void rebuild(bool alwaysNotify = true);
     void refreshSeen();
     QJsonObject context() const;

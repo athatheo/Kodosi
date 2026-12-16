@@ -7,7 +7,7 @@ use crate::{
         MOST_COLUMNS, MOST_ROWS, SheetEdits, Shift, edit_sheets, parse_range, shift_formula,
         shift_ranges,
     },
-    model::{CellChange, Change, Frozen, Look, Model, Sheet, SheetSource},
+    model::{Cell, CellChange, Change, Frozen, Look, Model, Sheet, SheetSource},
     ops,
 };
 
@@ -72,8 +72,16 @@ fn is_behind(change: &Change, since: &[Ordered<Change>]) -> bool {
     }
 }
 
-// Check the final names, so an atomic swap is valid and existing names
-// from another program never prevent edits to unrelated sheets.
+fn refers_to_style(change: &Change) -> bool {
+    match change {
+        Change::Cells { cells, .. } => cells
+            .iter()
+            .any(|cell| cell.style.flatten().is_some() && cell.look.is_none()),
+        Change::Group { changes } => changes.iter().any(refers_to_style),
+        _ => false,
+    }
+}
+
 pub(crate) fn submission(model: &Model, change: &Change) -> Result<(), String> {
     let mut edited = BTreeMap::new();
     tab_edits(change, &mut edited)?;
@@ -99,7 +107,9 @@ fn tab_edits<'a>(
     names: &mut BTreeMap<&'a str, Option<&'a str>>,
 ) -> Result<(), String> {
     match change {
-        Change::DateSystem { .. } => return Err("The date system comes from the workbook.".into()),
+        Change::DateSystem { .. } | Change::Styles { .. } => {
+            return Err("Only the workbook can replace its date system or style table.".into());
+        }
         Change::AddSheet {
             source: Some(_), ..
         } => {
@@ -193,16 +203,20 @@ pub(crate) fn apply(
         ));
     }
 
-    // Bound the number of blank cells a request can turn into stored cells.
-    // Whole columns use Excel's default style for unallocated rows.
+    if since
+        .iter()
+        .any(|entry| matches!(entry.change, Change::Styles { .. }))
+        && refers_to_style(&change)
+    {
+        return Err(Refused::Behind(
+            "The workbook styles changed. Read the sheet again.".to_owned(),
+        ));
+    }
     let mut remaining = MOST_ROWS;
-    check_ranges(&change, &mut remaining)?;
+    check_ranges(&change, &mut remaining, model.looks.len())?;
 
     let mut names = SheetEdits::new();
     sheet_edits(model, &change, &mut names);
-    // Individual edits check their inputs before writing. Validate a whole
-    // batch of cells first, so a bad last target cannot leave half a paste.
-    // A structural batch can change what a later step targets.
     if let Change::Group { changes } = &change
         && !validate_cell_batch(model, changes)?
     {
@@ -220,8 +234,17 @@ fn whole_columns([top, _, bottom, _]: [u32; 4]) -> bool {
     top == 0 && bottom == MOST_ROWS - 1
 }
 
-fn check_ranges(change: &Change, remaining: &mut u32) -> Result<(), Refused> {
+fn check_ranges(change: &Change, remaining: &mut u32, styles: usize) -> Result<(), Refused> {
     match change {
+        Change::Cells { cells, .. }
+            if cells.iter().any(|cell| {
+                cell.look.is_none() && cell.style.flatten().is_some_and(|id| id as usize >= styles)
+            }) =>
+        {
+            return Err(Refused::Invalid(
+                "The cell refers to a missing style.".into(),
+            ));
+        }
         Change::Clear { range, .. } | Change::Format { range, .. } => {
             let [top, left, bottom, right] = *range;
             if top > bottom || left > right || bottom >= MOST_ROWS || right >= MOST_COLUMNS {
@@ -238,7 +261,7 @@ fn check_ranges(change: &Change, remaining: &mut u32) -> Result<(), Refused> {
         }
         Change::Group { changes } => {
             for inner in changes {
-                check_ranges(inner, remaining)?;
+                check_ranges(inner, remaining, styles)?;
             }
         }
         _ => {}
@@ -431,6 +454,7 @@ fn apply_one(model: &mut Model, change: &mut Change) -> Result<(), Refused> {
             sheet_with_cells(&mut model.sheets, sheet)?.frozen = frozen;
         }
         Change::DateSystem { date1904 } => model.dates_from_1904 = *date1904,
+        Change::Styles { first, end, looks } => replace_styles(model, *first, *end, looks)?,
         Change::Group { changes } => {
             for change in changes {
                 apply_one(model, change)?;
@@ -462,6 +486,38 @@ fn hide(
             }
         }
     }
+    Ok(())
+}
+
+fn replace_styles(
+    model: &mut Model,
+    first: usize,
+    end: usize,
+    looks: &[Look],
+) -> Result<(), Refused> {
+    if first > end || end > model.looks.len() {
+        return Err(Refused::Invalid("The workbook style table changed.".into()));
+    }
+    let previous = model.looks.len();
+    let next = first.checked_add(looks.len()).ok_or_else(not_there)?;
+    if next.saturating_add(previous - end) > u32::MAX as usize {
+        return Err(not_there());
+    }
+    if next != end && previous > end {
+        for sheet in &mut model.sheets {
+            let cells = sheet
+                .cells
+                .values_mut()
+                .filter_map(|cell| cell.style.as_mut());
+            for index in cells.chain(sheet.column_styles.values_mut()) {
+                let slot = *index as usize;
+                if (end..previous).contains(&slot) {
+                    *index = u32::try_from(next + (slot - end)).map_err(|_| not_there())?;
+                }
+            }
+        }
+    }
+    model.looks.splice(first..end, looks.iter().cloned());
     Ok(())
 }
 
@@ -601,11 +657,53 @@ fn moved_keys<Value: Clone>(lines: &BTreeMap<u32, Value>, shift: Shift) -> BTree
         .collect()
 }
 
+pub(crate) fn can_merge(base: &Model, live: &Model, outside: &Model) -> bool {
+    if outside.looks.starts_with(&base.looks) {
+        return true;
+    }
+    let changed = |id: u32| {
+        let slot = id as usize;
+        slot < base.looks.len() && base.looks.get(slot) != outside.looks.get(slot)
+    };
+    for sheet in &live.sheets {
+        let saved = base.sheet(&sheet.id);
+        for (key, cell) in &sheet.cells {
+            if cell.style.is_some_and(changed)
+                && cell.style
+                    != saved
+                        .and_then(|s| s.cells.get(key))
+                        .and_then(|cell| cell.style)
+            {
+                return false;
+            }
+        }
+        for (column, index) in &sheet.column_styles {
+            if changed(*index) && saved.and_then(|s| s.column_styles.get(column)) != Some(index) {
+                return false;
+            }
+        }
+    }
+    true
+}
+
 pub(crate) fn compare(from: &Model, to: &Model) -> Vec<Change> {
     let mut changes = Vec::new();
     if from.dates_from_1904 != to.dates_from_1904 {
         changes.push(Change::DateSystem {
             date1904: to.dates_from_1904,
+        });
+    }
+    let first = from
+        .looks
+        .iter()
+        .zip(&to.looks)
+        .take_while(|(a, b)| a == b)
+        .count();
+    if first != from.looks.len() || first != to.looks.len() {
+        changes.push(Change::Styles {
+            first,
+            end: from.looks.len(),
+            looks: to.looks[first..].to_vec(),
         });
     }
     let mut tabs = Vec::new();
@@ -665,8 +763,6 @@ pub(crate) fn compare(from: &Model, to: &Model) -> Vec<Change> {
             });
         }
     }
-    // Apply changes to the set of tabs together before edits to their cells.
-    // A new sheet can reuse the name of a removed one in the same save.
     if tabs.len() > 1 {
         changes.insert(0, Change::Group { changes: tabs });
     } else if let Some(tab) = tabs.pop() {
@@ -753,13 +849,16 @@ fn cells_change(old: &Sheet, new: &Sheet) -> Option<Change> {
         if before == after {
             continue;
         }
-        let after = after.cloned().unwrap_or_default();
+        let empty = Cell::default();
+        let before = before.unwrap_or(&empty);
+        let after = after.unwrap_or(&empty);
+        let content = before.value != after.value || before.formula != after.formula;
         cells.push(CellChange {
             row: key.0,
             column: key.1,
-            value: Some(after.value),
-            formula: Some(after.formula),
-            style: Some(after.style),
+            value: content.then(|| after.value.clone()),
+            formula: content.then(|| after.formula.clone()),
+            style: (before.style != after.style).then_some(after.style),
             look: None,
         });
     }

@@ -266,7 +266,6 @@ private fun DosiState.notesComputer(account: AccountState) = if (connected &&
 
 private fun RuntimeSession.notesTarget(startedChat: String?): String? {
     if (!isOwner || hidden || dosi || !agent.isAgent || !canOpen || status != RuntimeSession.Status.RUNNING) return null
-    // Only a chat started here may be offered before its first live face arrives.
     val fresh = id == startedChat && !isConnected && face == null
     if (!fresh && (face == null || shownFace != SessionFace.CHAT)) return null
     return "chat:$id:$incarnationId:${agent.name.lowercase()}"

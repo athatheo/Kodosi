@@ -27,28 +27,19 @@ VOLUME_NAME = "Kodosi"
 APP_NAME = "Kodosi.app"
 BACKGROUND_NAME = ".background.tiff"
 VOLUME_ICON_NAME = ".VolumeIcon.icns"
-# Finder's window bounds include the title bar, and Finder draws the picture from the top of the
-# window's content. The picture is as tall as the whole window, so the title bar hides only its
-# bottom edge, which is plain ground.
 WINDOW = (600, 360)
 WINDOW_ORIGIN = (440, 320)
 ICON_SIZE = 128
 TEXT_SIZE = 13
-# A place is the centre of an icon, and its name hangs below it. On this row the icons and their
-# names sit in the middle of the window, with or without the path bar that a person's Finder may show.
 ROW = 140
 APP_CENTER = (150, ROW)
 APPLICATIONS_CENTER = (450, ROW)
-# On a background picture Finder writes the names in black, in the dark look too, so the ground is
-# the light look's. They are ground-light and accent-light of clients/macos/DESIGN.md.
 GROUND = (0xF0, 0xE9, 0xDC)
 COPPER = (0xB8, 0x5A, 0x26)
-# Points of the window for each unit of the arrow icon's 24-point grid.
 ARROW_SCALE = 3.5
 CURVE_STEPS = 16
 TOKEN = re.compile(r"[MLHVQCZ]|-?\d*\.?\d+")
 ARGUMENTS = {"M": 2, "L": 2, "H": 1, "V": 1, "Q": 4, "C": 6, "Z": 0}
-# Finder's flag for a folder that has an icon of its own: for a volume, its .VolumeIcon.icns.
 CUSTOM_ICON = "00000000000000000400" + "0" * 44
 
 Point = tuple[float, float]

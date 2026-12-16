@@ -26,7 +26,6 @@ export type { Paper } from "./generated/Paper";
 export type { Reach } from "./generated/Reach";
 export type { SketchPath } from "./generated/SketchPath";
 export type { Stroke } from "./generated/Stroke";
-export type { StrokeId } from "./generated/StrokeId";
 export type { ToNotes } from "./generated/ToNotes";
 export type { Tool } from "./generated/Tool";
 export type { ToView } from "./generated/ToView";

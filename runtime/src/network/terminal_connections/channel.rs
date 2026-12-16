@@ -35,7 +35,6 @@ use rustls::{
 };
 
 const HANDSHAKE: Duration = Duration::from_secs(10);
-// Leave space for both envelopes so a full relay message fits a 64 KiB buffer.
 const MESSAGE_BYTES: usize = 64 * 1024 - link::PIPE_ID - route::DATA_HEADER;
 const MAX_RECEIVED_BYTES: usize = 128 * 1024;
 const KEY_FRAMES: u64 = 1 << 24;
@@ -46,8 +45,6 @@ const RESUMABLE_HOSTS: usize = 256;
 const RESUMABLE_VIEWS: usize = 1024;
 
 pub(super) trait Transport: Send {
-    // Only borrow the pending record. The transport stays available to receive
-    // while send waits for capacity. Cancellation must leave unsent bytes intact.
     fn send<'a>(
         &self,
         bytes: &'a mut Option<Vec<u8>>,
@@ -288,8 +285,6 @@ impl<T: Transport> Channel<T> {
                 if !self.tls.wants_write() {
                     return Ok(());
                 }
-                // The route retains this allocation until acknowledged. Size it
-                // for the actual TLS record, including tiny keystrokes and ACKs.
                 let mut wire = Vec::new();
                 while self.tls.wants_write() && wire.len() < MESSAGE_BYTES {
                     self.tls
@@ -302,14 +297,11 @@ impl<T: Transport> Channel<T> {
         }
     }
 
-    // A blocked output frame must not prevent an interrupt from reaching the
-    // PTY. Prefer finishing the write and retain any partial read for next time.
     #[cfg(feature = "host")]
     pub(super) async fn flush_or_receive(&mut self) -> Result<Option<Frame>> {
         use futures_util::FutureExt as _;
 
         loop {
-            // flush retains the unsent TLS record in pending_wire on Pending.
             if let Some(sent) = self.flush().now_or_never() {
                 return sent.map(|()| None);
             }

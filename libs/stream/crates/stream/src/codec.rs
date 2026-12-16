@@ -46,6 +46,24 @@ pub struct Format {
     pub detail: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Settings {
+    pub format: Format,
+    pub bitrate: u32,
+    pub pace: crate::Pace,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum EncoderCommand {
+    Keyframe,
+    Recover(Vec<u64>),
+    Held(Vec<u64>),
+    Bitrate(u32),
+    Pace(crate::Pace),
+    Format(Format),
+}
+
 impl Default for Format {
     fn default() -> Self {
         Self {

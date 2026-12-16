@@ -1,6 +1,30 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 use super::*;
 #[test]
+fn the_memory_meter_accepts_the_same_drafts_as_the_write_command() {
+    let measure = |bytes: &[u8]| unsafe { kodosi_dosi_memory_usage(bytes.as_ptr(), bytes.len()) };
+    let mixed = measure("one\rtwo\r\nthree\n\n".as_bytes());
+    assert_eq!(mixed.lines, 2);
+    for text in [
+        "語".repeat(mixed.max_bytes / 3),
+        "語".repeat(mixed.max_bytes / 3 + 1),
+        "word\r\n".repeat(mixed.max_lines),
+        "word\r\n".repeat(mixed.max_lines + 1),
+        "\n".repeat(mixed.max_bytes + 1),
+        String::from("first\0hidden"),
+    ] {
+        let usage = measure(text.as_bytes());
+        let command = Command::DosiWriteMemory {
+            request_id: Uuid::now_v7().to_string(),
+            text: Some(text),
+        };
+        assert_eq!(usage.valid, command.validate().is_ok());
+    }
+    assert!(!measure(&[0xff]).valid);
+    assert!(!unsafe { kodosi_dosi_memory_usage(std::ptr::null(), 1) }.valid);
+}
+
+#[test]
 fn opaque_unknown_and_stopped_handles_are_not_dereferenced() {
     assert!(instance(std::ptr::null_mut()).is_none());
     assert!(instance(usize::MAX as *mut c_void).is_none());

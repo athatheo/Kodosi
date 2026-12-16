@@ -45,7 +45,6 @@ data class ChatRow(val id: String, val at: Long, val kind: Kind) {
                 if (turn.isEmpty() && !(close != null && end.says)) {
                     return
                 }
-                // Public replies keep their place when a tool starts and when history is replayed.
                 val lastReply = if (ended) turn.indexOfLast { it.answers } else turn.lastIndex
                 val work = mutableListOf<ChatItem>()
                 var groups = 0

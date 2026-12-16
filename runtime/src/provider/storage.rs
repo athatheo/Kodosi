@@ -189,7 +189,6 @@ pub(super) fn claude_conversation(file: &mut File, id: &str) -> Option<Conversat
             .ok()??;
     let mut tail = Vec::new();
     if split {
-        // Claude appends title changes. The extra byte lets us skip a partial JSONL record.
         file.seek(SeekFrom::Start(metadata.len() - MAX_IDENTITY_BYTES - 1))
             .ok()?;
         file.take(MAX_IDENTITY_BYTES + 1)

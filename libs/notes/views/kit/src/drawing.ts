@@ -25,7 +25,6 @@ export const NEW_DRAWING = 240;
 const SUBUNITS = 64;
 const HOLD_MILLIS = 550;
 const HOLD_STRAY = 3;
-/** A stroke under the pencil is drawn in pieces of this many points, so that each frame draws only its last piece. */
 const PIECE = 32;
 
 export function tall(reach: number, limit = Infinity): number {
@@ -36,8 +35,6 @@ export function tall(reach: number, limit = Infinity): number {
 export function redrawn(kept: Ink | undefined, from: Ink, drawn: Ink): Ink {
   const had = new Set(from.strokes.map((stroke) => stroke.id));
   const added = drawn.strokes.filter((stroke) => !had.has(stroke.id));
-  // If another device removed this drawing during the gesture, only the new
-  // local marks belong on the page. Existing stroke IDs are immutable.
   if (!kept) {
     const { sketch: _sketch, ...paper } = drawn;
     return { ...paper, strokes: added };
@@ -336,7 +333,6 @@ export function capture(
   const live = preview(pack(0, nib, points, kind === "handwriting" ? SUBUNITS : 1));
   layer(svg, nib.tool).append(live);
   const pieces: SVGPathElement[] = [];
-  /** The point where the live path starts, and where the finished pieces before it end. */
   let drawn = 0;
   let ahead: Point[] = [];
   let waiting: (() => void) | undefined;
@@ -407,7 +403,6 @@ export function capture(
     const last = points.at(-1);
     const lift = point(up);
     if (last && (lift.x !== last.x || lift.y !== last.y)) {
-      // Pressure drops to zero on lift. Preserve the width at the tip.
       const tip = { ...lift, p: last.p };
       if (straight) points[1] = tip;
       else points.push(tip);

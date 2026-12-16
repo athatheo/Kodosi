@@ -80,8 +80,6 @@ private:
     VideoWatcher& m_videos;
     SessionCatalogModel& m_sessions;
     QHash<QString, Pipe> m_pipes;
-    // The UI keeps its handle through recovery. Runtime events are
-    // routed only from the current connection to that handle.
     QHash<QString, QString> m_handles;
     QHash<QString, QString> m_opening;
 };

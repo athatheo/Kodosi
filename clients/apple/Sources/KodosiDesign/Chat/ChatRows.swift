@@ -35,8 +35,6 @@ struct ChatRow: Identifiable, Equatable {
         func fold(ended: Bool, close: ChatItem? = nil, end: End = End()) {
             defer { turn = [] }
             guard !turn.isEmpty || (close != nil && end.says) else { return }
-            // A tool starting after an assistant message must not turn that
-            // message into a hidden step. Use the same boundaries on replay.
             let lastReply = ended ? turn.lastIndex(where: \.answers) : turn.indices.last
             var work: [ChatItem] = []
             var groups = 0

@@ -44,8 +44,6 @@ impl Pending {
         if requests.len() >= MAX_PENDING {
             return KODOSI_FFI_BUSY;
         }
-        // Both links enqueue synchronously. A successful enqueue must be
-        // visible here before the receiver can consume its answer.
         let id = id.to_owned();
         let result = send(envelope);
         if result == KODOSI_FFI_OK {
@@ -71,8 +69,6 @@ impl Pending {
             || lock(&self.requests).contains_key(command.command.request_id())
     }
 
-    // A snapshot can restore the current state after a broadcast overrun,
-    // but it cannot reconstruct the outcome of an individual command.
     pub(super) fn monitor(self: &Arc<Self>, instance: &Instance) -> bool {
         let pending = Arc::clone(self);
         let state = Arc::clone(&instance.state);

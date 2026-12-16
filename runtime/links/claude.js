@@ -196,8 +196,6 @@ function earlier(rows) {
   const out = []
   for (const row of Array.isArray(rows) ? rows : []) {
     if (!row || (!row.text && !(row.toolUses && row.toolUses.length))) continue
-    // Claude repairs an interrupted call with an error and a synthetic reply.
-    // Keep those same words when they are part of an ordinary conversation.
     if (row.role === 'assistant' && row.text === 'No response requested.' && !row.toolUses?.length
       && out.at(-1)?.toolUses.some(use => use.interrupted)) continue
     const left = { pictures: MOST_ROW_PICTURES }
@@ -227,8 +225,6 @@ function earlier(rows) {
 }
 
 async function hello($, rewoundSession) {
-  // A second clear, resume or rewind can replace this conversation while
-  // the provider is still loading its history. Queue live rows with their owner.
   const early = []
   greeting = early
   const [session, model, cwd, usage, disabled, commands, settings, rows] = await Promise.all([
@@ -267,7 +263,6 @@ async function hello($, rewoundSession) {
   flush($)
 }
 
-// Claude rejects outstanding timers when it unloads the plugin.
 async function pause($, ms) {
   try {
     await $.clock.sleep(ms)
@@ -440,7 +435,6 @@ export function register(on) {
 
   on('session.load', async ($, e, next) => {
     const result = await next(e)
-    // Only a conversation rewind binds the same id with replacement messages.
     if (socket && result.id && result.id === e.id && Array.isArray(e.messages)) {
       asked.clear()
       await hello($, result.id)
@@ -507,7 +501,6 @@ export function register(on) {
       }
       return item.value
     } finally {
-      // API tools run inside the request. They have no tool.call hook.
       const calls = item?.done && item.value?.serverToolUses
       const serverTools = Array.isArray(calls) ? calls.slice(0, 100)
         .filter(call => typeof call?.id === 'string' && call.id.length <= 400 && typeof call.name === 'string')
@@ -548,7 +541,6 @@ export function register(on) {
       mode: e.permission_mode,
       agent: e.agent_id,
     })
-    // The host can hold a poll longer than Claude keeps an interrupted hook alive.
     const signal = next.signal
     let cancel
     const cancelled = new Promise(resolve => {

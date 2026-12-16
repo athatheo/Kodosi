@@ -371,8 +371,6 @@ impl RuntimeHandle {
 
     pub async fn observe(&self) -> Result<Observation> {
         let (reply, response) = oneshot::channel();
-        // A receiver rebuilding after lag must be able to get a snapshot
-        // even when producers have filled the ordinary command queue.
         self.commands
             .send(Request::Observe {
                 consumer: self.consumer.id,
@@ -1240,7 +1238,6 @@ impl TerminalTarget {
         }
     }
 
-    // Agents without bracketed paste need a pause before Enter.
     fn type_line(
         &self,
         text: String,
@@ -2747,8 +2744,6 @@ impl Runtime {
             }
         }
         self.send_waiting_list();
-        // Close the local socket before stopping the command channel so new clients never hit UnexpectedEof
-        // while cleanup runs; host_lock stays held until stop() completes.
         #[cfg(feature = "host")]
         if let Some(server) = server {
             server.shutdown().await;

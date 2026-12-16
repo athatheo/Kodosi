@@ -95,7 +95,6 @@ def clone_or_copy(source: Path, destination: Path) -> None:
 
 def run_locked(handle: IO[bytes], command: list[str]) -> int:
     if os.name == "posix":
-        # The command keeps the lock if its caller is interrupted.
         os.set_inheritable(handle.fileno(), True)
         os.execvp(command[0], command)
     return subprocess.run(command, check=False).returncode

@@ -3,7 +3,6 @@
 <output-dir>/<target>/<profile>. With --program, also build and copy the kodosi binary there.
 Prints the output directory."""
 
-# Xcode runs this script with its own Python 3.9.
 from __future__ import annotations
 
 import argparse

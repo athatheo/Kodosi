@@ -18,10 +18,7 @@ use super::super::peers::Media;
 const RATE_EVERY: Duration = Duration::from_millis(250);
 const RATE_CHANGE: f64 = 0.05;
 const WAITING_FRAMES: usize = 4;
-// 96 kbit/s Opus and 100 datagram headers per second, with a small margin.
 const SOUND_RATE: u64 = 144_000;
-// About two seconds at 60 Hz. A blocked feedback pipe falls back to
-// reliable delivery instead of retaining an unbounded list of losses.
 const WAITING_LOSSES: usize = 128;
 const LONGEST_PERIOD: Duration = Duration::from_millis(100);
 
@@ -141,8 +138,6 @@ fn lost(id: u32) -> Vec<u8> {
 }
 
 fn rate_due(before: u64, share: u64, elapsed: Duration) -> bool {
-    // Preserve the raw transport estimate for congestion control. Changes
-    // beyond the encoder's range need only the periodic refresh.
     elapsed >= RATE_EVERY
         || (before.abs_diff(share) as f64 > RATE_CHANGE * before as f64
             && stream::Flow::encoder_bitrate(share) != stream::Flow::encoder_bitrate(before))
@@ -186,8 +181,6 @@ async fn send_frames(
             Some((at, packet)) = pipes.sound.recv() => {
                 if at.elapsed() <= Duration::from_millis(30) {
                     last_sound = Some(at);
-                    // Let the decoder conceal a loss if the datagram queue is
-                    // full. Never evict a video shard or wait on a late packet.
                     let _ = media.send_when_room(packet).now_or_never();
                 }
             }

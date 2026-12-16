@@ -60,8 +60,6 @@ struct Current {
     link: u32,
 }
 
-// The worker that unpacks an archive can outlive a cancelled open. Keep its
-// place in the installation queue until it has finished publishing the result.
 struct Installation {
     engines: PathBuf,
     _exclusive: tokio::sync::OwnedMutexGuard<()>,
@@ -125,7 +123,6 @@ impl BrowserHost {
                 remove_others(&installation.engines, &version).await;
                 (program, Duration::ZERO)
             } else {
-                // Installation already checked the signed feed.
                 (self.download(&installation, progress).await?, LOOK_EVERY)
             };
         let browsers = self.start(program);
@@ -301,7 +298,6 @@ impl BrowserHost {
         let _one = self.choosing.lock().await;
         let privacy = privacy.normalized();
         self.save_privacy(&privacy).await?;
-        // Serialize the handover to the live browser with its first settings read.
         let running = {
             let mut initial = self
                 .initial_privacy
@@ -329,7 +325,6 @@ impl BrowserHost {
             ),
             BrowserCopyScope::All => None,
         };
-        // Copy, forget and clear share the private profile and its record of copied sign-ins.
         let _one = self.choosing.lock().await;
         let sources = shared_browser::sign_in_sources();
         let source = sources
@@ -447,7 +442,6 @@ fn usable(file: std::fs::Metadata) -> bool {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt as _;
-        // The host unpacks and owns the program, so it needs the owner execute bit.
         if file.permissions().mode() & 0o100 == 0 {
             return false;
         }
@@ -632,8 +626,6 @@ fn activate(engines: &Path, stage: &Path, current: &Current) -> std::io::Result<
     }
     let folder = engines.join(folder_of(&current.version));
     let marker = serde_json::to_vec(current)?;
-    // Only a failed installation or a different link can occupy this slot.
-    // Keep the running version in its own folder until the next cold launch.
     if folder.try_exists()? {
         std::fs::rename(&folder, stage.join("previous"))?;
     }

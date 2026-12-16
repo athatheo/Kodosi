@@ -30,8 +30,6 @@ class NetworkWatch(context: Context, private val onChange: () -> Unit) {
         if (on == watching) return
         watching = on
         if (on) {
-            // Nothing watched the network while this was off. A change from
-            // then, or one that had not settled, follows the caller's reports.
             val active = connectivity.activeNetwork
             if (active != current) unreported = true
             current = active

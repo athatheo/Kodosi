@@ -1,5 +1,3 @@
-//! Positions are UTF-16 code unit offsets, as in JavaScript strings.
-
 mod map;
 mod node;
 mod replace;

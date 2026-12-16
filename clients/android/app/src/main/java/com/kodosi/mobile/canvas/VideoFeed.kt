@@ -118,7 +118,6 @@ abstract class VideoFeed(
         restart()
     }
 
-    // Drawing to a surface after its view releases it is an error, so this waits until the decoder stops using it.
     fun detach(leaving: Surface) {
         val detached = CountDownLatch(1)
         detachAsync(leaving, detached::countDown)
@@ -127,7 +126,6 @@ abstract class VideoFeed(
 
     fun detachAsync(leaving: Surface, onDetached: () -> Unit = {}) = pipes.execute {
         try {
-            // A new view may already be using this feed.
             if (surface === leaving) {
                 surface = null
                 resetDecoder()

@@ -2,9 +2,6 @@ import Foundation
 import KodosiBridge
 import Observation
 
-/// Reads an answer or a thought while the agent writes it. Each new word costs a reading of the last
-/// blocks only, and SwiftUI is told only when a block starts or ends: the block that grows goes
-/// straight to the `LiveTextView` that draws it.
 @MainActor
 @Observable
 final class LiveReading {
@@ -29,10 +26,8 @@ final class LiveReading {
     @ObservationIgnored private var toldTable: ContinuousClock.Instant?
     @ObservationIgnored private var tableDue: Task<Void, Never>?
 
-    /// SwiftUI lays out a whole table again for each new cell, so a table that grows is told at this pace.
     private static let tablePace = Duration.milliseconds(250)
 
-    /// The blocks for SwiftUI to draw. The last one comes without its words when a page draws them.
     func rows(of writing: ChatWriting, folder: String?, shown: [String]) -> [ProseBlock] {
         resume(of: writing, folder: folder, shown: shown, tells: false)
         access(keyPath: \.rows)
@@ -143,7 +138,6 @@ final class LiveReading {
         guard let source else { return }
         let next = ProseBlock.written(source.writing.text, from: from, folder: source.folder, shown: source.shown, drawn: drawn)
         let open = settled
-        // A visible Copy confirmation needs the next edit. Ordinary streaming still updates only the native page.
         if trackingCopy {
             trackingCopy = false
             withMutation(keyPath: \.read) { read.replaceSubrange(open..., with: next.blocks) }

@@ -63,7 +63,6 @@ internal class BrowserFiles {
 
     private fun answer(request: JsonObject, keys: List<String>, send: (JsonObject) -> Unit) {
         val before = state.value
-        // Repeated window updates while the answer travels must not reopen the dialog.
         if (before.request != request || before.answered) return
         if (!state.compareAndSet(before, before.copy(answered = true))) return
         send(fields("kind" to "files", "chooser" to request.string("id"), "paths" to keys))

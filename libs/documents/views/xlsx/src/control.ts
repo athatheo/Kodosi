@@ -1,11 +1,29 @@
-import type { createUniver, ICommandService, IUndoRedoService } from "@univerjs/presets";
-import { ALIGN_TO_UNIVER, type UniverStyle, VERTICAL_TO_UNIVER } from "./look";
+import {
+  AddWorksheetMergeAllCommand,
+  AddWorksheetMergeHorizontalCommand,
+  AddWorksheetMergeVerticalCommand,
+  ClearSelectionFormatCommand,
+  RemoveWorksheetMergeCommand,
+  SetNumfmtCommand,
+  SetOnceFormatPainterCommand,
+  SetStyleCommand,
+} from "@univerjs/preset-sheets-core";
+import {
+  BooleanNumber,
+  type createUniver,
+  type ICommandService,
+  type IStyleData,
+  type IUndoRedoService,
+  WrapStrategy,
+} from "@univerjs/presets";
+import type { Snapshot } from "./change";
+import { ALIGN_TO_UNIVER, alignment, VERTICAL_TO_UNIVER } from "./look";
 
 type Api = ReturnType<typeof createUniver>["univerAPI"];
 type Sheet = ReturnType<NonNullable<ReturnType<Api["getActiveWorkbook"]>>["getActiveSheet"]>;
 
-export type Align = "left" | "center" | "right";
-export type Vertical = "top" | "center" | "bottom";
+export type Align = keyof typeof ALIGN_TO_UNIVER;
+export type Vertical = keyof typeof VERTICAL_TO_UNIVER;
 export type MarkName = "bold" | "italic" | "underline" | "strike";
 type Merge = "all" | "rows" | "columns";
 
@@ -31,43 +49,34 @@ export interface SheetName {
   active: boolean;
 }
 
-const SET_STYLE = "sheet.command.set-style";
-const SET_NUMBER_FORMAT = "sheet.command.numfmt.set.numfmt";
-const CLEAR_LOOK = "sheet.command.clear-selection-format";
-const COPY_LOOK = "sheet.command.set-once-format-painter";
-const UNMERGE = "sheet.command.remove-worksheet-merge";
 const MERGES: Record<Merge, string> = {
-  all: "sheet.command.add-worksheet-merge-all",
-  rows: "sheet.command.add-worksheet-merge-horizontal",
-  columns: "sheet.command.add-worksheet-merge-vertical",
+  all: AddWorksheetMergeAllCommand.id,
+  rows: AddWorksheetMergeHorizontalCommand.id,
+  columns: AddWorksheetMergeVerticalCommand.id,
 };
-const MARK_STYLES: Record<MarkName, keyof UniverStyle> = {
+const MARK_STYLES: Record<MarkName, keyof IStyleData> = {
   bold: "bl",
   italic: "it",
   underline: "ul",
   strike: "st",
 };
-const WRAP = 3;
-const UNSPECIFIED = 0;
-const DEFAULT_SIZE = 11;
-const DEFAULT_FONT = "Arial";
-
-function nameOf<V extends string>(
-  table: Record<string, number>,
-  value: number | undefined,
-): V | null {
-  return (Object.entries(table).find(([, known]) => known === value)?.[0] as V | undefined) ?? null;
-}
 
 export class SheetControl {
   private readonly api: Api;
   private readonly commands: ICommandService;
   private readonly history: IUndoRedoService;
+  readonly defaultFont: Snapshot["defaultFont"];
 
-  constructor(api: Api, commands: ICommandService, history: IUndoRedoService) {
+  constructor(
+    api: Api,
+    commands: ICommandService,
+    history: IUndoRedoService,
+    defaultFont: Snapshot["defaultFont"],
+  ) {
     this.api = api;
     this.commands = commands;
     this.history = history;
+    this.defaultFont = defaultFont;
   }
 
   private sheet(): Sheet | undefined {
@@ -81,19 +90,19 @@ export class SheetControl {
   look(): CellLook | null {
     const range = this.api.getActiveWorkbook()?.getActiveRange();
     if (!range) return null;
-    const style = (range.getCellStyleData() ?? {}) as UniverStyle;
+    const style = range.getCellStyleData() ?? {};
     return {
-      bold: style.bl === 1,
-      italic: style.it === 1,
-      underline: style.ul?.s === 1,
-      strike: style.st?.s === 1,
-      size: style.fs ?? DEFAULT_SIZE,
-      font: style.ff ?? DEFAULT_FONT,
+      bold: style.bl === BooleanNumber.TRUE,
+      italic: style.it === BooleanNumber.TRUE,
+      underline: style.ul?.s === BooleanNumber.TRUE,
+      strike: style.st?.s === BooleanNumber.TRUE,
+      size: style.fs ?? this.defaultFont.size,
+      font: style.ff ?? this.defaultFont.name,
       color: style.cl?.rgb ?? null,
       fill: style.bg?.rgb ?? null,
-      align: nameOf<Align>(ALIGN_TO_UNIVER, style.ht),
-      vertical: nameOf<Vertical>(VERTICAL_TO_UNIVER, style.vt),
-      wrap: style.tb === WRAP,
+      align: alignment(ALIGN_TO_UNIVER, style.ht),
+      vertical: alignment(VERTICAL_TO_UNIVER, style.vt),
+      wrap: style.tb === WrapStrategy.WRAP,
       numberFormat: style.n?.pattern ?? "",
       merged: range.isMerged(),
     };
@@ -117,8 +126,8 @@ export class SheetControl {
     void this.api.redo();
   }
 
-  private setStyle(type: keyof UniverStyle, value: unknown): void {
-    this.commands.syncExecuteCommand(SET_STYLE, { style: { type, value } });
+  private setStyle(type: keyof IStyleData, value: unknown): void {
+    this.commands.syncExecuteCommand(SetStyleCommand.id, { style: { type, value } });
   }
 
   toggle(mark: MarkName): void {
@@ -152,7 +161,7 @@ export class SheetControl {
   }
 
   setWrap(wrap: boolean): void {
-    this.setStyle("tb", wrap ? WRAP : UNSPECIFIED);
+    this.setStyle("tb", wrap ? WrapStrategy.WRAP : WrapStrategy.UNSPECIFIED);
   }
 
   setNumberFormat(pattern: string): void {
@@ -165,7 +174,7 @@ export class SheetControl {
       }
       return cells;
     });
-    if (values.length > 0) this.commands.syncExecuteCommand(SET_NUMBER_FORMAT, { values });
+    if (values.length > 0) this.commands.syncExecuteCommand(SetNumfmtCommand.id, { values });
   }
 
   merge(kind: Merge): void {
@@ -173,15 +182,15 @@ export class SheetControl {
   }
 
   unmerge(): void {
-    void this.commands.executeCommand(UNMERGE);
+    void this.commands.executeCommand(RemoveWorksheetMergeCommand.id);
   }
 
   clearLook(): void {
-    void this.commands.executeCommand(CLEAR_LOOK);
+    void this.commands.executeCommand(ClearSelectionFormatCommand.id);
   }
 
   copyLook(): void {
-    void this.commands.executeCommand(COPY_LOOK);
+    void this.commands.executeCommand(SetOnceFormatPainterCommand.id);
   }
 
   private functionPlaces(): { row: number; column: number; source: string }[] {
@@ -239,9 +248,7 @@ export class SheetControl {
   }
 
   addSheet(): void {
-    const workbook = this.api.getActiveWorkbook();
-    const sheet = workbook?.insertSheet();
-    if (sheet) workbook?.setActiveSheet(sheet);
+    this.api.getActiveWorkbook()?.insertSheet(undefined, { sheet: { defaultStyle: "normal" } });
   }
 
   renameSheet(target: SheetName, name: string): void {

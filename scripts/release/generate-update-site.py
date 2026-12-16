@@ -365,7 +365,6 @@ def main() -> None:
         index = staged / "apt/dists/stable/InRelease"
         sign(arguments.sign, sums, signature, "--detach-sign", "--armor")
         sign(arguments.sign, index.with_name("Release"), index, "--clearsign")
-        # Verify as a client, against the keyring we distribute, not the signer's keychain.
         keyring = (staged / "apt/kodosi-archive-keyring.pgp").resolve()
         for signed in ((signature, sums), (index,)):
             if subprocess.run(["gpgv", "--keyring", keyring, *signed], check=False).returncode:

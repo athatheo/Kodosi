@@ -179,8 +179,6 @@ impl Order {
         for (at, entry) in entries.iter().enumerate() {
             lists.entry(list_of(entry)).or_default().push(at);
         }
-        // Keep each group's slots in the sidebar. Move only the entries
-        // whose position actually changed, without rebuilding the catalog.
         let mut destination = (0..entries.len()).collect::<Vec<_>>();
         for slots in lists.into_values().filter(|slots| slots.len() > 1) {
             let mut members = slots.clone();

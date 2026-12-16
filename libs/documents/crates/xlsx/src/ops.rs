@@ -228,8 +228,6 @@ pub(crate) fn check_conflicts(
     if since.is_empty() {
         return Ok(());
     }
-    // Use the cells actually being written. Short rows in a paste don't
-    // overwrite the rest of the rectangle.
     let mut requested = Targets::default();
     for change in changes {
         match change {
@@ -431,8 +429,6 @@ pub(crate) fn answer(model: &Model, query: &Query, time: Duration) -> Json {
             let included = |known: &&Sheet| {
                 sheet.is_none() || target.is_some_and(|selected| selected.id == known.id)
             };
-            // Literal cells do not depend on the calculation graph. Only
-            // build it when a requested cell needs a formula result.
             let needs_results = model
                 .sheets
                 .iter()

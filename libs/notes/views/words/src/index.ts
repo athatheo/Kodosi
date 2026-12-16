@@ -9,7 +9,6 @@ import zhHans from "./zh-Hans.json";
 
 type Table = Readonly<Record<string, string>>;
 
-/** Every language is in the bundle, so that the page starts without waiting for its words. */
 const TABLES: Readonly<Record<string, Table>> = { de, el, es, fr, it, ja, ko, "zh-Hans": zhHans };
 
 let shown = "en";

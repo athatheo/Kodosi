@@ -126,7 +126,6 @@ internal sealed partial class SessionAlerts(ConnectionDirectory directory, TimeP
             foreach (var (sessionId, record) in records) unsaved.TryAdd(sessionId, record);
     }
 
-    // Only queue a wake-up. Until a worker is ready to send, a report can replace or cancel the wait.
     public void QueueDue(Func<PushWork, bool> enqueue)
     {
         lock (sync)
@@ -166,8 +165,6 @@ internal sealed partial class SessionAlerts(ConnectionDirectory directory, TimeP
         lock (sync)
         {
             if (!queued.Remove(owner, out var batch) || batch is null) return;
-            // One owner has at most one active batch. Settle across all
-            // devices before undoing an alert or spending its sound slot.
             var removed = false;
             foreach (var alert in batch.Alerts)
             {
@@ -177,7 +174,6 @@ internal sealed partial class SessionAlerts(ConnectionDirectory directory, TimeP
                     Forget(owner, id);
                     if (batch.Cancelled.Contains(id))
                     {
-                        // Away may have run while the provisional alert still masked this session.
                         if (directory.Away(owner) && directory.Live(id) is (true, { Attention: true } status))
                             WaitIfBlocked(owner, id, status, clock.GetUtcNow() + Delay);
                     }
@@ -276,7 +272,6 @@ internal sealed partial class SessionAlerts(ConnectionDirectory directory, TimeP
         {
             if (queued.GetValueOrDefault(notice.OwnerId) is not { } batch) return;
             var affected = outcome == Delivered.Retry ? batch.Retry : batch.Reached;
-            // FCM delivers the entire group. APNs displays one session.
             if (wholeList)
                 foreach (var session in notice.Pushed) affected.Add(session.SessionId);
             else affected.Add(alert.SessionId);

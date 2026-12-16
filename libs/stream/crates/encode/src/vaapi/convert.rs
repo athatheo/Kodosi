@@ -129,8 +129,6 @@ impl Importer {
         let Ok(from) = rectangle(crop, frame.size()) else {
             return false;
         };
-        // The dequeued plane is valid only during this call. A scaled view
-        // needs the helper's RGB resizer, not a readback of subsampled NV12.
         let ticket = if encoder.detail.enabled() {
             if (usize::from(from.width), usize::from(from.height)) != size {
                 return false;

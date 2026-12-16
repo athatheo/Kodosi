@@ -205,7 +205,6 @@ fun App(model: AppModel, openSignIn: (String) -> Unit) {
 
                     Stage.Locked -> Locked(model)
 
-                    // Home content hides as soon as the app locks, so it does not show during the transition.
                     is Stage.Home -> if (!locked && account.isReady && account.userId == shown.userId) {
                         home.SaveableStateProvider(shown.userId) { Home(model) }
                     }

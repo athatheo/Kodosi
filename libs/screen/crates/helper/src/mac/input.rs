@@ -10,7 +10,6 @@ use stream::viewer::{Input, KeyAction, MouseAction, MouseButton};
 use super::{hand, keys, layout};
 use crate::common::{is_modifier, single};
 
-/// `CGEventKeyboardSetUnicodeString` takes at most this many UTF-16 units per event.
 const TEXT_CHUNK: usize = 20;
 const ALT: u8 = 1;
 const CONTROL: u8 = 2;
@@ -183,7 +182,6 @@ impl Hands {
         let mut rest = &units[..];
         while !rest.is_empty() {
             let mut end = rest.len().min(TEXT_CHUNK);
-            // The two halves of an emoji belong to one key press.
             if rest
                 .get(end)
                 .is_some_and(|unit| (0xdc00..0xe000).contains(unit))

@@ -168,8 +168,6 @@ fn filter(
 }
 
 fn resize(configuration: &SCStreamConfiguration, wanted: Wanted, display: Option<CGRect>) -> bool {
-    // NV12 has already lost the colors between adjacent pixels. Request the
-    // original surface only while a viewer can display exact detail.
     let format = if wanted.detail {
         kCVPixelFormatType_32BGRA
     } else {
@@ -233,8 +231,6 @@ impl Frames {
     }
 
     fn relocate(&self, origin: CGPoint) {
-        // The crop is display-relative. ScreenRect in each sample is global.
-        // Keep the configured extent until updateConfiguration has completed.
         if let Some(display) = &mut self.lock().display {
             display.origin = origin;
         }
@@ -261,7 +257,6 @@ impl Frames {
         } else {
             changed
         };
-        // The last sample from the previous configuration can arrive during a switch.
         let format = CVPixelBufferGetPixelFormatType(&picture);
         if format == kCVPixelFormatType_32BGRA {
             encoding
@@ -375,7 +370,6 @@ fn rectangle(object: &AnyObject) -> Option<CGRect> {
 
 fn dirty(info: &CFDictionary) -> Option<f64> {
     let rects = attachment(info, Key::DirtyRects)?.downcast_ref::<NSArray>()?;
-    // A partial sum would make the encoder underestimate an unfamiliar update.
     rects.iter().try_fold(0.0, |area, object| {
         let size = rectangle(&object)?.size;
         Some(area + size.width * size.height)

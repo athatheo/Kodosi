@@ -73,7 +73,6 @@ impl Program {
         Self {
             changed: facts.as_ref().and_then(|facts| facts.modified().ok()),
             bytes: facts.as_ref().map_or(0, std::fs::Metadata::len),
-            // Copilot updates itself into this folder and leaves its program file as it was.
             package_changed: (agent == Agent::Copilot)
                 .then(|| {
                     std::fs::metadata(home.join(".copilot").join("pkg"))
@@ -286,8 +285,6 @@ fn brew_spec(facts: &Facts, args: &[&str]) -> Result<CommandSpec, Text> {
     let brew = facts
         .executable("brew")
         .ok_or_else(|| text!("Install {tool} on this computer first.", tool = "Homebrew"))?;
-    // Refresh formula and cask metadata for this explicit upgrade without
-    // also upgrading Homebrew and every tap on the computer.
     Ok(CommandSpec::new("brew", brew, args)
         .with_env("HOMEBREW_NO_AUTO_UPDATE", "1".into())
         .with_env("HOMEBREW_FORCE_API_AUTO_UPDATE", "1".into())
@@ -355,7 +352,6 @@ fn installer(agent: Agent, home: &Path, facts: &Facts) -> Result<CommandSpec, Te
                 tool = "curl"
             ));
         }
-        // Without `pipefail`, a download that fails hands the shell nothing to run, and that counts as success.
         let line = accounts::install(agent);
         let mut spec = match facts.executable("bash") {
             Some(bash) => CommandSpec::new("bash", bash, &["-o", "pipefail", "-c", line]),
@@ -416,7 +412,6 @@ fn update_spec(
                     ],
                 ))
             }
-            // Copilot self-updates into its own cache even on Homebrew Cask installs.
             _ => Ok(CommandSpec::new(agent.program(), executable, &["update"])),
         },
         UpdateSource::Antigravity => Ok(CommandSpec::new(agent.program(), executable, &["update"])),
@@ -463,8 +458,6 @@ async fn newest_tag(web: &Client, releases: &str) -> Option<String> {
     (parts.next() == Some("tag")).then(|| tag.to_owned())
 }
 
-// A check, its cache entry and the command that applies it must agree on the
-// release channel, including a change made outside Kodosi.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum UpdateSource {
     Claude(&'static str),
@@ -545,8 +538,6 @@ fn newest_copilot_prerelease(atom: &str, installed: Option<&str>) -> Option<Stri
         let Ok(version) = Version::parse(&raw) else {
             continue;
         };
-        // On the prerelease channel, never suggest replacing a prerelease build with the stable
-        // release of the same major.minor.patch (e.g. 1.0.125-5 -> 1.0.125).
         let eligible = !version.pre.is_empty()
             || current.as_ref().is_some_and(|current| {
                 (version.major, version.minor, version.patch)
@@ -571,7 +562,6 @@ fn claude_channel(home: &Path) -> &'static str {
     }
 }
 
-/// Claude Code and Copilot CLI keep the person's choice under the same name in their settings.
 fn update_channel(home: &Path, folder: &str) -> Option<String> {
     let text = std::fs::read_to_string(home.join(folder).join("settings.json")).ok()?;
     let settings: serde_json::Value = serde_json::from_str(&text).ok()?;
@@ -817,9 +807,6 @@ impl AgentManager {
         {
             return answer.text.clone();
         }
-        // Settle and its catalog refresh inspect the same executable. Give
-        // failed probes a short rest, invalidated by a replacement or an
-        // explicit check just like successful answers.
         let text = models::run(facts, Some(&found), &[argument])
             .await
             .filter(|text| !text.trim().is_empty());
@@ -1004,8 +991,6 @@ impl AgentManager {
     ) -> Result<(), Failure> {
         self.answers().retain(|(of, _), _| *of != agent);
         let facts = super::shell::facts(shell, true).await;
-        // A package manager can exit successfully with a placeholder or
-        // leave the old executable first on PATH.
         let version = self.answer(home, &facts, agent, "--version").await;
         drop(launcher.refresh_catalog_from_facts(&facts).await);
         let installed = match (version, completed.previous) {
@@ -1014,8 +999,6 @@ impl AgentManager {
             (Some(version), Some(previous)) => {
                 let now = parse_version(agent, &version);
                 if now.as_ref() == Some(&previous) {
-                    // Another updater can install the release shown in Machines
-                    // before we start. Only accept that exact target and channel.
                     let program = facts.executable(agent.program());
                     let source =
                         UpdateSource::for_program(agent, program.as_deref(), home, Some(&previous));
@@ -1340,7 +1323,6 @@ mod tests {
         for agent in Agent::ALL {
             write(&bin.join(agent.program()), "#!/bin/sh\necho 1.0.0\n").unwrap();
         }
-        // Like a package with its postinstall skipped, the new file exists but cannot start.
         write(
             &bin.join("npm"),
             r#"#!/bin/sh

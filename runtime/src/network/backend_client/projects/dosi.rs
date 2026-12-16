@@ -8,12 +8,10 @@ use crate::dosi::{DosiEntry, DosiLog, DosiRecord, SharedInstructions, SharedMemo
 
 pub(super) const RECORDS: &str = "network/dosi-records.json";
 
-/// `MEMORY.md` sits beside `SOUL.md` (whose item has the project's own id) in the same hidden project.
 const fn memory_item(project: Uuid) -> Uuid {
     Uuid::from_u128(project.as_u128() ^ 1)
 }
 
-/// Which device wrote the synced instructions or memory item.
 #[derive(Default)]
 struct Kept {
     instructions: Option<String>,

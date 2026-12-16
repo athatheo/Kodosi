@@ -48,10 +48,8 @@ struct Fed {
     whole: bool,
 }
 
-/// A device that reads Dosi's records again gets each item again.
 #[derive(Debug)]
 pub(super) struct Answers {
-    /// A turn's ID starts with the time of its start.
     since: String,
     texts: HashMap<String, Fed>,
     told: BTreeSet<String>,

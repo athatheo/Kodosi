@@ -6,7 +6,6 @@ import SwiftUI
 
 public enum DesktopApp {
     public static var makeUpdateDriver: @MainActor () -> any AppUpdateDriver = { NoopUpdateDriver() }
-    public static var makeListenDriver: @MainActor () -> any CallListenDriver = { NoopListenDriver() }
 
     public static func main() {
         KodosiDesktopApp.main()
@@ -47,7 +46,6 @@ struct KodosiDesktopApp: App {
         .windowResizability(.contentMinSize)
         .defaultSize(width: 880, height: 680)
         .defaultLaunchBehavior(.suppressed)
-        // The menu's own Notes item opens this window, and only while a notebook is open.
         .commandsRemoved()
         MenuBarExtra(isInserted: .constant(appDelegate.dependencies.settings.keepRunning
                 || appDelegate.dependencies.listener.busy || appDelegate.dependencies.controlledSession != nil))
@@ -171,7 +169,6 @@ struct RootView: View {
                 openWindow(id: AppWindow.notes.rawValue)
                 AppWindow.notes.bringToFront()
             }
-            // A dismissal makes the window of a scene that never opened.
             deps.closeNotesWindow = { [dismissWindow] in
                 if AppWindow.notes.window?.isVisible == true {
                     dismissWindow(id: AppWindow.notes.rawValue)

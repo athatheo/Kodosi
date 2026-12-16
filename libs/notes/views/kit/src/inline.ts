@@ -1,6 +1,6 @@
 import { button } from "./dom";
 
-export interface InlineHooks {
+interface InlineHooks {
   onLink(url: string): void;
 }
 
@@ -30,7 +30,6 @@ function appendHighlighted(parent: Node, text: string, query: string): void {
   }
 }
 
-/** Builds Trusted-Types-safe rich inline DOM nodes for a read-only preview line. */
 export function renderInline(text: string, hooks: InlineHooks, query = ""): DocumentFragment {
   const frag = document.createDocumentFragment();
   if (!text) {

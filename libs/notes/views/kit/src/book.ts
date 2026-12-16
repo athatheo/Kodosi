@@ -24,7 +24,6 @@ import { sameInks } from "./ink";
 const QUIET = 250;
 const SAVE_WITHIN = 2000;
 const PATIENCE = 4000;
-// Release the notebook subscription even if an OS file operation never returns.
 const CLOSE_WITHIN = 1000;
 const SILENCES_BEFORE_UNSAVED = 2;
 const MOST_IN_FLIGHT = 8;
@@ -128,7 +127,6 @@ function sameStrings(one: readonly string[], other: readonly string[]): boolean 
 
 const utf8 = new TextEncoder();
 
-// JSON can expand one UTF-16 unit to six bytes. Only measure edits near the frame limit.
 function oversizedFrame(edit: Edit): { json: string; bytes: number } | undefined {
   const { change } = edit;
   if (
@@ -258,7 +256,6 @@ export class Book {
   private thisWeek = "";
   private asking: ReturnType<typeof setInterval> | undefined;
   private openToday = "";
-  /** Set while a page list waits for the person to stop typing a name. */
   private listing: PendingSave | undefined;
 
   private readonly post: (message: ToNotes) => void;
@@ -269,8 +266,6 @@ export class Book {
     this.hooks = hooks;
   }
 
-  // What the view loaded before stays in use until the notebook answers: an edit names the revision that it
-  // changed, so the notebook merges it with what changed since.
   open(today: string): void {
     clearTimeout(this.closing);
     this.closing = undefined;
@@ -326,7 +321,6 @@ export class Book {
     }
     this.sendList();
     for (const leaf of this.drafts.keys()) this.flush(leaf, true, true);
-    // Cancel reads. Writes already handed to the notebook can still succeed.
     this.requestedLeaves.clear();
     this.requestedFiles.clear();
     for (const [leaf, waiters] of this.pendingLeafLoads) {
@@ -349,7 +343,6 @@ export class Book {
     this.post({ type: "close", view: this.view });
   }
 
-  // Preparing a file, storing its bytes and adding its link form one operation.
   async transfer(work: Promise<void>): Promise<void> {
     this.transfers++;
     try {
@@ -821,7 +814,6 @@ export class Book {
     return true;
   }
 
-  // The list goes before the view takes a newer one, so that it names the list that it changed.
   private sendList(): void {
     if (this.listing === undefined) return;
     clearTimeout(this.listing.timer);
@@ -905,7 +897,6 @@ export class Book {
         break;
       }
       case "week":
-        // The answer to `open` drops the weeks requested before, so only an answer that the view waits for counts.
         if (!this.ready || this.weeks.get(message.monday) !== false) break;
         this.weeks.set(message.monday, true);
         for (const leaf of message.deferred) this.deferred.add(leaf);
@@ -1019,12 +1010,10 @@ export class Book {
       }
       case "pages": {
         if (message.rev <= this.pagesRev) break;
-        // A list of this view that still waits is the newer one, and the answer to it brings both together.
         const waits = this.listing !== undefined;
         this.sendList();
         this.pagesRev = message.rev;
         const incomingCats = message.categories ?? this.categories;
-        // The notebook tells this view of its own change too, which it shows already.
         if (
           waits ||
           (samePages(message.pages, this.pages) && sameStrings(incomingCats, this.categories))

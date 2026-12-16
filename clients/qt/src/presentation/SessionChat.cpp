@@ -217,7 +217,6 @@ QList<Row> rows(const QList<QJsonObject>& items, bool lastTurnRuns)
     const auto fold = [&](bool ended, const QJsonObject* closing = nullptr, const TurnClose& close = {}) {
         if (turn.isEmpty() && !(closing && close.says()))
             return;
-        // A command may follow public prose. Keep those reply boundaries on replay.
         auto lastReply = turn.size() - 1;
         if (ended) {
             while (lastReply >= 0 && !answers(turn.at(lastReply)))
@@ -946,7 +945,6 @@ bool SessionChat::sendAnswer(const QString& ask, const QVariantMap& answer)
 
 void SessionChat::reconcileReplies(bool snapshot)
 {
-    // Dispatch alone cannot confirm a reply. Reopen only the exact questions still on the host.
     const auto stale = [this](const auto& it) {
         return it.value().destination != m_chat->destination || !m_chat->asks.contains(it.value().question);
     };
@@ -1308,7 +1306,6 @@ bool SessionChat::grows(const QJsonArray& changes) const
         const auto kind = text(change, "change");
         if (kind != QStringLiteral("text") && kind != QStringLiteral("toolText"))
             return false;
-        // A plan or thought can start empty. Its first words create a row.
         if (!m_needsShape && !m_written.contains(text(change, "id")))
             return false;
     }
@@ -1606,8 +1603,6 @@ QVariantMap SessionChat::shapedFacts() const
 
 void SessionChat::shape()
 {
-    // The reading position survives releasing idle history. Item IDs can
-    // repeat after a restart and only identify a row in one conversation.
     if (m_readingDestination != m_chat->destination) {
         m_readingDestination = m_chat->destination;
         m_reading.clear();

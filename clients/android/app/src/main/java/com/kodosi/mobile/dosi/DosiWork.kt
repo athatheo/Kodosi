@@ -580,7 +580,6 @@ internal fun DosiWork(
                     }
                 }
 
-                // Decisions well
                 if (decisionsOpen && decisions.isNotEmpty()) {
                     Column(
                         Modifier.fillMaxWidth()

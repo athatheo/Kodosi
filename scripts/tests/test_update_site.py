@@ -254,7 +254,6 @@ class UpdateSiteTest(unittest.TestCase):
             sums = root / "release/SHA256SUMS"
             signature = sums.with_suffix(".asc")
             published = (sums.read_bytes(), signature.read_bytes())
-            # The real apt keyring trusts the release key, not our otherwise valid disposable signer.
             real_apt_script = Path(GNUPG["GNUPGHOME"]) / "real-apt-checkout" / SCRIPT.relative_to(ROOT)
             result = generate(root, VERSION, windows_version=VERSION, site="rejected", script=real_apt_script)
             self.assertNotEqual(result.returncode, 0)

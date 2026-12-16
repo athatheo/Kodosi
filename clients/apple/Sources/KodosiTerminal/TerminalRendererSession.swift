@@ -42,7 +42,6 @@ private final class TerminalSurfaceGenerationCell: Sendable {
 final class TerminalAccessibilityUpdateRelay: Sendable {
     typealias Handler = @MainActor @Sendable () -> Bool
 
-    /// A read holds the main thread and the terminal's lock, so the relay reads only for VoiceOver.
     static let screenReaderRuns = Atomic<Bool>(false)
 
     private struct State {

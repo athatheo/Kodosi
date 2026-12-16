@@ -227,7 +227,6 @@ void FreedesktopNotificationDriver::onNotificationClosed(
     const uint id,
     const uint reason)
 {
-    // An expired notification can stay in the notification center, where clicks and withdraw() still reach it.
     constexpr uint expired = 1;
     if (reason == expired)
         return;

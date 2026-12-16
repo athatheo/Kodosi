@@ -1362,8 +1362,6 @@ export class Sheet {
     if (!added.length) return;
     const nextPages = [...added.map((a) => a.entry), ...this.book.pages];
     if (!this.book.list(nextPages)) return;
-    // Publish all the bodies in the same turn as their titles. A background
-    // transition while waiting for the first receipt must not leave blank pages.
     const selected = this.activeLeaf;
     const results = await Promise.all(
       added.map(({ entry, body }) => this.book.saveAndWait(`page:${entry.id}`, body, {}, {})),

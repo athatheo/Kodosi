@@ -44,7 +44,6 @@ async fn unpack(
             shard = shards.recv() => {
                 let Some(shard) = shard else { return };
                 if shard.first() == Some(&media::SOUND) {
-                    // Never let a stopped audio consumer hold video reports.
                     if let Some(packet) = media::take_sound(flow, &shard)
                         && frames.max_capacity() - frames.capacity() < stream::sound::MAX_QUEUED
                     {

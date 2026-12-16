@@ -506,7 +506,6 @@
         }
     }
 
-    /// VoiceOver is the one reader that waits for a change of the text; the others ask for it.
     @MainActor
     enum ScreenReader {
         private static var watch: NSKeyValueObservation?

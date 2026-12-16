@@ -400,8 +400,6 @@ class DosiStore(private val commands: CommandSink, private val scope: CoroutineS
         return true
     }
 
-    // Token updates go straight to their row. Before publishing a structural
-    // change, bring the other rows up to date so corrections can shorten text.
     private fun List<DosiItem>.current(extra: Int): ArrayList<DosiItem> {
         val result = ArrayList<DosiItem>(size + extra)
         if (growing.values.any { it.latest != null }) return mapTo(result) { growing[it.id]?.latest ?: it }

@@ -17,8 +17,6 @@ packages:
     path: ../apple
   KodosiDesktopCore:
     path: .
-  KodosiListen:
-    path: Listen
   Sparkle:
     url: https://github.com/sparkle-project/Sparkle
     exactVersion: 2.11.0
@@ -81,6 +79,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.kodosi.desktop
         PRODUCT_NAME: Kodosi
+        ENABLE_ADDITIONAL_CODESIGN_INPUT_TRACKING_FOR_SCRIPT_OUTPUTS: YES
         PRODUCT_MODULE_NAME: KodosiDesktop
         INFOPLIST_FILE: Config/Info.plist
         CODE_SIGN_ENTITLEMENTS: Config/KodosiDesktop.entitlements
@@ -115,7 +114,6 @@ targets:
         product: KodosiKit
       - package: KodosiApple
         product: KodosiBridge
-      - package: KodosiListen
       - package: Sparkle
     preBuildScripts:
       - name: Enforce Build Variant
@@ -125,18 +123,35 @@ targets:
     postBuildScripts:
       - name: Install Notices
         basedOnDependencyAnalysis: false
+        outputFiles:
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Fonts
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/GhosttyNativeNotices
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/LobeHub-Icons-MIT.txt
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Primer-Octicons-MIT.txt
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Provider-Icons.txt
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/FluidAudio.txt
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Sparkle.txt
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Speech-Models.txt
         script: |
           python3 "$PROJECT_DIR/../apple/scripts/install-notices.py" "$PLATFORM_NAME" "$CONFIGURATION" "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
       - name: Install agent-browser
         basedOnDependencyAnalysis: false
+        outputFiles:
+          - $(TARGET_BUILD_DIR)/$(EXECUTABLE_FOLDER_PATH)/agent-browser
         script: |
           "$PROJECT_DIR/scripts/build/install-agent-browser.sh" "$CONFIGURATION" "$TARGET_BUILD_DIR/$EXECUTABLE_FOLDER_PATH" "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
       - name: Install views
         basedOnDependencyAnalysis: false
+        outputFiles:
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/DocumentViews
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/NotesViews
         script: |
-          "$PROJECT_DIR/scripts/build/install-views.sh" "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
+          "$PROJECT_DIR/../apple/scripts/install-views.sh"
       - name: Install Kodosi Screen and desktop control
         basedOnDependencyAnalysis: false
+        outputFiles:
+          - $(TARGET_BUILD_DIR)/$(CONTENTS_FOLDER_PATH)/Helpers/kodosi-screen
+          - $(TARGET_BUILD_DIR)/$(CONTENTS_FOLDER_PATH)/Helpers/kodosi-desktop
         script: |
           "$PROJECT_DIR/scripts/build/install-screen-helper.sh" "$CONFIGURATION" "$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH" "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
 

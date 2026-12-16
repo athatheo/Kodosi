@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { type CellUpdate, cellPatch } from "./cells";
-import { touches } from "./change";
+import { SheetFitting, touches } from "./change";
 
 test("a local edit only masks matching fields of an incoming range", () => {
   const cell = { row: 0, column: 1 };
@@ -41,5 +41,26 @@ test("whole column updates visit allocated cells and leave other columns alone",
   expect(cellPatch(change, [], data, "bold")).toEqual({
     0: { 1: { s: "bold" } },
     10000: { 2: { s: "bold" } },
+  });
+});
+
+test("an unsent edit keeps the old formatting when a workbook reuses a style number", () => {
+  const previous = [{ font: "Calibri" }, { italic: true }, { bold: true }];
+  const fitting = new SheetFitting(["s"], previous, [{ font: "Calibri" }, { underline: true }]);
+  const cells = [
+    { row: 0, column: 0, style: 0 },
+    { row: 1, column: 0, value: "draft", style: 1 },
+    { row: 2, column: 0, style: 2 },
+    { row: 3, column: 0, style: null },
+  ];
+  expect(fitting.fit({ kind: "cells", sheet: "s", cells })).toEqual({
+    kind: "cells",
+    sheet: "s",
+    cells: [
+      { row: 0, column: 0, style: 0 },
+      { row: 1, column: 0, value: "draft", look: { italic: true } },
+      { row: 2, column: 0, look: { bold: true } },
+      { row: 3, column: 0, style: null },
+    ],
   });
 });

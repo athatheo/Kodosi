@@ -11,8 +11,6 @@ PackageUpdate::PackageUpdate(const QString& executable, QObject* parent)
     : QObject(parent)
     , m_executable(executable)
 {
-    // Atomic replacement removes the watch on the old inode. Watch the
-    // containing directory too, including the gap between remove and install.
     m_watch.addPath(QFileInfo(executable).absolutePath());
     m_settle.setSingleShot(true);
     m_settle.setInterval(1000);

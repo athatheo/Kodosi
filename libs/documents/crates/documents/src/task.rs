@@ -56,7 +56,6 @@ fn hash_of(bytes: &[u8]) -> Hash {
     Sha256::digest(bytes).into()
 }
 
-/// The epoch keeps 48 bits so JavaScript views hold it without losing precision.
 fn new_epoch() -> io::Result<u64> {
     Ok(getrandom::u64()? >> 16)
 }
@@ -124,7 +123,6 @@ fn open_or_restore(
         } = found;
         let known = saved_hash.unwrap_or_else(|| hash_of(&original));
         let journaled = (hash_of(disk) != known).then(|| original.clone());
-        // Starting over would discard the only copy of uncommitted edits.
         let document = format
             .restore(original, restored, &records)
             .map_err(|problem| {
@@ -187,8 +185,6 @@ impl Task {
         let mut watch = Watch::start(&self.path).await;
         let mut work = self.inspect(&mut watch).await;
         loop {
-            // Only the wait belongs on the async executor. One worker owns
-            // this document for a batch, including parsing, sync and replies.
             if let Some(current) = work {
                 let processed = tokio::task::spawn_blocking(move || {
                     match self.process(current) {
@@ -486,8 +482,6 @@ impl Task {
     fn start_new_journal(&mut self) -> io::Result<()> {
         let epoch = new_epoch()?;
         let seqs = self.document.seqs();
-        // The bytes are durable. Protect the matching client sequences too
-        // before closing the old log and removing its directory on Windows.
         self.memory.keep(
             &self.path,
             memory::remembered(&self.remembered, seqs.clone()),
@@ -508,8 +502,6 @@ impl Task {
         Ok(())
     }
 
-    // Transient outside writes can be retried. A journal failure must stop
-    // this writer before it reports the imported changes to anyone.
     fn refresh(&mut self) -> io::Result<Option<Stamp>> {
         let refused = self
             .refused
@@ -538,7 +530,6 @@ impl Task {
                 self.refused = Some((stamp, self.document.rev(), digest));
                 return Ok(None);
             }
-            // A first edit from another program must journal the old base.
             self.run_effects(effects)?;
             self.disk = file;
         }

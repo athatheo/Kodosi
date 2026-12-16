@@ -71,12 +71,11 @@ Each person chooses whether to hear the active browser tab on their device. Ever
 playback controls. Switching tabs mutes the browser on each device.
 Documents on the canvas are live, so people and agents can edit the same file simultaneously.
 If the edit history cannot be recovered, Kodosi keeps it intact and opens the saved file read-only.
-A computer can also show its screen on the canvas of its sessions, where its owner watches and
-controls it from their other devices. Only the person at the computer turns this on, except on a
-Linux account with no display, where the owner's devices start the account's desktop on a virtual
-screen that nobody sits at. Only the owner's devices ever see the screen, even in a session shared
-with friends. A computer that does not let Kodosi control it never passes for a plain video: every
-device says so beside the picture, with where the person at the computer allows control.
+
+Only the owner's devices can view and control a computer's screen, even in a shared session.
+Someone at the computer must enable screen sharing. On a headless Linux account the owner's
+devices can start a virtual desktop. If input is unavailable, the viewer explains where the
+person at the computer can allow control.
 
 ### Native apps
 
@@ -170,16 +169,25 @@ canvas. The Mac turns speech into text without keeping the audio. When you stop,
 agent can write notes from the transcript.
 
 ### Mobile access
-The iOS and Android apps let you watch, answer, and control sessions running on your computers,
-as well as participate in projects while away from your desk.
+On iOS and Android you can start sessions on your computers, control your own or shared
+sessions and join projects. Starting an agent in an existing idle session and browsing
+provider conversation history require a desktop app.
+
+In the shared browser and on [your computer's screen](GETTING_STARTED.md#a-computers-screen),
+use one finger to tap, drag or scroll. Pinch to zoom and use two fingers to move the view.
+Zoom affects only your device. Both views temporarily reduce picture quality while the device
+runs hot.
+
+With **Trackpad** on, slide to move the pointer, tap to click, hold and move to drag or tap
+with two fingers to right-click. Two fingers scroll at the pointer even when zoomed in. On
+the desktop, moving the pointer towards an edge brings more of the desktop into view.
 
 ### Sleep and wake
-A computer doesn't go to sleep by itself while an agent works on it or while Kodosi installs or
-updates an agent there, but an agent that waits for you doesn't keep it awake. From any of your
-devices you can set a computer to stay awake always, or never, put it to sleep and wake it again.
-Kodosi says for each computer whether it can wake it, in plain can or cannot words. It gives no
-setup steps for systems that it cannot see into: the one hint is to turn on Wake-on-LAN. Before it
-puts a computer to sleep, it says when it cannot wake it.
+By default, a computer stays awake while an agent works or Kodosi installs or updates it.
+An agent waiting for you lets the computer sleep. You can override this setting, put a
+computer to sleep or wake it from any device. Kodosi shows whether it can wake each computer
+and warns you before putting one to sleep if it cannot. The only setup hint is to turn on
+Wake-on-LAN.
 
 ## Design decisions
 
@@ -294,8 +302,7 @@ Simplified Chinese. The `kodosi` CLI, logs, and internal error details stay in E
 
 - The macOS, Linux, and Windows desktop apps run sessions on the computer's local host, join
   projects, and bundle the `kodosi` CLI.
-- The iOS (iPhone and iPad) and Android apps don't host sessions; they watch, answer, and control
-  sessions running on your computers.
+- The [mobile apps](#mobile-access) connect to hosts and never run sessions locally.
 - Desktop apps download updates in the background and restart to install them only while nobody
   uses Kodosi, no agent is busy, no session runs another program, and no desktop runs on a virtual
   screen, so an update never ends someone's work. One setting turns this off for people who want to

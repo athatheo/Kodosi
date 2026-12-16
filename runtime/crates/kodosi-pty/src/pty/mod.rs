@@ -19,7 +19,6 @@ const REST_OF_WRITE: Duration = Duration::from_millis(4);
 #[cfg(not(target_os = "macos"))]
 impl PtyReader {
     pub async fn read_rest(&mut self, buf: &mut [u8], mut filled: usize) -> usize {
-        // A full Linux line buffer can have another piece on its way.
         const PIECE: usize = 4095;
         const NEXT_PIECE: Duration = Duration::from_millis(1);
         if cfg!(windows) || filled < PIECE || filled >= buf.len() {

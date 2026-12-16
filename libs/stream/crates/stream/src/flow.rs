@@ -5,10 +5,9 @@ use std::{
 
 use bytes::Bytes;
 
-use crate::{Codec, Encoded, FrameKind, viewer::Frame};
+use crate::{Codec, Encoded, EncoderCommand, FrameKind, viewer::Frame};
 
 const WAITING_MOST: usize = 2 * 1024 * 1024;
-// Normally drained every 100 ms. A blocked encoder only needs recent references.
 const MOST_READY_MARKS: usize = 64;
 const WAITING_DRAINED: usize = 256 * 1024;
 const LATE: Duration = Duration::from_millis(250);
@@ -132,9 +131,6 @@ impl Seat {
         if full {
             return true;
         }
-        // Without a first acknowledgement there is no measured round trip.
-        // Allow a distant viewer time to acknowledge the first picture,
-        // then stop filling the link at the initial rate.
         if !self.local
             && self.transported.is_none()
             && self.taken == 0
@@ -153,8 +149,6 @@ impl Seat {
         self.waiting <= WAITING_DRAINED && queued < QUEUED_MOST && !self.late(now)
     }
 
-    // A cached key can reach a late joiner after its mark has been
-    // committed. An anchor would supersede that decoder's only reference.
     fn can_recover(&self) -> bool {
         matches!(self.holds, Holds::Stream | Holds::Gap)
             && !self.sent.iter().any(|sent| sent.kind == FrameKind::Key)
@@ -191,8 +185,6 @@ impl Seat {
         }
         self.holds = Holds::Stream;
         self.anchor_after = None;
-        // Only outstanding frames can delay this one. A keyframe may have
-        // finished much sooner than its estimated time on the wire.
         let start = if let Some(last) = self.sent.back() {
             last.due.max(now)
         } else {
@@ -258,8 +250,6 @@ impl Seat {
         if steers {
             self.queue = Some(lateness);
         }
-        // A small update on an otherwise idle link can tell us about
-        // delay, but its delivery rate says little about capacity.
         if lateness > QUEUE_LIMIT
             && (!self.sent.is_empty() || sent.due.duration_since(sent.at) >= QUEUE_LIMIT)
         {
@@ -285,8 +275,6 @@ impl Seat {
 
     fn carried(&mut self, pipe_full: bool, now: Instant) -> Option<u64> {
         self.forget_carried(now);
-        // Only apply the measured ceiling while there is still a backlog.
-        // A short stall can clear entirely between steering passes.
         if self.holds == Holds::Stream
             && !pipe_full
             && self
@@ -463,8 +451,6 @@ impl Flow {
         }
     }
 
-    // A new decoder can start with the exact picture everyone is still
-    // watching. Never replay a chain of changes, or keep earlier captures.
     pub fn start(
         &mut self,
         now: Instant,
@@ -513,9 +499,6 @@ impl Flow {
     ) -> Option<Ask> {
         if let Some(tile) = picture.detail.as_ref().filter(|update| update.is_tile()) {
             for (viewer, seat) in &self.seats {
-                // A slow initial keyframe can still be in transit when a
-                // static page finishes painting. Pace these tiles per viewer
-                // rather than permanently losing the rest of the page.
                 if seat.holds == Holds::Stream {
                     send(viewer, picture.codec, tile.bytes().clone());
                 }
@@ -578,8 +561,6 @@ impl Flow {
             let waiting = queued(viewer);
             let behind = seat.behind(waiting, now);
             let takes = match kind {
-                // A full pipe must not keep the reference for everyone
-                // else waiting on a picture it cannot deliver yet.
                 FrameKind::Key => !seat.full(waiting),
                 FrameKind::Anchor => seat.can_recover() && !behind,
                 FrameKind::Delta => seat.holds == Holds::Stream && !behind,
@@ -589,12 +570,8 @@ impl Flow {
                 delivery.to.push(viewer.clone());
             } else {
                 if seat.holds == Holds::Stream {
-                    // Remember a full pipe even if it drains before the next rate decision.
                     seat.pipe_full |= waiting >= QUEUED_MOST;
                     seat.fall(now);
-                    // When the pipe fills again right after a repair, another
-                    // anchor can cost everyone a keyframe. Back off for at most
-                    // one refresh interval while others are still moving.
                     if seat.holds == Holds::Gap {
                         seat.anchor_after =
                             seat.key_after.map(|after| after.min(now + KEYFRAME_FLOOR));
@@ -653,8 +630,6 @@ impl Flow {
             .find(|sent| sent.puts_in_step(key))
             .map(|sent| sent.id);
         seat.missed(key, in_step.is_some(), now);
-        // A missing delta needs a prompt repair. If the repair itself was
-        // lost, give a struggling observer time before refreshing everyone.
         if in_step.is_none()
             && seat.holds == Holds::Gap
             && let Some(repair) = missed
@@ -684,15 +659,10 @@ impl Flow {
         self.ask(now, queued)
     }
 
-    // A local controller can switch from a native layer to encoded video.
-    // In either case only remote viewers have a network to pace.
     fn remote_controller<'a>(&self, control: Option<&'a str>) -> Option<&'a str> {
         control.filter(|viewer| self.seats.get(*viewer).is_some_and(|seat| !seat.local))
     }
 
-    // Waiting for the next steering pass after a bandwidth drop can queue
-    // seconds of video. Apply a cut as soon as one link determines the rate.
-    // Increases and shared estimates stay on the normal schedule.
     pub fn rate(
         &mut self,
         viewer: &str,
@@ -735,8 +705,6 @@ impl Flow {
         if elapsed < LOST_KEY_RETRY || matches!(state, Keyframe::Requested) {
             return false;
         }
-        // Replace one lost datagram refresh early only when every other
-        // decoder got its reference and has room for another full picture.
         let mut lost = false;
         for (viewer, seat) in &self.seats {
             match seat.holds {
@@ -757,8 +725,6 @@ impl Flow {
 
     pub fn ask(&mut self, now: Instant, queued: impl Fn(&str) -> usize) -> Option<Ask> {
         let anchors = self.anchors;
-        // After motion stops, let a lagging observer see the final picture
-        // once without spending the rest of its backoff on a stale screen.
         let settled = self.catch_up_at.is_some_and(|at| now >= at);
         let costs_others = !settled && self.seats.values().any(|seat| seat.holds == Holds::Stream);
         let wants_key = self.keyframe_due(now, &queued)
@@ -770,8 +736,6 @@ impl Flow {
             self.keyframe_asked(now);
             return Some(Ask::Keyframe);
         }
-        // A new viewer can wait for a full keyframe while an existing
-        // decoder catches up from a reference it already holds.
         let wants_anchor = anchors
             && self.seats.iter().any(|(viewer, seat)| {
                 seat.holds == Holds::Gap
@@ -807,8 +771,6 @@ impl Flow {
         self.settle();
     }
 
-    // No command left the host. Recheck the current viewers and picture on
-    // the next pass instead of resending a repair for a retired capture.
     pub fn unsent(&mut self, ask: Ask) {
         match ask {
             Ask::Keyframe => self.keyframe = None,
@@ -818,6 +780,13 @@ impl Flow {
 
     pub fn has_held(&self) -> bool {
         !self.held.is_empty()
+    }
+
+    pub fn repair(&mut self, ask: Ask) -> EncoderCommand {
+        match ask {
+            Ask::Keyframe => EncoderCommand::Keyframe,
+            Ask::Recover => EncoderCommand::Recover(self.held()),
+        }
     }
 
     pub fn held(&mut self) -> Vec<u64> {
@@ -890,8 +859,6 @@ impl Flow {
         if self.is_empty() {
             return None;
         }
-        // The person sending input should not wait out an observer's
-        // backoff. The shared keyframe limit still applies.
         if let Some(seat) = control.and_then(|viewer| self.seats.get_mut(viewer)) {
             seat.key_after = None;
             seat.anchor_after = None;
@@ -950,7 +917,6 @@ impl Flow {
         self.set_bitrate(bitrate, now)
     }
 
-    /// Map a link estimate to the range used by the video encoder.
     pub fn encoder_bitrate(bitrate: u64) -> u32 {
         u32::try_from(bitrate)
             .unwrap_or(u32::MAX)
@@ -1151,7 +1117,6 @@ mod tests {
         assert_eq!(flow.ask(retry, none), Some(Ask::Keyframe));
         assert_eq!(flow.ask(after(retry, 350), none), None);
 
-        // Losing that retry as well must not start a keyframe loop.
         let sent = after(retry, 370);
         send(&mut flow, 4, FrameKind::Key, sent);
         flow.lost("viewer", 4, after(sent, 270));
@@ -1350,7 +1315,6 @@ mod tests {
         flow.ack("observer", 3, repair);
         flow.ack("controller", 3, repair);
 
-        // Its pipe filled again immediately after accepting the repair.
         flow.frame(4, FrameKind::Delta, None, 100, after(start, 60), full);
         (flow, first + ANCHOR_FLOOR)
     }
@@ -1857,8 +1821,6 @@ mod tests {
     fn a_delivered_keyframe_cannot_hide_the_next_slowdown() {
         let now = Instant::now();
         let mut flow = flow_with(&["phone"], now);
-        // At the initial target this keyframe would occupy the link for a
-        // second. Its actual acknowledgement clears that estimate.
         flow.frame(1, FrameKind::Key, None, 1_000_000, now, none);
         flow.ack("phone", 1, after(now, 100));
         send(&mut flow, 2, FrameKind::Delta, after(now, 110));
@@ -1882,8 +1844,6 @@ mod tests {
                 send(&mut flow, 2, FrameKind::Delta, after(now, 50));
             }
             flow.ack("phone", 1, after(now, 200));
-            // The same late frame warrants a normal cut once drained.
-            // With a backlog, follow measured delivery (2.4 Mbit/s) at 85%.
             let rate = if pending { 2_040_000 } else { 6_400_000 };
             assert_eq!(flow.steer(Some("phone"), after(now, 210)), Some(rate));
         }
@@ -1901,8 +1861,6 @@ mod tests {
         flow.frame(3, FrameKind::Delta, None, 60_000, after(now, 200), none);
         flow.ack("phone", 3, after(now, 420));
         send(&mut flow, 4, FrameKind::Delta, after(now, 430));
-        // The last update is still inside the measured 80 ms round trip.
-        // Respond to the earlier queue spike without treating it as ongoing.
         assert_eq!(
             flow.steer(Some("phone"), after(now, 490)),
             Some(FIRST_BITRATE / 5 * 4)
@@ -1920,8 +1878,6 @@ mod tests {
 
         send(&mut flow, 3, FrameKind::Delta, after(now, 1000));
         flow.ack("phone", 3, after(now, 1100));
-        // Keep the delay response, without equating 100 bytes in 100 ms
-        // with a link that can only deliver 8 kbit/s.
         assert_eq!(
             flow.steer(Some("phone"), after(now, 1100)),
             Some(FIRST_BITRATE / 5 * 4)

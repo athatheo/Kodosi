@@ -78,12 +78,9 @@ pub(super) fn serve(
         session.hello(token).await;
         session.run(hearing).await;
     });
-    // A thread blocked reading the host's link would otherwise keep the helper from exiting.
     runtime.shutdown_timeout(Duration::ZERO);
 }
 
-// A listing can take longer than a refresh interval. Keep at most one native
-// request outstanding and retire its result across a lock or permission change.
 #[derive(Default, PartialEq, Eq)]
 enum Listing {
     #[default]
@@ -218,9 +215,7 @@ impl Session {
                 region,
                 width,
                 height,
-                format,
-                bitrate,
-                pace,
+                settings,
                 ..
             } => {
                 let wanted = Wanted {
@@ -228,25 +223,18 @@ impl Session {
                     region,
                     width,
                     height,
-                    detail: format.detail,
-                };
-                let settings = Settings {
-                    format,
-                    bitrate,
-                    pace,
+                    detail: settings.format.detail,
                 };
                 if let Err(problem) = self.capture(generation, wanted, settings).await {
                     self.fail(generation, problem).await;
                 }
             }
             ToHelper::Stop => self.stop().await,
-            ToHelper::Keyframe => self.with_frames(|f| f.lock().encoder.want_key()),
-            ToHelper::Recover { marks } => self.with_frames(|f| f.lock().encoder.recover(&marks)),
-            ToHelper::Held { marks } => self.with_frames(|f| f.lock().encoder.held(&marks)),
-            ToHelper::Bitrate { bitrate } => {
-                self.with_frames(|f| f.configure(|s| s.bitrate = bitrate))
+            ToHelper::Encoder { command } => {
+                if let Some(frames) = self.active().map(|capture| &capture.frames) {
+                    frames.lock().encoder.command(&command);
+                }
             }
-            ToHelper::Pace { pace } => self.with_frames(|f| f.configure(|s| s.pace = pace)),
             ToHelper::Input { input } => {
                 if self.bound.is_none() {
                     self.play(&input).await;
@@ -300,7 +288,6 @@ impl Session {
                 }
             }
             ToHelper::Clipboard { text } => {
-                // A paste may follow the watch request before the first frame.
                 if self.bound.is_none() && self.watched && self.away.is_none() && self.access.screen
                 {
                     self.clipboard.put(&text);
@@ -343,7 +330,7 @@ impl Session {
             .as_ref()
             .ok_or("Kodosi Screen has not listed the screens yet")?;
         if let Some(capture) = &self.capture {
-            capture.frames.configure(|current| *current = settings);
+            capture.frames.lock().encoder.configure(settings);
             return capture.update(content, wanted).await;
         }
         self.clipboard.settle();
@@ -460,12 +447,6 @@ impl Session {
             .filter(|_| self.away.is_none() && self.access.screen)
     }
 
-    fn with_frames(&self, work: impl FnOnce(&Frames)) {
-        if let Some(capture) = self.active() {
-            work(&capture.frames);
-        }
-    }
-
     fn copies(&mut self) {
         let Some(generation) = self.active().map(|capture| capture.frames.generation) else {
             return;
@@ -578,7 +559,6 @@ impl Session {
         let Some(content) = content else {
             return;
         };
-        // A lock notification can still be queued behind the reply.
         if let Some(away) = power::session_away() {
             self.slept = false;
             self.set_away(Some(away)).await;
@@ -588,9 +568,6 @@ impl Session {
             self.check_access().await;
             return;
         }
-        // Preserve the order on wake. The host resumes capture as soon as it
-        // hears that the desktop is available, so install its fresh sources first.
-        // A display can move without changing its dimensions or the published list.
         if let Some(capture) = self.active() {
             capture.refresh_origin(&content);
         }

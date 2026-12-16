@@ -8,7 +8,6 @@ class QWindow;
 
 namespace kodosi {
 
-// Created before the window restores its saved geometry.
 class WindowFrame final : public QObject, public QAbstractNativeEventFilter {
     Q_OBJECT
 

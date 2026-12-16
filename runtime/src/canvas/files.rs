@@ -308,7 +308,6 @@ impl Files {
             .is_some_and(|snapshot| snapshot.key == key && snapshot.revision == revision);
         if item.listed.revision == revision && !fresh {
             let (bytes, digest, seen) = load(item.path.clone(), item.listed.name.clone()).await?;
-            // Another reader can evict our snapshot before the metadata poll sees an edit.
             if item
                 .digest
                 .as_ref()
@@ -429,8 +428,6 @@ async fn load(path: PathBuf, name: String) -> Result<(Bytes, String, Seen), Text
         };
         let file = std::fs::File::open(&path)
             .map_err(|_| text!("{name} could not be read.", name = &name))?;
-        // Sample the open handle before reading. A new file installed at
-        // the same path during this read still needs the next metadata poll.
         let seen = file
             .metadata()
             .map_err(|_| text!("{name} could not be read.", name = &name))?;

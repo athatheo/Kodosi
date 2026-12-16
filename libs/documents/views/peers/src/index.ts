@@ -26,7 +26,7 @@ function placeOf(body: unknown): Place | null {
   return { from: place.from, to: place.to };
 }
 
-export function shownPlace(state: EditorState, place: Place): Place {
+function shownPlace(state: EditorState, place: Place): Place {
   let { from, to } = place;
   for (const step of sendableSteps(state)?.steps ?? []) {
     const map = step.getMap();
@@ -67,8 +67,6 @@ function peerMarks(doc: ProseNode, shown: readonly Shown[]): DecorationSet {
     if (to > from) {
       decorations.push(Decoration.inline(from, to, { style: `background:${color}33` }));
     }
-    // A node already attached to a view forces a redraw. Let ProseMirror
-    // keep the existing widget until its label or color actually changes.
     decorations.push(
       Decoration.widget(to, () => caretFor(peer.name, color), {
         side: 1,

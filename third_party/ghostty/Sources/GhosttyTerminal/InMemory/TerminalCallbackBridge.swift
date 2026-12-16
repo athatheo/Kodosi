@@ -21,9 +21,8 @@ final class TerminalCallbackBridge {
     var onSelectionChanged: (() -> Void)?
     var onMouseShapeChange: ((ghostty_action_mouse_shape_e) -> Void)?
     var onMouseVisibilityChange: ((Bool) -> Void)?
-    var surfaceConfig: ghostty_config_t?
+    var surfaceConfig: GhosttyConfig?
     var hoverLink: String?
-    var managedConfigURL: URL?
     private var droppedPaste: DroppedPaste?
 
     private enum DroppedPaste {
@@ -35,7 +34,6 @@ final class TerminalCallbackBridge {
         self.delegate = delegate
     }
 
-    /// Returns false when Ghostty's paste protection found the dropped text unsafe and it was declined.
     func pasteDropped(_ paste: () -> Void) -> Bool {
         droppedPaste = .pasting
         defer { droppedPaste = nil }
@@ -47,17 +45,6 @@ final class TerminalCallbackBridge {
         guard droppedPaste != nil else { return false }
         droppedPaste = .declined
         return true
-    }
-
-    func clearSurfaceConfig() {
-        if let surfaceConfig {
-            ghostty_config_free(surfaceConfig)
-            self.surfaceConfig = nil
-        }
-        if let managedConfigURL {
-            try? FileManager.default.removeItem(at: managedConfigURL)
-            self.managedConfigURL = nil
-        }
     }
 
     func pasteFiles(_ files: TerminalFiles) {

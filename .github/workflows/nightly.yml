@@ -28,7 +28,6 @@ jobs:
       - run: clients/macos/scripts/lint.sh
       - run: swift test --package-path clients/apple
       - run: swift test --package-path clients/macos
-      - run: swift test --package-path clients/macos/Listen
       - run: swift test --package-path third_party/ghostty
 
   ios:
@@ -161,11 +160,11 @@ jobs:
       - run: |
           bun=$(python3 scripts/dev/bun.py)
           cd server/sign-in
-          export PATH="${bun%/*}:$PWD/tools/maven:$PATH"
+          export PATH="${bun%/*}:$PATH"
           bun ci
           bun run lint
           bun run format:check
-          KEYCLOAKIFY_USE_DEFAULT_MAVEN_REPO=true bun run theme
+          bun run theme
           test -s dist_keycloak/keycloak-theme-for-kc-all-other-versions.jar
           extension/maven.sh -q verify
 

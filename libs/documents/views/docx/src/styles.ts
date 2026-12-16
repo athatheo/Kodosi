@@ -20,7 +20,7 @@ export interface StyleLook {
   pageBreak?: boolean;
 }
 
-export interface Level extends StyleLook {
+interface Level extends StyleLook {
   format?: string;
   text?: string;
   start?: number;

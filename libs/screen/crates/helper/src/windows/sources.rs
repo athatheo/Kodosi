@@ -167,11 +167,8 @@ pub(super) fn active(target: WindowId) -> bool {
     handle(target).is_some_and(|window| unsafe { GetForegroundWindow() } == window)
 }
 
-/// Puts the window on top of the others. Windows can refuse it the keyboard, because this
-/// program is in the background. The press that follows then gives it the keyboard.
 pub(super) fn raise(target: WindowId) -> Option<()> {
     let window = handle(target)?;
-    // A program that hangs must not hold this one.
     let keep = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS;
     // SAFETY: the OS validates the handle, and these calls take no pointers of ours.
     unsafe {

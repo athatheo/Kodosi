@@ -248,7 +248,6 @@ impl BackendClient {
         project: Uuid,
         result: Result<T>,
     ) -> Result<T> {
-        // A quota refusal is also HTTP 403. It says nothing about access.
         if matches!(
             result,
             Err(Error::Backend {

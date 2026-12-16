@@ -66,8 +66,6 @@ final class VideoChannel<Message: Decodable & Sendable>: Sendable {
         case stale(Bool)
     }
 
-    /// Each connection owns its stream and codec headers. An old callback
-    /// can only publish into the stream that was created for its link.
     private final class Playback: Sendable {
         let link: DocumentLink
         let teller: AsyncStream<Heard>.Continuation
@@ -96,8 +94,6 @@ final class VideoChannel<Message: Decodable & Sendable>: Sendable {
 
     @MainActor
     func start(_ link: DocumentLink, turn: @escaping @Sendable (Message) -> UInt64? = { _ in nil }) async -> AsyncStream<Heard>? {
-        // A replacement view can start watching before the old view's
-        // cancelled task has unwound. Keep one connection per feed.
         while !Task.isCancelled, stopping || state.withLock({ $0.playback != nil }) {
             let id = UUID()
             let (end, release) = AsyncStream<Void>.makeStream()
@@ -132,7 +128,6 @@ final class VideoChannel<Message: Decodable & Sendable>: Sendable {
             },
             message: { [weak self, weak playback] json in
                 guard let playback, let message = try? JSONDecoder().decode(Message.self, from: json) else { return }
-                // Mark the next sample on the receive lane, before it races the main actor.
                 if let turn = turn(message) {
                     self?.state.withLock { state in
                         guard state.playback === playback else { return }
@@ -175,8 +170,6 @@ final class VideoChannel<Message: Decodable & Sendable>: Sendable {
             stopped()
             return
         }
-        // Wait for the last in-flight sample off the main thread. Only hand
-        // the surface to a replacement after the previous decoder is gone.
         stopping = true
         Task.detached(priority: .userInitiated) { [self] in
             playback.samples.withLock { _ in display.stop() }

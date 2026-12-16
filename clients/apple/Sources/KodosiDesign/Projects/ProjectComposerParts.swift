@@ -57,8 +57,6 @@ public struct ProjectMentionCompletion: Equatable {
         return lower ..< upper
     }
 
-    /// Validates a `String.Index` from SwiftUI's `TextSelection` without trapping if the index
-    /// came from an earlier string or mismatched UTF-8/UTF-16 NSString backing.
     static func safeIndex(_ index: String.Index, in text: String) -> String.Index? {
         guard !text.isEmpty else { return index == text.startIndex ? text.startIndex : nil }
         var utf8 = text

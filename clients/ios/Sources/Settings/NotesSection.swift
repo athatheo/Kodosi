@@ -49,7 +49,6 @@ private struct NotesPresentation: ViewModifier {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
     let sheet: Bool
-    /// A sheet that is up stays up when the sign-in comes back and the app gets its bar.
     @State private var up = false
 
     private var notes: MyNotes {

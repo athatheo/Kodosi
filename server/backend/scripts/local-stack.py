@@ -17,7 +17,6 @@ def main() -> int:
     root = BACKEND.parents[1]
     compose = ["docker", "compose", "-f", str(BACKEND / "compose.yaml")]
     with file_lock(shared_root(root) / ".tools/stack.backend.lock") as lock:
-        # Compose records its working directory even on stopped or partially started stacks.
         containers = subprocess.check_output([*compose, "ps", "--all", "--quiet"], text=True).split()
         if containers:
             owners = subprocess.check_output(
@@ -27,7 +26,6 @@ def main() -> int:
             if len(owners) != len(containers):
                 raise SystemExit("Refusing to change the backend: Docker could not identify every container's owner.")
             for owner in owners:
-                # The compose file used to live at the root of the same checkout.
                 if not Path(owner).is_absolute() or Path(owner).resolve() not in (BACKEND, root):
                     raise SystemExit(f"Refusing backend {action}: existing stack belongs to {owner!r}.")
         args = ["up", "--build", "--detach", "--wait"] if action == "up" else ["down"]

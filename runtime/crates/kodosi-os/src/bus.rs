@@ -37,8 +37,6 @@ fn within<T: Send + 'static>(
     limit: Duration,
     work: impl AsyncFnOnce() -> Option<T> + Send + 'static,
 ) -> Option<T> {
-    // A method timeout starts after authentication. Cancel a stalled handshake
-    // on the worker too, even if the caller has already stopped waiting.
     let deadline = tokio::time::Instant::now() + limit;
     let (answer, answered) = mpsc::sync_channel(1);
     thread::Builder::new()

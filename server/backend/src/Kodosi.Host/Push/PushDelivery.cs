@@ -63,7 +63,6 @@ internal sealed partial class PushDelivery(IServiceScopeFactory scopes, SessionA
 
     private async Task<Delivered> DeliverToAsync(PushToken token, List<PushNotice> notices, CancellationToken ct)
     {
-        // Android reconciles the whole list in one message. Apple links each alert to its own session.
         var outcome = Delivered.Refused;
         foreach (var notice in notices)
         {
@@ -82,8 +81,6 @@ internal sealed partial class PushDelivery(IServiceScopeFactory scopes, SessionA
         for (var attempt = 1; ; attempt++)
         {
             var delivery = await services[token.Platform].SendAsync(token, notice, ct);
-            // A provider timeout can follow acceptance. Avoid notifying the
-            // owner twice if another device cancels while this one is sending.
             if (delivery.Outcome != Delivered.Retry || attempt == Attempts)
                 alerts.RecordDelivery(notice, delivery.Outcome, token.Platform == "fcm");
             if (delivery.Outcome == Delivered.Sent && token.Platform == "apns") Got(token.DeviceId, notice);

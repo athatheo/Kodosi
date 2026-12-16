@@ -15,19 +15,35 @@ See [AGENTS.md](../AGENTS.md) for contribution rules and [ARCHITECTURE.md](ARCHI
 
 ## Toolchains
 
-Install Python 3.12+ and only the toolchains you touch (all project-local):
-- **Rust**: [rust-toolchain.toml](../rust-toolchain.toml); `scripts/dev/install-rust-tools.sh` (`--android` adds Android target + `cargo-ndk`) installs tools pinned in [scripts/dev/rust-tools.env](../scripts/dev/rust-tools.env) into `.tools/rust/`. Set `rustc-wrapper = "sccache"` in `~/.cargo/config.toml` (`SCCACHE_ALLOW_INCREMENTAL=1` and `MACOSX_DEPLOYMENT_TARGET` are set in [.cargo/config.toml](../.cargo/config.toml)).
-- **.NET / Bun / Maven**: install the SDK pinned in [server/backend/global.json](../server/backend/global.json) (system-wide, or `dotnet-install.sh --jsonfile server/backend/global.json --install-dir server/backend/.tools/dotnet` and put that folder on `PATH`); `python3 scripts/dev/bun.py` installs the Bun pinned in [.bun-version](../.bun-version) into `.tools/bun/` and prints its path (`documents` tests need it on `PATH`: `export PATH="$(dirname "$(python3 scripts/dev/bun.py)"):$PATH"`); `.tools/maven/`.
-- **Clients**: [macOS](../clients/macos/README.md), [iOS](../clients/ios/README.md), [Android](../clients/android/README.md), [Qt](../clients/qt/README.md). On Windows, run scripts in Git Bash, and install the pinned ConPTY once before Rust tests or `--bin kodosi`: `python3 third_party/conpty/install-conpty.py --arch "$(source scripts/dev/windows-env.sh && kodosi_windows_arch)" --output runtime/target/debug`.
-- **Worktrees**: share installed tools, not Cargo targets. Keep the existing app-specific build directories. Do not copy a live `target/` to seed a new checkout. Preview stale caches with `python3 scripts/dev/prune-caches.py --dry-run`.
-- **Window control**: `python3 scripts/dev/build-desktop-helper.py --prepare` fetches the revision in
-  [CuaDriver.lock](../third_party/CuaDriver.lock) into `libs/desktop/worker/.tools/`, verifies the
-  source lock, applies the reviewed patch to a copy and checks the resulting digest. The worker's
-  Cargo paths use the first 12 characters of the patched SDK digest.
-  No installed Cua command or service is used. Linux also needs `libxi-dev` and `libxtst-dev`.
-  The Mac and Qt builds package the worker and generate its own license inventory for release.
+Start with Python 3.12+ and the tools for the part you change. Run the commands from the
+repository root. Linked worktrees share the main checkout's installed tools. Each builds into its
+own target directories. Check unused caches with `python3 scripts/dev/prune-caches.py --dry-run`.
 
-Override publish-age cooldowns ([.cargo/config.toml](../.cargo/config.toml), `bunfig.toml`, [server/backend/NuGet.Config](../server/backend/NuGet.Config)) for urgent security fixes:
+- **Rust** uses the [toolchain pin](../rust-toolchain.toml) through rustup. Run `scripts/dev/install-rust-tools.sh` for the
+  [pinned checks](../scripts/dev/rust-tools.env) in `.tools/rust/`. Add `--android` for the Android
+  target and `cargo-ndk`. To use an installed sccache, set `RUSTC_WRAPPER=sccache`.
+- **Bun** powers the document, Notes and sign-in views. Put the [pinned version](../.bun-version)
+  on the path with `export PATH="$(dirname "$(python3 scripts/dev/bun.py)"):$PATH"`.
+  Run `bun ci` in the relevant package before its checks. The sign-in JARs also need
+  [Node.js and Docker](../server/sign-in/README.md#local-development).
+- **.NET** uses the [backend SDK pin](../server/backend/global.json). For a local install,
+  run `dotnet-install.sh --jsonfile server/backend/global.json --install-dir server/backend/.tools/dotnet`
+  and add that directory to `PATH`.
+- **Native apps** have their own prerequisites for [macOS](../clients/macos/README.md),
+  [iOS](../clients/ios/README.md), [Android](../clients/android/README.md) and
+  [Qt](../clients/qt/README.md). On Windows, use Git Bash and install ConPTY before Rust tests or
+  building the CLI. Run `python3 third_party/conpty/install-conpty.py --arch "$(source scripts/dev/windows-env.sh && kodosi_windows_arch)" --output runtime/target/debug`.
+- **Window control** uses `python3 scripts/dev/build-desktop-helper.py --prepare` to fetch the
+  [pinned Cua Driver](../third_party/CuaDriver.lock) into `libs/desktop/worker/.tools/`, verify the
+  source, patch a copy and check its digest. The worker's Cargo paths use the first 12 digest
+  characters. The Mac and Qt builds package this worker with its own license inventory.
+  Linux also needs `libxi-dev` and `libxtst-dev`.
+
+For an urgent security fix, review the exact release before overriding the publish delay in
+[Cargo](../.cargo/config.toml), Bun (`bunfig.toml` in each package) or
+[NuGet](../server/backend/NuGet.Config). The [NuGet delay](https://learn.microsoft.com/en-us/nuget/consume-packages/minimum-package-publish-age)
+applies when NuGet selects a version. An explicit version bypasses that filter.
+
 ```sh
 CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow cargo update -p <crate> --precise <version>
 bun add --minimum-release-age=0 <package>@<version>
@@ -36,22 +52,23 @@ dotnet package update <package>@<version> --project server/backend/Kodosi.slnx
 
 ## Commands
 
-[CI](../.github/workflows/ci.yml) selects checks for pull requests, dependency merges, nights and weeks. Use the affected command below, not the whole table. For a test edit, add `--tests` to Rust Clippy or run the relevant test.
+Choose the affected checks from [PR CI](../.github/workflows/ci.yml) and the
+[nightly build](../.github/workflows/nightly.yml). Include `--tests` when running Clippy on test edits.
 
 | Area | Lint / format | Test / build |
 | --- | --- | --- |
 | Runtime (Rust) | `cargo fmt --manifest-path runtime/Cargo.toml --all` · `scripts/ci/check-rust-deps.sh` · `cargo clippy --manifest-path runtime/Cargo.toml --locked --workspace --lib --bins -- -D warnings` | `cargo test --manifest-path runtime/Cargo.toml --locked --workspace --tests` |
 | Runtime viewer | `cargo clippy --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --features kodosi-ffi-c/talk --lib -- -D warnings` | `cargo test --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --features kodosi-ffi-c/talk --tests` |
 | Window control | `cargo fmt --manifest-path libs/desktop/worker/Cargo.toml -p kodosi-desktop` · `cargo clippy --manifest-path libs/desktop/worker/Cargo.toml --locked -p kodosi-desktop --no-deps -- -D warnings` | `cargo test --manifest-path libs/desktop/Cargo.toml --locked --all-features` · `cargo test --manifest-path libs/desktop/worker/Cargo.toml --locked -p kodosi-desktop` · `cargo test --manifest-path libs/screen/Cargo.toml --locked --workspace --tests` |
-| Standalone libs | `cargo fmt --manifest-path libs/<lib>/Cargo.toml --all` | `cargo test --manifest-path libs/<lib>/Cargo.toml --locked --workspace --tests` (`documents`, `notes`, `browser/crate`, `stream`, `screen`); in either `libs/documents/views` or `libs/notes/views`: `"$(python3 ../../../scripts/dev/bun.py)" run test` |
+| Standalone libs | `cargo fmt --manifest-path libs/<lib>/Cargo.toml --all` | `cargo test --manifest-path libs/<lib>/Cargo.toml --locked --workspace --tests` (`documents`, `notes`, `browser/crate`, `stream`, `screen`); in either `libs/documents/views` or `libs/notes/views`: `bun run test && bun run build` |
 | Backend (.NET) | `python3 server/backend/scripts/verify-sdk-pin.py` | `cd server/backend && dotnet restore Kodosi.slnx --locked-mode && dotnet test --solution Kodosi.slnx --no-restore` |
-| Sign-in | `cd server/sign-in && "$(python3 ../../scripts/dev/bun.py)" run lint` | `cd server/sign-in && "$(python3 ../../scripts/dev/bun.py)" run build && extension/maven.sh -q verify` |
-| Apple packages | `clients/macos/scripts/lint.sh` (`--desktop`, `--listen`) | `swift test --package-path clients/apple` · `swift test --package-path clients/macos` · `swift test --package-path clients/macos/Listen` |
+| Sign-in | `cd server/sign-in && bun run lint && bun run format:check` | `cd server/sign-in && bun run theme && extension/maven.sh -q verify` |
+| Apple packages | `clients/macos/scripts/lint.sh` (`--desktop`, `--listen`) | `swift test --package-path clients/apple` · `swift test --package-path clients/macos` |
 | macOS app | `clients/macos/scripts/lint.sh --desktop` | `clients/macos/scripts/build.sh` (`--check-strings`, `release`, `working-tree`) |
 | iOS app | `clients/ios/scripts/lint.sh` | `clients/ios/scripts/test.sh` · `clients/ios/scripts/build.sh` (`--check-strings`, `device`) |
 | Android | `clients/android/scripts/lint.sh` (`--sdk` for `lintDebug`) · `clients/android/scripts/build-runtime.sh --lint` | `clients/android/scripts/test.sh` · `clients/android/scripts/build.sh` |
 | Qt (Linux / Win) | `clients/qt/scripts/build/lint-linux.sh` · `clients/qt/scripts/build/verify-dependency-pins.py` | `clients/qt/scripts/build/check-linux.sh` · `clients/qt/scripts/build/check-windows.sh` |
-| Ghostty / Strings / Scripts | `scripts/ci/check-ghostty.sh` · `python3 scripts/ci/check-translations.py` | `swift test --package-path third_party/ghostty` · `python3 -m unittest discover -s scripts/tests -p 'test_*.py'` |
+| Ghostty / Strings / Scripts | `scripts/ci/check-ghostty.sh` · `python3 scripts/ci/check-translations.py` · `python3 scripts/ci/check-libraries.py` | `swift test --package-path third_party/ghostty` · `node --test runtime/links/chat.test.mjs` · `python3 -m unittest discover -s scripts/tests -p 'test_*.py'` |
 
 - Remote Qt checks: `git config kodosi.{linux,windows}-check <user>@<host>:<dedicated-folder>`, then `python3 scripts/dev/remote-check.py linux-lint`, `linux-check`, or `windows-check`.
 - Set `KODOSI_TERMINAL_DEBUG=1` to write the Apple terminal renderer's lifecycle and layout logs to standard error.
@@ -81,7 +98,11 @@ Validate against disposable `KODOSI_DATA_ROOT`, real `KODOSI_PRODUCTION_DATA_ROO
 - **Protocol / FFI**: `cargo run --manifest-path runtime/Cargo.toml --locked --bin protocol-gen` → `protocol/desktop-runtime.json`; copy generated `kodosi_runtime.h` → `clients/apple/Sources/KodosiKit/kodosi_runtime.h`.
 - **Ghostty**: `scripts/ci/check-ghostty.sh` ([PROVENANCE.md](../third_party/ghostty/PROVENANCE.md)); `clients/macos/scripts/build.sh working-tree` for uncommitted native deps.
 - **Pins**: [TalkModels.lock](../clients/assets/talk/TalkModels.lock), [AgentBrowser.lock](../third_party/AgentBrowser.lock) (`python3 scripts/dev/build-agent-browser.py --target "$(rustc -vV | sed -n 's/^host: //p')" --output-dir runtime/target/debug`).
-- **Browser**: `python3 libs/browser/packaging/build-engine.py --debug --output-dir .tools/kodosi-browser` → `KODOSI_BROWSER_ENGINE`. Bump `VERSION` in `libs/browser/crate/src/link.rs` (protocol) or `libs/browser/engine/Cargo.toml` (engine).
+- **Browser** builds with `python3 libs/browser/packaging/build-engine.py --debug --output-dir .tools/kodosi-browser`.
+  Point `KODOSI_BROWSER_ENGINE` at the resulting engine. For a wire change, bump the
+  [link version](../libs/browser/crate/src/link.rs) and [engine version](../libs/browser/engine/Cargo.toml)
+  together. Publish a matching engine feed before shipping the client. An engine-only change
+  needs just the engine version bump.
 - **Screen**: `libs/screen/scripts/build-helper.py` (`KODOSI_SCREEN_HELPER`). Linux needs `libpipewire-0.3-dev` and `libclang-dev`.
 - **DB**: `dotnet ef migrations add <Name>` in `server/backend/`.
 

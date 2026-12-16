@@ -31,7 +31,6 @@ Item {
         fill: root.look.raised
         elevation: 2
     }
-    // Wrapped actions must not displace the details of an approval.
     Flickable {
         id: viewport
 

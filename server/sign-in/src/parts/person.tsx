@@ -1,13 +1,10 @@
 import { cn } from "./cn";
 
-// oxlint-disable-next-line typescript/no-misused-spread -- an initial is a code point: Firefox before 125 has no Intl.Segmenter
-const firstLetter = (word: string) => [...word][0];
-
 function initials(name: string): string {
   return name
     .trim()
     .split(/\s+/)
-    .map((part) => firstLetter(part.replace(/^@/, "")))
+    .map((part) => part.replace(/^@/, "").match(/^./u)?.[0])
     .filter(Boolean)
     .slice(0, 2)
     .join("")

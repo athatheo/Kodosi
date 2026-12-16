@@ -213,7 +213,6 @@ impl Desk {
             edits.by = Instant::now();
             edits.due = edits.by;
         }
-        // The notebook thread consumes the edit window when it actually offers a write.
         pending.edits = asked.edits;
         asked
     }
@@ -309,8 +308,6 @@ impl Notebook {
         }
     }
 
-    /// `account` is the account that is signed in, approved or not, and `reach` tells if its
-    /// notebook may sync.
     pub(crate) fn follow(&mut self, account: Option<Uuid>, reach: Reach, network: &BackendClient) {
         self.open.take_if(|open| open.desk.closed());
         let syncing = account.filter(|_| matches!(reach, Reach::Synced | Reach::Offline));
@@ -351,14 +348,11 @@ impl Notebook {
             open.reach = reach;
             open.desk.give(move |notes| notes.reach(reach));
             if reach == Reach::Synced {
-                // The connection is back: what waited goes out now, not after the wait of the last failure.
                 open.desk.ask(|asked| asked.noticed = true);
             }
         }
     }
 
-    /// Returns `true` if the notebook of `account` was open. With no `account`, the saved sign-in
-    /// ended before the device learned whose it was: that account's notebook is the open one.
     pub(crate) fn orphan(&mut self, account: Option<Uuid>) -> bool {
         let Some(open) = self.open.take_if(|open| {
             open.name != LOCAL && account.is_none_or(|account| open.name == account.to_string())
@@ -407,7 +401,6 @@ impl Notebook {
         let (frame, desk) = (frame.to_owned(), Arc::clone(&open.desk));
         open.desk.give(move |notes| match notes.frame(&frame) {
             Ok(answer) => {
-                // Before the views hear of the change, so that whatever they ask next comes after it.
                 if answer.changed {
                     desk.unkept().worked();
                     desk.ask(|asked| asked.edited(Instant::now(), desk.quiet));
@@ -522,7 +515,6 @@ impl Trade {
         let Ok(heard) = self
             .desk
             .work(move |notes| {
-                // A trade that stopped while it wrote left its push without an answer.
                 notes.dropped(true)?;
                 Ok(Heard::kept(&file, notes))
             })
@@ -626,7 +618,6 @@ impl Trade {
             };
             let desk = Arc::clone(&self.desk);
             let offered = Instant::now();
-            // Asked on the notebook's thread, so that an edit handed to it before counts as writing.
             let next = self
                 .desk
                 .work(move |notes| {

@@ -230,7 +230,6 @@ async fn serve(session: Session, mut link: PipeEnds) {
     let mut finished = false;
     let expiry = Instant::now() + CALL * 2;
     loop {
-        // A stop or release must deliver its receipt before the final update.
         if finished && calls.is_empty() {
             let reason = lock(&session.channel.ended)
                 .unwrap_or("target_gone")
@@ -238,7 +237,6 @@ async fn serve(session: Session, mut link: PipeEnds) {
             if let Ok(message) = serde_json::to_vec(&Update::Ended { reason })
                 && link.sender.try_send(message).is_ok()
             {
-                // Keep the reader alive while the transport flushes the last packet.
                 tokio::select! {
                     () = origin.ended.cancelled() => (),
                     () = link.sender.closed() => (),
@@ -563,7 +561,6 @@ async fn drive(
             }
         }
     }
-    // The link owns cleanup even if a handoff superseded the first focus reply.
     if let (Some(channel), Some(host)) = (channel.upgrade(), host.upgrade()) {
         let session = Session {
             host: Desktop(host),

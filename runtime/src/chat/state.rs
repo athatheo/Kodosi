@@ -62,9 +62,6 @@ impl Activity {
             if tool.kind != ToolKind::Agent {
                 continue;
             }
-            // A delegation can finish while its workers are still running.
-            // Multiple calls (launch, message, wait) can refer to the same
-            // worker. Its live state is reflected on all of those cards.
             if let Some(ToolDetail::Agent { children, .. }) = &tool.detail
                 && !children.is_empty()
             {
@@ -114,8 +111,6 @@ impl Activity {
 }
 
 impl ChatTool {
-    // A shell may keep producing output after the foreground answer. The
-    // provider decides when that can happen. A later turn does not own it.
     fn end_turn(&mut self, commands_continue: bool) {
         if let Some(ToolDetail::Command { background, .. }) = &mut self.detail {
             *background = commands_continue && self.state == ToolState::Running;
@@ -150,7 +145,6 @@ impl ChatTool {
 
 #[derive(Default)]
 pub(super) struct Chat {
-    // A pipe can outlive both the provider and the conversation it displayed.
     destination: String,
     revision: u64,
     turn_since: u64,
@@ -174,8 +168,6 @@ pub(super) struct Chat {
     sizes: HashMap<String, (u32, u32)>,
 }
 
-// A history page can overlap live rows in several places. Keep the live
-// order even when the provider lists parallel commands in completion order.
 pub(super) struct History<'a> {
     pub(super) chat: Chat,
     live: &'a [ChatItem],
@@ -200,7 +192,6 @@ impl History<'_> {
     fn advance(&mut self, matches: impl Fn(&ChatItem) -> bool) -> Option<&ChatBody> {
         let last = self.gaps.last().map_or(0, |(_, index)| *index);
         let found = last + self.live[last..].iter().position(matches)?;
-        // Use a row ID because older history can fall out of the bounded window.
         let boundary = self.chat.items.last().map(|item| item.id.clone());
         let mut index = found + 1;
         if self
@@ -262,8 +253,6 @@ impl Chat {
     }
 
     pub(super) fn take(&mut self) -> Option<ChatUpdate> {
-        // A row can start or finish showing progress without a provider
-        // state change. Decide once after folding the whole batch.
         let now = self.status();
         if self.state != self.published.0 || now != self.published.1.as_ref() {
             let now = now.cloned();
@@ -317,8 +306,6 @@ impl Chat {
         let History { chat, gaps, .. } = history;
         self.made = chat.made;
         let mut rows = chat.items;
-        // Work back from the newest gap. Even a full transcript can be
-        // missing a recent reply. Only newer rows take priority over it.
         let mut cut = 0;
         for (boundary, index) in gaps.into_iter().rev().chain([(None, 0)]) {
             let newer = self.items.len() - index;
@@ -340,7 +327,6 @@ impl Chat {
                 break;
             }
         }
-        // Removing the old prefix earlier would shift the remaining indices.
         self.trim_from(cut);
     }
 
@@ -378,7 +364,6 @@ impl Chat {
         } else if self.items[index + 1].id == id {
             self.put(&id, body);
         } else if index > 0 || self.items.len() < MOST_ITEMS {
-            // Parallel replies and background tools can finish out of order.
             self.insert_rows(index + 1, vec![ChatItem { id, at, body }]);
             self.trim();
         }
@@ -386,7 +371,6 @@ impl Chat {
 
     fn push_named(&mut self, id: String, at: u64, body: ChatBody) {
         if matches!(body, ChatBody::Turn { .. }) {
-            // One provider batch can finish a turn and start the next.
             self.turn_since = self.revision + 1;
         }
         let item = ChatItem {
@@ -400,7 +384,6 @@ impl Chat {
         self.trim();
     }
 
-    // Keep a source list only while the preceding message or tool is visible.
     fn outside_window(items: &[ChatItem], room: usize) -> usize {
         let skip = items.len().saturating_sub(room);
         skip + usize::from(
@@ -427,7 +410,6 @@ impl Chat {
     }
 
     fn forget(changes: &mut Vec<ChatChange>, id: &str) {
-        // Keep the indices of pending history changes valid until publication.
         let history = changes
             .iter()
             .any(|change| matches!(change, ChatChange::Insert { .. }));
@@ -493,8 +475,6 @@ impl Chat {
         );
     }
 
-    // Launch, message and wait can each show the same child. Visit the
-    // retained rows once and publish only the ones that actually changed.
     pub(super) fn change_children(&mut self, change: impl Fn(&ChatChild) -> Option<ChatChild>) {
         for index in 0..self.items.len() {
             let row = &mut self.items[index];
@@ -559,8 +539,6 @@ impl Chat {
             (more, MOST_OUTPUT, append_output(preview, more))
         };
 
-        // A new row needs its whole body. Otherwise keep just one append and
-        // one cut per tool until the next frame, even for very large bursts.
         let pending = self.changes.iter_mut().rev().find(|change| match change {
             ChatChange::Item { item } => item.id == id,
             ChatChange::ToolText { id: earlier, .. } => earlier == id,
@@ -576,8 +554,6 @@ impl Chat {
             }
             return;
         }
-        // The last cut subsumes earlier ones unless a multibyte boundary
-        // shifted the prefix. In that case retain only the fresh preview.
         if let Some(ChatChange::ToolText {
             text,
             clip: earlier,
@@ -660,7 +636,6 @@ impl Chat {
         }
     }
 
-    // Complete each live row once. The provider knows which jobs outlive this turn.
     pub(super) fn finish_open(
         &mut self,
         commands_continue: bool,
@@ -717,8 +692,6 @@ impl Chat {
         &self.items
     }
 
-    // Text and command output deltas cannot change the roster. Share the
-    // same projection between the session count and every client's drawer.
     pub(super) fn activity(&mut self) -> &Activity {
         if self.activity_dirty {
             self.activity_dirty = false;
@@ -735,7 +708,6 @@ impl Chat {
         &self.activity
     }
 
-    // Claude reports its own count, which includes jobs outside the visible history.
     pub(super) fn count_background_commands(&mut self) {
         let background = self.activity().background;
         if self.facts.background != background {
@@ -767,8 +739,6 @@ impl Chat {
         Some(&open.id)
     }
 
-    // A displayed question may already have a person answering it and a
-    // provider waiting. Leave excess requests to the provider's fallback.
     pub(super) fn can_ask(&self, id: &str) -> bool {
         !id.is_empty()
             && (self.asks.len() < MOST_ASKS || self.asks.iter().any(|open| open.id == id))
@@ -804,7 +774,6 @@ impl Chat {
         });
     }
 
-    // Returned messages stay visible and removable, outside the dispatch queue.
     pub(super) fn queued(&self) -> &[ChatQueued] {
         &self.queued[self.returned..]
     }
@@ -1129,8 +1098,6 @@ impl Chat {
         self.now = now;
     }
 
-    // A live reply, thought or plan is its own progress indicator. Keep
-    // unrelated work visible even when the previous stream is still open.
     fn status(&self) -> Option<&ChatNow> {
         if !self.asks.is_empty() {
             return None;
@@ -1246,7 +1213,6 @@ fn ends(text: &str, budget: usize) -> (&str, &str) {
 
 fn append_output(output: &mut String, more: &str) -> Option<ChatClip> {
     if more.len() > 2 * MOST_OUTPUT {
-        // Neither end of the preview can reach the middle of this piece.
         output.push_str(start_of(more, MOST_OUTPUT));
         output.push_str(&more[more.ceil_char_boundary(more.len() - MOST_OUTPUT)..]);
     } else {

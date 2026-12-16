@@ -144,7 +144,6 @@ class VideoPipes(
     fun renewPipes() = execute { links.toList().forEach(DocumentLink::renewAfterLoss) }
 
     fun choose(session: String, part: String) = execute {
-        // The outgoing view can still be watching when the dock receives a tap.
         chosen[session] = part
         feeds.firstOrNull { it.session == session && it.part == part }?.chosen()
     }

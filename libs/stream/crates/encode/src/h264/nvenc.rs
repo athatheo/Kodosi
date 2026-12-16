@@ -1,6 +1,3 @@
-//! Linux H.264 for pixel captures without a VA-API encoder. The driver libraries are
-//! optional. Keep all CUDA and NVENC handles on the pixel worker that opened them.
-
 use std::{ffi::c_void, ptr};
 
 use mini_cuda::{CUdevice, CUresult, ContextScope, ensure_cuinit, try_init_driver};
@@ -41,8 +38,6 @@ impl Drop for Primary {
     }
 }
 
-// The SDK requires four buffer pairs plus the number of B frames (zero).
-// We still have only one picture in flight and reuse its input for static retries.
 #[derive(Clone, Copy, Default)]
 struct Buffers {
     input: NV_ENC_INPUT_PTR,
@@ -56,7 +51,6 @@ pub(super) struct Session {
     config: NV_ENC_CONFIG,
     width: u32,
     height: u32,
-    // The session and its input planes keep this allocation across a resize.
     maximum: (u32, u32),
     pitch: u32,
     fps: u32,
@@ -183,8 +177,6 @@ impl Session {
         // SAFETY: The live session writes the answer into a local integer.
         let status = unsafe { (api.nvEncGetEncodeCaps)(h, codec, &mut caps, &mut supported) };
         if status == NVENCSTATUS::SUCCESS && supported == 1 {
-            // Round up to a small group of H.264 macroblocks. A small phone
-            // surface should not reserve four full desktop buffers.
             let (w, h) = crate::LARGEST_ON_PROCESSOR;
             if self.width <= w && self.height <= h {
                 self.maximum = (
@@ -371,7 +363,6 @@ fn check(status: NVENCSTATUS) -> Option<()> {
 }
 
 fn rate(ver: NvencApiVersion, bitrate: u32, fps: u32) -> NV_ENC_RC_PARAMS {
-    // One frame of VBV. Clear any preset lookahead when changing the rate as well.
     let buffer = bitrate.div_ceil(fps);
     let mut rate = params!(NV_ENC_RC_PARAMS, ver.rc_params_ver(),
         rateControlMode: NV_ENC_PARAMS_RC_MODE::CBR, averageBitRate: bitrate, maxBitRate: bitrate,
@@ -454,8 +445,6 @@ mod tests {
         assert_eq!(red.dimensions(), (320, 180));
         assert!(red.v()[0] > 200 && red.u()[0] < 140);
 
-        // Drop the blue picture. Ask for a refresh at the new pace and rate
-        // without supplying another capture, as we do on an idle desktop.
         planes.read(&[255, 0, 0, 255].repeat(320 * 180)).unwrap();
         session
             .encode(&planes, Pace::Acting, false, 8_000_000, true)

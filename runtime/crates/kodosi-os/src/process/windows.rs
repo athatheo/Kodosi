@@ -127,7 +127,6 @@ fn executable_extensions() -> Vec<String> {
 }
 
 fn present(path: &Path) -> bool {
-    // App execution aliases are reparse points that only `symlink_metadata` can read.
     fs::symlink_metadata(path).is_ok_and(|metadata| !metadata.is_dir())
 }
 
@@ -229,7 +228,6 @@ impl EndRequest {
 
 pub(super) fn detach(command: &mut std::process::Command) {
     command.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
-    // A detached child that inherits these handles keeps the caller's output pipes open.
     for kind in [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
         let handle = unsafe { GetStdHandle(kind) };
         if !handle.is_null() && handle != INVALID_HANDLE_VALUE {

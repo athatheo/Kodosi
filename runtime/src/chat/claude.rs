@@ -256,9 +256,6 @@ impl Claude {
             || event.get("rewound").and_then(Value::as_bool) == Some(true);
         let switching = self.awaiting_session.take();
         let closed = if replaced {
-            // The session hook can finish before command.run resolves. A
-            // matching transition confirms just that slash command, even
-            // when its "did" arrives behind the new session's greeting.
             if let Some(command) = switching
                 && !conversation.is_empty()
                 && let Some(handed) = self.handed.iter().find(|handed| {
@@ -361,7 +358,6 @@ impl Claude {
                 let mut tool = described(name, input, &Places::of(chat));
                 let pending = text(used, "pending");
                 if !pending.is_empty() {
-                    // A result can arrive just after the history snapshot.
                     self.add_tool(chat, pending, tool, 0);
                     continue;
                 }
@@ -428,8 +424,6 @@ impl Claude {
         if !from_chat && text(origin, "kind") != "composer" {
             return;
         }
-        // One composer submission can contain several text and image blocks.
-        // It consumes at most one queued message, even if Claude rewrote it.
         let words = joined(
             list(event, "content")
                 .filter(|block| text(block, "type") == "text")
@@ -536,7 +530,6 @@ impl Claude {
     ) {
         self.held &= from_chat;
         self.end_writing(chat);
-        // Claude Code may rewrite injected prompts, which run in order, so a mismatch is the oldest.
         let handed = from_chat
             .then(|| {
                 let same = self.handed.iter().position(|handed| handed.text == words);
@@ -1089,7 +1082,6 @@ impl Claude {
 
     fn end(&mut self, chat: &mut Chat, reason: &str) -> Vec<String> {
         if matches!(reason, "clear" | "resume") {
-            // The hook remains connected until it reports the next session ID.
             let closed = self.renew(chat);
             self.awaiting_session = Some(if reason == "clear" {
                 "/clear"
@@ -1248,8 +1240,6 @@ impl Agent for Claude {
             "turnEnd" => self.end_helper(chat, helper, text(event, "reason")),
             "ask" => self.ask(chat, event),
             "releaseAsk" => {
-                // Claude may still decide in the terminal. Returning control is
-                // neither a refusal nor an indication that the tool has run.
                 if let Some(id) = words(event, "ask") {
                     self.finish_ask(chat, &id, ToolState::Preparing);
                     closed.push(id);
@@ -1424,7 +1414,6 @@ impl Agent for Claude {
             (AskKind::Plan, ChatAnswer::Plan { choice }) => {
                 let mode = match choice {
                     PlanChoice::Alone => "bypassPermissions",
-                    // Claude Code restores a pre-plan auto mode itself, with its own transition.
                     PlanChoice::Auto if self.ways.before_plan == "auto" => {
                         return Some(json!({"behavior": "allow", "updatedInput": asked.input}));
                     }

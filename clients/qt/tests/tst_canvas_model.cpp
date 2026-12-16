@@ -32,7 +32,6 @@ namespace {
 #ifdef Q_OS_LINUX
 void writeBrowserSurface(int fd)
 {
-    // KBG3, one pixel in each slot. The second generation uses the first slot.
     const quint32 data[] = { 0x3347424b, 0x00010001, 19, 2, 0x10000, 0x10000, 0xff457890, 0xffabcdef };
     QCOMPARE(write(fd, data, sizeof(data)), static_cast<ssize_t>(sizeof(data)));
     QCOMPARE(fcntl(fd, F_ADD_SEALS, F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_SEAL), 0);
@@ -174,7 +173,6 @@ private slots:
         video.setDocuments(&documents);
         video.setCanvas(&canvas);
         video.setSessionId(test::id(1));
-        // CanvasBrowser fades the picture in only when the first frame arrives.
         video.setVisible(false);
         video.setActive(true);
         const auto pipe = commands.answerOpen(documents);
@@ -182,13 +180,9 @@ private slots:
         commands.say(pipe,
             { { QStringLiteral("layerProcess"), getpid() }, { QStringLiteral("layer"), fd }, { QStringLiteral("layerRevision"), 19 } });
         QTRY_COMPARE(video.showing(), QStringLiteral("live"));
-        // No video comes beside the local picture, and a still page must
-        // not look disconnected for that.
         commands.watched.value(pipe)->stale(true);
         QCoreApplication::sendPostedEvents();
         QCOMPARE(video.showing(), QStringLiteral("live"));
-        // A busy page must not fill the queue for tab changes or clear the
-        // selected tab while Qt is waiting for its next turn.
         const auto selection = QStringLiteral("selection");
         commands.say(pipe, { { selection, 11 } });
         QTRY_COMPARE(video.window().value(selection).toInt(), 11);
@@ -243,7 +237,6 @@ private slots:
         QVERIFY(image.constBits() == first);
         QCOMPARE(image.pixel(0, 2), QRgb(0xff555555));
 
-        // Paint four also changed the first row. Paint five only reports row two.
         data[3] = 5;
         data[10] = 0xff667788;
         data[12] = 0xff990011;

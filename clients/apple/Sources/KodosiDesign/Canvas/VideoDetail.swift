@@ -3,8 +3,6 @@ import Foundation
 import ImageIO
 import Metal
 
-/// The runtime delivers a Selkies reset or clear immediately before its video
-/// frame. Commit it only on a successful decode, even if drawing skips a frame.
 struct VideoDetail {
     struct Batch {
         var reset = false
@@ -118,8 +116,6 @@ struct VideoDetail {
     }
 }
 
-/// Only the player's drawing queue owns this texture. The blits and the video
-/// draw use the same command buffer, never a writable decoder reference frame.
 final class VideoDetailTexture {
     typealias Texture = any MTLTexture
     private typealias Buffer = any MTLBuffer

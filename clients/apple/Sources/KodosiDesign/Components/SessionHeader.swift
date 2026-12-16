@@ -66,7 +66,6 @@ public struct SessionLocation: View {
                     Text(name).lineLimit(1).truncationMode(.middle)
                 }
                 .foregroundStyle(theme.colors.ink.mix(with: theme.colors.inkMuted, by: 0.35))
-                // A stack offers its two names equal widths, which cuts the wider one at the line's own width.
                 .layoutPriority(1)
             }
         }

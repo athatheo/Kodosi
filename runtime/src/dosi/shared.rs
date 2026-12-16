@@ -242,8 +242,6 @@ impl Shared {
         self.memory.saving()
     }
 
-    /// Tells one time, after the server lost the records, that this computer gives it again what
-    /// it keeps.
     #[cfg(feature = "host")]
     pub(super) const fn offers(&mut self) -> bool {
         std::mem::replace(&mut self.offer, false)
@@ -315,8 +313,6 @@ impl DosiRecord {
         }
     }
 
-    // Only an assistant reply can be shortened under storage pressure.
-    // Never retry a command, question or user request with different words.
     pub(crate) fn shorten_reply(&mut self) -> bool {
         let Self::Item { item, .. } = self else {
             return false;

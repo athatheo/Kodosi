@@ -42,7 +42,6 @@ pub struct Settings {
 pub enum Error {
     Helper(String),
     Stopped,
-    /// One window is under control, so nobody can watch the whole screen.
     Occupied,
     Malformed,
 }
@@ -114,7 +113,6 @@ pub struct Binding {
 }
 
 impl Binding {
-    /// Keep the host's stop notice visible even when no one is watching video.
     pub fn operated_from(mut self, name: String) -> Self {
         self.operator = Some(name);
         self
@@ -139,7 +137,6 @@ impl Binding {
     pub async fn end(&self) -> Result<(), Error> {
         let result = self.change(None, 0, None).await;
         if result.is_err() {
-            // A late timeout belongs only to this binding, never a newer helper or the login.
             drop(self.listing.priority.try_send(Event::AbortBinding(self.id)));
         }
         result

@@ -251,8 +251,6 @@ public sealed partial class ProjectService
         var planned = (await plans.LimitsAsync(db, project.OwnerUserId, ct)).ProjectBytes;
         long? own = project.Dosi ? DosiProjectBytes : project.Notes ? NotesProjectBytes : null;
         var limitBytes = own is { } space ? Math.Min(planned ?? space, space) : planned;
-        // Even an empty history cannot fit this item. Avoid reading every
-        // older message before the client retries a smaller reply.
         if (limitBytes is { } maximum && incoming > maximum)
             throw ApiException.OverLimit("project-data", maximum, "This item is larger than the project's storage limit.");
         var total = project.ContentBytes + incoming - (existing is null ? 0 : (long)existing.Body.Length + existing.Signature.Length);

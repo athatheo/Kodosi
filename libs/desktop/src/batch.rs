@@ -46,7 +46,6 @@ impl From<Step> for Operation {
     }
 }
 
-/// Client-side only. Each step still requires an independent, ordinary host call.
 pub struct Batch {
     pending: std::vec::IntoIter<Operation>,
     generation: String,
@@ -131,7 +130,6 @@ impl Batch {
             reference.clone_from(&only.reference);
             Ok(())
         };
-        // Never bridge a gap in the observations, even for a later step.
         for step in self.pending.as_mut_slice() {
             let Operation::Act {
                 control, change, ..

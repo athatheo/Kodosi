@@ -69,7 +69,6 @@ impl Kept {
         self.shown = shown;
     }
 
-    /// Forgets a file that is gone, also while Dosi's canvas is closed.
     pub(super) fn forget(&mut self, file: &Path) {
         let mut shown = self.shown.clone();
         shown.paths.retain(|path| Path::new(path) != file);

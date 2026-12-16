@@ -230,7 +230,6 @@ final class SessionStore {
         }
     }
 
-    /// Returns `true` when no other surface shows the session.
     private func hide(_ sessionId: String, from surface: UUID) -> Bool {
         shown[sessionId]?.remove(surface)
         guard shown[sessionId]?.isEmpty != false else { return false }

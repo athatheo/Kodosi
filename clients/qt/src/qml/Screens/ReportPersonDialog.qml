@@ -42,7 +42,6 @@ KDialog {
         }
     }
     Timer { id: receivedTimer; interval: 6000; onTriggered: root.received = false }
-    // A DialogButtonBox set directly as the footer closes the dialog on accept, before the report request ends.
     footer: Item {
         implicitWidth: reportButtons.implicitWidth
         implicitHeight: reportButtons.implicitHeight

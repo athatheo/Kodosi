@@ -305,7 +305,6 @@ struct FollowsEnd: ViewModifier {
         }
     }
 
-    /// In `.idle` and `.animating`, macOS reports wheel/momentum scrolls while iOS reports keyboard and lock/unlock transitions.
     private static func leaves(_ phase: ScrollPhase) -> CGFloat {
         switch phase {
         case .tracking, .interacting, .decelerating:

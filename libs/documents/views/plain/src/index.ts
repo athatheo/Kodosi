@@ -49,7 +49,7 @@ class PlainEditor implements ViewEditor, Pictures {
   constructor(root: HTMLElement, client: Client) {
     this.client = client;
     this.status = new Status(root);
-    this.bar = new Bar(root, say("Text"));
+    this.bar = new Bar(say("Text"));
     this.page.className = "document-page plain-page";
     this.zoom = new Zoom({
       area: this.page,

@@ -105,7 +105,6 @@ public enum ProjectMentions {
 
     public static func query(in draft: String, upTo caret: String.Index) -> String? {
         guard caret <= draft.endIndex else { return nil }
-        // Only scan at most 42 characters before the caret so mention lookup stays O(1) on huge drafts.
         let lower = draft.index(caret, offsetBy: -42, limitedBy: draft.startIndex) ?? draft.startIndex
         let window = draft[lower ..< caret]
         guard let at = window.lastIndex(of: "@") else { return nil }

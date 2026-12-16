@@ -280,8 +280,6 @@ public sealed class IntegrationTests(PostgresFixture postgres)
             }
         }
         Assert.Equal(PipeFrame(pipe, toHost), await BinaryAsync(host));
-        // Mix fragmented full blocks with short and oversized tails. Reusing
-        // either socket's buffer must not leak bytes or reorder messages.
         const int block = MessageReader.RelayBlockBytes;
         var ct = TestContext.Current.CancellationToken;
         foreach (int size in new[] { block, block, block - 1, 19, block + 1, block })

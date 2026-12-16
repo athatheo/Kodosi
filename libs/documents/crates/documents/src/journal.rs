@@ -59,8 +59,6 @@ fn open_records(folder: &Path) -> io::Result<std::fs::File> {
 }
 
 fn discard(folder: &Path) -> io::Result<()> {
-    // No log means the journal is retired. Leave both files intact if
-    // the log is locked, so a retry can still read the accepted edits.
     for name in [RECORDS, META] {
         if let Err(problem) = std::fs::remove_file(folder.join(name))
             && problem.kind() != io::ErrorKind::NotFound
@@ -143,7 +141,6 @@ impl Journal {
     pub(crate) fn resume(folder: &Path, whole: u64) -> io::Result<Self> {
         let file = open_records(folder)?;
         if file.metadata()?.len() > whole {
-            // Windows needs a write handle to truncate the incomplete tail.
             std::fs::OpenOptions::new()
                 .write(true)
                 .open(folder.join(RECORDS))?
@@ -226,7 +223,6 @@ fn next_record(bytes: &[u8]) -> Option<(u8, &[u8], &[u8])> {
     Some((kind, body, tail))
 }
 
-// Only an incomplete tail can be left by an interrupted write.
 fn scan(
     bytes: &[u8],
     first: Rev,

@@ -337,7 +337,6 @@ async fn send(
             json!({"code":"refused","message":"Use current references and at most 4096 bytes of text."}),
         );
     }
-    // Pin the session and incarnation, but let request mint a new ID per step.
     let mut command = target.clone();
     command["tool"] = json!(call);
     let mut answer = request(client, context, command, json_output).await?;

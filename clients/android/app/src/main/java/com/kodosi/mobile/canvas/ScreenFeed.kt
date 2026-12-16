@@ -50,7 +50,6 @@ data class Placement(val sourceWidth: Float, val sourceHeight: Float, val look: 
         val start = pointer?.takeIf { it.x in left..<right && it.y in top..<bottom }
             ?: Offset((left + right) / 2, (top + bottom) / 2)
 
-        // Leave half a pixel inside the far edge for rounding on the trip through view coordinates.
         fun limit(value: Float, low: Float, high: Float, extent: Float): Float =
             if (panning) value.coerceIn(0f, maxOf(0f, extent - 0.5f)) else value.coerceIn(low, maxOf(low, high - 0.5f))
         return Offset(
@@ -101,8 +100,6 @@ internal data class VideoZoom(val scale: Float = 1f, private val center: Offset 
         )
     }
 
-    // Only follow the edge the finger is moving towards. Taps and movement
-    // parallel to the edge leave the view still on that axis.
     fun following(point: Offset, delta: Offset, before: Placement): VideoZoom {
         val look = before.look
         val margin = minOf(look.width, look.height) / 20
@@ -311,7 +308,6 @@ class ScreenFeed(
         if (!claim && look == sentLook) return
         val wait = lookSent?.let { LOOK_MS.milliseconds - it.elapsedNow() }
         if (!claim && wait != null && wait.isPositive()) {
-            // One wakeup sends the latest view, even through a continuous drag.
             if (looking != null) return
             looking = work.launch {
                 delay(wait)

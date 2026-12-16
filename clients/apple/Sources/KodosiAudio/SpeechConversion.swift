@@ -32,7 +32,6 @@ public extension AVAudioConverter {
         return converter
     }
 
-    /// Only reuse storage when the previous output has already been consumed synchronously.
     func convertOnce(_ buffer: AVAudioPCMBuffer, reusing storage: AVAudioPCMBuffer? = nil) -> AVAudioPCMBuffer? {
         guard buffer.frameLength > 0, buffer.format == inputFormat else { return nil }
         let frames = (Double(buffer.frameLength) * outputFormat.sampleRate / inputFormat.sampleRate).rounded(.up)

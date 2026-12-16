@@ -1,7 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <PropertyGroup>
     <RootNamespace>Kodosi</RootNamespace>
-    <!-- The server GC kept about 55 MB more for a heap of 15 to 25 MB, with the same CPU use. -->
     <ServerGarbageCollection>false</ServerGarbageCollection>
   </PropertyGroup>
   <ItemGroup>

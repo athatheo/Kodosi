@@ -13,7 +13,6 @@ internal sealed class DeviceConnection : IAsyncDisposable
     private const long QueueBytes = 2 * RelayQueueBytes;
     private const WebSocketCloseStatus ServiceRestart = (WebSocketCloseStatus)1012;
     private static readonly TimeSpan CloseWait = TimeSpan.FromSeconds(2);
-    // The largest finite delay supported by a .NET timer.
     private const long MaxDelayMs = uint.MaxValue - 1;
     private readonly Channel<Outgoing> queue = Channel.CreateUnbounded<Outgoing>(new UnboundedChannelOptions { SingleReader = true });
     private readonly CancellationTokenSource stopped = new();
@@ -82,7 +81,6 @@ internal sealed class DeviceConnection : IAsyncDisposable
         lock (expirySync)
         {
             if (expiryEnded || Volatile.Read(ref stopping) != 0) return;
-            // A renewal can arrive while the previous timer callback is queued.
             var remaining = expires - clock.GetUtcNow();
             if (remaining > TimeSpan.Zero)
             {
@@ -109,8 +107,6 @@ internal sealed class DeviceConnection : IAsyncDisposable
     public Relayed Relay(ReadOnlySpan<byte> frame)
     {
         if (!IsOpen) return Relayed.Slow;
-        // Only full transport blocks have predictable reuse. Rounding a short
-        // final block up to the next pool bucket can halve the queue capacity.
         var rented = frame.Length == MessageReader.RelayBlockBytes
             ? ArrayPool<byte>.Shared.Rent(frame.Length) : null;
         var admission = Reserve(Cost(rented?.Length ?? frame.Length));

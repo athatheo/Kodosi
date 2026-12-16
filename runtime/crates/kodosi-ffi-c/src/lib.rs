@@ -10,7 +10,7 @@ use std::{
 };
 
 use bytes::Bytes;
-use kodosi_runtime::{CommandEnvelope, Config, Error, protocol::Command, terminal};
+use kodosi_runtime::{CommandEnvelope, Config, Error, dosi, protocol::Command, terminal};
 #[cfg(feature = "host")]
 use kodosi_runtime::{HostKind, local_host};
 use tokio::{runtime::Runtime as Executor, task::JoinSet};
@@ -31,8 +31,6 @@ mod picture;
 mod prose;
 mod stage;
 mod subscriptions;
-// Desktop links run the host in a separate process. Only the embedded viewer
-// owns a TalkLine, even when Cargo unifies both features in a workspace build.
 #[cfg(all(feature = "talk", not(feature = "host")))]
 mod talk;
 mod terminal_bridge;
@@ -49,7 +47,7 @@ pub use talk::*;
 pub use terminal_bridge::*;
 pub use video::{kodosi_video_restart, kodosi_video_unwatch, kodosi_video_watch};
 
-pub const KODOSI_FFI_ABI_VERSION: u32 = 18;
+pub const KODOSI_FFI_ABI_VERSION: u32 = 19;
 pub const KODOSI_MAX_FRAME_BYTES: usize = 8_388_608;
 pub const KODOSI_TERMINAL_SNAPSHOT_MAX_BYTES: usize = 281_018_368;
 pub const KODOSI_TERMINAL_IMAGE_STORAGE_MAX_BYTES: u64 = 67_108_864;
@@ -272,6 +270,32 @@ pub extern "C" fn kodosi_abi_version() -> u32 {
 #[unsafe(no_mangle)]
 pub extern "C" fn kodosi_protocol_version() -> u32 {
     kodosi_runtime::protocol::VERSION
+}
+
+#[repr(C)]
+pub struct KodosiMemoryUsage {
+    pub lines: usize,
+    pub max_lines: usize,
+    pub max_bytes: usize,
+    pub valid: bool,
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kodosi_dosi_memory_usage(
+    bytes: *const u8,
+    len: usize,
+) -> KodosiMemoryUsage {
+    let usage = unsafe { payload(bytes, len) }
+        .ok()
+        .and_then(|bytes| std::str::from_utf8(bytes).ok())
+        .map(dosi::memory_usage)
+        .unwrap_or_default();
+    KodosiMemoryUsage {
+        lines: usage.lines,
+        max_lines: dosi::MAX_MEMORY_LINES,
+        max_bytes: dosi::MAX_MEMORY_BYTES,
+        valid: usage.valid,
+    }
 }
 
 #[unsafe(no_mangle)]

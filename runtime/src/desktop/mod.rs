@@ -237,7 +237,6 @@ pub enum DesktopActivity {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DesktopMarker {
-    // A ten-thousandth of the target window, never the viewer's scaled pixels.
     pub x: u32,
     pub y: u32,
     pub width: u32,

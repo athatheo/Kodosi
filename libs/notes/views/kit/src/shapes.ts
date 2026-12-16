@@ -186,7 +186,7 @@ export function straightened(points: readonly Point[]): Point[] | undefined {
   ];
 }
 
-export function inside(polygon: readonly Point[], x: number, y: number): boolean {
+function inside(polygon: readonly Point[], x: number, y: number): boolean {
   let within = false;
   for (let at = 0, before = polygon.length - 1; at < polygon.length; before = at++) {
     const [a, b] = [polygon[at], polygon[before]];

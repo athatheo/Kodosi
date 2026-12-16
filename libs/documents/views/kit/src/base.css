@@ -60,7 +60,8 @@ body {
 
 .document-status {
   display: flex;
-  flex: none;
+  max-width: 100%;
+  margin-inline-start: auto;
   align-items: center;
   gap: 8px;
 }
@@ -74,8 +75,14 @@ body {
 
 .document-peers {
   display: flex;
-  flex: none;
   gap: 4px;
+  overflow-x: auto;
+  padding: 3px;
+  scrollbar-width: thin;
+}
+
+.document-peers:empty {
+  display: none;
 }
 
 .document-peer.document-agent {
@@ -86,6 +93,7 @@ body {
   outline: 2px solid transparent;
   outline-offset: 1px;
   display: grid;
+  flex: none;
   width: 22px;
   height: 22px;
   place-items: center;

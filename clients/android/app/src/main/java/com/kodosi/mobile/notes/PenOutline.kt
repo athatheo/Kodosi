@@ -6,8 +6,6 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-// Mirrors the stroke geometry of notes/views/kit/src/ink.ts and shapes.ts so wet ink matches the page.
-
 internal data class PenPoint(val x: Double, val y: Double, val p: Double)
 
 internal fun strokeSamples(points: List<PenPoint>, scale: Float): String = buildString(points.size * 14) {

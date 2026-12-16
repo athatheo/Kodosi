@@ -77,7 +77,6 @@ public final class TerminalInputQueue: Sendable {
         mutating func updateLast(_ body: (inout Element) -> Bool) -> Bool {
             guard count > 0 else { return false }
             let index = (head + count - 1) % storage.count
-            // The slot must not retain another copy of a growing Data buffer.
             guard var element = storage[index].take() else { return false }
             let updated = body(&element)
             storage[index] = element
@@ -119,8 +118,6 @@ public final class TerminalInputQueue: Sendable {
 
     private struct State {
         var sessions: [String: SessionQueue] = [:]
-        // Each live session has one turn, either ready, sending or waiting to retry.
-        // An old turn cannot pick up a new session's input after cancellation.
         var ready = Ring<Turn>()
         var totalBytes = 0
         var draining = false

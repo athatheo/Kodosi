@@ -29,7 +29,6 @@ public sealed class TerminalConnectionTests
         await using var connection = new DeviceConnection(new FakeSocket(), Guid.CreateVersion7(), "viewer", directory.Relays, clock);
         var first = clock.GetUtcNow() + TimeSpan.FromSeconds(5);
         connection.ExtendUntil(first);
-        // Both callbacks are ready in the same tick. The renewal runs first.
         using var renewal = clock.CreateTimer(_ => connection.ExtendUntil(first + TimeSpan.FromSeconds(5)), null,
             TimeSpan.FromSeconds(4), Timeout.InfiniteTimeSpan);
         clock.Advance(TimeSpan.FromSeconds(5));
@@ -255,7 +254,6 @@ public sealed class TerminalConnectionTests
         var phone = Connection(new FakeSocket(blockWrites: true), person, "phone", budget);
         await using var laptop = Connection(new FakeSocket(blockWrites: true), person, "laptop", budget);
         await using var other = Connection(new FakeSocket(blockWrites: true), Guid.CreateVersion7(), "other", budget);
-        // The reader reuses its source buffer. Count every queued copy.
         var frame = new byte[17];
         var allocated = GC.GetAllocatedBytesForCurrentThread();
         while (phone.Relay(frame) == Relayed.Sent) { }

@@ -112,6 +112,8 @@ QJsonValue optional(const QString& value)
 DosiModel::DosiModel(Workspace& workspace, SessionCatalogModel& sessions)
     : m_workspace(workspace)
     , m_sessions(sessions)
+    , m_instructions(*this, QStringLiteral("instructions"))
+    , m_memory(*this, QStringLiteral("memory"))
 {
     connect(&sessions, &SessionCatalogModel::folderGroupsChanged, this, [this] {
         if (!m_items.isEmpty())
@@ -516,65 +518,94 @@ void DosiModel::choose(const QVariantMap& change)
     request(QStringLiteral("dosi.setup"), { { QStringLiteral("change"), value } }, QString {});
 }
 
-void DosiModel::loadInstructions()
+DosiFile::DosiFile(DosiModel& owner, QString name)
+    : m_owner(owner)
+    , m_name(std::move(name))
 {
-    request(QStringLiteral("dosi.instructions.read"), {}, QString {});
 }
 
-void DosiModel::saveInstructions(const QString& text)
+void DosiFile::setText(const QString& text)
 {
-    m_instructions.insert(QStringLiteral("saving"), true);
-    emit instructionsChanged();
-    request(QStringLiteral("dosi.instructions.write"), { { QStringLiteral("text"), text } }, QString {});
+    if (!loaded() || m_text == text)
+        return;
+    m_text = text;
+    emit changed();
 }
 
-void DosiModel::resetInstructions()
+void DosiFile::load()
 {
-    m_instructions.insert(QStringLiteral("saving"), true);
-    emit instructionsChanged();
-    request(QStringLiteral("dosi.instructions.write"), { { QStringLiteral("text"), QJsonValue(QJsonValue::Null) } }, QString {});
+    if (m_request.isEmpty() && !dirty())
+        submit(QJsonValue::Undefined);
 }
 
-void DosiModel::loadMemory()
+void DosiFile::save()
 {
-    request(QStringLiteral("dosi.memory.read"), {}, QString {});
+    if (dirty())
+        submit(m_text);
 }
 
-void DosiModel::saveMemory(const QString& text)
+void DosiFile::restore()
 {
-    m_memory.insert(QStringLiteral("saving"), true);
-    emit memoryChanged();
-    request(QStringLiteral("dosi.memory.write"), { { QStringLiteral("text"), text } }, QString {});
+    if (m_edited)
+        submit(QJsonValue::Null);
 }
 
-void DosiModel::resetMemory()
+void DosiFile::submit(QJsonValue text)
 {
-    m_memory.insert(QStringLiteral("saving"), true);
-    emit memoryChanged();
-    request(QStringLiteral("dosi.memory.write"), { { QStringLiteral("text"), QJsonValue(QJsonValue::Null) } }, QString {});
+    if (m_saving)
+        return;
+    const bool writing = !text.isUndefined();
+    const auto type = QStringLiteral("dosi.") + m_name + (writing ? QStringLiteral(".write") : QStringLiteral(".read"));
+    QJsonObject values;
+    if (writing)
+        values.insert(QStringLiteral("text"), text);
+    const auto id = m_owner.request(type, std::move(values), m_text, this);
+    if (id.isEmpty())
+        return;
+    m_request = id;
+    m_saving = writing;
+    m_message.clear();
+    emit changed();
 }
 
-int DosiModel::memoryLineCount(const QString& text)
+void DosiFile::finish(const QJsonObject& event, const QString& submitted)
 {
-    auto end = text.size();
-    while (end > 0 && (text[end - 1] == u'\n' || text[end - 1] == u'\r'))
-        --end;
-    if (end == 0)
-        return 0;
-    const auto trimmed = QStringView(text).left(end);
-    int lines = 1;
-    for (qsizetype i = 0; i < trimmed.size(); ++i) {
-        if (trimmed[i] == u'\n')
-            ++lines;
-        else if (trimmed[i] == u'\r' && (i + 1 >= trimmed.size() || trimmed[i + 1] != u'\n'))
-            ++lines;
+    if (m_request != event.value(QStringLiteral("requestId")).toString())
+        return;
+    m_request.clear();
+    m_saving = false;
+    m_message = event.value(QStringLiteral("message")).toString();
+    if (const auto file = event.value(m_name); file.isObject()) {
+        const auto stored = file.toObject();
+        m_stored = stored.value(QStringLiteral("text")).toString();
+        m_edited = stored.value(QStringLiteral("edited")).toBool();
+        if (m_text == submitted)
+            m_text = *m_stored;
     }
-    return lines;
+    emit changed();
 }
 
-int DosiModel::memoryByteCount(const QString& text)
+void DosiFile::clear()
 {
-    return static_cast<int>(text.toUtf8().size());
+    m_stored.reset();
+    m_text.clear();
+    m_request.clear();
+    m_message.clear();
+    m_saving = false;
+    m_edited = false;
+    emit changed();
+}
+
+QVariantMap DosiModel::memoryUsage(const QString& text)
+{
+    const auto bytes = text.toUtf8();
+    const auto usage = kodosi_dosi_memory_usage(
+        reinterpret_cast<const uint8_t*>(bytes.constData()), static_cast<uintptr_t>(bytes.size()));
+    return { { QStringLiteral("lines"), static_cast<int>(usage.lines) },
+        { QStringLiteral("maxLines"), static_cast<int>(usage.max_lines) },
+        { QStringLiteral("bytes"), bytes.size() },
+        { QStringLiteral("maxBytes"), static_cast<int>(usage.max_bytes) },
+        { QStringLiteral("valid"), usage.valid } };
 }
 
 void DosiModel::loadEarlier()
@@ -886,22 +917,8 @@ void DosiModel::receiveResult(const QJsonObject& event)
         endFileSend();
         return;
     }
-    if (pending.operation.startsWith(QStringLiteral("dosi.instructions"))) {
-        const auto saved = event.value(QStringLiteral("instructions")).toObject();
-        m_instructions = { { QStringLiteral("text"), saved.value(QStringLiteral("text")).toString() },
-            { QStringLiteral("edited"), saved.value(QStringLiteral("edited")).toBool() },
-            { QStringLiteral("loaded"), true }, { QStringLiteral("saving"), false }, { QStringLiteral("failed"), false },
-            { QStringLiteral("message"), QString {} } };
-        emit instructionsChanged();
-        return;
-    }
-    if (pending.operation.startsWith(QStringLiteral("dosi.memory"))) {
-        const auto saved = event.value(QStringLiteral("memory")).toObject();
-        m_memory = { { QStringLiteral("text"), saved.value(QStringLiteral("text")).toString() },
-            { QStringLiteral("edited"), saved.value(QStringLiteral("edited")).toBool() },
-            { QStringLiteral("loaded"), true }, { QStringLiteral("saving"), false }, { QStringLiteral("failed"), false },
-            { QStringLiteral("message"), QString {} } };
-        emit memoryChanged();
+    if (pending.file) {
+        pending.file->finish(event, pending.value);
         return;
     }
     if (pending.operation == QStringLiteral("dosi.setup")) {
@@ -937,18 +954,8 @@ void DosiModel::receiveError(const QJsonObject& event)
         m_workspace.setError(message);
         return;
     }
-    if (pending.operation.startsWith(QStringLiteral("dosi.instructions"))) {
-        m_instructions.insert(QStringLiteral("saving"), false);
-        m_instructions.insert(QStringLiteral("failed"), true);
-        m_instructions.insert(QStringLiteral("message"), message);
-        emit instructionsChanged();
-        return;
-    }
-    if (pending.operation.startsWith(QStringLiteral("dosi.memory"))) {
-        m_memory.insert(QStringLiteral("saving"), false);
-        m_memory.insert(QStringLiteral("failed"), true);
-        m_memory.insert(QStringLiteral("message"), message);
-        emit memoryChanged();
+    if (pending.file) {
+        pending.file->finish(event, pending.value);
         return;
     }
     if (pending.operation == QStringLiteral("dosi.history")) {
@@ -962,26 +969,16 @@ void DosiModel::receiveError(const QJsonObject& event)
     m_workspace.setError(message);
 }
 
-void DosiModel::request(const QString& type, QJsonObject values, std::optional<QString> tracked)
+QString DosiModel::request(const QString& type, QJsonObject values, std::optional<QString> tracked, DosiFile* file)
 {
     const auto id = m_workspace.sendRequest(type, std::move(values));
     if (id.isEmpty()) {
         if (type == QStringLiteral("dosi.send") && tracked && m_draft.isEmpty())
             setDraft(*tracked);
-        if (type.startsWith(QStringLiteral("dosi.instructions")) && m_instructions.value(QStringLiteral("saving")).toBool()) {
-            m_instructions.insert(QStringLiteral("saving"), false);
-            m_instructions.insert(QStringLiteral("failed"), true);
-            emit instructionsChanged();
-        }
-        if (type.startsWith(QStringLiteral("dosi.memory")) && m_memory.value(QStringLiteral("saving")).toBool()) {
-            m_memory.insert(QStringLiteral("saving"), false);
-            m_memory.insert(QStringLiteral("failed"), true);
-            emit memoryChanged();
-        }
-        return;
+    } else if (tracked) {
+        m_pending.insert(id, { type, *tracked, file });
     }
-    if (tracked)
-        m_pending.insert(id, { type, *tracked });
+    return id;
 }
 
 QVariantMap DosiModel::present(const QVariantMap& item) const
@@ -1465,8 +1462,6 @@ void DosiModel::reset()
     setDraft({});
     emit changed();
     emit touchesChanged();
-    emit instructionsChanged();
-    emit memoryChanged();
 }
 
 }

@@ -202,8 +202,6 @@ impl Runner {
             mut queue,
         } = self;
         loop {
-            // Drop this connection's receiver before reporting failed commands.
-            // A replacement host must never execute requests we just refused.
             serve(client, queue, &link.pending, state).await;
             link.pending.fail_all(state, &json!(lost()));
             tracing::warn!("the Kodosi host stopped, so Kodosi starts it again");

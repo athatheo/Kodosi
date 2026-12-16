@@ -24,7 +24,6 @@ interface Line {
   forced: boolean;
   kind: "block" | "line" | "row";
   position: number;
-  // Hit-test wrapped text only when a page actually starts on this line.
   point?: { left: number; top: number };
 }
 
@@ -82,8 +81,6 @@ class Measure {
   }
 
   natural(y: number): number {
-    // Adjacent ranges can share a line, including the line on either
-    // side of an inline page break. Never charge a later gap twice.
     while (this.next > 0) {
       const previous = this.holes[this.next - 1];
       if (!previous || previous.top < y) break;
@@ -148,8 +145,6 @@ function linesOf(
       for (let line = 0; line < count; line++) {
         const first = at === offset && line === 0;
         const rect = rects[line];
-        // A leading or consecutive break can have no line box. Measure
-        // only up to its own spacer, never through the rest of the paragraph.
         const previous = lines.at(-1);
         const top = rect
           ? measure.natural(rect.top)
@@ -177,8 +172,6 @@ function linesOf(
         forceNext = false;
       }
     };
-    // A DOCX run can end a page in the middle of a visual line. Its next
-    // character starts a page even when the text still fits on that line.
     for (const mark of element.querySelectorAll("[data-page-break]")) {
       const after = view.posAtDOM(mark, 0) + 1;
       const last = after === offset + 1 + block.content.size;
@@ -290,14 +283,12 @@ function decorationOf(pageBreak: PageBreak, width: number): Decoration {
   });
 }
 
-export function pageDecorations(
+function pageDecorations(
   doc: ProseNode,
   current: DecorationSet,
   planned: readonly PageBreak[],
   width: number,
 ): DecorationSet {
-  // The editor maps or drops widgets on edits. Their original positions can be stale
-  // even when the measured page breaks haven't moved.
   const placed = current.find();
   const same =
     placed.length === planned.length &&

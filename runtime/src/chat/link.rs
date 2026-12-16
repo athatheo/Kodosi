@@ -20,7 +20,6 @@ use super::{
 };
 
 const ROLE: &str = "agents";
-/// The agents' link clients time out a request after 30 seconds.
 const HOLD: Duration = Duration::from_secs(20);
 const MOST_CONNECTIONS: usize = 256;
 pub(super) const MOST_EVENTS: usize = 4096;
@@ -345,7 +344,6 @@ async fn respond(
             let Some(Value::Array(mut events)) = body.get_mut("events").map(Value::take) else {
                 return Some((400, None));
             };
-            // Acknowledging a partial batch loses its final replies and turn end.
             if events.len() > MOST_EVENTS {
                 return Some((413, None));
             }
