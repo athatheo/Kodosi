@@ -273,7 +273,7 @@ pub enum Change {
     Size {
         sheet: String,
         #[serde(default, deserialize_with = "line_keys")]
-        widths: BTreeMap<u32, f64>,
+        widths: BTreeMap<u32, Option<f64>>,
         #[serde(default, deserialize_with = "line_keys")]
         heights: BTreeMap<u32, Option<f64>>,
     },

@@ -6,6 +6,7 @@ import kotlinx.serialization.json.jsonObject
 
 object TestWords : Words {
     override val unavailable = "unavailable"
+    override val takeoverFailed = "takeover failed"
     override val didNotWork = "did not work"
     override val accountChanged = "account changed"
     override val otherAccount = "other account"

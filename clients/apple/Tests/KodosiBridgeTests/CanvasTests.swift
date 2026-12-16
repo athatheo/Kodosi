@@ -290,6 +290,21 @@ private struct DesktopRequests {
 }
 
 @MainActor
+@Test(.timeLimit(.minutes(1))) func `a lost window state reply is retried without replaying an old grant`() async throws {
+    let host = DesktopRequests()
+    let store = CanvasStore(commands: host.commands)
+    let control = try store.desktop(canvasTerminal(canvas: ["desktopRevision": .uint(1)], remote: true))
+    let lost = try await host.next("state")
+    host.commands.abandonPending()
+    let retry = try await host.next("state")
+    try host.answer(lost, phase: "human")
+    #expect(control.state == nil)
+    try host.answer(retry, phase: "agent")
+    await host.wait { control.state?.phase == .agent }
+    #expect(control.failure == nil && !control.watching)
+}
+
+@MainActor
 @Test(.timeLimit(.minutes(1))) func `a burst of window revisions skips obsolete writer grants and stops reading on release`() async throws {
     let host = DesktopRequests()
     let store = CanvasStore(commands: host.commands)
@@ -431,6 +446,34 @@ private struct DesktopRequests {
     await host.wait { control.state?.generation == 3 }
     #expect(control.state?.phase == .agent && control.takeover == nil)
     #expect(host.log.take("canvas.request") == nil)
+}
+
+@MainActor
+@Test(.timeLimit(.minutes(1)), arguments: [true, false])
+func `a failed Takeover keeps its reason across window teardown and a late state reply`(endsFirst: Bool) async throws {
+    let host = DesktopRequests()
+    let store = CanvasStore(commands: host.commands)
+    let control = try store.desktop(canvasTerminal(canvas: nil))
+    let ready = Task { await control.checkDecisions() }
+    try await host.answer(host.next("liveReady"), phase: "idle", ["decisions": .bool(true)])
+    await ready.value
+    control.startTakeover(.copilot, front: (22, 33))
+    let pending = try await host.next("liveWindow", ["pid": .int(22), "window": .int(33)])
+    try store.observe([canvasTerminal(canvas: ["desktopRevision": .uint(1)])])
+    let reading = try await host.next("state")
+    if endsFirst { try store.observe([canvasTerminal(canvas: nil)]) }
+    try host.answer(pending, phase: "idle", ["result": .string("target_gone")])
+    await host.wait { !control.changing }
+    let reason = try #require(control.failure)
+    try host.answer(reading, phase: "starting")
+    if !endsFirst {
+        let fresh = try await host.next("state")
+        #expect(control.state?.run == nil && control.failure == reason)
+        try store.observe([canvasTerminal(canvas: nil)])
+        try host.answer(fresh, phase: "idle")
+    }
+    #expect(control.failure == reason)
+    #expect(control.state == nil && control.takeover == nil)
 }
 
 @MainActor

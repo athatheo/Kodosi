@@ -140,7 +140,7 @@ export type Change =
   | {
       kind: "size";
       sheet: string;
-      widths?: Record<string, number>;
+      widths?: Record<string, number | null>;
       heights?: Record<string, number | null>;
     }
   | { kind: "merges"; sheet: string; add?: Merge[]; remove?: Merge[] }

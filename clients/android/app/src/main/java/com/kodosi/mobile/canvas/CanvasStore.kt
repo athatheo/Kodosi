@@ -67,7 +67,14 @@ class CanvasStore(private val commands: CommandSink, private val words: Words, p
         desktops.entries.removeAll { (id, control) ->
             val session = byId[id]
             val gone = session == null || !session.hasDesktopRun || session.incarnationId != control.incarnation
-            if (gone) control.close() else control.observe(session)
+            if (gone) {
+                control.close(
+                    ended =
+                        session != null && session.hasPrivateDesktop && session.incarnationId == control.incarnation
+                )
+            } else {
+                control.observe(session)
+            }
             gone
         }
         news.value = sessions.mapNotNull { session ->
@@ -102,6 +109,9 @@ class CanvasStore(private val commands: CommandSink, private val words: Words, p
         .also { links.add(it) }
 
     internal val unavailable get() = words.unavailable
+    internal val takeoverFailed get() = words.takeoverFailed
+    internal fun reportTakeoverFailure() = commands.onFailure(takeoverFailed)
+
     internal val account get() = commands.accountUserId to commands.accountEpoch
 
     fun chat(session: String): SessionChat =

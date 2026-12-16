@@ -425,6 +425,7 @@
     <string name="control_dragging">Glissement en cours</string>
     <string name="control_scrolling">Défilement en cours</string>
     <string name="takeover">Contrôle en direct</string>
+    <string name="takeover_failed">Impossible de démarrer le contrôle en direct de cette fenêtre.</string>
     <string name="takeover_prompt">Dites-moi quoi faire</string>
     <string name="control_resume">Reprendre</string>
     <string name="control_follow">Suivre l’agent</string>

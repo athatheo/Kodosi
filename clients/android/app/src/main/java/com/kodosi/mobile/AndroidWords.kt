@@ -9,6 +9,7 @@ class AndroidWords(private val context: Context) :
     Words,
     TerminalWords {
     override val unavailable: String get() = context.getString(R.string.runtime_unavailable)
+    override val takeoverFailed: String get() = context.getString(R.string.takeover_failed)
     override val didNotWork: String get() = context.getString(R.string.did_not_work)
     override val accountChanged: String get() = context.getString(R.string.account_changed)
     override val otherAccount: String get() = context.getString(R.string.other_account)

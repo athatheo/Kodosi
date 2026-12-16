@@ -37,7 +37,7 @@ own target directories. Check unused caches with `python3 scripts/dev/prune-cach
   [pinned Cua Driver](../third_party/CuaDriver.lock) into `libs/desktop/worker/.tools/`, verify the
   source, patch a copy and check its digest. The worker's Cargo paths use the first 12 digest
   characters. The Mac and Qt builds package this worker with its own license inventory.
-  Linux also needs `libxi-dev` and `libxtst-dev`.
+  Linux also needs `libxi-dev`, `libxtst-dev`, `libwayland-dev` and `libxkbcommon-dev`.
 
 For an urgent security fix, review the exact release before overriding the publish delay in
 [Cargo](../.cargo/config.toml), Bun (`bunfig.toml` in each package) or
@@ -77,7 +77,10 @@ Choose the affected checks from [PR CI](../.github/workflows/ci.yml) and the
 
 ## Release
 
-Release only a commit whose nightly CI run passed. The maintainer of the schedule uses GitHub Actions web or email notifications for failed runs and follows up on the failed job.
+Release only a commit whose nightly CI run passed. To run the full nightly suite and the Windows
+package installation check together, use `gh workflow run ci.yml --ref main`. Check that the
+run's commit matches the release commit. This uses a test certificate and publishes nothing.
+The maintainer of the schedule uses GitHub Actions web or email notifications for failed runs and follows up on the failed job.
 
 ## Local backend & isolated validation
 

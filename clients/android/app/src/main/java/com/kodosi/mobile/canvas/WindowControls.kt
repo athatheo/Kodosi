@@ -52,7 +52,7 @@ internal fun WindowControls(model: AppModel, session: RuntimeSession, microphone
     val current by control.state.collectAsStateWithLifecycle()
     val watching by control.watching.collectAsStateWithLifecycle()
     val host = session.hostName ?: stringResource(R.string.remote_computer)
-    failure?.let { Text(it, style = KodosiType.footnote, color = KodosiTheme.colors.caution) }
+    if (!watching) failure?.let { Text(it, style = KodosiType.footnote, color = KodosiTheme.colors.caution) }
     val state = current ?: return
     val run = state.run ?: return
     if (!watching) {
@@ -63,6 +63,7 @@ internal fun WindowControls(model: AppModel, session: RuntimeSession, microphone
         val feed = remember(session.id, run) { model.video.window(session.id, run) }
         Column(Modifier.fillMaxSize().background(KodosiTheme.colors.surface).imePadding()) {
             WindowActions(model, session, control, state, microphoneBusy, feed)
+            failure?.let { Text(it, style = KodosiType.footnote, color = KodosiTheme.colors.caution) }
             ScreenView(model, session.id, state.computer?.name ?: host, state.watchable, !session.isConnected, state)
         }
     }

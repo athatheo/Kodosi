@@ -419,6 +419,7 @@
     <string name="control_dragging">Μεταφορά</string>
     <string name="control_scrolling">Κύλιση</string>
     <string name="takeover">Ζωντανός έλεγχος</string>
+    <string name="takeover_failed">Ο ζωντανός έλεγχος δεν ξεκίνησε για αυτό το παράθυρο.</string>
     <string name="takeover_prompt">Τι θέλετε να κάνω;</string>
     <string name="control_resume">Συνέχιση</string>
     <string name="control_follow">Ακολουθήστε τον agent</string>

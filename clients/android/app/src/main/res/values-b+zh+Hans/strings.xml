@@ -413,6 +413,7 @@
     <string name="control_dragging">正在拖动</string>
     <string name="control_scrolling">正在滚动</string>
     <string name="takeover">实时操控</string>
+    <string name="takeover_failed">无法对这个窗口启动实时操控。</string>
     <string name="takeover_prompt">告诉我该做什么</string>
     <string name="control_resume">继续</string>
     <string name="control_follow">跟随 Agent</string>

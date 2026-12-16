@@ -1169,6 +1169,44 @@ fn whole_column_formats_stay_sparse_and_follow_insertions_and_new_cells() {
 }
 
 #[test]
+fn an_external_reset_of_column_width_survives_a_pending_cell_edit() {
+    let file = xlsx_file();
+    let outside = read(&file);
+    let mut base = outside.clone();
+    base.sheets[0].widths.insert(0, 25.0);
+    let mut live = base.clone();
+    ops(&mut live, vec![set("B3", Value::Number(42.0))]).unwrap();
+    for change in Xlsx::compare(&base, &outside) {
+        Xlsx::apply(&mut live, change, &[], &mut Assets::default()).unwrap();
+    }
+    let reopened = read(&saved(&live, &file));
+    assert_eq!(reopened.sheets[0].widths, outside.sheets[0].widths);
+    assert_eq!(
+        reopened.sheets[0].cells[&(2, 1)].value,
+        Some(Value::Number(42.0))
+    );
+}
+
+#[test]
+fn invalid_layout_changes_cannot_enter_the_workbook() {
+    let mut model = read(&xlsx_file());
+    let before = model.clone();
+    for change in [
+        json!({"kind":"size","sheet":"1","widths":{"16384":10}}),
+        json!({"kind":"size","sheet":"1","widths":{"0":10},"heights":{"1048576":25}}),
+        json!({"kind":"merges","sheet":"1","add":[[0,0,1,16384]]}),
+        json!({"kind":"merges","sheet":"1","add":[[8,1,7,2]]}),
+    ] {
+        let change = serde_json::from_value(change).unwrap();
+        assert!(matches!(
+            Xlsx::apply(&mut model, change, &[], &mut Assets::default()),
+            Err(Refused::Invalid(_))
+        ));
+        assert_eq!(model, before);
+    }
+}
+
+#[test]
 fn an_oversized_format_is_refused_before_writing_any_part_of_the_batch() {
     let mut model = read(&xlsx_file());
     let before = model.clone();

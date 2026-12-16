@@ -92,6 +92,9 @@ public final class DesktopControl {
     @ObservationIgnored private var checkingDecisions: Task<Bool?, Never>?
     public package(set) var failure: String?
     @ObservationIgnored private var refused = false
+    private enum Launch { case front, existing }
+    @ObservationIgnored private var launching: Launch?
+    private static let launchFailure = String(localized: "Couldn’t start Takeover for this window.", bundle: .module)
     @ObservationIgnored private let commands: CommandSink
     private var available = false
     @ObservationIgnored private var provider: (String?, Int?, Bool?)
@@ -131,6 +134,12 @@ public final class DesktopControl {
         if !keepingProvider { clearDecisions() }
         endTakeover()
         if !refused || !keepingProvider { failure = nil }
+        if keepingProvider, let launching {
+            // The catalog can announce the end before the launch request returns.
+            if launching == .front { failure = Self.launchFailure }
+            else { commands.onFailure?(Self.launchFailure) }
+        }
+        launching = nil
         refused = false
         state = nil
         hide()
@@ -166,20 +175,31 @@ public final class DesktopControl {
 
     private var needsState: Bool { (revision ?? 0) > (state?.revision ?? 0) }
 
-    private func refresh() {
+    private func refresh(retry: Bool = true) {
         guard available, !reading else { return }
         reading = true
         let wanted = revision
         let action = change
-        Task {
+        let account = commands.account
+        Task { [self] in
             defer {
                 reading = false
-                if action != change || wanted != revision, needsState { refresh() }
+                if commands.account == account, needsState {
+                    if action != change || wanted != revision {
+                        refresh()
+                    } else if retry {
+                        Task { [weak self] in
+                            try? await Task.sleep(for: .seconds(1))
+                            guard let self, commands.account == account, change == action, revision == wanted, needsState else { return }
+                            refresh(retry: false)
+                        }
+                    }
+                }
             }
             guard action == change else { return }
             do {
                 let next = try await ask(["do": .string("state")])
-                guard action == change, wanted == revision || (next.revision ?? 0) >= (revision ?? 0) else { return }
+                guard action == change, (next.revision ?? 0) >= (revision ?? 0) else { return }
                 failure = nil
                 accept(next)
             } catch {
@@ -278,15 +298,20 @@ public final class DesktopControl {
         let account = commands.account
         let expectedProvider = provider
         feed.authorize(nil)
-        issue(intent) { [weak self] granted in
+        issue(intent, launch: expected?.run == nil ? .front : .existing) { [weak self] granted in
             guard let self, available, commands.account == account else { return }
             guard let run = granted.run, granted.phase == .live, granted.mine else {
-                refused = true
-                failure = switch granted.result {
+                let reason = switch granted.result {
                 case "recording_required", "accessibility_required", "permission_required":
                     String(localized: "Allow Screen Recording and Accessibility for Kodosi in System Settings.", bundle: .module)
                 case "target_gone": String(localized: "Bring an app window forward first.", bundle: .module)
-                default: String(localized: "Couldn’t start Takeover for this window.", bundle: .module)
+                default: Self.launchFailure
+                }
+                if expected?.run != nil, granted.run == nil || granted.phase == .stopping {
+                    commands.onFailure?(reason)
+                } else {
+                    refused = true
+                    failure = reason
                 }
                 return
             }
@@ -342,22 +367,30 @@ public final class DesktopControl {
         decisions = false
     }
 
-    private func issue(_ intent: [String: JSONValue], after: (@MainActor (DesktopState) -> Void)? = nil) {
+    private func issue(_ intent: [String: JSONValue], launch: Launch? = nil, after: (@MainActor (DesktopState) -> Void)? = nil) {
         change += 1
         let change = change
+        let account = commands.account
         changing = true
         failure = nil
         refused = false
+        launching = launch
         Task {
             defer {
-                if change == self.change { changing = false }
+                if change == self.change {
+                    // A read started during the command may predate its result.
+                    self.change += 1
+                    changing = false
+                    launching = nil
+                    if commands.account == account, needsState { refresh() }
+                }
             }
             do {
+                guard change == self.change else { return }
                 let next = try await ask(intent)
                 guard change == self.change else { return }
                 accept(next)
                 after?(next)
-                if needsState { refresh() }
             } catch {
                 if change == self.change {
                     failure = error.localizedDescription

@@ -425,6 +425,7 @@
     <string name="control_dragging">Arrastrando</string>
     <string name="control_scrolling">Desplazando</string>
     <string name="takeover">Control en vivo</string>
+    <string name="takeover_failed">No se pudo iniciar el control en vivo de esta ventana.</string>
     <string name="takeover_prompt">Dime qué hacer</string>
     <string name="control_resume">Reanudar</string>
     <string name="control_follow">Seguir al agente</string>

@@ -250,13 +250,7 @@ impl Shown {
             })
             .register()
             .map_err(|error| error.to_string())?;
-        let params: Vec<Vec<u8>> = imports
-            .then(|| format(Some(LINEAR)))
-            .into_iter()
-            .chain([format(None)])
-            .flatten()
-            .chain(metas())
-            .collect();
+        let params: Vec<_> = Self::formats(imports).chain(metas()).collect();
         let mut params: Vec<&Pod> = params
             .iter()
             .filter_map(|param| Pod::from_bytes(param))
@@ -278,18 +272,37 @@ impl Shown {
     }
 
     fn want(&self, wanted: Wanted, frames: Arc<Frames>) {
-        self.change(|drawing| drawing.want(wanted, frames));
+        if self.change(|drawing| drawing.want(wanted, frames)) {
+            // PipeWire can call negotiated synchronously. Keep the working copy path on failure.
+            let bytes: Vec<_> = Self::formats(true).collect();
+            let mut params: Vec<_> = bytes
+                .iter()
+                .filter_map(|data| Pod::from_bytes(data))
+                .collect();
+            if self.stream.update_params(&mut params).is_err() {
+                self.drawing.borrow_mut().transfer = Transfer::Copies;
+            }
+        }
     }
 
-    fn change(&self, change: impl FnOnce(&mut Drawing)) {
-        let copies = {
+    fn formats(imports: bool) -> impl Iterator<Item = Vec<u8>> {
+        imports
+            .then(|| format(Some(LINEAR)))
+            .into_iter()
+            .chain([format(None)])
+            .flatten()
+    }
+
+    fn change<T>(&self, change: impl FnOnce(&mut Drawing) -> T) -> T {
+        let (result, copies) = {
             let mut drawing = self.drawing.borrow_mut();
-            change(&mut drawing);
-            drawing.take_copy_request()
+            let result = change(&mut drawing);
+            (result, drawing.take_copy_request())
         };
         if copies {
             request_copies(&self.stream, &self.drawing);
         }
+        result
     }
 }
 
@@ -382,7 +395,14 @@ impl Drawing {
         );
     }
 
-    fn want(&mut self, wanted: Wanted, frames: Arc<Frames>) {
+    fn want(&mut self, wanted: Wanted, frames: Arc<Frames>) -> bool {
+        let native = |view: Wanted| {
+            view.region.is_none() && view.stream.or(self.first) == Some((view.width, view.height))
+        };
+        let imports = self.transfer == Transfer::Copies
+            && !native(self.wanted)
+            && native(wanted)
+            && frames.imports();
         if !Arc::ptr_eq(&self.frames, &frames) {
             self.imported.clear();
             self.pointer.latest.send_replace(None);
@@ -391,6 +411,10 @@ impl Drawing {
         self.wanted = wanted;
         self.frames = frames;
         self.redraw();
+        if imports {
+            self.transfer = Transfer::Import;
+        }
+        imports
     }
 
     fn redraw(&mut self) {

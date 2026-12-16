@@ -723,6 +723,28 @@ impl Flow {
         lost
     }
 
+    pub fn ask_viewers<'a>(
+        &mut self,
+        now: Instant,
+        pictures: impl Fn(&str) -> Option<&'a crate::viewer::Pictures>,
+    ) -> Option<Ask> {
+        let queued = |viewer: &str| pictures(viewer).map_or(0, crate::viewer::Pictures::queued);
+        if let Some(ask) = self.ask(now, queued) {
+            return Some(ask);
+        }
+        if self.keyframe_due(now, &queued)
+            && self.seats.iter().any(|(viewer, seat)| {
+                seat.holds == Holds::Stream
+                    && seat.sent.is_empty()
+                    && pictures(viewer).is_some_and(|queue| queue.needs_detail(now))
+            })
+        {
+            self.keyframe_asked(now);
+            return Some(Ask::Keyframe);
+        }
+        None
+    }
+
     pub fn ask(&mut self, now: Instant, queued: impl Fn(&str) -> usize) -> Option<Ask> {
         let anchors = self.anchors;
         let settled = self.catch_up_at.is_some_and(|at| now >= at);

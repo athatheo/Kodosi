@@ -10,37 +10,35 @@ env:
 
 jobs:
   apple:
-    name: Apple packages
+    name: Apple packages and iOS simulator
     runs-on: xcode-27
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - &checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - &xcode
+      - id: xcode
         name: Select Xcode 27.2
         run: |
           if [ -d /Applications/Xcode_27.2.app ]; then
             sudo xcode-select -s /Applications/Xcode_27.2.app
           fi
           xcodebuild -version
-      - run: clients/macos/scripts/lint.sh
-      - run: swift test --package-path clients/apple
-      - run: swift test --package-path clients/macos
-      - run: swift test --package-path third_party/ghostty
+      - name: Apple packages
+        timeout-minutes: 30
+        run: |
+          clients/macos/scripts/lint.sh
+          swift test --package-path clients/apple
+          swift test --package-path clients/macos
+          swift test --package-path third_party/ghostty
 
-  ios:
-    name: iOS simulator
-    needs: apple
-    if: ${{ !cancelled() }}
-    runs-on: xcode-27
-    timeout-minutes: 30
-    steps:
-      - *checkout
-      - *xcode
-      - run: clients/ios/scripts/lint.sh
-      - run: clients/ios/scripts/test.sh
+      - name: iOS simulator
+        if: ${{ !cancelled() && steps.xcode.outcome == 'success' }}
+        timeout-minutes: 30
+        run: |
+          clients/ios/scripts/lint.sh
+          clients/ios/scripts/test.sh
 
   libraries:
     name: ${{ matrix.library }}
@@ -68,7 +66,7 @@ jobs:
       - if: matrix.library == 'desktop'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libxi-dev libxtst-dev libwayland-dev
+          sudo apt-get install -y --no-install-recommends libxi-dev libxtst-dev libwayland-dev libxkbcommon-dev
           python3 scripts/dev/build-desktop-helper.py --prepare
           cargo fmt --manifest-path libs/desktop/worker/Cargo.toml -p kodosi-desktop -- --check
           cargo test --manifest-path libs/desktop/worker/Cargo.toml --locked -p kodosi-desktop
@@ -157,6 +155,10 @@ jobs:
             !.tools/maven/kodosi
           key: sign-in-maven-${{ hashFiles('server/sign-in/tools/maven/*', 'server/sign-in/extension/pom.xml', 'server/sign-in/bun.lock') }}
           restore-keys: sign-in-maven-
+      # Keycloakify discards stderr from its Maven version check.
+      - name: Start the pinned Maven environment
+        working-directory: server/sign-in
+        run: tools/maven/mvn --version
       - run: |
           bun=$(python3 scripts/dev/bun.py)
           cd server/sign-in

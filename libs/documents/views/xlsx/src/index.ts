@@ -1065,6 +1065,8 @@ class XlsxEditor implements Editor, Pictures {
   }
 
   private showSizes(change: Extract<Change, { kind: "size" }>): void {
+    const sheet = this.univer?.univerAPI.getActiveWorkbook()?.getSheetBySheetId(change.sheet);
+    if (!sheet) return;
     const unit = { unitId: WORKBOOK, subUnitId: change.sheet };
     for (const [column, width] of Object.entries(change.widths ?? {})) {
       const line = Number(column);
@@ -1074,19 +1076,15 @@ class XlsxEditor implements Editor, Pictures {
           params: {
             ...unit,
             ranges: [lineRange("columns", line)],
-            colWidth: pixelWidth(width),
+            colWidth:
+              width === null ? sheet.getSheet().getConfig().defaultColumnWidth : pixelWidth(width),
           },
         },
       ]);
     }
-    const columns = this.univer?.univerAPI
-      .getActiveWorkbook()
-      ?.getSheetBySheetId(change.sheet)
-      ?.getMaxColumns();
+    const columns = sheet.getMaxColumns();
     for (const [row, height] of Object.entries(change.heights ?? {})) {
-      const ranges = [
-        { ...lineRange("rows", Number(row)), endColumn: Math.max((columns ?? 1) - 1, 0) },
-      ];
+      const ranges = [{ ...lineRange("rows", Number(row)), endColumn: Math.max(columns - 1, 0) }];
       if (height === null) {
         this.run([
           {

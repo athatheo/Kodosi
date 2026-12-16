@@ -12,6 +12,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QSet>
+#include <QTimer>
 #include <QUuid>
 
 #include <algorithm>
@@ -469,7 +470,25 @@ void CanvasModel::readDesktop(const QString& id, Desktop& desktop)
     if (error.isEmpty())
         desktop.reading = desktop.revision;
     else
-        emit problem(error);
+        retryDesktop(id, desktop, error);
+}
+
+void CanvasModel::retryDesktop(const QString& id, Desktop& desktop, const QString& error)
+{
+    if (desktop.revision <= number(desktop.state.value(QStringLiteral("revision"))))
+        return;
+    if (desktop.retried == desktop.revision) {
+        if (!error.isEmpty())
+            emit problem(error);
+        return;
+    }
+    desktop.retried = desktop.revision;
+    QTimer::singleShot(1000, this, [this, id, incarnation = desktop.incarnation, revision = desktop.revision] {
+        auto current = m_desktops.find(id);
+        if (current != m_desktops.end() && current->incarnation == incarnation && current->revision == revision
+            && current->retried == revision)
+            readDesktop(id, *current);
+    });
 }
 
 void CanvasModel::desktopIntent(const QString& sessionId, const QVariantMap& intent)
@@ -1239,6 +1258,8 @@ void CanvasModel::apply(const QJsonObject& event)
             emit desktopChanged();
         } else if (read && read != desktop->revision) {
             readDesktop(request.sessionId, *desktop);
+        } else if (read) {
+            retryDesktop(request.sessionId, *desktop, message);
         } else if (failed) {
             emit problem(message);
         }

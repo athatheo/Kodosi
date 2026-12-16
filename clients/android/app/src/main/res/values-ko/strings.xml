@@ -413,6 +413,7 @@
     <string name="control_dragging">드래그 중</string>
     <string name="control_scrolling">스크롤 중</string>
     <string name="takeover">실시간 제어</string>
+    <string name="takeover_failed">이 창에서 실시간 제어를 시작할 수 없습니다.</string>
     <string name="takeover_prompt">무엇을 할까요?</string>
     <string name="control_resume">계속</string>
     <string name="control_follow">에이전트 따라가기</string>

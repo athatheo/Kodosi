@@ -1,7 +1,12 @@
 name: CI
-run-name: ${{ github.event.schedule == '7 3 * * *' && 'Nightly CI' || github.event.schedule == '47 3 * * 0' && 'Weekly CI' || github.event.pull_request.title || 'Seed Runtime dependencies' }}
+run-name: >-
+  ${{ github.event_name == 'workflow_dispatch' && 'Nightly CI + Windows package' ||
+      github.event.schedule == '7 3 * * *' && 'Nightly CI' ||
+      github.event.schedule == '47 3 * * 0' && 'Weekly CI' ||
+      github.event.pull_request.title || 'Seed Runtime dependencies' }}
 
 on:
+  workflow_dispatch:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   push:
@@ -111,7 +116,8 @@ jobs:
     name: Runtime
     needs: fast
     if: >-
-      ${{ !cancelled() && (github.event_name == 'push' || github.event.schedule == '7 3 * * *' ||
+      ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' ||
+          github.event.schedule == '7 3 * * *' ||
           needs.fast.outputs.rust == 'true' || needs.fast.outputs.contracts == 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -139,16 +145,16 @@ jobs:
       - if: github.event_name != 'pull_request'
         run: cargo test --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --features kodosi-ffi-c/talk --tests --no-fail-fast
       - id: tools
-        if: github.event_name == 'schedule'
+        if: &nightly-tools github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         run: |
           source scripts/dev/rust-tools.env
           echo "pins=cargo-deny@${CARGO_DENY_VERSION},cargo-machete@${CARGO_MACHETE_VERSION}" >> "$GITHUB_OUTPUT"
-      - if: github.event_name == 'schedule'
+      - if: *nightly-tools
         uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
         with:
           tool: ${{ steps.tools.outputs.pins }}
           fallback: none
-      - if: github.event_name == 'schedule'
+      - if: *nightly-tools
         run: |
           scripts/ci/check-ghostty.sh
           scripts/ci/check-rust-deps.sh
@@ -156,7 +162,9 @@ jobs:
   backend:
     name: Backend
     needs: fast
-    if: ${{ !cancelled() && (github.event.schedule == '7 3 * * *' || needs.fast.outputs.backend == 'true') }}
+    if: >-
+      ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || github.event.schedule == '7 3 * * *' ||
+          needs.fast.outputs.backend == 'true') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     cache-mode: none
@@ -256,9 +264,9 @@ jobs:
     uses: ./.github/workflows/ghostty-windows.yml
 
   nightly:
-    if: github.event.schedule == '7 3 * * *'
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '7 3 * * *'
     uses: ./.github/workflows/nightly.yml
 
   windows-package:
-    if: github.event.schedule == '47 3 * * 0'
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '47 3 * * 0'
     uses: ./.github/workflows/windows-package.yml

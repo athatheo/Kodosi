@@ -9,7 +9,11 @@ archive="apache-maven-$version-bin.tar.gz"
 if [[ ! -f "$repository/$archive" ]]; then
   temp=$(mktemp "$repository/$archive.XXXXXX")
   trap 'rm -f "$temp"' EXIT
-  curl -fsSL --retry 3 "https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/$version/$archive" -o "$temp"
+  download() {
+    curl -fsSL --retry 3 --connect-timeout 10 --max-time 60 "$1" -o "$temp"
+  }
+  download "https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/$version/$archive" ||
+    download "https://archive.apache.org/dist/maven/maven-3/$version/binaries/$archive"
   printf '%s  %s\n' "$sha512" "$temp" | shasum -a 512 --check --status
   mv "$temp" "$repository/$archive"
 fi

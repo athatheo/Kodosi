@@ -83,6 +83,7 @@ object UuidV7 {
 
 interface Words {
     val unavailable: String
+    val takeoverFailed: String
     val didNotWork: String
     val accountChanged: String
     val otherAccount: String

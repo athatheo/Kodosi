@@ -427,6 +427,7 @@
     <string name="control_dragging">Dragging</string>
     <string name="control_scrolling">Scrolling</string>
     <string name="takeover">Takeover</string>
+    <string name="takeover_failed">Couldn’t start Takeover for this window.</string>
     <string name="takeover_prompt">Tell me what to do</string>
     <string name="control_resume">Resume</string>
     <string name="control_follow">Follow agent</string>

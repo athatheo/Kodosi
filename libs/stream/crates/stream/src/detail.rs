@@ -93,6 +93,10 @@ impl Update {
         self.0[1] == TILE
     }
 
+    pub(crate) fn changes_pixels(&self) -> bool {
+        self.0[1] == RESET || (self.0[1] == CLEAR && self.0.len() > HEADER)
+    }
+
     fn stamp(&self) -> u32 {
         u32::from_be_bytes([self.0[2], self.0[3], self.0[4], self.0[5]])
     }

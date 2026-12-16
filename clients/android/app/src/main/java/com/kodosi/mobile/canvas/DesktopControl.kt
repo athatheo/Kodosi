@@ -6,6 +6,7 @@ import com.kodosi.mobile.sessions.RuntimeSession
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -87,6 +88,7 @@ internal class DesktopControl(
     private var reading = false
     private var operation = 0
     private var launch = 0
+    private var starting: Int? = null
     private val available get() = !closed && canvas.account == account && entry.hasPrivateDesktop
     private val needsState get() = (revision ?: 0) > (state.value?.revision ?: 0)
 
@@ -118,7 +120,8 @@ internal class DesktopControl(
         failure.value = null
     }
 
-    fun close() {
+    fun close(ended: Boolean = false) {
+        if (ended && available && starting == launch) canvas.reportTakeoverFailure()
         closed = true
         clear()
     }
@@ -181,10 +184,17 @@ internal class DesktopControl(
             return
         }
         val attempt = ++launch
+        starting = attempt
         request(fields("do" to "liveStart", "run" to source.run, "generation" to source.generation)) { next ->
             val grant = LiveTurn(requireNotNull(current.run), current.generation + 1, current.computer?.device)
             if (!grant.owns(next) || !grant.owns(state.value)) {
-                failure.value = canvas.unavailable
+                if (attempt == launch) {
+                    if (next.run == null || next.phase == "stopping") {
+                        canvas.reportTakeoverFailure()
+                    } else {
+                        failure.value = canvas.takeoverFailed
+                    }
+                }
                 return@request
             }
             if (attempt != launch || !watching.value || state.value?.watchable != true) return@request stop()
@@ -235,9 +245,14 @@ internal class DesktopControl(
         if (takeover.value != null && !answer.watchable) endTakeover()
     }
 
-    private fun refresh() = request(fields("do" to "state"), refresh = true)
+    private fun refresh(retry: Boolean = true) = request(fields("do" to "state"), refresh = true, retry = retry)
 
-    private fun request(intent: JsonObject, refresh: Boolean = false, after: ((DesktopState) -> Unit)? = null) {
+    private fun request(
+        intent: JsonObject,
+        refresh: Boolean = false,
+        retry: Boolean = false,
+        after: ((DesktopState) -> Unit)? = null
+    ) {
         if (!available || (refresh && reading)) return
         val action = if (refresh) operation else ++operation
         val wanted = revision
@@ -246,9 +261,7 @@ internal class DesktopControl(
             try {
                 if (action != operation) return@launch
                 val answer = ask(intent)
-                if (action != operation ||
-                    (refresh && wanted != revision && (answer.revision ?: 0) < (revision ?: 0))
-                ) {
+                if (action != operation || (refresh && (answer.revision ?: 0) < (revision ?: 0))) {
                     return@launch
                 }
                 accept(answer)
@@ -265,9 +278,21 @@ internal class DesktopControl(
                 if (refresh) {
                     reading = false
                 } else if (action == operation) {
+                    // A read started during the command may predate its result.
+                    operation++
                     changing.value = false
+                    starting = null
                 }
-                if (needsState && (!refresh || action != operation || wanted != revision)) refresh()
+                if (available && needsState) {
+                    if (!refresh || action != operation || wanted != revision) {
+                        refresh()
+                    } else if (retry) {
+                        scope.launch {
+                            delay(1000)
+                            if (action == operation && wanted == revision && needsState) refresh(retry = false)
+                        }
+                    }
+                }
             }
         }
     }

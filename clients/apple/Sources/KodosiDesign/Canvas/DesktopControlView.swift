@@ -36,7 +36,7 @@ public struct DesktopStrip: View {
                 DesktopActions(tools: tools, state: state).padding(.horizontal, 8).padding(.vertical, 4)
                     .raised(Radius.sm, fill: theme.colors.raised)
             }
-            if let failure = control.failure, control.state?.run != nil {
+            if let failure = control.failure, !control.watching, control.state?.run != nil {
                 Text(verbatim: failure).appTextStyle(.footnote).foregroundStyle(theme.colors.caution)
             }
         }
@@ -133,6 +133,7 @@ private struct DesktopActions: View {
 }
 
 public struct DesktopWatch: View {
+    @Environment(\.theme) private var theme
     private let tools: DesktopTools
     private let close: () -> Void
     @State private var typing = false
@@ -151,6 +152,9 @@ public struct DesktopWatch: View {
                     TakeoverBar(live: live, window: state.window).padding(6)
                 } else {
                     DesktopActions(tools: tools, state: state, expanded: true).padding(8)
+                }
+                if let failure = control.failure {
+                    Text(verbatim: failure).appTextStyle(.footnote).foregroundStyle(theme.colors.caution)
                 }
                 ScreenStage(computer: state.computer?.name ?? tools.session.hostLabel, feed: control.feed, typing: typing, controlled: tools)
                     .id(control.feed.shareID)

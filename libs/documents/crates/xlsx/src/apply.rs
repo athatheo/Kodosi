@@ -234,6 +234,13 @@ fn whole_columns([top, _, bottom, _]: [u32; 4]) -> bool {
     top == 0 && bottom == MOST_ROWS - 1
 }
 
+fn check_range([top, left, bottom, right]: [u32; 4]) -> Result<(), Refused> {
+    if top > bottom || left > right || bottom >= MOST_ROWS || right >= MOST_COLUMNS {
+        return Err(not_there());
+    }
+    Ok(())
+}
+
 fn check_ranges(change: &Change, remaining: &mut u32, styles: usize) -> Result<(), Refused> {
     match change {
         Change::Cells { cells, .. }
@@ -245,11 +252,20 @@ fn check_ranges(change: &Change, remaining: &mut u32, styles: usize) -> Result<(
                 "The cell refers to a missing style.".into(),
             ));
         }
-        Change::Clear { range, .. } | Change::Format { range, .. } => {
-            let [top, left, bottom, right] = *range;
-            if top > bottom || left > right || bottom >= MOST_ROWS || right >= MOST_COLUMNS {
-                return Err(not_there());
+        Change::Size {
+            widths, heights, ..
+        } => {
+            within(widths.keys().copied(), false)?;
+            within(heights.keys().copied(), true)?;
+        }
+        Change::Merges { add, remove, .. } => {
+            for range in add.iter().chain(remove) {
+                check_range(*range)?;
             }
+        }
+        Change::Clear { range, .. } | Change::Format { range, .. } => {
+            check_range(*range)?;
+            let [top, left, bottom, right] = *range;
             if matches!(change, Change::Format { .. }) && !whole_columns(*range) {
                 *remaining = (bottom - top + 1)
                     .checked_mul(right - left + 1)
@@ -417,14 +433,13 @@ fn apply_one(model: &mut Model, change: &mut Change) -> Result<(), Refused> {
             heights,
         } => {
             let target = sheet_with_cells(&mut model.sheets, sheet)?;
-            target
-                .widths
-                .extend(widths.iter().map(|(at, width)| (*at, *width)));
-            for (at, height) in heights.iter() {
-                match height {
-                    Some(height) => target.heights.insert(*at, *height),
-                    None => target.heights.remove(at),
-                };
+            for (sizes, changes) in [(&mut target.widths, widths), (&mut target.heights, heights)] {
+                for (&at, &size) in changes.iter() {
+                    match size {
+                        Some(size) => sizes.insert(at, size),
+                        None => sizes.remove(&at),
+                    };
+                }
             }
         }
         Change::Merges { sheet, add, remove } => {
@@ -781,10 +796,7 @@ fn sizes_change(old: &BTreeMap<u32, f64>, new: &BTreeMap<u32, f64>) -> BTreeMap<
 
 fn layout_changes(old: &Sheet, new: &Sheet) -> Vec<Change> {
     let mut changes = Vec::new();
-    let widths: BTreeMap<u32, f64> = sizes_change(&old.widths, &new.widths)
-        .into_iter()
-        .filter_map(|(line, width)| Some((line, width?)))
-        .collect();
+    let widths = sizes_change(&old.widths, &new.widths);
     let heights = sizes_change(&old.heights, &new.heights);
     if !widths.is_empty() || !heights.is_empty() {
         changes.push(Change::Size {

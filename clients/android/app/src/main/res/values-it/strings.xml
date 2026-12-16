@@ -425,6 +425,7 @@
     <string name="control_dragging">Trascinamento</string>
     <string name="control_scrolling">Scorrimento</string>
     <string name="takeover">Controllo in tempo reale</string>
+    <string name="takeover_failed">Impossibile avviare il controllo in tempo reale per questa finestra.</string>
     <string name="takeover_prompt">Dimmi cosa fare</string>
     <string name="control_resume">Riprendi</string>
     <string name="control_follow">Segui l’agente</string>

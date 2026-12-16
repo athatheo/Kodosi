@@ -191,6 +191,7 @@ private:
         QString incarnation;
         quint64 revision = 0;
         quint64 reading = 0;
+        quint64 retried = 0;
         QVariantMap state;
     };
     enum class Asked { Read, Act, Wake, Remove, Attach, Give, Desktop, DesktopRead };
@@ -255,6 +256,7 @@ private:
     [[nodiscard]] int publish(const QString& sessionId, const QString& key);
     void observe();
     void readDesktop(const QString& id, Desktop& desktop);
+    void retryDesktop(const QString& id, Desktop& desktop, const QString& error);
     void display(const QString& sessionId, const QString& section);
     void choose(const QString& sessionId, const QString& section);
     void expect(const QString& sessionId, const QString& section);

@@ -413,6 +413,7 @@
     <string name="control_dragging">ドラッグ中</string>
     <string name="control_scrolling">スクロール中</string>
     <string name="takeover">ライブ操作</string>
+    <string name="takeover_failed">このウインドウでライブ操作を開始できませんでした。</string>
     <string name="takeover_prompt">操作内容を入力</string>
     <string name="control_resume">再開</string>
     <string name="control_follow">エージェントを追う</string>

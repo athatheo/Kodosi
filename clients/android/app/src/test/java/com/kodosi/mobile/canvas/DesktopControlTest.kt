@@ -1,12 +1,16 @@
 package com.kodosi.mobile.canvas
 
+import com.kodosi.mobile.runtime.Ffi
 import com.kodosi.mobile.runtime.RuntimeJson
 import com.kodosi.mobile.runtime.SentCommands
 import com.kodosi.mobile.runtime.TestWords
+import com.kodosi.mobile.runtime.answer
 import com.kodosi.mobile.runtime.fields
+import com.kodosi.mobile.runtime.string
 import com.kodosi.mobile.sessions.RuntimeSession
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -53,8 +57,9 @@ class DesktopControlTest {
         return sent.last("canvas.request").getValue("request").jsonObject.getValue("intent").jsonObject
     }
 
-    private fun TestScope.reply(state: DesktopState) {
-        sent.reply("canvas.request", """"answer":{"answer":"desktop","state":${RuntimeJson.encodeToString(state)}}""")
+    private fun TestScope.reply(state: DesktopState, request: JsonObject = sent.last("canvas.request")) {
+        val body = """"answer":{"answer":"desktop","state":${RuntimeJson.encodeToString(state)}}"""
+        sent.sink.receive(answer("canvas.result", request.string("requestId"), "canvas.request", body))
         testScheduler.runCurrent()
     }
 
@@ -63,6 +68,31 @@ class DesktopControlTest {
         assertEquals(fields("do" to "liveReady"), lastIntent())
         reply(idle.copy(decisions = true))
         assertTrue(ready.await())
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun aBusyWindowReadRecoversWithoutAnotherRevisionAndStopsOnSharing() = runTest {
+        val store = CanvasStore(sent.sink, TestWords, backgroundScope)
+        val active = session.copy(canvas = Canvas(desktopRevision = 1))
+        sent.result = Ffi.BUSY
+        val control = store.desktop(active)
+        assertEquals(fields("do" to "state"), lastIntent())
+        sent.result = Ffi.OK
+        testScheduler.advanceTimeBy(5000)
+        assertEquals(2, sent.commands.size)
+        assertEquals(fields("do" to "state"), lastIntent())
+        reply(human)
+        assertEquals(human, control.state.value)
+        assertNull(control.failure.value)
+
+        sent.result = Ffi.BUSY
+        store.observe(listOf(session.copy(canvas = Canvas(desktopRevision = 2))))
+        testScheduler.runCurrent()
+        store.observe(listOf(active.copy(sharedWith = listOf("friend"))))
+        testScheduler.advanceTimeBy(5000)
+        assertEquals(3, sent.commands.size)
+        assertNull(control.state.value)
     }
 
     @Test
@@ -129,6 +159,56 @@ class DesktopControlTest {
         val press = runCatching { control.liveRequest(grant, "liveAct", "reference" to "ref") }
         assertTrue(press.exceptionOrNull() is CancellationException)
         assertEquals(fields("do" to "liveRead", "run" to "run", "generation" to 2), lastIntent())
+    }
+
+    @Test
+    fun aConcurrentWindowReadDoesNotEraseATakeoverRefusal() = runTest {
+        val store = CanvasStore(sent.sink, TestWords, backgroundScope)
+        val control = store.desktop(session.copy(canvas = Canvas(desktopRevision = 1)))
+        testScheduler.runCurrent()
+        reply(human)
+        control.watch()
+        decisions(control)
+        control.startTakeover(human)
+        assertEquals(fields("do" to "liveStart", "run" to "run", "generation" to 1), lastIntent())
+        val launch = sent.last("canvas.request")
+        store.observe(listOf(session.copy(canvas = Canvas(desktopRevision = 2))))
+        assertEquals(fields("do" to "state"), lastIntent())
+        val refused = human.copy(revision = 2, result = "refused")
+        reply(refused, launch)
+        reply(human.copy(revision = 2))
+        assertEquals(TestWords.takeoverFailed, control.failure.value)
+        assertEquals(refused, control.state.value)
+        assertNull(control.takeover.value)
+
+        store.observe(listOf(session.copy(canvas = Canvas(desktopRevision = 3))))
+        assertEquals(fields("do" to "state"), lastIntent())
+        reply(human.copy(revision = 3))
+        assertNull(control.failure.value)
+        assertEquals(3L, control.state.value?.revision)
+    }
+
+    @Test
+    fun aFailedTakeoverReportsOnceEvenWhenTheWindowClosesBeforeItsReply() = runTest {
+        val notices = mutableListOf<String>()
+        sent.sink.onFailure = { notices += it }
+        for (early in listOf(false, true)) {
+            notices.clear()
+            val store = CanvasStore(sent.sink, TestWords, backgroundScope)
+            val control = store.desktop(session.copy(canvas = Canvas(desktopRevision = 1)))
+            testScheduler.runCurrent()
+            reply(human)
+            control.watch()
+            decisions(control)
+            control.startTakeover(human)
+            assertEquals(fields("do" to "liveStart", "run" to "run", "generation" to 1), lastIntent())
+            if (early) store.observe(listOf(session))
+            reply(human.copy(phase = "stopping", revision = 2, result = "target_gone"))
+            if (!early) store.observe(listOf(session))
+            assertEquals(1, notices.size)
+            assertNull(control.takeover.value)
+            assertFalse(control.watching.value)
+        }
     }
 
     @Test

@@ -25,10 +25,19 @@ const REGION_BYTES: usize = 4 * 4;
 #[derive(Default)]
 pub struct Pictures(Mutex<Queue>);
 
+#[derive(Default, PartialEq)]
+enum Detail {
+    #[default]
+    Current,
+    Missed,
+    Retried,
+}
+
 #[derive(Default)]
 struct Queue {
     video: VecDeque<Bytes>,
     tiles: VecDeque<detail::Update>,
+    detail: Detail,
     flight: VecDeque<SentTile>,
     shortest: Option<Duration>,
     credit: usize,
@@ -106,6 +115,17 @@ impl Pictures {
             .len()
     }
 
+    pub(crate) fn needs_detail(&self, now: Instant) -> bool {
+        let queue = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        queue.detail == Detail::Missed
+            && queue.video.is_empty()
+            && queue.tiles.is_empty()
+            && queue
+                .flight
+                .back()
+                .is_none_or(|last| now.saturating_duration_since(last.at) >= Duration::from_secs(2))
+    }
+
     pub fn push(&self, message: Bytes) -> bool {
         let mut queue = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         if message.first() == Some(&detail::MESSAGE) {
@@ -113,6 +133,9 @@ impl Pictures {
                 || queue.tiles.iter().map(|p| p.bytes().len()).sum::<usize>() + message.len()
                     > detail::MAX_REFRESH
             {
+                if queue.detail == Detail::Current {
+                    queue.detail = Detail::Missed;
+                }
                 return false;
             }
             let Some(tile) = detail::Update::decode(message).filter(detail::Update::is_tile) else {
@@ -130,8 +153,25 @@ impl Pictures {
         if queue.video.len() >= crate::flow::QUEUED_MOST {
             return false;
         }
-        if !queue.tiles.is_empty() && message.first() == Some(&FRAME) {
-            let changes = Frame::decode(&message).and_then(|f| f.detail);
+        if (!queue.tiles.is_empty() || queue.detail != Detail::Current)
+            && message.first() == Some(&FRAME)
+        {
+            let frame = Frame::decode(&message);
+            // One repair per still picture. An observer that cannot keep up with
+            // a full refresh must not force every viewer to receive it forever.
+            if frame.as_ref().is_some_and(|f| f.kind != FrameKind::Delta) {
+                if queue.detail == Detail::Missed {
+                    queue.detail = Detail::Retried;
+                }
+            } else if queue.detail == Detail::Retried
+                && frame
+                    .as_ref()
+                    .and_then(|f| f.detail.as_ref())
+                    .is_some_and(detail::Update::changes_pixels)
+            {
+                queue.detail = Detail::Current;
+            }
+            let changes = frame.and_then(|f| f.detail);
             queue
                 .tiles
                 .retain(|tile| changes.as_ref().is_some_and(|update| update.keeps(tile)));
@@ -496,17 +536,71 @@ impl Pressed {
 mod tests {
     use super::*;
 
-    #[test]
-    fn tile_receipts_open_a_bounded_window_and_stalls_do_not_block_new_video() {
+    fn pixel(stamp: u32, x: u16) -> detail::Update {
         let png = [
             137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1,
             8, 2, 0, 0, 0, 144, 119, 83, 222, 0, 0, 0, 12, 73, 68, 65, 84, 120, 156, 99, 248, 47,
             178, 23, 0, 3, 230, 1, 209, 114, 115, 96, 200, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96,
             130,
         ];
+        detail::Update::tile(stamp, [2048, 1], [x, 0, 1, 1], &png).unwrap()
+    }
+
+    #[test]
+    fn a_full_detail_queue_recovers_only_after_the_viewer_catches_up() {
+        let mut flow = crate::Flow::new();
+        let start = Instant::now();
+        flow.seat("phone", false, false, start);
+        flow.frame(1, FrameKind::Key, None, 500, start, |_| 0);
+        flow.ack("phone", 1, start);
+        let pictures = Pictures::default();
+        let size = [2048, 1];
+        let repair = Some(crate::Ask::Keyframe);
+        for (id, kind, update, expected) in [
+            (1, FrameKind::Key, detail::Update::reset(1, size), repair),
+            (2, FrameKind::Key, detail::Update::reset(2, size), None),
+            (3, FrameKind::Anchor, detail::Update::reset(3, size), None),
+            (
+                4,
+                FrameKind::Delta,
+                detail::Update::clear(4, size, &[]),
+                None,
+            ),
+            (5, FrameKind::Delta, detail::Update::reset(5, size), repair),
+        ] {
+            let frame = Frame {
+                id,
+                codec: Codec::H264,
+                kind,
+                region: None,
+                detail: Some(update),
+                data: Bytes::from_static(b"frame"),
+            };
+            assert!(pictures.push(frame.encode()));
+            pictures.take().unwrap();
+            for x in 0..=detail::MAX_TILES {
+                let tile = pixel(id, u16::try_from(x).unwrap());
+                assert_eq!(pictures.push(tile.bytes().clone()), x < detail::MAX_TILES);
+            }
+            let now = start + Duration::from_secs(3 * u64::from(id));
+            assert_eq!(flow.ask_viewers(now, |_| Some(&pictures)), None);
+            while let Some(message) = pictures.take() {
+                let packet = detail::Update::decode(message).unwrap();
+                pictures.received(packet.receipt().unwrap(), 8_000_000, now);
+            }
+            assert_eq!(
+                flow.ask_viewers(now, |_| Some(&pictures)),
+                expected,
+                "frame {id}"
+            );
+            assert_eq!(flow.ask_viewers(now, |_| Some(&pictures)), None);
+        }
+    }
+
+    #[test]
+    fn tile_receipts_open_a_bounded_window_and_stalls_do_not_block_new_video() {
         let mut queue = Queue::default();
-        let tiles =
-            [0, 1, 2, 3, 4].map(|x| detail::Update::tile(12, [5, 1], [x, 0, 1, 1], &png).unwrap());
+        let tiles = [0, 1, 2, 3, 4].map(|x| pixel(12, x));
         queue.tiles.extend(tiles.iter().cloned());
         let start = Instant::now();
         let round = Duration::from_millis(60);

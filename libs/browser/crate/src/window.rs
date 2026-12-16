@@ -1310,7 +1310,9 @@ impl Live {
     fn ask_if_needed(&mut self, now: Instant) {
         let seats = &self.seats;
         if self.capturing == Feed::Current
-            && let Some(ask) = self.flow.ask(now, |viewer| queued(seats, viewer))
+            && let Some(ask) = self
+                .flow
+                .ask_viewers(now, |viewer| seats.get(viewer).map(|s| &s.mailbox.pictures))
         {
             self.ask(ask);
         }
