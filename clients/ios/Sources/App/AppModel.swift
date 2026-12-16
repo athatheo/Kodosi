@@ -280,6 +280,8 @@ final class AppModel {
 
     private func shutdown(completion: @escaping @MainActor () -> Void = {}) {
         endDosiTalk()
+        MessageReader.shared.stop()
+        SpeechAccount.shared.reset(commands)
         resetActivity()
         sessions.releaseAll()
         approvals.reset()
@@ -322,6 +324,7 @@ final class AppModel {
             accountEpoch = event.accountEpoch
             resetStores(userId: event.accountUserId)
             commands.setAccount(userId: event.accountUserId, epoch: event.accountEpoch)
+            SpeechAccount.shared.reset(commands)
             if event.type != "system.ready" {
                 resetActivity()
                 reportPresence()
@@ -421,6 +424,7 @@ final class AppModel {
                 dispatchPendingShares()
             }
         case "talk": try dosiTalk.receive(event)
+        case "speech": SpeechAccount.shared.receive(event)
         case "sharing": try approvals.receive(event)
         default: break
         }
@@ -443,6 +447,7 @@ final class AppModel {
             return
         }
         guard event.type == "system.ready" else { return }
+        SpeechAccount.shared.interruptStreams()
         let version: UInt32 = try event.value("protocolVersion")
         guard version == RuntimeHandle.expectedProtocolVersion else {
             fail(String(localized: "This copy of Kodosi is damaged. Install it again."))

@@ -94,7 +94,7 @@ En el Mac puedes [grabar una reunión](GETTING_STARTED.md#grabar-una-reunión-en
   </a>
 </p>
 
-<sub>El audio no sale del Mac ni se guarda. Si pides notas con IA, tu proveedor recibe la transcripción.</sub>
+<sub>De forma predeterminada, el audio no sale del Mac. Si eliges Soniox, recibe el audio para transcribirlo. Kodosi solo guarda texto. Si pides notas con IA, tu proveedor recibe la transcripción.</sub>
 
 ## Notas
 

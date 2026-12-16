@@ -39,8 +39,9 @@ next message while you speak, after any words you typed, and the message sends a
 so you can stop to think; Send sends it without waiting for the pause. While the agent asks a
 question, only Send answers it with your words. While you talk, the mic key turns into a stop key:
 stop, or tap the words to change them, and words that did not go out stay in the composer. Speech
-turns into text on the device, so no audio leaves it, and replies stay text. A device that can't
-turn speech into text in any of your languages shows no mic key.
+turns into text on the device by default, and replies stay text. **Use Soniox for speech** in
+Settings switches dictation, Read aloud and talking with Dosi to your own synced Soniox key.
+A device without an available recognizer shows no mic key.
 
 ### Full-screen canvas
 The canvas opens full screen on demand and never interrupts you automatically. When an agent shows
@@ -73,7 +74,7 @@ a key at the top opens it over the page once it shows something, a banner names 
 showed, and a step that showed something opens it there.
 
 ### Talking with Dosi
-In Dosi, the mic key beside Send starts a talk: you speak in English, and Dosi answers aloud. A talk
+In Dosi, the mic key beside Send starts a talk: you speak in English by default, and Dosi answers aloud. A talk
 bar takes the composer's place. It shows your words while you say them and the sentence that Dosi
 says, and Dosi's face shows whose turn it is. Dosi answers when you finished your thought, and words
 that you say over its voice stop it. Dosi's page keeps the screen on during a talk, and the talk
@@ -86,8 +87,8 @@ lasts, and a key that ends it. Short sounds tell you when
 Dosi listens, when it took your words, and when the talk ends. "Stop" stops Dosi, "say that again"
 makes it say its answer again, and "goodbye" ends the talk. The talk also ends with the stop key,
 when you go to another page of Kodosi, when a call comes, when your headset goes away, or when
-nobody speaks for some minutes. Speech turns into text on the device and Dosi's voice is made on it,
-so no audio leaves it. A device that can't turn English speech into text shows no mic key in Dosi.
+nobody speaks for some minutes. With local speech, no audio leaves the device. Soniox recognizes
+language changes and speaks Dosi's replies in the language of the conversation.
 
 ### Waking a computer
 Machines lists your computers. Each has a page, which also opens from Settings and from its name

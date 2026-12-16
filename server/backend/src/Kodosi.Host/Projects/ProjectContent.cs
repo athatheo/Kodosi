@@ -15,6 +15,7 @@ public sealed partial class ProjectService
     internal const int MaximumItemBytes = 64 * 1024;
     internal const int MaximumDosiMessageBytes = 768 * 1024;
     internal const int MaximumNoteBytes = 1024 * 1024;
+    internal const int MaximumSpeechBytes = 8 * 1024;
     private const int KeyHistoryPageBytes = 4 * 1024 * 1024;
     private const int KeyHistoryPageStates = 256;
 
@@ -236,6 +237,8 @@ public sealed partial class ProjectService
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var project = await RequireMemberForUpdateAsync(id, userId, ct);
         if (project.Notes && kind != "task") throw ApiException.Invalid("Messages and repositories do not go into your notes.");
+        if (project.Speech && (kind != "task" || itemId != id || body.Length > MaximumSpeechBytes))
+            throw ApiException.Invalid("Invalid speech settings.");
         var existing = await db.ProjectItems.SingleOrDefaultAsync(x => x.ProjectId == id && x.Id == itemId, ct);
         if (existing is not null && existing.Body.AsSpan().SequenceEqual(body) && existing.Signature.AsSpan().SequenceEqual(signature)) return ItemDto(existing);
         if (project.KeyVersion == 0 || keyVersion != project.KeyVersion) throw ApiException.Conflict("Project keys changed; refresh before posting.");

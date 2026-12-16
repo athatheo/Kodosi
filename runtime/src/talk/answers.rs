@@ -3,6 +3,7 @@ use std::collections::{BTreeSet, HashMap};
 use uuid::Uuid;
 
 use crate::dosi::{DosiBody, DosiItem, DosiTone, DosiToolStatus};
+use crate::speech::Emotion;
 
 const OPTIONS_SAID: usize = 6;
 const FAILED: &str = "That did not work. The chat says why.";
@@ -13,6 +14,7 @@ pub(super) enum Reply {
         turn: String,
         message: String,
         more: String,
+        emotion: Option<Emotion>,
         whole: bool,
     },
     Step {
@@ -87,8 +89,15 @@ impl Answers {
         let turn = || item.turn.clone();
         let mut replies = Vec::new();
         match &item.body {
-            DosiBody::Text { text, live } => {
+            DosiBody::Text {
+                text,
+                live,
+                emotion,
+            } => {
                 let fed = self.texts.entry(item.id.clone()).or_default();
+                if fed.bytes == 0 && text.trim().is_empty() {
+                    return replies;
+                }
                 let more = text.get(fed.bytes..).unwrap_or_default();
                 if !fed.whole && (!more.is_empty() || !*live) {
                     fed.bytes = fed.bytes.max(text.len());
@@ -97,6 +106,7 @@ impl Answers {
                         turn: turn(),
                         message: item.id.clone(),
                         more: more.to_owned(),
+                        emotion: *emotion,
                         whole: !live,
                     });
                 }
@@ -155,6 +165,7 @@ impl Answers {
                         turn: turn(),
                         message: item.id.clone(),
                         more: FAILED.to_owned(),
+                        emotion: None,
                         whole: true,
                     }),
                     DosiTone::Fresh => None,

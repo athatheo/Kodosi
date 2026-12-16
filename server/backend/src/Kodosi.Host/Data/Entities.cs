@@ -162,6 +162,7 @@ public sealed class Project
     public Guid OwnerUserId { get; set; }
     public bool Dosi { get; set; }
     public bool Notes { get; set; }
+    public bool Speech { get; set; }
     public long KeyVersion { get; set; }
     public long ContentSequence { get; set; }
     public long ContentBytes { get; set; }

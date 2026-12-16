@@ -66,6 +66,7 @@ mod restore;
 pub(crate) mod saver;
 mod session_details;
 mod sharing;
+mod speech;
 #[cfg(feature = "talk")]
 mod talk;
 mod unread;
@@ -791,6 +792,10 @@ struct Job {
 }
 
 enum Completion {
+    Speech {
+        request: Option<String>,
+        result: Result<(u64, crate::speech::Settings)>,
+    },
     #[cfg(feature = "host")]
     MeetingNotes {
         app: Uuid,
@@ -1545,6 +1550,7 @@ struct Runtime {
     dosi_shown: dosi_canvas::Kept,
     dosi_canvases_told: Vec<SessionEntry>,
     notes: crate::notes::Notebook,
+    speech: speech::Speech,
     #[cfg(feature = "host")]
     recent: crate::folders::Recent,
     #[cfg(feature = "host")]
@@ -1773,6 +1779,7 @@ pub async fn start(config: Config) -> Result<RuntimeHandle> {
         launcher,
         dosi,
         notes,
+        speech: speech::Speech::default(),
         network,
         events,
         scope,
@@ -1971,6 +1978,19 @@ impl Runtime {
                     | Command::NotesSend { .. }
             ) {
             Err(Error::Stale)
+        } else if origin != Origin::App
+            && (command.is_speech()
+                || matches!(
+                    command,
+                    Command::TalkStart {
+                        speech: Some(_),
+                        ..
+                    }
+                ))
+        {
+            Err(Error::Invalid(
+                "Only the app can use speech settings.".into(),
+            ))
         } else if origin != Origin::App && command.desktop_owner_only() {
             Err(Error::Invalid(
                 "Use the Kodosi app to control a window.".to_owned(),
@@ -2456,6 +2476,7 @@ impl Runtime {
         events.push(self.dosi_canvases_event(self.dosi_canvases()));
         events.push(self.event(self.power_event())?);
         events.push(self.event(self.notes_state())?);
+        events.push(self.event(self.speech.state())?);
         for value in self.cached_events.values() {
             events.push(self.event(value.clone())?);
         }
@@ -2706,6 +2727,7 @@ impl Runtime {
                     }
                 }
                 answer = self.notes.said() => self.notes_answer(answer),
+                Some(message) = self.speech.receive() => self.speech_message(message),
                 message = talk_message(
                     #[cfg(feature = "talk")]
                     &mut self.talk,
@@ -3834,9 +3856,14 @@ impl Runtime {
     }
 
     fn synchronize_account(&mut self) -> Result<()> {
-        let user = self.network.identity().map(|identity| identity.user_id);
+        let identity = self.network.identity();
+        let enrolled = identity.as_ref().is_some_and(|identity| identity.enrolled);
+        let user = identity.map(|identity| identity.user_id);
         let generation = self.network.generation();
         if user == self.scope.user && generation == self.scope.network_generation {
+            if !enrolled {
+                self.speech_unapproved();
+            }
             return Ok(());
         }
         #[cfg(feature = "host")]
@@ -3871,6 +3898,7 @@ impl Runtime {
         self.reconnect.clear();
         self.details.watches.clear();
         self.dosi_watch = dosi::Watch::default();
+        self.speech = speech::Speech::default();
         #[cfg(feature = "talk")]
         self.talk_end(None);
         self.wakes.forget_account();
@@ -3915,6 +3943,7 @@ impl Runtime {
         #[cfg(feature = "host")]
         self.apply_wanted();
         self.emit(self.auth_event());
+        self.emit(self.speech.state());
         self.publish_catalog();
         self.publish_power();
         self.dosi_account(true);
@@ -3968,6 +3997,8 @@ impl Runtime {
             self.dosi_nudge(&event.event);
         } else if kind == "network.notes" {
             self.notes_changed(&event.event);
+        } else if kind == "network.speech" {
+            self.speech_refresh();
         } else if kind == "network.terminal" {
             self.terminal_changed(&event.event);
         } else if kind == "network.hosts" {

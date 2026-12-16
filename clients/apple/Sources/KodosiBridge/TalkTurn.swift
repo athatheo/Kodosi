@@ -18,9 +18,11 @@ public struct TalkTurn: Sendable {
     private var voice = TalkVoice()
     private var lastWord: Date
     private var holding = false
+    private let requireFinal: Bool
 
-    public init(at time: Date) {
+    public init(at time: Date, requireFinal: Bool = false) {
         lastWord = time
+        self.requireFinal = requireFinal
     }
 
     public mutating func hear(_ result: TalkResult, at time: Date, holding: Bool) -> Step {
@@ -77,6 +79,7 @@ public struct TalkTurn: Sendable {
 
     private mutating func deliverIfSettled(at time: Date) -> Step {
         guard let asked = sendAsked, words.tentative.isEmpty || time.timeIntervalSince(asked) >= Self.settling else { return .wait }
+        if requireFinal, !words.confirmed { return .end }
         sendAsked = nil
         guard !words.isEmpty else { return .wait }
         quietSince = nil

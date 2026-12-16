@@ -212,6 +212,9 @@ pub(crate) enum Payload {
     DosiMemory {
         text: Option<String>,
     },
+    Speech {
+        settings: crate::speech::Settings,
+    },
     Note {
         unit: String,
         data: String,

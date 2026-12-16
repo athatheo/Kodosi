@@ -26,6 +26,7 @@ struct SettingsHome: View {
                 }
                 TerminalSection()
                 AgentsSection()
+                if account.isReady { SpeechSettings().id(account.userId) }
                 DocumentsSection()
                 NotificationsSection()
                 PrivacySection()

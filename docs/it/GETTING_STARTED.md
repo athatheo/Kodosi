@@ -271,7 +271,15 @@ e il relativo limite, se ne hai impostato uno in Copilot CLI.
 Su Mac, iPhone, iPad e Android, fai clic sul microfono accanto al campo del messaggio, o toccalo,
 per parlare invece di scrivere. Le tue parole compaiono come tuo messaggio mentre parli e vengono
 inviate dopo una lunga pausa, così puoi fermarti a pensare; fai clic su **Invia**, o toccalo, per
-inviarle prima. La voce diventa testo sul tuo dispositivo e nessun audio lo lascia.
+inviarle prima. Di norma, la voce diventa testo sul tuo dispositivo e nessun audio lo lascia.
+
+Per parlare in più lingue, accedi e attiva **Usa Soniox per la voce** in Impostazioni (Generali
+sul Mac). Inserisci la tua chiave di progetto Soniox e la regione del progetto. Consenti la
+trascrizione e la sintesi vocale in tempo reale e la consultazione dell’elenco dei modelli.
+Scegli **Verifica e attiva**. La chiave e la tua scelta vengono sincronizzate in forma cifrata
+con i dispositivi approvati. Soniox riceve l’audio che detti o trascrivi e il testo da leggere ad
+alta voce, incluse le risposte di Dosi, e ti addebita direttamente i costi. Disattiva l’opzione
+per tornare all’elaborazione locale. Takeover resta locale.
 
 ## 4. Guarda cosa mostra l'agente sul canvas
 
@@ -321,12 +329,15 @@ Quando il canvas contiene qualcosa, nell'intestazione della sessione compaiono i
 
 ### Registrare una riunione sul Mac
 
-In qualsiasi sessione di un agente in esecuzione sul Mac, prova a dire: «Registra questa
-chiamata Zoom e prendi appunti. Tutti sanno che la chiamata viene trascritta». Puoi anche fare
-clic su **Registra riunione** nell’intestazione della sessione o accanto al microfono di Dosi.
-Scegli l’app della chiamata, **Tutto l’audio di questo Mac** o **Persone in questa stanza** e
-conferma che tutti lo sanno. Kodosi scarica i modelli vocali la prima volta che apri il menu. Se
-usi un hotspot o la modalità «Consumo limitato di dati», aspetta che inizi la registrazione.
+In qualsiasi sessione di un agente in esecuzione sul Mac, prova a dire: «Registra questa chiamata
+Zoom e prendi appunti. Tutti sanno che la chiamata viene trascritta». Puoi anche fare clic su
+**Registra riunione** nell’intestazione della sessione o accanto al microfono di Dosi. Scegli
+l’app della chiamata, **Tutto l’audio di questo Mac** o **Persone in questa stanza** e conferma
+che tutti lo sanno. Se usi Soniox, avvia la registrazione nell’app per Mac e conferma che tutti
+accettano di inviare l’audio a Soniox, oppure scegli di elaborare la voce sul dispositivo per
+questa riunione. Per l’elaborazione locale, Kodosi scarica i modelli vocali la prima volta che
+apri il menu. Se usi un hotspot o la modalità «Consumo limitato di dati», aspetta che inizi la
+registrazione.
 
 Segui la trascrizione sul canvas. Nelle chiamate, **Tu** indica il tuo microfono. In una stanza,
 ogni voce riceve un numero. Fai clic su **Interrompi** nella barra di registrazione o chiedi
@@ -470,7 +481,7 @@ giornata o una revisione di ciò che ha fatto una sessione, oppure digli di affi
 agente o di mettere in ordine le tue sessioni.
 
 Su iPhone, iPad e Android, tocca il microfono accanto al campo dei messaggi di Dosi per parlare con
-Dosi: tu parli in inglese e Dosi risponde ad alta voce. Risponde quando hai finito il pensiero, e
+Dosi: di norma parli in inglese e Dosi risponde ad alta voce. Risponde quando hai finito il pensiero, e
 puoi parlare sopra la sua voce per fermarlo. La conversazione continua a schermo spento e mentre usi
 un'altra app, quindi puoi tenere il telefono in tasca e parlare con le cuffie. Per avviare una
 conversazione senza aprire Kodosi, di' a Siri «Parla con Dosi in Kodosi» su iPhone o iPad. Su
@@ -481,7 +492,7 @@ tue parole e quando la conversazione termina. Mentre parli, Dosi ti dice anche q
 sessioni inizia ad aspettarti, ha finito o è fallita. Di' «stop» per fermare Dosi, «say that again»
 per riascoltare la risposta e «goodbye» per terminare la conversazione. La conversazione termina
 anche quando tocchi il tasto di arresto, quando passi a un'altra pagina di Kodosi, quando le cuffie
-si scollegano o quando nessuno parla per qualche minuto. Il parlato diventa testo sul tuo
+si scollegano o quando nessuno parla per qualche minuto. Di norma, il parlato diventa testo sul tuo
 dispositivo e la voce di Dosi viene generata lì, quindi nessun audio lo lascia.
 
 La riga di stato accanto al volto di Dosi indica quando sta lavorando, quando ha risposto o quando

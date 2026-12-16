@@ -61,13 +61,16 @@ internal class ChatTalk(
             hearing.hints = value
         }
 
-    val recognizes: Boolean = SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
+    private val localAvailable = SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
+    val recognizes: Boolean get() = localAvailable || context.speechAccount.state.enabled
 
     val permitted: Boolean
         get() = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
     private var turn = TalkTurn(0L)
     private val hearing = SpeechHearing(context, Heard())
+    private var cloud: SonioxHearing? = null
+    val usingSoniox: Boolean get() = cloud != null
 
     fun start() {
         if (on) return
@@ -77,7 +80,15 @@ internal class ChatTalk(
         note = null
         turn = TalkTurn(SystemClock.uptimeMillis())
         publish()
-        hearing.start()
+        val speech = context.speechAccount
+        val revision = speech.active
+        if (revision == null) {
+            hearing.start()
+        } else {
+            val input = SonioxHearing(speech, revision, Heard())
+            cloud = input
+            input.start()
+        }
     }
 
     fun end() {
@@ -85,19 +96,21 @@ internal class ChatTalk(
     }
 
     fun send() {
-        if (!listening) return
+        if (!listening || turn.sendAsked != null) return
         val step = turn.askToSend(SystemClock.uptimeMillis(), asking)
         apply(step)
-        if (step == TalkTurn.Step.Wait && turn.sendAsked != null) hearing.flush()
+        if (step == TalkTurn.Step.Wait && turn.sendAsked != null) flush()
     }
+
+    private fun flush() = cloud?.flush() ?: hearing.flush()
 
     fun tick() {
         val now = SystemClock.uptimeMillis()
-        hearing.tick(now)
+        if (cloud == null) hearing.tick(now)
         val askedBefore = turn.sendAsked
         val step = turn.tick(now, asking)
         apply(step)
-        if (step == TalkTurn.Step.Wait && askedBefore == null && turn.sendAsked != null) hearing.flush()
+        if (step == TalkTurn.Step.Wait && askedBefore == null && turn.sendAsked != null) flush()
     }
 
     private fun apply(step: TalkTurn.Step) {
@@ -123,7 +136,8 @@ internal class ChatTalk(
     }
 
     private fun finish(why: TalkNote?, unsent: String) {
-        hearing.stop()
+        cloud?.stop() ?: hearing.stop()
+        cloud = null
         on = false
         listening = false
         level = 0f
@@ -136,7 +150,7 @@ internal class ChatTalk(
         override fun listening(listens: Boolean) {
             listening = listens
             if (!listens) return
-            turn = TalkTurn(SystemClock.uptimeMillis())
+            turn = TalkTurn(SystemClock.uptimeMillis(), requireFinal = cloud != null)
             publish()
         }
 

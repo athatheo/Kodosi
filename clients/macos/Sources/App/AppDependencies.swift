@@ -311,6 +311,8 @@ final class AppDependencies {
         dosiDictation.end()
         listener.follow(nil)
         listener.drop()
+        MessageReader.shared.stop()
+        SpeechAccount.shared.reset(commandSink)
         restoreAsked = false
         commandSink.cancelPending()
         commandSink.transport = nil

@@ -270,7 +270,15 @@ conversación y su límite, si has fijado uno en Copilot CLI.
 En Mac, iPhone, iPad y Android, haz clic en el micrófono junto al campo de mensaje, o tócalo, para
 hablar en lugar de escribir. Tus palabras aparecen como tu mensaje mientras hablas y se envían tras
 una pausa larga, para que puedas pararte a pensar; haz clic en **Enviar**, o tócalo, para enviarlas
-antes. La voz se convierte en texto en tu dispositivo y el audio no sale de él.
+antes. De forma predeterminada, la voz se convierte en texto en tu dispositivo y el audio no sale de él.
+
+Para hablar en varios idiomas, inicia sesión y activa **Usar Soniox para la voz** en Ajustes
+(General en el Mac). Introduce tu propia clave de proyecto de Soniox y la región del proyecto.
+Permite la transcripción y la síntesis de voz en tiempo real y la consulta de la lista de
+modelos. Elige **Comprobar y activar**. La clave y tu elección se sincronizan de forma cifrada
+con tus dispositivos aprobados. Soniox recibe el audio que dictas o transcribes y el texto que
+lee en voz alta, incluidas las respuestas de Dosi, y te cobra directamente. Desactiva la opción
+para volver a procesar la voz en el dispositivo. Takeover sigue siendo local.
 
 ## 4. Mira lo que muestra un agente en el lienzo
 
@@ -320,11 +328,13 @@ En cuanto el lienzo tiene contenido, la cabecera de la sesión añade los botone
 ### Grabar una reunión en un Mac
 
 En cualquier sesión de agente que se ejecute en tu Mac, prueba a decirle: «Graba esta llamada de
-Zoom y toma notas. Todos saben que se está transcribiendo». También puedes hacer clic en
-**Grabar reunión** en la cabecera de la sesión o junto al micrófono de Dosi. Elige la app de la
-llamada, **Todo el sonido de este Mac** o **Personas en esta sala** y confirma que todos lo
-saben. Kodosi descarga los modelos de voz la primera vez que abres el selector. Si usas un punto
-de acceso personal o el modo de datos reducidos, espera a que inicies la grabación.
+Zoom y toma notas. Todos saben que se está transcribiendo». También puedes hacer clic en **Grabar
+reunión** en la cabecera de la sesión o junto al micrófono de Dosi. Elige la app de la llamada,
+**Todo el sonido de este Mac** o **Personas en esta sala** y confirma que todos lo saben. Si usas
+Soniox, inicia la grabación en la app para Mac y confirma que todos aceptan enviar el audio a
+Soniox, o elige procesar la voz en el dispositivo para esta reunión. Para el procesamiento local,
+Kodosi descarga los modelos de voz la primera vez que abres el selector. Si usas un punto de
+acceso personal o el modo de datos reducidos, espera a que inicies la grabación.
 
 Sigue la transcripción en el lienzo. En las llamadas, **Tú** identifica tu micrófono. En una
 sala, cada voz recibe un número. Haz clic en **Detener** en la barra de grabación o pídele al
@@ -468,7 +478,7 @@ Dosi trae skills para tareas habituales. Pídele un resumen matutino, un repaso 
 revisión de lo que hizo una sesión, o dile que asigne trabajo a un agente o que limpie tus sesiones.
 
 En el iPhone, el iPad y Android, toca el micrófono junto al campo de mensaje de Dosi para hablar con
-Dosi: tú hablas en inglés y Dosi responde en voz alta. Responde cuando terminas tu idea, y puedes
+Dosi: de forma predeterminada, hablas en inglés y Dosi responde en voz alta. Responde cuando terminas tu idea, y puedes
 hablar por encima de su voz para detenerlo. La conversación sigue con la pantalla apagada y mientras
 usas otra app, así que puedes llevar el teléfono en el bolsillo y hablar con unos auriculares. Para
 iniciar una conversación sin abrir Kodosi, di a Siri «Hablar con Dosi en Kodosi» en el iPhone o el
@@ -479,7 +489,7 @@ cuándo ha recibido tus palabras y cuándo termina la conversación. Mientras ha
 avisa cuando una de tus sesiones empieza a esperarte, termina o falla. Di «stop» para detener a
 Dosi, «say that again» para oír de nuevo su respuesta y «goodbye» para terminar la conversación. La
 conversación también termina cuando tocas la tecla de detener, cuando vas a otra página de Kodosi,
-cuando se desconectan tus auriculares o cuando nadie habla durante unos minutos. La voz se convierte
+cuando se desconectan tus auriculares o cuando nadie habla durante unos minutos. De forma predeterminada, la voz se convierte
 en texto en tu dispositivo y la voz de Dosi se genera allí, así que ningún audio sale de él.
 
 La línea de estado junto a la cara de Dosi muestra cuándo está trabajando, cuándo ha respondido o

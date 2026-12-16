@@ -9,6 +9,7 @@ package final class ListenSession {
     private let sides: [Task<Void, Never>]
     private let events: @Sendable (ListenEvent) -> Void
     private var stopping: Task<Void, Never>?
+    private var clock: Task<Void, Never>?
 
     private init(
         microphone: Microphone, tap: CallTap?, feeds: [SoundBatcher], sides: [Task<Void, Never>],
@@ -59,37 +60,7 @@ package final class ListenSession {
             }
             try Task.checkCancellation()
             let speakers = Speakers(models: models.speakers, config: ListenModels.speakersConfig)
-            let origin = mach_absolute_time()
-            let interrupted: @Sendable () -> Void = {
-                events(.ended(ListenFailure.noSound(kAudioHardwareUnspecifiedError)))
-            }
-            let voices = SoundBatcher(origin: origin, interrupted: interrupted)
-            var listeners = [(voices, SideListener(side: .others, recognizer: others, speakers: speakers, events: events))]
-            let microphone: Microphone
-            let tap: CallTap?
-            if let you {
-                let local = SoundBatcher(origin: origin, interrupted: interrupted)
-                listeners.append((local, SideListener(side: .you, recognizer: you, speakers: nil, events: events)))
-                microphone = Microphone(batcher: local)
-                if case let .app(bundleID) = source.kind {
-                    tap = try CallTap(app: bundleID, batcher: voices)
-                } else {
-                    tap = try CallTap(app: nil, batcher: voices)
-                }
-            } else {
-                microphone = Microphone(batcher: voices)
-                tap = nil
-            }
-            do {
-                try microphone.start { error in events(.ended(error)) }
-            } catch {
-                tap?.stop()
-                throw error
-            }
-            let sides = listeners.map { feed, listener in
-                Task.detached { [sound = feed.sound] in await listener.run(sound) }
-            }
-            return ListenSession(microphone: microphone, tap: tap, feeds: listeners.map(\.0), sides: sides, events: events)
+            return try capture(source, others: others, you: you, speakers: speakers, events: events)
         } catch {
             for recognizer in made {
                 _ = try? await recognizer.finish()
@@ -98,7 +69,64 @@ package final class ListenSession {
         }
     }
 
+    package static func stream(
+        _ source: ListenSource, others: any Recognizer, you: any Recognizer?,
+        events: @escaping @Sendable (ListenEvent) -> Void,
+    ) throws -> ListenSession {
+        guard (source.kind == .room) == (you == nil) else { throw ListenFailure.noMicrophone }
+        let session = try capture(source, others: others, you: you, speakers: nil, events: events)
+        session.clock = Task.detached { [feeds = session.feeds] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .milliseconds(500)) }
+                catch { return }
+                let now = mach_absolute_time()
+                for feed in feeds {
+                    feed.advanceSilence(at: now)
+                }
+            }
+        }
+        return session
+    }
+
+    private static func capture(
+        _ source: ListenSource, others: any Recognizer, you: any Recognizer?, speakers: Speakers?,
+        events: @escaping @Sendable (ListenEvent) -> Void,
+    ) throws -> ListenSession {
+        let origin = mach_absolute_time()
+        let interrupted: @Sendable () -> Void = {
+            events(.ended(ListenFailure.noSound(kAudioHardwareUnspecifiedError)))
+        }
+        let voices = SoundBatcher(origin: origin, interrupted: interrupted)
+        var listeners = [(voices, SideListener(side: .others, recognizer: others, speakers: speakers, events: events))]
+        let microphone: Microphone
+        let tap: CallTap?
+        if let you {
+            let local = SoundBatcher(origin: origin, interrupted: interrupted)
+            listeners.append((local, SideListener(side: .you, recognizer: you, speakers: nil, events: events)))
+            microphone = Microphone(batcher: local)
+            if case let .app(bundleID) = source.kind {
+                tap = try CallTap(app: bundleID, batcher: voices)
+            } else {
+                tap = try CallTap(app: nil, batcher: voices)
+            }
+        } else {
+            microphone = Microphone(batcher: voices)
+            tap = nil
+        }
+        do {
+            try microphone.start { error in events(.ended(error)) }
+        } catch {
+            tap?.stop()
+            throw error
+        }
+        let sides = listeners.map { feed, listener in
+            Task.detached { [sound = feed.sound] in await listener.run(sound) }
+        }
+        return ListenSession(microphone: microphone, tap: tap, feeds: listeners.map(\.0), sides: sides, events: events)
+    }
+
     private func stopCapture() {
+        clock?.cancel()
         microphone.stop()
         tap?.stop()
         for feed in feeds {

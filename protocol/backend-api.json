@@ -1,6 +1,6 @@
 {
-  "apiContractVersion": 46,
-  "oldestApiContractVersion": 46,
+  "apiContractVersion": 47,
+  "oldestApiContractVersion": 47,
   "authContractVersion": 1,
   "compatibility": {
     "range": "the server serves each client whose apiContractVersion is from oldestApiContractVersion to apiContractVersion, and whose authContractVersion is equal",
@@ -107,7 +107,7 @@
     "request": "POST /api/me/identity/reset with the device id, label and signing key of a device that is not registered; 204 when the account has no device list and no device, and then the device registers as the first device; else one pending reset for each account, ready one day after the request; a request from another device or key replaces it and its time",
     "read": "GET /api/me/identity/reset gives requestId, deviceId, deviceLabel, readyAtMs and ready, or 404",
     "stop": "DELETE /api/me/identity/reset/{requestId} removes it; a link or recovery approval of its device also removes it",
-    "complete": "POST /api/me/devices with the device id and signing key of a ready reset revokes every device of the account, removes the device list and friend lists, deletes the person's Dosi and notes projects, cancels pending links and registers the device as the first device of a new identity, in one transaction"
+    "complete": "POST /api/me/devices with the device id and signing key of a ready reset revokes every device of the account, removes the device list and friend lists, deletes the person's Dosi, notes and speech projects, cancels pending links and registers the device as the first device of a new identity, in one transaction"
   },
   "friendRequest": {
     "send": "POST /api/friends/requests takes the person as {username} or {userId} and gives 204; it changes nothing when the two accounts already have a friendship or an open friend request",
@@ -252,6 +252,13 @@
     "list": "GET /api/projects leaves the notes project out of projects and gives its ID as notes, or null",
     "rules": "its owner is its only person: invitations, renames, terminals and clearing its conversation are refused, and it does not count toward the projects that a person owns or sees",
     "content": "the owner's hidden notebook stores pages, weeks, attachments and ink blocks as encrypted task items; a signed item body above notes.itemBytes is refused with the limit note-unit; a message or a repository answers 400; past notes.projectBytes, or a smaller plan ProjectBytes, the project deletes nothing and refuses the write with the limit project-data"
+  },
+  "speech": {
+    "itemBytes": 8192,
+    "project": "POST /api/projects with speech: true creates the owner's one speech project. A second answers 409. Combining speech with dosi or notes answers 400.",
+    "list": "GET /api/projects omits it from projects and gives its ID as speech, or null",
+    "rules": "only the owner can use it. Invitations, renames, terminals and conversation changes are refused. It does not count toward owned or visible projects.",
+    "content": "one signed, encrypted task with the project ID as its item ID, up to speech.itemBytes. Other item IDs and kinds are refused. Only approved devices, not recovery keys, receive the project key."
   },
   "projectContent": {
     "encryption": "AES-256-GCM content keys; each recipient key is ML-KEM-768 and X25519 together, with HKDF-SHA256 over both shared secrets for the wrapping key; ML-DSA-65 signed state and content",

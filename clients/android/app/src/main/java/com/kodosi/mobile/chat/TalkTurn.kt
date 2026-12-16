@@ -1,6 +1,6 @@
 package com.kodosi.mobile.chat
 
-internal class TalkTurn(now: Long) {
+internal class TalkTurn(now: Long, private val requireFinal: Boolean = false) {
     sealed interface Step {
         data object Wait : Step
 
@@ -77,6 +77,7 @@ internal class TalkTurn(now: Long) {
     private fun deliverIfSettled(now: Long): Step {
         val asked = sendAsked ?: return Step.Wait
         if (words.tentative.isNotEmpty() && now - asked < SETTLE_MILLIS) return Step.Wait
+        if (requireFinal && words.tentative.isNotEmpty()) return Step.End
         sendAsked = null
         if (words.isEmpty) return Step.Wait
         quietSince = null

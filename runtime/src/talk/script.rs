@@ -1,5 +1,7 @@
 use std::collections::VecDeque;
 
+use crate::speech::Emotion;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Heard {
     pub(crate) heard: String,
@@ -16,37 +18,42 @@ struct Line {
     id: u64,
     written: String,
     said: String,
+    emotion: Option<Emotion>,
     played: bool,
 }
 
 impl Script {
-    pub(super) fn add(&mut self, id: u64, written: &str, said: &str) {
+    pub(super) fn add(&mut self, id: u64, written: &str, said: &str, emotion: Option<Emotion>) {
         self.lines.push(Line {
             id,
             written: written.trim().to_owned(),
             said: said.trim().to_owned(),
+            emotion,
             played: false,
         });
     }
 
-    pub(super) fn again(&mut self) -> VecDeque<(u64, String)> {
+    pub(super) fn again(&mut self) -> VecDeque<(u64, String, Option<Emotion>)> {
         for line in &mut self.lines {
             line.played = false;
         }
         self.lines
             .iter()
-            .map(|line| (line.id, line.said.clone()))
+            .map(|line| (line.id, line.said.clone(), line.emotion))
             .collect()
     }
 
-    pub(super) fn reschedule(&mut self, next: &mut u64) -> VecDeque<(u64, String)> {
+    pub(super) fn reschedule(
+        &mut self,
+        next: &mut u64,
+    ) -> VecDeque<(u64, String, Option<Emotion>)> {
         self.lines
             .iter_mut()
             .filter(|line| !line.played)
             .map(|line| {
                 line.id = *next;
                 *next += 1;
-                (line.id, line.said.clone())
+                (line.id, line.said.clone(), line.emotion)
             })
             .collect()
     }

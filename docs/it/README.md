@@ -94,7 +94,7 @@ Sul Mac puoi [registrare una riunione](GETTING_STARTED.md#registrare-una-riunion
   </a>
 </p>
 
-<sub>L’audio resta sul Mac e non viene salvato. Se chiedi appunti all’IA, il fornitore riceve la trascrizione.</sub>
+<sub>Di norma, l’audio resta sul Mac. Se scegli Soniox, riceve l’audio per la trascrizione. Kodosi salva solo il testo. Se chiedi appunti all’IA, il fornitore riceve la trascrizione.</sub>
 
 ## Note
 

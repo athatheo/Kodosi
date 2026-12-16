@@ -135,7 +135,7 @@ private struct DosiTalking: View {
     let mood: DosiFace.Mood
 
     var body: some View {
-        DosiTalkBar(turn: talk.turn(thinking: mood), level: talk.level, end: talk.end)
+        DosiTalkBar(turn: talk.turn(thinking: mood), level: talk.level, soniox: talk.usingSoniox, end: talk.end)
     }
 }
 

@@ -91,6 +91,17 @@ private func constant(_ frames: AVAudioFrameCount, rate: Double = sampleRate, va
     return buffer
 }
 
+@Test func `a silent call side advances on the call clock without waiting for the next speaker`() async {
+    let batcher = SoundBatcher(origin: 0) { Issue.record("Unexpected interruption") }
+    for second in 1 ... 16 {
+        batcher.advanceSilence(at: AVAudioTime.hostTime(forSeconds: Double(second)))
+    }
+    batcher.finish()
+    let silence = await batcher.sound.reduce(into: [Float]()) { $0 += $1 }
+    #expect((15 * 16000 ..< 16 * 16000).contains(silence.count))
+    #expect(silence.allSatisfy { $0 == 0 })
+}
+
 @Test func `stop delivers the last fraction of A word once`() async throws {
     let batcher = SoundBatcher(origin: 0) { Issue.record("Unexpected interruption") }
     let input = try constant(1737)

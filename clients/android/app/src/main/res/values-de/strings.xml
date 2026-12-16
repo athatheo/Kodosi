@@ -487,6 +487,15 @@
     <string name="paste">Einfügen</string>
     <string name="select_text">Text auswählen</string>
     <string name="read_aloud">Vorlesen</string>
+    <string name="speech_soniox">Soniox für Sprache verwenden</string>
+    <string name="speech_disclosure">Soniox erhält den Ton und den Text zum Vorlesen und rechnet direkt mit dir ab. Dein Schlüssel und deine Einstellungen werden Ende-zu-Ende-verschlüsselt mit deinen bestätigten Geräten synchronisiert.</string>
+    <string name="speech_region">Projektregion</string>
+    <string name="speech_key">Soniox-API-Schlüssel</string>
+    <string name="speech_replace_key">API-Schlüssel ersetzen</string>
+    <string name="speech_voice">Name der Stimme</string>
+    <string name="speech_enable">Prüfen und aktivieren</string>
+    <string name="speech_edit">Stimme und Schlüssel</string>
+    <string name="speech_remove">API-Schlüssel entfernen</string>
     <string name="stop_reading">Vorlesen beenden</string>
     <string name="open_link">Link öffnen</string>
     <string name="open_app_link">In einer anderen App öffnen?</string>

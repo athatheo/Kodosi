@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use super::{
     DosiAsk, DosiBody, DosiComputer, DosiConversation, DosiEntry, DosiItem, DosiLive, DosiLog,
-    DosiPage, DosiRecord, DosiRemote, SharedInstructions, SharedMemory,
+    DosiPage, DosiRecord, DosiRemote, DosiVoice, SharedInstructions, SharedMemory,
     conversation::{self, Conversation},
     live,
     outbox::Failed,
@@ -174,7 +174,7 @@ pub(super) struct Ask {
         expect(dead_code, reason = "only a computer answers")
     )]
     pub context: Option<String>,
-    pub spoken: bool,
+    pub voice: Option<DosiVoice>,
     state: Asked,
 }
 
@@ -329,7 +329,7 @@ impl Chat {
                 conversation,
                 computer,
                 context,
-                spoken,
+                voice,
                 item,
             } = record
             else {
@@ -357,7 +357,7 @@ impl Chat {
             }
             self.record_ask(
                 (computer, self.device.clone()),
-                (context, spoken),
+                (context, voice),
                 item,
                 None,
                 out,
@@ -638,7 +638,7 @@ impl Chat {
         attachments: Vec<super::DosiAttachment>,
         context: Option<String>,
         computer: DosiComputer,
-        spoken: bool,
+        voice: Option<DosiVoice>,
         out: &mut Output,
     ) -> Result<()> {
         if !self.shared() {
@@ -672,7 +672,7 @@ impl Chat {
             conversation: id.clone(),
             computer: computer.clone(),
             context: context.clone(),
-            spoken,
+            voice,
             item: item.clone(),
         };
         let Log::Shared(shared) = &mut self.log else {
@@ -691,7 +691,7 @@ impl Chat {
         }
         self.record_ask(
             (computer, self.device.clone()),
-            (context, spoken),
+            (context, voice),
             item,
             None,
             out,
@@ -1022,7 +1022,7 @@ impl Chat {
             };
             let notice = DosiItem::failure(turn, &reason);
             if let Some(item) = conversation.item(&ask.item).cloned() {
-                if !ask.spoken {
+                if ask.voice.is_none() {
                     failures.push(Failed {
                         conversation: conversation.id.clone(),
                         item: item.clone(),
@@ -1354,7 +1354,7 @@ impl Chat {
                 conversation,
                 computer,
                 context,
-                spoken,
+                voice,
                 item,
             } => {
                 if seen.mine
@@ -1369,7 +1369,7 @@ impl Chat {
                 }
                 if self.belongs(&conversation, out, &mut heard) {
                     let from = entry.device;
-                    self.record_ask((computer, from), (context, spoken), item, Some(seen), out);
+                    self.record_ask((computer, from), (context, voice), item, Some(seen), out);
                 }
             }
         }
@@ -1482,7 +1482,7 @@ impl Chat {
     fn record_ask(
         &mut self,
         (computer, from): (DosiComputer, String),
-        (context, spoken): (Option<String>, bool),
+        (context, voice): (Option<String>, Option<DosiVoice>),
         item: DosiItem,
         seen: Option<Seen>,
         out: &mut Output,
@@ -1512,7 +1512,7 @@ impl Chat {
                 text: text.clone(),
                 attachments: attachments.clone(),
                 context,
-                spoken,
+                voice,
                 state,
             });
             self.bound_asks();

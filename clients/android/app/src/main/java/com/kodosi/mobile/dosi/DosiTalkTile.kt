@@ -2,7 +2,6 @@ package com.kodosi.mobile.dosi
 
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
-import android.speech.SpeechRecognizer
 import com.kodosi.mobile.KodosiApplication
 
 class DosiTalkTile : TileService() {
@@ -21,7 +20,7 @@ class DosiTalkTile : TileService() {
         val tile = qsTile ?: return
         tile.state = when {
             DosiTalkService.talks -> Tile.STATE_ACTIVE
-            SpeechRecognizer.isOnDeviceRecognitionAvailable(this) -> Tile.STATE_INACTIVE
+            (application as KodosiApplication).model.dosiTalk.available -> Tile.STATE_INACTIVE
             else -> Tile.STATE_UNAVAILABLE
         }
         tile.updateTile()

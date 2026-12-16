@@ -47,6 +47,7 @@ pub mod prose;
 pub mod protocol;
 pub mod provider;
 mod runtime;
+pub mod speech;
 #[cfg(feature = "host")]
 pub mod stage;
 #[cfg(feature = "talk")]

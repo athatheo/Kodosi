@@ -6,7 +6,7 @@ fn says(actions: &[Action]) -> Vec<(u64, String)> {
     actions
         .iter()
         .filter_map(|action| match action {
-            Action::Say { sentence, text } => Some((*sentence, text.clone())),
+            Action::Say { sentence, text, .. } => Some((*sentence, text.clone())),
             _ => None,
         })
         .collect()
@@ -30,7 +30,7 @@ fn asked(floor: &mut Floor, now: Instant) {
 
 fn speaking(floor: &mut Floor, now: Instant) -> u64 {
     asked(floor, now);
-    let actions = floor.answer_text(TURN, "m1", "Two sessions need you. The first", now);
+    let actions = floor.answer_text(TURN, "m1", "Two sessions need you. The first", None, now);
     let first = says(&actions)[0].0;
     assert!(
         floor
@@ -56,7 +56,7 @@ fn a_spoken_question_gets_a_spoken_answer_and_the_person_speaks_next_when_it_pla
     assert_eq!(sent(&actions), Some(("What needs me".to_owned(), None)));
     assert_eq!(floor.phase(), Phase::Thinking);
 
-    let actions = floor.answer_text(TURN, "m1", "Two sessions need you. The", now);
+    let actions = floor.answer_text(TURN, "m1", "Two sessions need you. The", None, now);
     assert_eq!(says(&actions), [(1, "Two sessions need you.".to_owned())]);
     assert_eq!(
         floor.sound_started(1),
@@ -65,7 +65,10 @@ fn a_spoken_question_gets_a_spoken_answer_and_the_person_speaks_next_when_it_pla
             Action::Saying("Two sessions need you.".to_owned())
         ]
     );
-    assert_eq!(floor.answer_text(TURN, "m1", " first is api.", now), []);
+    assert_eq!(
+        floor.answer_text(TURN, "m1", " first is api.", None, now),
+        []
+    );
     let actions = floor.answer_ended(TURN, now);
     assert_eq!(says(&actions), [(2, "The first is A P I.".to_owned())]);
     assert_eq!(floor.played(1, now), []);
@@ -75,6 +78,49 @@ fn a_spoken_question_gets_a_spoken_answer_and_the_person_speaks_next_when_it_pla
     );
     assert_eq!(floor.played(2, now), [Action::Show(Phase::Listening)]);
     assert_eq!(floor.due(), None);
+}
+
+#[test]
+fn a_soniox_direction_applies_once_across_streamed_blocks_and_never_to_captions() {
+    let mut floor = Floor::new(true);
+    let now = Instant::now();
+    assert!(
+        floor
+            .answer_text(TURN, "first", "你", Some(Emotion::Warm), now)
+            .is_empty()
+    );
+    let first = floor.answer_text(TURN, "first", "好。", Some(Emotion::Warm), now);
+    assert!(
+        matches!(&first[..], [Action::Say { sentence: 1, text, emotion: Some(Emotion::Warm) }] if text == "你好。")
+    );
+    assert!(
+        floor
+            .sound_started(1)
+            .contains(&Action::Saying("你好。".into()))
+    );
+    let second = floor.answer_text(TURN, "second", "好！", Some(Emotion::Excited), now);
+    assert!(matches!(&second[..], [Action::Say { text, emotion: None, .. }] if text == "好！"));
+}
+
+#[test]
+fn a_late_unspaced_phrase_still_interrupts_the_current_answer() {
+    for words in ["我想问别的", "違う話をしよう"] {
+        let mut floor = Floor::new(true);
+        let now = Instant::now();
+        speaking(&mut floor, now);
+        floor.voice(true, now);
+        floor.voice(false, after(now, 200));
+        let later = after(now, 1900);
+        assert!(floor.words("", words, later).contains(&Action::Hush));
+        assert_eq!(sent(&floor.utterance_end(later)).unwrap().0, words);
+    }
+}
+
+#[test]
+fn a_caseless_second_sentence_releases_the_first_before_the_turn_finishes() {
+    let mut floor = Floor::new(true);
+    let first = floor.answer_text(TURN, "one", "끝났어요. 다음으로", None, Instant::now());
+    assert_eq!(says(&first), [(1, "끝났어요.".into())]);
 }
 
 #[test]
@@ -98,7 +144,7 @@ fn words_over_dosis_voice_stop_it_cut_the_turn_and_tell_what_the_person_heard() 
         ]
     );
     assert_eq!(floor.played(first, now), []);
-    assert_eq!(floor.answer_text(TURN, "m1", " is api.", now), []);
+    assert_eq!(floor.answer_text(TURN, "m1", " is api.", None, now), []);
     assert_eq!(floor.answer_ended(TURN, now), []);
     floor.words("wait what about the tests", "", now);
     assert_eq!(
@@ -114,12 +160,30 @@ fn words_over_dosis_voice_stop_it_cut_the_turn_and_tell_what_the_person_heard() 
 }
 
 #[test]
+fn a_cloud_stop_interrupts_audio_once_and_never_submits_the_command_as_a_message() {
+    for (draft, confirmed) in [("Σταμάτα", "Σταμάτα."), ("停", "停。")] {
+        let mut floor = Floor::new(true);
+        let now = Instant::now();
+        speaking(&mut floor, now);
+        floor.voice(true, now);
+        let first = floor.words("", draft, now);
+        assert!(first.contains(&Action::Hush));
+        assert!(sent(&first).is_none());
+        let mut final_actions = floor.words("", confirmed, now);
+        final_actions.extend(floor.utterance_end(now));
+        assert!(!final_actions.contains(&Action::Hush));
+        assert!(sent(&final_actions).is_none());
+        assert_eq!(floor.phase(), Phase::Listening);
+    }
+}
+
+#[test]
 fn dosis_voice_that_the_device_sends_back_over_a_whole_answer_is_not_the_persons_words() {
     let mut floor = Floor::default();
     let now = Instant::now();
     asked(&mut floor, now);
     let text = "Two of your sessions need you. The first of them is api.";
-    let first = says(&floor.answer_text(TURN, "m1", text, now))[0].0;
+    let first = says(&floor.answer_text(TURN, "m1", text, None, now))[0].0;
     let second = says(&floor.answer_ended(TURN, now))[0].0;
     floor.sound_started(first);
     floor.voice(true, now);
@@ -159,6 +223,7 @@ fn words_before_the_answer_sounds_go_on_from_the_words_before_and_get_one_answer
             TURN,
             "m1",
             "Two sessions need you. The first",
+            None,
             after(now, 500)
         )),
         [],
@@ -182,7 +247,7 @@ fn words_before_the_answer_sounds_go_on_from_the_words_before_and_get_one_answer
     );
     assert_eq!(floor.phase(), Phase::Thinking);
     assert_eq!(
-        says(&floor.answer_text(TURN, "m1", " is api. The second", after(now, 1_700))),
+        says(&floor.answer_text(TURN, "m1", " is api. The second", None, after(now, 1_700))),
         [],
         "the answer to a part of the words is not said"
     );
@@ -193,6 +258,7 @@ fn words_before_the_answer_sounds_go_on_from_the_words_before_and_get_one_answer
         "turn-2",
         "m2",
         "Three sessions need you. The first",
+        None,
         after(now, 2_500),
     );
     assert_eq!(says(&answer).len(), 1);
@@ -205,7 +271,7 @@ fn resumed_voice_holds_an_unplayed_answer_until_words_or_noise_are_resolved() {
         let now = Instant::now();
         asked(&mut floor, now);
         floor.sent(TURN);
-        let queued = floor.answer_text(TURN, "reply", "First. Second. Third", after(now, 90));
+        let queued = floor.answer_text(TURN, "reply", "First. Second. Third", None, after(now, 90));
         let ids = says(&queued);
         assert_eq!(ids.len(), 2);
         assert_eq!(floor.voice(true, after(now, 180)), [Action::Hush]);
@@ -262,7 +328,7 @@ fn a_question_takes_the_persons_next_words_as_its_answer() {
     );
     assert_eq!(sent(&actions), Some(("yes".to_owned(), None)));
     assert_eq!(
-        says(&floor.answer_text(TURN, "m2", "I told api. It", now)),
+        says(&floor.answer_text(TURN, "m2", "I told api. It", None, now)),
         [(2, "I told A P I.".to_owned())],
         "the turn goes on after the answer"
     );
@@ -317,7 +383,13 @@ fn a_settled_question_gets_one_prompt_cue_and_the_first_available_sentence() {
             heard.extend(floor.tick(true, now + SOUND_AFTER));
             assert_eq!(heard, [Action::Cue(Cue::Heard)]);
         }
-        heard.extend(floor.answer_text(TURN, "m", "Your Mac is ready. The next", now + response));
+        heard.extend(floor.answer_text(
+            TURN,
+            "m",
+            "Your Mac is ready. The next",
+            None,
+            now + response,
+        ));
         if response < SOUND_AFTER {
             assert!(heard.is_empty());
             heard.extend(floor.tick(true, now + SOUND_AFTER));
@@ -328,7 +400,8 @@ fn a_settled_question_gets_one_prompt_cue_and_the_first_available_sentence() {
                 Action::Cue(Cue::Heard),
                 Action::Say {
                     sentence: 1,
-                    text: "Your Mac is ready.".to_owned()
+                    text: "Your Mac is ready.".to_owned(),
+                    emotion: None,
                 },
             ]
         );
@@ -348,7 +421,7 @@ fn a_real_answer_supersedes_an_unplayed_wait_line_without_cutting_off_speech() {
             floor.sound_started(LINE);
         }
         assert!(floor.tick(true, after(now, 7200)).is_empty());
-        let reply = floor.answer_text(TURN, "m", "Your tests passed. Next", after(now, 7300));
+        let reply = floor.answer_text(TURN, "m", "Your tests passed. Next", None, after(now, 7300));
         assert_eq!(reply.contains(&Action::Hush), !playing);
         assert_eq!(says(&reply), [(1, "Your tests passed.".to_owned())]);
     }
@@ -381,7 +454,7 @@ fn the_next_step_can_be_heard_on_either_side_of_a_pause_in_the_answer() {
         asked(&mut floor, now);
         floor.sent(TURN);
         let text = "I found the project.";
-        let mut actions = floor.answer_text(TURN, "m", text, now);
+        let mut actions = floor.answer_text(TURN, "m", text, None, now);
         actions.extend(floor.answer_text_end(TURN, "m"));
         let first = says(&actions)[0].0;
         floor.sound_started(first);
@@ -445,7 +518,7 @@ fn progress_follows_playback_and_yields_to_the_answer_even_with_late_callbacks()
             id = next;
         }
         let at = after(now, 2900 + repeats * 2000);
-        let mut reply = floor.answer_text(TURN, "reply", "Your tests passed. Next", at);
+        let mut reply = floor.answer_text(TURN, "reply", "Your tests passed. Next", None, at);
         floor.feedback(true, &mut reply);
         assert!(matches!(&reply[..], [Action::Say { .. }]));
         let sentence = says(&reply)[0].0;
@@ -502,7 +575,7 @@ fn fast_searches_and_other_turns_do_not_announce_work_that_has_finished() {
         floor.step_ended("search");
         floor.answer_step("other", "unrelated", "Reading a file.", after(now, done));
         assert!(tick(&mut floor, true, after(now, 500)).is_empty());
-        let reply = floor.answer_text(TURN, "m", "It passed. Next", after(now, 600));
+        let reply = floor.answer_text(TURN, "m", "It passed. Next", None, after(now, 600));
         assert!(matches!(&reply[..], [Action::Say { .. }]));
     }
 }

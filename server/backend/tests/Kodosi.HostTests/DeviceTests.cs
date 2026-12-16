@@ -117,6 +117,7 @@ public sealed class DeviceTests(PostgresFixture postgres)
         Guid notes = Guid.CreateVersion7(), dosi = Guid.CreateVersion7(), shared = Guid.CreateVersion7(), theirs = Guid.CreateVersion7();
         await store.Projects.CreateAsync(owner.User.Id, new(notes, "Notes", Notes: true), ct);
         await store.Projects.CreateAsync(owner.User.Id, new(dosi, "Dosi", Dosi: true), ct);
+        await store.Projects.CreateAsync(owner.User.Id, new(Guid.CreateVersion7(), "Speech", Speech: true), ct);
         await store.Projects.CreateAsync(owner.User.Id, new(shared, "Launch"), ct);
         await store.Projects.CreateAsync(other.User.Id, new(theirs, "Notes", Notes: true), ct);
         await store.KeyProjectAsync(notes);

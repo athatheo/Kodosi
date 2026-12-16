@@ -23,7 +23,9 @@ pub(super) fn version(turn: &str, items: &[&DosiItem]) -> u64 {
 
 const fn growing(body: &DosiBody) -> Option<&String> {
     match body {
-        DosiBody::Text { text, live: true }
+        DosiBody::Text {
+            text, live: true, ..
+        }
         | DosiBody::Reasoning {
             text, live: true, ..
         } => Some(text),
@@ -33,7 +35,9 @@ const fn growing(body: &DosiBody) -> Option<&String> {
 
 pub(super) const fn growing_mut(body: &mut DosiBody) -> Option<&mut String> {
     match body {
-        DosiBody::Text { text, live: true }
+        DosiBody::Text {
+            text, live: true, ..
+        }
         | DosiBody::Reasoning {
             text, live: true, ..
         } => Some(text),
@@ -202,6 +206,7 @@ mod tests {
             body: DosiBody::Text {
                 text: text.to_owned(),
                 live: true,
+                emotion: None,
             },
             computer: None,
         }
@@ -233,7 +238,8 @@ mod tests {
             part.items[0].item.body,
             DosiBody::Text {
                 text: "sessions wait. Ναι.".to_owned(),
-                live: true
+                live: true,
+                emotion: None,
             }
         );
         let changed = take(&mut shown, part).unwrap().collect::<Vec<_>>();
@@ -292,6 +298,7 @@ mod tests {
         finished.body = DosiBody::Text {
             text: "Done.".to_owned(),
             live: false,
+            emotion: None,
         };
         assert!(take(&mut Vec::new(), live(vec![finished])).is_none());
 

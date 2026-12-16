@@ -106,6 +106,9 @@ internal fun TalkBar(
                 modifier = Modifier.padding(start = 8.dp)
             )
         }
+        if (talk.usingSoniox) {
+            Text("Soniox", Modifier.padding(horizontal = 6.dp), style = KodosiType.footnote, color = colors.inkMuted)
+        }
         KodosiStopKey(stop, stringResource(R.string.talk_stop), colors.accent)
         Box(contentAlignment = Alignment.Center) {
             KodosiSendKey(sendable, working = waiting, onClick = if (heard) talk::send else sendTyped)

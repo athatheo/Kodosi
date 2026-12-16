@@ -466,6 +466,9 @@ internal fun SettingsScreen(
             if (launched.any { state -> state.agents.any { it.chat } }) {
                 item { AgentViews(model, launchers, launched) }
             }
+            if (account.isReady) {
+                item { key(account.userId) { SpeechSettings(model.speech) } }
+            }
             item {
                 ListGroup(title = stringResource(R.string.privacy)) {
                     SwitchRow(

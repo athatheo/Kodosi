@@ -11,11 +11,13 @@ public struct DosiTalkBar: View {
     @Environment(\.theme) private var theme
     let turn: Turn
     let level: Double
+    let soniox: Bool
     let end: () -> Void
 
-    public init(turn: Turn, level: Double, end: @escaping () -> Void) {
+    public init(turn: Turn, level: Double, soniox: Bool, end: @escaping () -> Void) {
         self.turn = turn
         self.level = level
+        self.soniox = soniox
         self.end = end
     }
 
@@ -39,6 +41,9 @@ public struct DosiTalkBar: View {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.updatesFrequently)
             .accessibilityIdentifier("dosi.talk.line")
+            if soniox {
+                Text(verbatim: "Soniox").appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
+            }
             StopKey(size: 34, tint: theme.colors.accent, label: Text("Stop talking", bundle: .module), action: end)
                 .tip(Text("Stop talking", bundle: .module))
                 .accessibilityIdentifier("dosi.talk.stop")

@@ -152,16 +152,24 @@ consumano la quota del tuo account.
 
 ### Trascrizioni delle riunioni
 
-Un agente può avviare una registrazione nella propria sessione con `kodosi meeting start`. Con
+Con l’elaborazione locale della voce, un agente può avviare una registrazione nella propria sessione con `kodosi meeting start`. Con
 l’opzione `--everyone-knows` conferma che tutti quelli che parlano sanno della trascrizione.
 Kodosi non chiede un’altra conferma. macOS richiede l’accesso al microfono e, per le chiamate,
 all’audio di sistema. I programmi nei terminali di Kodosi ereditano questi permessi.
 
-Kodosi trascrive la conversazione sul Mac senza conservare né inviare l’audio. Scarica versioni
+Di norma, Kodosi trascrive la conversazione sul Mac senza conservare né inviare l’audio. Scarica versioni
 specifiche dei modelli vocali da Hugging Face tramite HTTPS. La trascrizione è un file Markdown
 sul Mac. Chi condivide la sessione può leggerla in diretta sul canvas. Le riunioni di Dosi
 appaiono sul suo canvas. Quando l’agente legge la trascrizione per scrivere le note, il suo
 provider riceve il testo.
+
+Con **Usa Soniox per la voce**, l’audio del microfono e della chiamata selezionata, le
+indicazioni sulla lingua e il testo da leggere vengono inviati direttamente a Soniox nella
+regione del progetto. Soniox elabora i contenuti e addebita i costi al tuo account. Il server di
+Kodosi conserva l’impostazione e la chiave in forma cifrata per i dispositivi approvati, ma non
+l’audio. Avvia la riunione nell’app per Mac e conferma che tutti accettano il trasferimento,
+oppure scegli l’elaborazione locale per questa riunione. Rimuovere una chiave da Kodosi non la
+revoca. Se perdi un dispositivo, revoca la chiave in Soniox e inseriscine una nuova.
 
 ### Versioni e installazioni degli agenti
 

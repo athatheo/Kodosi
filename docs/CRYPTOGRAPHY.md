@@ -141,6 +141,13 @@ page, each week, each attachment and each sealed ink block have separate encrypt
 Each item's ID is a hash of the project ID and the unit's name. Ink blocks have random names;
 the references and stroke order are inside the encrypted page or week.
 
+Optional speech settings have a separate owner-only project with one signed item. The content
+includes the Soniox project key; its version is pinned locally to reject older copies, including
+after a removal. If turning it off fails to sync, this device stays off for that version.
+Device-list recovery entries are not recipients of this project's key. If no device retains
+access, enter a new Soniox key. Removing a device cannot take back an API key it
+has already decrypted. Revoke that key at Soniox if the device was lost or compromised.
+
 ### Session status
 Each session's agent type and reported state are sent to the backend unencrypted, accepted only
 from that session's host. The backend also stores session names in plain text; terminal titles and

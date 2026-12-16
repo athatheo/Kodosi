@@ -7,11 +7,11 @@ import java.security.MessageDigest
 import java.util.Properties
 
 internal object TalkModels {
-    fun folder(context: Context): File =
-        prepare(File(context.noBackupFilesDir, "talk-models")) { context.assets.open("talk/$it") }
+    fun folder(context: Context, detectorOnly: Boolean): File =
+        prepare(File(context.noBackupFilesDir, "talk-models"), detectorOnly) { context.assets.open("talk/$it") }
 
     @Synchronized
-    internal fun prepare(root: File, open: (String) -> InputStream): File {
+    internal fun prepare(root: File, detectorOnly: Boolean = false, open: (String) -> InputStream): File {
         val pin = open("TalkModels.lock").use { it.readBytes() }
         val digest = MessageDigest.getInstance("SHA-256").digest(pin).take(8).joinToString("") { "%02x".format(it) }
         val folder = File(root, digest)
@@ -19,7 +19,8 @@ internal object TalkModels {
         val sizes = Properties()
         open("TalkModels.sizes").use(sizes::load)
         check(sizes.isNotEmpty())
-        val changed = sizes.stringPropertyNames().mapNotNull { name ->
+        val names = if (detectorOnly) setOf("silero_vad_16k_op15.onnx") else sizes.stringPropertyNames()
+        val changed = names.mapNotNull { name ->
             val size = sizes.getProperty(name).toLong()
             check(size > 0 && name == File(name).name && name != "..")
             val file = File(folder, name)

@@ -277,8 +277,16 @@ KI-Credits und ihr Limit, wenn du in Copilot CLI eines festlegst.
 Auf dem Mac, iPhone, iPad und Android klickst oder tippst du auf das Mikrofon neben dem
 Nachrichtenfeld, um zu sprechen statt zu tippen. Deine Worte erscheinen beim Sprechen als deine
 Nachricht und werden nach einer längeren Pause gesendet, damit du in Ruhe nachdenken kannst; klicke
-oder tippe auf **Senden**, um sie früher zu senden. Die Sprache wird auf deinem Gerät in Text
+oder tippe auf **Senden**, um sie früher zu senden. Standardmäßig wird die Sprache auf deinem Gerät in Text
 umgewandelt, und kein Ton verlässt es.
+
+Melde dich für mehrsprachige Gespräche an und aktiviere in den Einstellungen (auf dem Mac unter
+„Allgemein“) **Soniox für Sprache verwenden**. Gib deinen eigenen Soniox-Projektschlüssel und die
+Region des Projekts an. Erlaube die Spracherkennung und Sprachausgabe in Echtzeit sowie das
+Auflisten der Modelle. Wähle **Prüfen und aktivieren**. Dein Schlüssel und deine Auswahl werden
+verschlüsselt mit deinen bestätigten Geräten synchronisiert. Soniox erhält den Ton zum Diktieren
+oder Transkribieren und den Text zum Vorlesen, auch Dosis Antworten, und rechnet direkt mit dir
+ab. Schalte die Option aus, um Sprache wieder lokal zu verarbeiten. Takeover bleibt lokal.
 
 ## 4. Sehen, was ein Agent auf dem Canvas zeigt
 
@@ -329,11 +337,13 @@ und **Browser**, jeweils mit einem kupferfarbenen Punkt bei neuen Inhalten:
 ### Eine Besprechung auf dem Mac aufnehmen
 
 Sag einem Agenten in einer Session auf deinem Mac: „Nimm diesen Zoom-Anruf auf und mach Notizen.
-Alle wissen, dass mitgeschrieben wird.“ Oder klicke im Kopf der Session oder neben Dosis
-Mikrofon auf **Besprechung aufnehmen**. Wähle die App des Anrufs, **Der gesamte Ton dieses Mac**
-oder **Personen in diesem Raum** und bestätige, dass alle Bescheid wissen. Kodosi lädt die
-Sprachmodelle beim ersten Öffnen der Auswahl herunter. Bei einem Hotspot oder im Datensparmodus
-wartet es bis zum Start.
+Alle wissen, dass mitgeschrieben wird.“ Oder klicke im Kopf der Session oder neben Dosis Mikrofon
+auf **Besprechung aufnehmen**. Wähle die App des Anrufs, **Der gesamte Ton dieses Mac** oder
+**Personen in diesem Raum** und bestätige, dass alle Bescheid wissen. Wenn Soniox aktiviert ist,
+starte die Aufnahme in der Mac-App und bestätige, dass alle mit der Übertragung des Tons an
+Soniox einverstanden sind. Du kannst für diese Besprechung auch die Verarbeitung auf dem Gerät
+wählen. Für die lokale Verarbeitung lädt Kodosi die Sprachmodelle beim ersten Öffnen der Auswahl
+herunter. Bei einem Hotspot oder im Datensparmodus wartet es bis zum Start.
 
 Auf dem Canvas kannst du die Mitschrift mitlesen. Bei Anrufen steht **Du** für dein Mikrofon. Im
 Raum bekommt jede Stimme eine Nummer. Klicke in der Aufnahmeleiste auf **Stopp** oder bitte den
@@ -485,7 +495,7 @@ Zusammenfassung des Tages oder einer Durchsicht dessen, was eine Session getan h
 dass es Arbeit an einen Agent übergeben oder deine Sessions aufräumen soll.
 
 Auf iPhone, iPad und Android tippst du auf das Mikrofon neben Dosis Nachrichtenfeld, um mit Dosi zu
-sprechen: Du sprichst Englisch, und Dosi antwortet laut. Dosi antwortet, wenn du deinen Gedanken
+sprechen: Du sprichst standardmäßig Englisch, und Dosi antwortet laut. Dosi antwortet, wenn du deinen Gedanken
 beendet hast, und du kannst über seine Stimme sprechen, um es zu stoppen. Das Gespräch läuft bei
 ausgeschaltetem Bildschirm und in anderen Apps weiter: Du kannst das Telefon in die Tasche stecken
 und über ein Headset sprechen. Um ein Gespräch zu starten, ohne Kodosi zu öffnen, sag auf iPhone
@@ -497,7 +507,7 @@ und wann das Gespräch endet. Während des Gesprächs sagt dir Dosi auch, wenn e
 dich wartet, fertig ist oder fehlgeschlagen ist. Sag „stop“, um Dosi zu stoppen, „say that again“,
 um die Antwort noch einmal zu hören, und „goodbye“, um das Gespräch zu beenden. Das Gespräch endet
 auch, wenn du auf die Stopptaste tippst, zu einer anderen Seite von Kodosi wechselst, dein Headset
-getrennt wird oder einige Minuten lang niemand spricht. Sprache wird auf deinem Gerät zu Text, und
+getrennt wird oder einige Minuten lang niemand spricht. Standardmäßig wird Sprache auf deinem Gerät zu Text, und
 Dosis Stimme entsteht dort, sodass kein Audio das Gerät verlässt.
 
 Die Statuszeile neben Dosis Gesicht zeigt, ob Dosi arbeitet, geantwortet hat oder auf eine Antwort

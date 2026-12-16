@@ -477,6 +477,7 @@ impl FakeProject {
             Payload::Task { .. }
             | Payload::DosiInstructions { .. }
             | Payload::DosiMemory { .. }
+            | Payload::Speech { .. }
             | Payload::Note { .. } => "task",
             Payload::Repository { .. } => "repository",
         };
@@ -1119,7 +1120,11 @@ fn reply(text: String) -> crate::dosi::DosiRecord {
             turn: Uuid::now_v7().to_string(),
             at: 1234,
             computer: None,
-            body: DosiBody::Text { text, live: false },
+            body: DosiBody::Text {
+                text,
+                live: false,
+                emotion: Some(crate::speech::Emotion::Reassuringly),
+            },
         },
     }
 }

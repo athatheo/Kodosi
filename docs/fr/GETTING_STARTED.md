@@ -280,8 +280,17 @@ conversation, ainsi que leur limite si vous en avez fixé une dans Copilot CLI.
 Sur Mac, iPhone, iPad et Android, cliquez sur le micro à côté du champ de message, ou touchez-le,
 pour parler au lieu de taper. Vos mots s'affichent comme votre message pendant que vous parlez et
 partent après une longue pause, pour vous laisser le temps de réfléchir ; cliquez sur **Envoyer**,
-ou touchez-le, pour les envoyer plus tôt. La voix est convertie en texte sur votre appareil, et
+ou touchez-le, pour les envoyer plus tôt. Par défaut, la voix est convertie en texte sur votre appareil, et
 aucun son ne le quitte.
+
+Pour parler dans plusieurs langues, connectez-vous et activez **Utiliser Soniox pour la voix**
+dans Réglages (Général sur Mac). Saisissez votre propre clé de projet Soniox et la région du
+projet. Autorisez la transcription et la synthèse vocale en temps réel ainsi que la consultation
+de la liste des modèles. Choisissez **Vérifier et activer**. La clé et votre choix sont
+synchronisés sous forme chiffrée avec vos appareils approuvés. Soniox reçoit le son à transcrire,
+y compris les dictées, et le texte à lire à voix haute, notamment les réponses de Dosi. Soniox
+vous facture directement. Désactivez cette option pour revenir au traitement local de la voix.
+Takeover reste local.
 
 ## 4. Voir ce qu'un agent affiche sur le canvas
 
@@ -337,9 +346,11 @@ Dans n’importe quelle session d’agent sur votre Mac, essayez de dire : « En
 Zoom et prends des notes. Tout le monde est au courant de la transcription. » Vous pouvez aussi
 cliquer sur **Enregistrer la réunion** dans l’en-tête de la session ou à côté du micro de Dosi.
 Choisissez l’app de l’appel, **Tout le son de ce Mac** ou **Personnes dans cette pièce**, puis
-confirmez que tout le monde est au courant. Kodosi télécharge les modèles vocaux à la première
-ouverture du menu. En partage de connexion ou en mode Faibles données, il attend le début de
-l’enregistrement.
+confirmez que tout le monde est au courant. Si Soniox est activé, lancez l’enregistrement dans
+l’app Mac et confirmez que tout le monde accepte l’envoi du son à Soniox, ou choisissez de
+traiter la voix sur l’appareil pour cette réunion. Pour le traitement local, Kodosi télécharge
+les modèles vocaux à la première ouverture du menu. En partage de connexion ou en mode Faibles
+données, il attend le début de l’enregistrement.
 
 Suivez la transcription sur le canvas. Lors d’un appel, **Vous** désigne votre micro. Dans une
 pièce, chaque voix reçoit un numéro. Cliquez sur **Arrêter** dans la barre d’enregistrement ou
@@ -492,7 +503,7 @@ récapitulatif de la journée ou un bilan de ce qu'a fait une session, ou dites-
 travail à un agent ou de ranger vos sessions.
 
 Sur iPhone, iPad et Android, touchez le micro à côté du champ de message de Dosi pour parler avec
-Dosi : vous parlez en anglais et Dosi répond à voix haute. Il répond quand vous avez fini votre
+Dosi : par défaut, vous parlez en anglais et Dosi répond à voix haute. Il répond quand vous avez fini votre
 pensée, et vous pouvez parler par-dessus sa voix pour l'arrêter. La conversation continue écran
 éteint et pendant que vous utilisez une autre app : vous pouvez garder le téléphone dans une poche
 et parler avec des écouteurs. Pour démarrer une conversation sans ouvrir Kodosi, dites à Siri «
@@ -504,7 +515,7 @@ la conversation se termine. Pendant la conversation, Dosi vous dit aussi quand l
 vous attend, a terminé ou a échoué. Dites « stop » pour arrêter Dosi, « say that again » pour
 réentendre sa réponse et « goodbye » pour terminer la conversation. La conversation se termine aussi
 quand vous touchez la touche d'arrêt, quand vous ouvrez une autre page de Kodosi, quand vos
-écouteurs se déconnectent ou quand personne ne parle pendant quelques minutes. La parole devient du
+écouteurs se déconnectent ou quand personne ne parle pendant quelques minutes. Par défaut, la parole devient du
 texte sur votre appareil et la voix de Dosi y est produite : aucun son ne le quitte.
 
 La ligne d'état à côté du visage de Dosi indique s'il travaille, s'il a répondu ou s'il attend une

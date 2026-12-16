@@ -18,9 +18,7 @@ fn durable(record: &DosiRecord) -> bool {
 fn typed_turn(record: &DosiRecord) -> Option<&str> {
     match record {
         DosiRecord::Ask {
-            item,
-            spoken: false,
-            ..
+            item, voice: None, ..
         } => Some(&item.turn),
         _ => None,
     }

@@ -15696,6 +15696,9 @@
               }
             ]
           },
+          "incomplete": {
+            "type": "boolean"
+          },
           "requestId": {
             "type": "string"
           },
@@ -16385,6 +16388,323 @@
               }
             ]
           },
+          "enabled": {
+            "type": "boolean"
+          },
+          "key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "region": {
+            "oneOf": [
+              {
+                "const": "us"
+              },
+              {
+                "const": "eu"
+              },
+              {
+                "const": "jp"
+              },
+              {
+                "const": "in"
+              }
+            ]
+          },
+          "remove": {
+            "type": "boolean"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "revision": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "type": {
+            "const": "speech.save"
+          },
+          "voice": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "accountUserId",
+          "accountEpoch",
+          "type",
+          "requestId",
+          "revision",
+          "enabled",
+          "region",
+          "voice"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "accountEpoch": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "accountUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "computer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "revision": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "source": {
+            "oneOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "const": "dictation"
+                  },
+                  "languages": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "languages"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "call": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "const": "meeting"
+                  },
+                  "languages": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "side": {
+                    "oneOf": [
+                      {
+                        "const": "you"
+                      },
+                      {
+                        "const": "others"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "kind",
+                  "call",
+                  "side",
+                  "languages"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "const": "read"
+                  },
+                  "language": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "text",
+                  "language"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "stream": {
+            "type": "string"
+          },
+          "type": {
+            "const": "speech.open"
+          }
+        },
+        "required": [
+          "accountUserId",
+          "accountEpoch",
+          "type",
+          "requestId",
+          "revision",
+          "stream",
+          "source"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "accountEpoch": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "accountUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "computer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "feed": {
+            "oneOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "data": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "const": "audio"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "data"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "const": "flush"
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "const": "finish"
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "const": "cancel"
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "stream": {
+            "type": "string"
+          },
+          "type": {
+            "const": "speech.feed"
+          }
+        },
+        "required": [
+          "accountUserId",
+          "accountEpoch",
+          "type",
+          "requestId",
+          "stream",
+          "feed"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "accountEpoch": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "accountUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "computer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "device": {
             "anyOf": [
               {
@@ -16395,11 +16715,28 @@
               }
             ]
           },
+          "languages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "models": {
             "type": "string"
           },
           "requestId": {
             "type": "string"
+          },
+          "speech": {
+            "anyOf": [
+              {
+                "format": "u64",
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "type": {
             "const": "talk.start"
@@ -25732,6 +26069,35 @@
                         {
                           "additionalProperties": false,
                           "properties": {
+                            "emotion": {
+                              "anyOf": [
+                                {
+                                  "oneOf": [
+                                    {
+                                      "const": "warm"
+                                    },
+                                    {
+                                      "const": "excited"
+                                    },
+                                    {
+                                      "const": "reassuringly"
+                                    },
+                                    {
+                                      "const": "serious"
+                                    },
+                                    {
+                                      "const": "curious"
+                                    },
+                                    {
+                                      "const": "chuckles"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "kind": {
                               "const": "text"
                             },
@@ -26123,11 +26489,25 @@
                     "id": {
                       "type": "string"
                     },
-                    "spoken": {
-                      "type": "boolean"
-                    },
                     "text": {
                       "type": "string"
+                    },
+                    "voice": {
+                      "anyOf": [
+                        {
+                          "oneOf": [
+                            {
+                              "const": "local"
+                            },
+                            {
+                              "const": "soniox"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -26458,6 +26838,35 @@
                   {
                     "additionalProperties": false,
                     "properties": {
+                      "emotion": {
+                        "anyOf": [
+                          {
+                            "oneOf": [
+                              {
+                                "const": "warm"
+                              },
+                              {
+                                "const": "excited"
+                              },
+                              {
+                                "const": "reassuringly"
+                              },
+                              {
+                                "const": "serious"
+                              },
+                              {
+                                "const": "curious"
+                              },
+                              {
+                                "const": "chuckles"
+                              }
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
                       "kind": {
                         "const": "text"
                       },
@@ -28145,6 +28554,35 @@
                                 {
                                   "additionalProperties": false,
                                   "properties": {
+                                    "emotion": {
+                                      "anyOf": [
+                                        {
+                                          "oneOf": [
+                                            {
+                                              "const": "warm"
+                                            },
+                                            {
+                                              "const": "excited"
+                                            },
+                                            {
+                                              "const": "reassuringly"
+                                            },
+                                            {
+                                              "const": "serious"
+                                            },
+                                            {
+                                              "const": "curious"
+                                            },
+                                            {
+                                              "const": "chuckles"
+                                            }
+                                          ]
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
                                     "kind": {
                                       "const": "text"
                                     },
@@ -28598,6 +29036,35 @@
                             {
                               "additionalProperties": false,
                               "properties": {
+                                "emotion": {
+                                  "anyOf": [
+                                    {
+                                      "oneOf": [
+                                        {
+                                          "const": "warm"
+                                        },
+                                        {
+                                          "const": "excited"
+                                        },
+                                        {
+                                          "const": "reassuringly"
+                                        },
+                                        {
+                                          "const": "serious"
+                                        },
+                                        {
+                                          "const": "curious"
+                                        },
+                                        {
+                                          "const": "chuckles"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "kind": {
                                   "const": "text"
                                 },
@@ -29447,6 +29914,308 @@
               }
             ]
           },
+          "configured": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "region": {
+            "oneOf": [
+              {
+                "const": "us"
+              },
+              {
+                "const": "eu"
+              },
+              {
+                "const": "jp"
+              },
+              {
+                "const": "in"
+              }
+            ]
+          },
+          "revision": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "type": {
+            "const": "speech.state"
+          },
+          "voice": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "accountUserId",
+          "accountEpoch",
+          "type",
+          "revision",
+          "enabled",
+          "configured",
+          "region",
+          "voice"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "accountEpoch": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "accountUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "frame": {
+            "oneOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "end": {
+                    "format": "u32",
+                    "type": "integer"
+                  },
+                  "kind": {
+                    "const": "words"
+                  },
+                  "language": {
+                    "type": "string"
+                  },
+                  "settled": {
+                    "type": "boolean"
+                  },
+                  "start": {
+                    "format": "u32",
+                    "type": "integer"
+                  },
+                  "text": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "text",
+                  "settled",
+                  "start",
+                  "end",
+                  "language"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "const": "heard"
+                  },
+                  "until": {
+                    "format": "u32",
+                    "type": "integer"
+                  },
+                  "words": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "end": {
+                          "format": "u32",
+                          "type": "integer"
+                        },
+                        "speaker": {
+                          "anyOf": [
+                            {
+                              "format": "u8",
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "start": {
+                          "format": "u32",
+                          "type": "integer"
+                        },
+                        "text": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "text",
+                        "start",
+                        "end"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "words",
+                  "until"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "data": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "const": "audio"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "data"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "const": "closed"
+                  },
+                  "problem": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "kind",
+                  "problem"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "stream": {
+            "type": "string"
+          },
+          "type": {
+            "const": "speech.frame"
+          }
+        },
+        "required": [
+          "accountUserId",
+          "accountEpoch",
+          "type",
+          "stream",
+          "frame"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "accountEpoch": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "accountUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "operation": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "type": {
+            "const": "speech.result"
+          }
+        },
+        "required": [
+          "accountUserId",
+          "accountEpoch",
+          "type",
+          "requestId",
+          "operation"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "accountEpoch": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "accountUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "operation": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "type": {
+            "const": "speech.error"
+          }
+        },
+        "required": [
+          "accountUserId",
+          "accountEpoch",
+          "type",
+          "requestId",
+          "operation",
+          "message"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "accountEpoch": {
+            "format": "u64",
+            "type": "integer"
+          },
+          "accountUserId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "problem": {
             "anyOf": [
               {
@@ -29761,7 +30530,7 @@
     ]
   },
   "ffiAbiVersion": 19,
-  "protocolVersion": 151,
+  "protocolVersion": 152,
   "terminal": {
     "checkpointMaxBytes": 281018368,
     "checkpointSchema": 6,

@@ -65,8 +65,9 @@ next message while you speak, after any words you typed, and the message sends a
 so you can stop to think; Send sends it without waiting for the pause. While the agent asks a
 question, only Send answers it with your words. While you talk, the mic key turns into a stop key:
 stop, or tap the words to change them, and words that did not go out stay in the composer. Speech
-turns into text on the device, so no audio leaves it, and replies stay text. A device that can't
-turn speech into text in any of your languages shows no mic key.
+turns into text on the device by default, and replies stay text. **Use Soniox for speech** in
+Settings switches dictation, Read aloud and talking with Dosi to your own synced Soniox key.
+A device without an available recognizer shows no mic key.
 
 From a session's menu, its owner shares it with friends or with a project, and everyone else sees
 who shared it with them. A change that lets someone new in waits for the owner's OK in a dialog,
@@ -123,7 +124,7 @@ the conversation opens only on the Dosi canvas that showed it. Find in chat, in 
 the loaded conversation, and a long press on a message offers the same draft actions as session chat.
 Typing `@` in Dosi lists visible running agents; tapping one inserts its session name without sending.
 
-The mic key beside Send in Dosi starts a talk: you speak in English, and Dosi answers aloud. A talk
+The mic key beside Send in Dosi starts a talk: you speak in English by default, and Dosi answers aloud. A talk
 bar takes the composer's place and shows your words while you say them and the sentence that Dosi
 says. Dosi answers when you finished your thought, and words that you say over its voice stop it.
 Dosi's page keeps the screen on during a talk, and the talk goes on when you turn the screen off or
@@ -131,16 +132,16 @@ go to another app, so you can talk through a headset with the phone in a pocket.
 switch to the selected headset, the talk stops before Dosi speaks. A talk also starts
 without the app open: from the shortcut of Kodosi's icon on the home screen, and from a tile in the
 quick settings, which also ends a talk that goes on. Both open Dosi's page, after the app's lock,
-and the talk starts when Dosi's computer is connected. A device that can't turn speech into text
-itself shows no shortcut, and its tile is off. While a talk goes on, Android shows it as a call with
+and the talk starts when Dosi's computer is connected. Without an available recognizer the device
+shows no shortcut, and its tile is off. While a talk goes on, Android shows it as a call with
 Dosi, also on the lock screen and as a Live Update where the phone has them: Dosi's turn, the time
 that the talk lasts, and a key that ends it. Short sounds tell you when Dosi listens, when it took
 your words, and when the talk ends. "Stop" stops Dosi, "say that again" makes it say its answer
 again, and "goodbye" ends the talk. A talk that goes on stays when the app locks. The talk also ends
 with the stop key, when you go to another page of Kodosi or swipe Kodosi off the recent apps, when
 another app takes the sound, as for a call, when your headset goes away, or when nobody speaks for
-some minutes. Speech turns into text on the device and Dosi's voice is made on it, so no audio leaves
-it. A device that can't turn speech into text itself shows no mic key in Dosi.
+some minutes. With local speech, no audio leaves the device. Soniox recognizes language changes
+and speaks Dosi's replies in the language of the conversation.
 
 ## The bar of a phone
 

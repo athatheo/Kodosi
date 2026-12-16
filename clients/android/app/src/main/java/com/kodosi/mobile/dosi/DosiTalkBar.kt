@@ -33,7 +33,13 @@ import com.kodosi.mobile.ui.raised
 private const val LINES = 3
 
 @Composable
-internal fun DosiTalkBar(shown: DosiTalk.Shown?, level: () -> Float, thinking: DosiMood, end: () -> Unit) {
+internal fun DosiTalkBar(
+    shown: DosiTalk.Shown?,
+    level: () -> Float,
+    thinking: DosiMood,
+    soniox: Boolean,
+    end: () -> Unit
+) {
     val colors = KodosiTheme.colors
     val mood = when (shown?.phase) {
         null -> DosiMood.RESTING
@@ -85,6 +91,7 @@ internal fun DosiTalkBar(shown: DosiTalk.Shown?, level: () -> Float, thinking: D
                 )
             }
         }
+        if (soniox) Text("Soniox", style = KodosiType.footnote, color = colors.inkMuted)
         KodosiStopKey(end, stringResource(R.string.talk_stop), colors.accent)
     }
 }

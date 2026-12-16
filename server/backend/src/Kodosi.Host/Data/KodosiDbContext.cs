@@ -166,6 +166,7 @@ public sealed class KodosiDbContext(DbContextOptions<KodosiDbContext> options) :
             e.Property(x => x.Name).HasMaxLength(128);
             e.HasIndex(x => new { x.Dosi, x.OwnerUserId }).IsUnique().HasFilter("\"Dosi\"");
             e.HasIndex(x => new { x.Notes, x.OwnerUserId }).IsUnique().HasFilter("\"Notes\"");
+            e.HasIndex(x => new { x.Speech, x.OwnerUserId }).IsUnique().HasFilter("\"Speech\"");
             e.HasOne<User>().WithMany().HasForeignKey(x => x.OwnerUserId).OnDelete(DeleteBehavior.Restrict);
         });
         model.Entity<ProjectMember>(e =>

@@ -153,16 +153,25 @@ Die Anfragen zählen zu deinem Kontingent.
 
 ### Mitschriften von Besprechungen
 
-Ein Agent kann mit `kodosi meeting start` in seiner eigenen Session eine Aufnahme starten. Mit
+Bei lokaler Sprachverarbeitung kann ein Agent mit `kodosi meeting start` in seiner eigenen Session eine Aufnahme starten. Mit
 `--everyone-knows` bestätigt er, dass alle, die sprechen, von der Mitschrift wissen. Kodosi
 fragt nicht noch einmal nach. macOS verlangt Zugriff auf das Mikrofon und bei Anrufen auch auf
 das Systemaudio. Programme in Kodosis Terminals erben diese Berechtigungen.
 
-Kodosi schreibt auf deinem Mac mit, ohne den Ton zu speichern oder zu übertragen. Es lädt feste
+Standardmäßig schreibt Kodosi auf deinem Mac mit, ohne den Ton zu speichern oder zu übertragen. Es lädt feste
 Versionen der Sprachmodelle über HTTPS von Hugging Face herunter. Die Mitschrift liegt als
 Markdown-Datei auf dem Mac. Alle, mit denen du die Session teilst, können auf dem Canvas live
 mitlesen. Für Dosis Besprechungen nutzt Dosi sein eigenes Canvas. Wenn der Agent die Mitschrift
 für die Notizen liest, erhält sein Anbieter den Text.
+
+Mit **Soniox für Sprache verwenden** sendet dein Gerät Mikrofonton, den Ton des ausgewählten
+Anrufs, Sprachhinweise und den Text zum Vorlesen direkt an Soniox in der Region deines Projekts.
+Soniox verarbeitet die Inhalte und stellt sie dir in Rechnung. Der Kodosi-Server speichert die
+Einstellung und den Schlüssel verschlüsselt für deine bestätigten Geräte, nicht den Ton. Starte
+die Aufnahme in der Mac-App und bestätige, dass alle mit der Übertragung einverstanden sind, oder
+wähle für diese Besprechung die lokale Verarbeitung. Wenn du den Schlüssel aus Kodosi entfernst,
+bleibt er bei Soniox gültig. Wenn du ein Gerät verlierst, widerrufe den Schlüssel bei Soniox und
+gib einen neuen ein.
 
 ### Agent-Versionen und Installationen
 

@@ -94,7 +94,7 @@ Sur Mac, vous pouvez [enregistrer une réunion](GETTING_STARTED.md#enregistrer-u
   </a>
 </p>
 
-<sub>Le son reste sur le Mac et n’est pas conservé. Si vous demandez des notes à l’IA, votre fournisseur reçoit la transcription.</sub>
+<sub>Par défaut, le son reste sur le Mac. Si vous choisissez Soniox, le son lui est envoyé pour la transcription. Kodosi ne conserve que le texte. Si vous demandez des notes à l’IA, votre fournisseur reçoit la transcription.</sub>
 
 ## Notes
 

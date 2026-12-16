@@ -480,6 +480,15 @@
     <string name="paste">粘贴</string>
     <string name="select_text">选择文本</string>
     <string name="read_aloud">朗读</string>
+    <string name="speech_soniox">使用 Soniox 处理语音</string>
+    <string name="speech_disclosure">Soniox 会接收音频和要朗读的文本，并直接向你收费。密钥和设置会通过端到端加密同步到你已批准的设备。</string>
+    <string name="speech_region">项目区域</string>
+    <string name="speech_key">Soniox API 密钥</string>
+    <string name="speech_replace_key">更换 API 密钥</string>
+    <string name="speech_voice">语音名称</string>
+    <string name="speech_enable">检查并启用</string>
+    <string name="speech_edit">语音和密钥</string>
+    <string name="speech_remove">移除 API 密钥</string>
     <string name="stop_reading">停止朗读</string>
     <string name="open_link">打开链接</string>
     <string name="open_app_link">在其他应用中打开？</string>

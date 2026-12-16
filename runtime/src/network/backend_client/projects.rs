@@ -340,6 +340,7 @@ impl Content {
             Payload::Dosi { .. }
             | Payload::DosiInstructions { .. }
             | Payload::DosiMemory { .. }
+            | Payload::Speech { .. }
             | Payload::Note { .. } => {}
             _ => return Err(invalid("Project content has a different type.")),
         }
@@ -470,6 +471,7 @@ impl Content {
 mod dosi;
 mod hidden;
 mod notes;
+mod speech;
 #[cfg(test)]
 #[path = "projects_tests.rs"]
 mod tests;
@@ -699,11 +701,16 @@ impl BackendClient {
     async fn project_recipients(
         &self,
         credentials: &Credentials,
+        project: Uuid,
         standing: &Standing,
         lookups: &mut Lookups,
     ) -> Result<Vec<RecipientKey>> {
+        let speech = self.inner.projects.lock().await.hides(project) == Some(Hidden::Speech);
         let mut recipients = Vec::new();
         for (user, identity) in &standing.identities {
+            if speech && user != &credentials.user_id {
+                return Err(invalid("Speech settings cannot be shared."));
+            }
             if standing.replaced.contains(user) {
                 continue;
             }
@@ -726,6 +733,9 @@ impl BackendClient {
             for key in keys {
                 if key.user_id != *user {
                     return Err(invalid("A project key belongs to another user."));
+                }
+                if speech && identity::recovery::is_recovery_device(&key.device_id) {
+                    continue;
                 }
                 let Some(device) = identity.devices.get(&key.device_id) else {
                     continue;
@@ -811,7 +821,7 @@ impl BackendClient {
             standing.members.insert(user, bundle);
         }
         let recipients = self
-            .project_recipients(credentials, &standing, &mut Lookups::default())
+            .project_recipients(credentials, project, &standing, &mut Lookups::default())
             .await?;
         let mut state = KeyState {
             project_id: project,
@@ -1172,7 +1182,7 @@ impl BackendClient {
             standing.members.remove(user);
         }
         let recipients = self
-            .project_recipients(credentials, &standing, lookups)
+            .project_recipients(credentials, project, &standing, lookups)
             .await?;
         let old = previous
             .state
@@ -1232,7 +1242,7 @@ impl BackendClient {
             .project_standing(credentials, previous, created, lookups)
             .await?;
         let recipients = self
-            .project_recipients(credentials, &standing, lookups)
+            .project_recipients(credentials, previous.state.project_id, &standing, lookups)
             .await?;
         if recipients.is_empty() || !previous.state.can_start_fresh(&standing.identities) {
             return Ok(None);
@@ -1744,7 +1754,14 @@ impl BackendClient {
             nonce: String::new(),
             ciphertext: String::new(),
         };
-        content.encrypt(key, &serde_json::to_vec(payload)?)?;
+        if matches!(payload, Payload::Speech { .. }) {
+            self.inner
+                .projects
+                .lock()
+                .await
+                .check_speech(credentials, project)?;
+        }
+        content.encrypt(key, &Zeroizing::new(serde_json::to_vec(payload)?))?;
         let (body, signature) =
             project_crypto::sign(project_crypto::CONTENT_DOMAIN, &credentials.keys, &content)?;
         let mut request =

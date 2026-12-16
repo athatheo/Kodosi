@@ -25,12 +25,17 @@ package enum ListenFailure: Error, Sendable {
     case languageUnsupported
 }
 
-struct Recognized: Sendable {
+package struct Recognized: Sendable {
     var words: [ListenWord] = []
     var until: Double = 0
+
+    package init(words: [ListenWord] = [], until: Double = 0) {
+        self.words = words
+        self.until = until
+    }
 }
 
-protocol Recognizer: Sendable {
+package protocol Recognizer: Sendable {
     func hear(_ samples: [Float]) async throws -> Recognized
     func finish() async throws -> Recognized
 }

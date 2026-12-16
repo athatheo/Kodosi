@@ -11,15 +11,17 @@ const PINS_LIMIT: usize = 64 * 1024;
 pub(super) enum Hidden {
     Dosi,
     Notes,
+    Speech,
 }
 
 impl Hidden {
-    const ALL: [Self; 2] = [Self::Dosi, Self::Notes];
+    const ALL: [Self; 3] = [Self::Dosi, Self::Notes, Self::Speech];
 
     const fn field(self) -> &'static str {
         match self {
             Self::Dosi => "dosi",
             Self::Notes => "notes",
+            Self::Speech => "speech",
         }
     }
 
@@ -27,6 +29,7 @@ impl Hidden {
         match self {
             Self::Dosi => "Dosi",
             Self::Notes => "Notes",
+            Self::Speech => "Speech",
         }
     }
 
@@ -34,6 +37,7 @@ impl Hidden {
         match self {
             Self::Dosi => "network/dosi-rooms.json",
             Self::Notes => "network/notes-projects.json",
+            Self::Speech => "network/speech-projects.json",
         }
     }
 
@@ -41,6 +45,7 @@ impl Hidden {
         match self {
             Self::Dosi => "network.dosi",
             Self::Notes => "network.notes",
+            Self::Speech => "network.speech",
         }
     }
 
@@ -48,6 +53,7 @@ impl Hidden {
         match self {
             Self::Dosi => "Dosi",
             Self::Notes => "your notes",
+            Self::Speech => "your speech settings",
         }
     }
 
@@ -55,6 +61,7 @@ impl Hidden {
         match self {
             Self::Dosi => Error::Text(text!("Dosi's conversation is missing.")),
             Self::Notes => invalid("The server has your notes but does not list them."),
+            Self::Speech => invalid("The server has your speech settings but does not list them."),
         }
     }
 }
@@ -213,7 +220,7 @@ impl BackendClient {
         self.project_kept(hidden.pins(), credentials)
     }
 
-    fn pin_hidden(
+    pub(super) fn pin_hidden(
         &self,
         credentials: &Credentials,
         hidden: Hidden,

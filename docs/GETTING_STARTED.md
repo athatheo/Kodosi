@@ -243,8 +243,14 @@ its limit when you set one in Copilot CLI.
 
 On Mac, iPhone, iPad and Android, click or tap the mic next to the message field to talk instead of
 typing. Your words appear as your message while you speak and send after a long pause, so you can
-stop to think; click or tap **Send** to send them sooner. Speech turns into text on your device, and
-no audio leaves it.
+stop to think; click or tap **Send** to send them sooner. By default speech turns into text on
+your device, and no audio leaves it.
+
+For multilingual speech, sign in and turn on **Use Soniox for speech** in Settings (General on Mac).
+Enter your own Soniox project key and its region. Allow real-time speech-to-text, text-to-speech and
+model listing. Choose **Check and enable**. Your key and choice sync encrypted to your approved
+devices. Soniox receives the audio you dictate or transcribe and the text it speaks, including
+Dosi's replies, and bills you directly. Turn it off to return to local speech. Takeover stays local.
 
 ## 4. See what an agent shows on the canvas
 
@@ -292,7 +298,9 @@ copper dot whenever something is new:
 In any agent session running on your Mac, try “Record this Zoom call and take notes. Everyone
 knows we're making a transcript.” Or click **Record meeting** in the session header or beside
 Dosi's mic. Choose the call app, **All sound of this Mac**, or **People in this room** and
-confirm everyone knows. Kodosi downloads the speech models the first time you open the picker.
+confirm everyone knows. With Soniox on, start in the Mac app and confirm everyone agrees to send
+audio to Soniox, or choose on-device speech for this meeting. For local speech, Kodosi downloads
+the speech models the first time you open the picker.
 On a hotspot or in Low Data Mode, it waits until you start.
 
 Follow the transcript on the canvas. On calls, **You** marks your microphone. In a room, every
@@ -424,8 +432,8 @@ Dosi comes with skills for common jobs. Ask it for a morning brief, a recap of t
 of what a session did, or tell it to hand work to an agent or to tidy up your sessions.
 
 On iPhone, iPad and Android, tap the mic next to Dosi's message field to talk with Dosi: you speak
-in English, and Dosi answers aloud. It answers when you finished your thought, and you can speak
-over it to stop it. The talk goes on with the screen off and while you use another app, so you can
+in English by default, and Dosi answers aloud. It waits for you to finish your thought, and you
+can speak over it to stop it. The talk goes on with the screen off and while you use another app, so you can
 keep the phone in a pocket and talk through a headset. To start a talk without opening Kodosi, say
 "Talk with Dosi in Kodosi" to Siri on iPhone or iPad. On Android, touch and hold the Kodosi icon and
 tap **Talk with Dosi**, or add the **Talk with Dosi** tile to Quick Settings. While you talk, the
@@ -434,7 +442,7 @@ it took your words, and when the talk ends. While you talk, Dosi also tells you 
 sessions starts to wait for you, is done, or failed. Say "stop" to stop Dosi, "say that again" to
 hear its answer again, and "goodbye" to end the talk. The talk also ends when you tap the stop key,
 when you go to another page of Kodosi, when your headset disconnects, or when nobody speaks for a
-few minutes. Speech turns into text on your device and Dosi's voice is made there, so no audio
+few minutes. By default your device turns speech into text and makes Dosi's voice, so no audio
 leaves it.
 
 The status line next to Dosi's face shows when it's working, replied, or waiting on a question. If

@@ -1,6 +1,7 @@
 package com.kodosi.mobile.chat
 
 import android.content.Context
+import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
@@ -22,13 +23,27 @@ internal object MessageReader {
     private var voice: TextToSpeech? = null
     private var ready = CompletableDeferred<Boolean>()
     private var said = 0
+    private var soniox: SonioxReader? = null
 
     suspend fun read(context: Context, text: String) {
-        said += 1
+        stop()
         val id = said
+        val speech = context.speechAccount
+        val revision = speech.active
         val (words, language) = withContext(Dispatchers.Default) {
             val spoken = spoken(text)
             spoken to language(context, spoken)
+        }
+        if (id != said || words.isEmpty()) return
+        if (revision != null) {
+            if (speech.active != revision) return
+            reading = text
+            val player = SonioxReader(speech, revision, context.getSystemService(AudioManager::class.java)) {
+                if (id == said) stop()
+            }
+            soniox = player
+            player.read(words, (language ?: Locale.getDefault()).toLanguageTag())
+            return
         }
         val voice = voice(context)
         if (!ready.await()) {
@@ -37,7 +52,7 @@ internal object MessageReader {
             ready = CompletableDeferred()
             return
         }
-        if (id != said || words.isEmpty()) return
+        if (id != said) return
         voice.language = language?.takeIf { voice.isLanguageAvailable(it) >= TextToSpeech.LANG_AVAILABLE }
             ?: Locale.getDefault()
         val limit = TextToSpeech.getMaxSpeechInputLength().coerceAtLeast(1000)
@@ -78,7 +93,13 @@ internal object MessageReader {
     fun stop() {
         said += 1
         reading = null
+        soniox?.stop()
+        soniox = null
         voice?.stop()
+    }
+
+    fun stopCloud() {
+        if (soniox != null) stop()
     }
 
     private fun voice(context: Context): TextToSpeech = voice ?: TextToSpeech(context.applicationContext) { status ->

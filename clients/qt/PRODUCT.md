@@ -8,6 +8,8 @@ control is keyboard-accessible, works with screen readers, and shows visible foc
 
 ## Platform differences
 
+- The Qt app does not record meetings or offer speech settings, dictation or Read aloud.
+  A phone can still use Soniox when talking with Dosi on a Linux or Windows computer.
 - Plain `Ctrl` keystrokes always pass through to programs inside the terminal, so app shortcuts
   use `Ctrl+Shift` paired with the corresponding macOS shortcut key.
 - In a session's chat or Dosi, `Ctrl+Shift+F` finds words in the focused conversation. A message's context

@@ -135,6 +135,27 @@ public sealed class ProjectTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task SpeechSettingsStayPrivateAndCannotBecomeASharedProject()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var store = await TestStore.CreateAsync(postgres);
+        var owner = await store.UserAsync("owner");
+        var friend = await store.UserAsync("friend");
+        await store.BefriendAsync(owner, friend);
+        var id = Guid.CreateVersion7();
+        await store.Projects.CreateAsync(owner.User.Id, new(id, "Speech", Speech: true), ct);
+        var listed = JsonSerializer.SerializeToElement(await store.Projects.ListAsync(owner.User.Id, ct), TestJson.Options);
+        Assert.Empty(listed.GetProperty("projects").EnumerateArray());
+        Assert.Equal(id, listed.GetProperty("speech").GetGuid());
+        var other = JsonSerializer.SerializeToElement(await store.Projects.ListAsync(friend.User.Id, ct), TestJson.Options);
+        Assert.Equal(JsonValueKind.Null, other.GetProperty("speech").ValueKind);
+        await Assert.ThrowsAsync<ApiException>(() => store.Projects.ContentAsync(id, friend.User.Id, null, 0, null, null, ct));
+        await Assert.ThrowsAsync<ApiException>(() => store.Projects.InviteAsync(id, owner.User.Id, new(Guid.CreateVersion7(), friend.User.Id), ct));
+        await Assert.ThrowsAsync<ApiException>(() => store.Sessions.CreateAsync(owner.User.Id, owner.Approved,
+            new(Guid.CreateVersion7(), Guid.CreateVersion7(), "Terminal", owner.Device.Id, "Host", id), ct));
+    }
+
+    [Fact]
     public async Task APersonHasOneHiddenNotesProjectThatOnlyTheyUse()
     {
         var ct = TestContext.Current.CancellationToken;

@@ -50,9 +50,14 @@ final class SoundBatcher: @unchecked Sendable {
         }
     }
 
-    private func record(_ buffer: AVAudioPCMBuffer, at hostTime: UInt64) {
+    /// A silent call tap can go minutes without a callback. Leave room for late hardware buffers.
+    func advanceSilence(at hostTime: UInt64) {
+        withOpenFeed { fillGap(at: hostTime, reserve: Int(sampleRate / 2)) }
+    }
+
+    private func fillGap(at hostTime: UInt64, reserve: Int) {
         let due = hostTime > origin ? Int(AVAudioTime.seconds(forHostTime: hostTime - origin) * sampleRate) : 0
-        let missing = due - given - pending.count
+        let missing = due - given - pending.count - reserve
         if missing >= Self.gap {
             guard missing < Self.batch * Self.buffered else {
                 flush()
@@ -72,6 +77,11 @@ final class SoundBatcher: @unchecked Sendable {
             guard state == .open else { return }
             pending.append(contentsOf: Self.silence.prefix(remaining))
         }
+    }
+
+    private func record(_ buffer: AVAudioPCMBuffer, at hostTime: UInt64) {
+        fillGap(at: hostTime, reserve: 0)
+        guard state == .open else { return }
         if buffer.format == target, let channel = buffer.floatChannelData?[0] {
             append(channel, count: Int(buffer.frameLength))
             return

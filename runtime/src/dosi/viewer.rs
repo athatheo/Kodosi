@@ -5,7 +5,7 @@ use tokio::sync::mpsc;
 use uuid::Uuid;
 
 use super::{
-    DosiComputer, DosiLive, DosiPage, DosiSnapshot, DosiState,
+    DosiComputer, DosiLive, DosiPage, DosiSnapshot, DosiState, DosiVoice,
     chat::{Account, Chat, Message, Output},
 };
 use crate::{Error, Result, agents::AgentChoice};
@@ -124,13 +124,13 @@ impl Viewer {
         attachments: Vec<super::DosiAttachment>,
         context: Option<String>,
         computer: Option<DosiComputer>,
-        spoken: bool,
+        voice: Option<DosiVoice>,
         out: &mut Output,
     ) -> Result<()> {
         let computer = computer
             .ok_or_else(|| Error::Refused(text!("Choose one of your computers for Dosi.")))?;
         self.chat
-            .ask(text.trim(), attachments, context, computer, spoken, out)
+            .ask(text.trim(), attachments, context, computer, voice, out)
     }
 
     #[cfg_attr(

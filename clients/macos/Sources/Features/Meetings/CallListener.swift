@@ -25,6 +25,7 @@ final class CallListener {
     private(set) var phase = Phase.off
     private(set) var target: MeetingTarget?
     private(set) var recordingOnHost = false
+    private(set) var usingSoniox = false
     private(set) var problem: String?
     private(set) var source: ListenSource?
     private(set) var since: Date?
@@ -166,14 +167,15 @@ final class CallListener {
         }
     }
 
-    func start(_ source: ListenSource, target: MeetingTarget?, notes: Bool) {
-        guard !busy, !recordingOnHost, downloadError?.retryable != false else { return }
+    func start(_ source: ListenSource, target: MeetingTarget?, notes: Bool, speech: UInt64? = nil) {
+        guard !busy, !recordingOnHost, speech != nil || downloadError?.retryable != false else { return }
+        usingSoniox = speech != nil
         self.target = target
         self.source = source
         problem = nil
         audioIssue = nil
         levels = [:]
-        phase = .preparing(downloading ?? (modelsReady == true ? 1 : 0))
+        phase = .preparing(usingSoniox ? 1 : downloading ?? (modelsReady == true ? 1 : 0))
         let (stream, events) = AsyncStream<ListenEvent>.makeStream()
         self.events = events
         hearing = Task { [weak self] in
@@ -185,7 +187,7 @@ final class CallListener {
         let before = starting
         starting = Task {
             await before?.value
-            await open(source, target: target, notes: notes, events: events)
+            await open(source, target: target, notes: notes, events: events, speech: speech)
         }
     }
 
@@ -245,7 +247,7 @@ final class CallListener {
         }
     }
 
-    private func open(_ source: ListenSource, target: MeetingTarget?, notes: Bool, events: AsyncStream<ListenEvent>.Continuation) async {
+    private func open(_ source: ListenSource, target: MeetingTarget?, notes: Bool, events: AsyncStream<ListenEvent>.Continuation, speech: UInt64?) async {
         do {
             try Task.checkCancellation()
             MessageReader.shared.stop()
@@ -255,11 +257,11 @@ final class CallListener {
             let chosen = language
             let locale = Locale.Language(identifier: chosen)
             var loaded: ListenModels?
-            if let cached = cachedModels, cached.language == chosen {
+            if speech == nil, let cached = cachedModels, cached.language == chosen {
                 loaded = cached.models
             }
             cachedModels = nil
-            if loaded == nil, let active = download {
+            if speech == nil, loaded == nil, let active = download {
                 if active.language == chosen {
                     loaded = try await active.task.value
                 } else {
@@ -267,7 +269,9 @@ final class CallListener {
                 }
             }
             try Task.checkCancellation()
-            let models: ListenModels = if let loaded {
+            let models: ListenModels? = if speech != nil {
+                nil
+            } else if let loaded {
                 loaded
             } else {
                 try await ListenModels.load(in: folder, language: locale) { [weak self] share in
@@ -295,8 +299,16 @@ final class CallListener {
                 finish()
                 return
             }
-            call = try result.get()
-            let session = try await ListenSession.start(source, language: locale, models: models) { events.yield($0) }
+            let active = try result.get()
+            call = active
+            let session: ListenSession
+            if let speech {
+                session = try await streaming(source, call: active.call, revision: speech, events: events)
+            } else if let models {
+                session = try await ListenSession.start(source, language: locale, models: models) { events.yield($0) }
+            } else {
+                throw RuntimeError.unavailable
+            }
             guard !Task.isCancelled else {
                 await session.stop()
                 return
@@ -309,6 +321,33 @@ final class CallListener {
             guard !Task.isCancelled else { return }
             report(error)
             finish()
+        }
+    }
+
+    private func streaming(_ source: ListenSource, call: String, revision: UInt64, events: AsyncStream<ListenEvent>.Continuation) async throws -> ListenSession {
+        func make(_ side: ListenSide) throws -> SpeechStream {
+            let stream = try SpeechStream(revision: revision, source: [
+                "kind": .string("meeting"), "call": .string(call), "side": .string(side.rawValue),
+                "languages": SpeechStream.languages,
+            ])
+            stream.onClose = { error in
+                if let error { events.yield(.ended(error)) }
+            }
+            return stream
+        }
+        let others = try make(.others)
+        let you = try source.kind == .room ? nil : make(.you)
+        do {
+            try await others.open()
+            try await you?.open()
+            try Task.checkCancellation()
+            return try ListenSession.stream(source, others: SonioxSide(stream: others), you: you.map { SonioxSide(stream: $0) }) {
+                events.yield($0)
+            }
+        } catch {
+            others.cancel()
+            you?.cancel()
+            throw error
         }
     }
 
@@ -393,7 +432,7 @@ final class CallListener {
                 guard let self, call?.call == id else { return }
                 do {
                     try sendWords(to: id)
-                    try await commands.stopMeeting(id)
+                    try await commands.stopMeeting(id, incomplete: usingSoniox && problem != nil)
                     if call?.call == id { follow(nil) }
                     return
                 } catch {
@@ -420,5 +459,32 @@ final class CallListener {
         case nil:
             error.localizedDescription
         }
+    }
+}
+
+private actor SonioxSide: Recognizer {
+    private let stream: SpeechStream
+    private var next = ContinuousClock.now
+
+    init(stream: SpeechStream) {
+        self.stream = stream
+    }
+
+    func hear(_ samples: [Float]) async throws -> Recognized {
+        // Catch up after a delayed tap at most twice as fast as real time.
+        let now = ContinuousClock.now
+        if next > now + .milliseconds(500) {
+            try await Task.sleep(until: next - .milliseconds(500))
+        }
+        next = max(now, next) + .seconds(Double(samples.count) / (2 * 16000))
+        let pcm = samples.map { Int16(clamping: Int(max(-1, min(1, $0)) * 32767)) }
+        try pcm.withUnsafeBytes { try stream.audio(Data($0)) }
+        // The recording runtime applies final words directly on the same call clock.
+        return Recognized()
+    }
+
+    func finish() async throws -> Recognized {
+        try await stream.finish()
+        return Recognized()
     }
 }

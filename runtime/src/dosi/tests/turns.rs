@@ -12,7 +12,7 @@ use uuid::Uuid;
 use crate::agents::{Agent, AgentChoiceChange, AgentPick, Runner};
 use crate::dosi::{
     DosiAgent, DosiBody, DosiComputer, DosiEntry, DosiItem, DosiLog, DosiRecord, DosiTone,
-    DosiToolStatus, Failure, Message, Output, SharedInstructions, SharedMemory, Viewer,
+    DosiToolStatus, DosiVoice, Failure, Message, Output, SharedInstructions, SharedMemory, Viewer,
     engine::{Answer, Engine, Runners},
 };
 
@@ -312,7 +312,7 @@ impl Rig {
     fn send(&mut self, text: &str) {
         let mut out = Output::default();
         self.engine
-            .send(text, vec![], None, None, false, &mut out)
+            .send(text, vec![], None, None, None, &mut out)
             .unwrap();
         self.apply(out);
     }
@@ -401,7 +401,7 @@ impl Phone {
         self.join();
     }
 
-    fn submit(&mut self, text: &str, target: &Rig, spoken: bool) -> Output {
+    fn submit(&mut self, text: &str, target: &Rig, voice: Option<DosiVoice>) -> Output {
         let mut out = Output::default();
         self.viewer
             .send(
@@ -409,7 +409,7 @@ impl Phone {
                 vec![],
                 None,
                 Some(target.computer("Studio")),
-                spoken,
+                voice,
                 &mut out,
             )
             .unwrap();
@@ -486,7 +486,7 @@ impl Phone {
     fn ask(&mut self, text: &str, computer: DosiComputer) {
         self.act(|viewer, out| {
             viewer
-                .send(text, vec![], None, Some(computer), false, out)
+                .send(text, vec![], None, Some(computer), None, out)
                 .unwrap();
         });
     }
@@ -529,7 +529,7 @@ fn texts(items: &[DosiItem]) -> Vec<(String, bool)> {
     items
         .iter()
         .filter_map(|item| match &item.body {
-            DosiBody::Text { text, live } => Some((text.clone(), *live)),
+            DosiBody::Text { text, live, .. } => Some((text.clone(), *live)),
             _ => None,
         })
         .collect()
@@ -603,12 +603,12 @@ async fn an_unconfirmed_stop_cannot_disappear_when_the_outbox_is_unwritable() {
 
 #[tokio::test]
 async fn withdrawal_before_dispatch_keeps_typed_and_spoken_prompts_off_the_mac() {
-    for spoken in [true, false] {
+    for voice in [Some(DosiVoice::Local), Some(DosiVoice::Soniox), None] {
         let server = Arc::new(Mutex::new(Server::default()));
         let user = Uuid::now_v7();
         let mut studio = Rig::shared(&server, user, "Studio");
         let mut phone = Phone::new(&server, user);
-        let mut out = phone.submit("withdraw this", &studio, spoken);
+        let mut out = phone.submit("withdraw this", &studio, voice);
         let id = phone.items()[0].id.clone();
         phone.act(|v, out| v.unqueue(&id, out).unwrap());
         assert!(phone.waiting().is_empty());
@@ -629,7 +629,10 @@ async fn withdrawal_during_a_write_or_backoff_does_not_retry_the_old_prompt_or_l
         let user = Uuid::now_v7();
         let mut studio = Rig::shared(&server, user, "Studio");
         let mut phone = Phone::new(&server, user);
-        let begin = phone.submit("cancel me", &studio, true).write.unwrap();
+        let begin = phone
+            .submit("cancel me", &studio, Some(DosiVoice::Local))
+            .write
+            .unwrap();
         let writing = phone.accept(begin);
         assert!(matches!(writing.write, Some(DosiRecord::Ask { .. })));
         let id = phone.items()[0].id.clone();
@@ -658,7 +661,7 @@ async fn permanent_rejections_release_the_slot_and_keep_each_message_with_its_fa
     let mut studio = Rig::shared(&server, user, "Studio");
     let mut phone = Phone::new(&server, user);
     for i in 0..crate::dosi::chat::MAX_WAITING {
-        let mut out = phone.submit(&format!("rejected {i}"), &studio, false);
+        let mut out = phone.submit(&format!("rejected {i}"), &studio, None);
         if matches!(out.write, Some(DosiRecord::Begin { .. })) {
             out = phone.accept(out.write.unwrap());
         }
@@ -690,8 +693,8 @@ async fn offline_requests_recover_in_order_only_for_the_sending_account_and_devi
     let user = Uuid::now_v7();
     let mut studio = Rig::shared(&server, user, "Studio");
     let mut phone = Phone::new(&server, user);
-    phone.submit("one", &studio, false);
-    phone.submit("two", &studio, false);
+    phone.submit("one", &studio, None);
+    phone.submit("two", &studio, None);
     assert!(phone.reject(true).write.is_none());
     let device = phone.device;
     phone.device = Server::device(&server);
@@ -720,12 +723,12 @@ async fn restarting_during_a_write_reconciles_a_receipt_or_shows_uncertainty_wit
         let user = Uuid::now_v7();
         let mut studio = Rig::shared(&server, user, "Studio");
         let mut phone = Phone::new(&server, user);
-        let begin = phone.submit("uncertain", &studio, false).write.unwrap();
+        let begin = phone.submit("uncertain", &studio, None).write.unwrap();
         let request = phone.accept(begin).write.unwrap();
         if received {
             phone.store(request);
         }
-        phone.submit("next", &studio, false);
+        phone.submit("next", &studio, None);
         phone.restart();
         assert_eq!(people(&phone.items()), ["uncertain", "next"]);
         assert_eq!(phone.items().iter().any(failed), !received);
@@ -757,7 +760,7 @@ async fn restarting_before_the_failure_notice_is_saved_keeps_the_only_copy_of_a_
     let user = Uuid::now_v7();
     let studio = Rig::shared(&server, user, "Studio");
     let mut phone = Phone::new(&server, user);
-    let begin = phone.submit("keep this", &studio, false).write.unwrap();
+    let begin = phone.submit("keep this", &studio, None).write.unwrap();
     let request = phone.accept(begin).write.unwrap();
     let store = crate::dosi::store::Store::open(phone._root.path());
     let mut recovering = store.outbox(user, &phone.device.to_string());
@@ -789,7 +792,7 @@ async fn a_failed_local_save_keeps_the_draft_out_of_both_the_log_and_the_queue()
             vec![],
             None,
             Some(studio.computer("Studio")),
-            false,
+            None,
             &mut out,
         );
         assert!(result.is_err());
@@ -809,10 +812,10 @@ async fn removing_a_computer_offline_keeps_its_failures_and_delivers_other_reque
     let studio = Rig::shared(&server, user, "Studio");
     let mut desk = Rig::shared(&server, user, "Desk");
     let mut phone = Phone::new(&server, user);
-    phone.submit("private one", &studio, false);
-    phone.submit("kept one", &desk, false);
-    phone.submit("private two", &studio, false);
-    phone.submit("kept two", &desk, false);
+    phone.submit("private one", &studio, None);
+    phone.submit("kept one", &desk, None);
+    phone.submit("private two", &studio, None);
+    phone.submit("kept two", &desk, None);
     phone.reject(true);
     server
         .lock()
@@ -839,7 +842,7 @@ async fn a_new_conversation_supersedes_undispatched_requests() {
     let user = Uuid::now_v7();
     let mut studio = Rig::shared(&server, user, "Studio");
     let mut phone = Phone::new(&server, user);
-    let pending = phone.submit("old request", &studio, false);
+    let pending = phone.submit("old request", &studio, None);
     phone.act(Viewer::renew);
     phone.apply(pending);
     phone.ask("new request", studio.computer("Studio"));
@@ -862,7 +865,7 @@ async fn a_late_receipt_clears_the_local_failure_and_uses_the_original_turn() {
     let user = Uuid::now_v7();
     let studio = Rig::shared(&server, user, "Studio");
     let mut phone = Phone::new(&server, user);
-    let begin = phone.submit("late receipt", &studio, false).write.unwrap();
+    let begin = phone.submit("late receipt", &studio, None).write.unwrap();
     let request = phone.accept(begin).write.unwrap();
     let turn = phone.items()[0].turn.clone();
     phone.restart();
@@ -890,7 +893,7 @@ async fn a_failed_request_is_visible_here_but_never_part_of_another_agents_conte
             vec![],
             None,
             Some(studio.computer("Studio")),
-            false,
+            None,
             &mut out,
         )
         .unwrap();
@@ -1324,7 +1327,7 @@ async fn words_that_did_not_reach_the_server_go_at_once_when_the_network_is_back
             Vec::new(),
             None,
             Some(computer),
-            false,
+            None,
             &mut out,
         )
         .unwrap();
@@ -1453,7 +1456,7 @@ async fn an_attachment_only_phone_turn_reads_the_copy_on_the_target_computer() {
     let device = studio.computer("Studio");
     phone.act(|viewer, out| {
         viewer
-            .send("", vec![receipt.clone()], None, Some(device), false, out)
+            .send("", vec![receipt.clone()], None, Some(device), None, out)
             .unwrap();
     });
     studio.nudge();
@@ -1504,7 +1507,7 @@ async fn queued_attachments_and_context_belong_to_their_own_turn() {
             vec![file.clone()],
             Some("Second project".into()),
             None,
-            false,
+            None,
             &mut out,
         )
         .unwrap();
@@ -2218,7 +2221,7 @@ async fn a_typed_request_waits_until_the_device_can_save_that_it_may_be_sent() {
     let user = Uuid::now_v7();
     let studio = Rig::shared(&server, user, "Studio");
     let mut phone = Phone::new(&server, user);
-    let begin = phone.submit("only once", &studio, false).write.unwrap();
+    let begin = phone.submit("only once", &studio, None).write.unwrap();
     phone.without_storage(|phone| {
         assert!(phone.accept(begin).write.is_none());
         assert_eq!(phone.waiting(), ["Studio"]);
@@ -2239,8 +2242,8 @@ async fn cancelling_a_queued_request_requires_a_saved_withdrawal() {
     let user = Uuid::now_v7();
     let studio = Rig::shared(&server, user, "Studio");
     let mut phone = Phone::new(&server, user);
-    let begin = phone.submit("keep queued", &studio, false).write.unwrap();
-    phone.submit("cancel this", &studio, false);
+    let begin = phone.submit("keep queued", &studio, None).write.unwrap();
+    phone.submit("cancel this", &studio, None);
     let id = phone.items()[1].id.clone();
     phone.without_storage(|phone| {
         let mut out = Output::default();

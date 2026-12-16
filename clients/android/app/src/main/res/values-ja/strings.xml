@@ -480,6 +480,15 @@
     <string name="paste">貼り付け</string>
     <string name="select_text">テキストを選択</string>
     <string name="read_aloud">読み上げ</string>
+    <string name="speech_soniox">音声処理に Soniox を使う</string>
+    <string name="speech_disclosure">音声と読み上げるテキストは Soniox に送信され、利用料は Soniox から直接請求されます。キーと設定はエンドツーエンド暗号化で承認済みのデバイスと同期されます。</string>
+    <string name="speech_region">プロジェクトのリージョン</string>
+    <string name="speech_key">Soniox API キー</string>
+    <string name="speech_replace_key">API キーを変更</string>
+    <string name="speech_voice">音声名</string>
+    <string name="speech_enable">確認して有効にする</string>
+    <string name="speech_edit">音声とキー</string>
+    <string name="speech_remove">API キーを削除</string>
     <string name="stop_reading">読み上げを停止</string>
     <string name="open_link">リンクを開く</string>
     <string name="open_app_link">別のアプリで開きますか？</string>

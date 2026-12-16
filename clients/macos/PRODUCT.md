@@ -73,9 +73,10 @@ next message while you speak, after any words you typed, and the message sends a
 so you can stop to think; Send sends it without waiting for the pause. While the agent asks a
 question, only Send answers it with your words. While you talk, the mic key turns into a stop key:
 stop, or click the words to change them, and words that did not go out stay in the composer. One
-chat listens at a time, so talking in another chat ends the first. Speech turns into text on this
-Mac, so no audio leaves it, and replies stay text. A Mac that can't turn speech into text in any of
-your languages shows no mic key.
+chat listens at a time, so talking in another chat ends the first. By default speech turns into text
+on this Mac and replies stay text. **Use Soniox for speech** in Settings > General enables cloud
+dictation, Read aloud and meeting transcription using your own synced key. The mic appears when
+the selected recognizer is available.
 
 ## Canvas, projects, and Dosi
 
@@ -104,7 +105,8 @@ and only Send or Return sends the message. Dosi does not answer aloud on the Mac
 
 **Record meeting** sits beside the canvas key in a local agent's header and beside Dosi's mic.
 One meeting can run at a time. The picker lists apps playing audio first, then offers all Mac
-audio or the room. It starts downloading the language models unless the Mac is on a hotspot or in
+audio or the room. With Soniox, confirm everyone agrees to send the audio, or choose local speech
+for this meeting. Only local speech downloads language models, unless the Mac is on a hotspot or in
 Low Data Mode. Closing the picker leaves the download running. The recording bar names the
 session and source, shows elapsed time and audio levels, and keeps **Stop** within reach when
 you switch sessions. Dosi's bar sits above its composer while the panel is open. The menu bar

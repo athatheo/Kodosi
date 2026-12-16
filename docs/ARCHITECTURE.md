@@ -116,10 +116,31 @@ carries and [TalkModels.lock](../clients/assets/talk/TalkModels.lock) pins. The 
 runtime microphone audio and the system recognizer's words, then plays the sound it gets back
 with system echo cancellation.
 
-No audio leaves the device. The person's words go to Dosi as messages, like the ones that they type,
+With on-device speech no audio leaves the device. The person's words go to Dosi as messages, like the ones that they type,
 with a mark that makes the host start Dosi's agent with low effort (unless already lower) and point
 it to the part of its instructions on answers for the ear. A talk needs no look at the screen: sounds
 and spoken lines say what the screen shows, and the app keeps the talk going with the screen off.
+
+### Optional Soniox speech
+
+The device in use connects directly to the selected Soniox region. The key comes from a single
+signed, encrypted settings item in its own owner-only project, never from the session or the agent.
+Only the app can change it or open streams. Clients see the enabled state, region, voice and
+revision, not the saved key. A speech request pins the revision at start. A change stops cloud
+streams rather than moving a running local recording to another processor.
+
+The runtime sends only the originating app its dictation or playback frames. For a dropped
+[transcription stream](https://docs.soniox.com/stt/rt/stream-reconnect) it keeps a bounded
+in-memory queue and resumes in the same region. The server's request count determines what to
+resend; response sequence numbers prevent duplicate words. Stopping a recording drains its final
+words. Cancelling instead closes the stream normally so it doesn't wait for a reconnect.
+
+For a mobile talk the same mic samples feed local voice detection and live transcription. Soniox
+marks the end of a thought instead of the local turn model. Synthesis starts over a warm connection
+while the agent writes. [Agent text](https://docs.soniox.com/stt/rt/agent-text-input) follows
+the timed audio, not the faster text coming from the agent. An interruption invalidates queued
+audio immediately. The runtime cancels the synthesis stream and waits for
+[termination](https://docs.soniox.com/tts/rt/termination) before reusing the connection.
 
 ### Listening to a call
 
@@ -133,7 +154,10 @@ people's, and the speaker model numbers every voice on it. Both sides count the 
 device gave no sound, as while it changes, so that the words of both sides agree in time. The models
 are a download at fixed versions, from Hugging Face, into Kodosi's folder, which starts when the
 person opens Listen; for languages that they write badly, the engine takes the system's own
-recognizer, whose speech assets the same download installs.
+recognizer, whose speech assets the same download installs. A Soniox meeting skips these downloads.
+The same capture and clock feed a single diarized stream in a room or separate microphone and call
+streams. Only the call side needs speaker labels. Final words and the confirmed audio position go
+to the same ordered transcript writer. A failed stream suppresses automatic notes.
 
 The runtime routes meeting controls from a local agent to the Mac app. Only the recording app
 feeds words into its transcript. The runtime interleaves speakers by timestamp, removes speaker

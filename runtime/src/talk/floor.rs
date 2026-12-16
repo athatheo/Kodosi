@@ -10,6 +10,7 @@ use super::{
     spoken::{Line, Spoken},
     voice::LINE,
 };
+use crate::speech::Emotion;
 
 const FILL_AFTER: Duration = Duration::from_millis(1_600);
 const FILL_GAP: Duration = Duration::from_millis(1_500);
@@ -55,6 +56,7 @@ pub(crate) enum Action {
     Say {
         sentence: u64,
         text: String,
+        emotion: Option<Emotion>,
     },
     Hush,
     Fill {
@@ -163,8 +165,9 @@ struct Answer {
     turn: Option<String>,
     message: Option<String>,
     spoken: Spoken,
+    emotion: Option<Emotion>,
     script: Script,
-    waiting: VecDeque<(u64, String)>,
+    waiting: VecDeque<(u64, String, Option<Emotion>)>,
     given: usize,
     sounding: VecDeque<u64>,
     asks: bool,
@@ -204,6 +207,7 @@ impl Wait {
 
 #[derive(Debug)]
 pub(crate) struct Floor {
+    multilingual: bool,
     phase: Phase,
     utterance: Utterance,
     heard: Option<Heard>,
@@ -246,6 +250,7 @@ struct OwnLine {
 impl Default for Floor {
     fn default() -> Self {
         Self {
+            multilingual: false,
             phase: Phase::Listening,
             utterance: Utterance::default(),
             heard: None,
@@ -280,6 +285,13 @@ impl Default for Floor {
 }
 
 impl Floor {
+    pub(super) fn new(multilingual: bool) -> Self {
+        Self {
+            multilingual,
+            ..Self::default()
+        }
+    }
+
     #[cfg(test)]
     const fn phase(&self) -> Phase {
         self.phase
@@ -315,6 +327,14 @@ impl Floor {
         true
     }
 
+    fn words_after_voice(&self) -> Duration {
+        if self.multilingual {
+            crate::speech::ENDPOINT_DELAY + WORDS_AFTER_VOICE
+        } else {
+            WORDS_AFTER_A_VOICE
+        }
+    }
+
     pub(crate) fn words(&mut self, done: &str, pending: &str, now: Instant) -> Vec<Action> {
         if !done.trim().is_empty() {
             if !self.utterance.done.is_empty() {
@@ -337,7 +357,7 @@ impl Floor {
         self.utterance.voiced |= self.voice
             || self
                 .voice_ended
-                .is_some_and(|at| now.duration_since(at) < WORDS_AFTER_A_VOICE);
+                .is_some_and(|at| now.duration_since(at) < self.words_after_voice());
         self.hears_dosi(now);
         let text = self.utterance.own();
         let resumed = !text.is_empty();
@@ -348,7 +368,7 @@ impl Floor {
         if self.speaks()
             && !self.utterance.interrupted
             && self.utterance.voiced
-            && judge(&self.utterance.text(), &self.utterance.dosis()) == Verdict::Interrupt
+            && self.interrupting()
         {
             self.utterance.interrupted = true;
             actions.extend(self.interrupt());
@@ -356,12 +376,32 @@ impl Floor {
         if self.line.queued
             && self.utterance.voiced
             && self.answer.as_ref().is_none_or(|answer| answer.given == 0)
-            && (!self.line.sounds
-                || judge(&self.utterance.text(), &self.utterance.dosis()) == Verdict::Interrupt)
+            && (!self.line.sounds || self.interrupting())
         {
             actions.extend(self.stop_line(now));
         }
         actions
+    }
+
+    fn interrupting(&self) -> bool {
+        let text = self.utterance.text();
+        match judge(&text, &self.utterance.dosis()) {
+            Verdict::Interrupt => true,
+            Verdict::Unclear if self.multilingual => {
+                let own = self.utterance.own();
+                match super::judge::multilingual_command(&own) {
+                    Some(Command::Stop | Command::Wait) => !self.asks(),
+                    Some(_) => false,
+                    // Don't split question choices into individual characters to detect a phrase.
+                    None => own
+                        .chars()
+                        .filter(|c| crate::speech::cjk(*c).is_some())
+                        .nth(1)
+                        .is_some(),
+                }
+            }
+            _ => false,
+        }
     }
 
     fn hears_dosi(&mut self, now: Instant) {
@@ -432,8 +472,15 @@ impl Floor {
         self.voice = speaks;
         if !speaks {
             self.voice_ended = Some(now);
-            if self.unheard && self.utterance.own().is_empty() {
-                self.words_by = Some(now + WORDS_AFTER_A_VOICE);
+            let endpoint = self.multilingual && self.quiet_until.is_some();
+            if self.unheard
+                && (!endpoint || self.words_by.is_some())
+                && self.utterance.own().is_empty()
+            {
+                self.words_by = Some(now + self.words_after_voice());
+            }
+            if endpoint {
+                return self.sound_after_words(now);
             }
         } else if self.utterance.is_dosis_voice() {
             self.utterance.dosis_words = words(&self.utterance.text());
@@ -474,7 +521,7 @@ impl Floor {
         }
         let over_voice = self.speaks() && !utterance.interrupted;
         let verdict = over_voice.then(|| judge(&heard, &utterance.dosis()));
-        if let Some(actions) = self.obey(&text) {
+        if let Some(actions) = self.obey(&text, utterance.interrupted) {
             return actions;
         }
         let mut actions = Vec::new();
@@ -503,10 +550,15 @@ impl Floor {
             told: std::mem::take(&mut self.told),
         });
         self.unsent = None;
-        self.quiet_until = self
-            .voice_ended
-            .map(|ended| ended + SOUND_AFTER)
-            .filter(|until| *until > now);
+        // A semantic endpoint has already waited for a pause. Only hold the sound
+        // if the local microphone still hears speech, not for a second turn timer.
+        self.quiet_until = if self.multilingual {
+            self.voice.then_some(now + SETTLE_AFTER)
+        } else {
+            self.voice_ended
+                .map(|ended| ended + SOUND_AFTER)
+                .filter(|until| *until > now)
+        };
         actions.push(Action::Words { text, done: true });
         self.unheard = self.unheard || self.answer.is_none();
         if self.phase != Phase::Thinking {
@@ -529,8 +581,12 @@ impl Floor {
         actions
     }
 
-    fn obey(&mut self, text: &str) -> Option<Vec<Action>> {
-        let command = command(text)?;
+    fn obey(&mut self, text: &str, interrupted: bool) -> Option<Vec<Action>> {
+        let command = command(text).or_else(|| {
+            self.multilingual
+                .then(|| super::judge::multilingual_command(text))
+                .flatten()
+        })?;
         self.quiet_until = None;
         self.unsent = None;
         let mut actions = match command {
@@ -546,7 +602,11 @@ impl Floor {
             Command::Repeat => self.repeat()?,
             Command::Stop | Command::Wait if self.asks() => return None,
             Command::Stop => {
-                let mut actions = self.interrupt();
+                let mut actions = if interrupted {
+                    Vec::new()
+                } else {
+                    self.interrupt()
+                };
                 actions.extend(self.take_back());
                 actions
             }
@@ -707,12 +767,13 @@ impl Floor {
         turn: &str,
         message: &str,
         more: &str,
+        emotion: Option<Emotion>,
         now: Instant,
     ) -> Vec<Action> {
         if self.is_cut(turn) {
             return Vec::new();
         }
-        let answer = self.answer_for(turn);
+        let answer = self.answer_for(turn, emotion);
         answer.step = None;
         let mut lines = Vec::new();
         if answer.message.as_deref() != Some(message) {
@@ -803,7 +864,7 @@ impl Floor {
         if self.is_cut(turn) {
             return Vec::new();
         }
-        let answer = self.answer_for(turn);
+        let answer = self.answer_for(turn, None);
         let mut lines = answer.spoken.end();
         answer.message = None;
         lines.extend(answer.spoken.feed(text));
@@ -993,8 +1054,12 @@ impl Floor {
             }
         }
         if self.words_by.is_some_and(|at| now >= at) {
-            self.words_by = None;
-            actions.extend(self.give());
+            if self.multilingual && self.voice {
+                self.words_by = Some(now + WORDS_AFTER_VOICE);
+            } else {
+                self.words_by = None;
+                actions.extend(self.give());
+            }
         }
         if self.news_at.is_some_and(|at| now >= at) {
             actions.extend(self.tell_news(now));
@@ -1160,12 +1225,13 @@ impl Floor {
         self.answer.as_ref().is_some_and(|answer| answer.asks)
     }
 
-    fn answer_for(&mut self, turn: &str) -> &mut Answer {
+    fn answer_for(&mut self, turn: &str, emotion: Option<Emotion>) -> &mut Answer {
         let answer = self.answer.get_or_insert_with(Answer::default);
         if answer.turn.as_deref() != Some(turn) {
             answer.turn = Some(turn.to_owned());
             answer.message = None;
-            answer.spoken = Spoken::default();
+            answer.spoken = Spoken::new(self.multilingual);
+            answer.emotion = if self.multilingual { emotion } else { None };
             answer.asks = false;
             answer.ended = false;
             answer.again = false;
@@ -1189,8 +1255,9 @@ impl Floor {
             let id = self.next_sentence;
             self.next_sentence += 1;
             if let Some(answer) = self.answer.as_mut() {
-                answer.script.add(id, &line.written, &line.said);
-                answer.waiting.push_back((id, line.said));
+                let emotion = answer.emotion.take();
+                answer.script.add(id, &line.written, &line.said, emotion);
+                answer.waiting.push_back((id, line.said, emotion));
             }
         }
     }
@@ -1221,10 +1288,14 @@ impl Floor {
         }
         if let Some(answer) = self.answer.as_mut() {
             while answer.given < AHEAD
-                && let Some((sentence, text)) = answer.waiting.pop_front()
+                && let Some((sentence, text, emotion)) = answer.waiting.pop_front()
             {
                 answer.given += 1;
-                actions.push(Action::Say { sentence, text });
+                actions.push(Action::Say {
+                    sentence,
+                    text,
+                    emotion,
+                });
             }
         }
         actions

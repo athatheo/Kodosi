@@ -32,7 +32,9 @@ final class DosiTalk {
     private(set) var shown: Shown?
     private(set) var level = 0.0
     var trouble: TalkTrouble?
-    private(set) var available = false
+    private var localAvailable = false
+    private(set) var usingSoniox = false
+    var available: Bool { SpeechAccount.shared.enabled ? Self.hasDetector : localAvailable }
 
     @ObservationIgnored var notify: (String) -> Void = { _ in }
     @ObservationIgnored var changed: () -> Void = {}
@@ -61,10 +63,9 @@ final class DosiTalk {
         Locale.preferredLanguages.filter { Locale(identifier: $0).language.languageCode == .english } + ["en-US"]
     }
 
-    private static var models: URL? {
-        let folder = Bundle.main.bundleURL.appending(path: "Talk", directoryHint: .isDirectory)
-        return FileManager.default.fileExists(atPath: folder.appending(path: "model.q8.gguf").path) ? folder : nil
-    }
+    private static let models = Bundle.main.bundleURL.appending(path: "Talk", directoryHint: .isDirectory)
+    private static let hasDetector = FileManager.default.fileExists(atPath: models.appending(path: "silero_vad_16k_op15.onnx").path)
+    private static let hasVoice = FileManager.default.fileExists(atPath: models.appending(path: "model.q8.gguf").path)
 
     init(commands: CommandSink, runtime: RuntimeHandle) {
         self.commands = commands
@@ -72,8 +73,8 @@ final class DosiTalk {
     }
 
     func findAvailable() async {
-        guard !available, Self.models != nil else { return }
-        available = await TalkRecognizer.available(languages: Self.languages)
+        guard !localAvailable, Self.hasVoice else { return }
+        localAvailable = await TalkRecognizer.available(languages: Self.languages)
     }
 
     func begin(with computer: DosiComputer, names: [String]) {
@@ -83,11 +84,13 @@ final class DosiTalk {
         phase = .starting
         attempt += 1
         let attempt = attempt
+        let speech = SpeechAccount.shared.active
+        usingSoniox = speech != nil
         let earlier = microphone.claim { [weak self] in self?.end() }
         opening = Task {
             await earlier?.value
             guard current(attempt) else { return }
-            await open(with: computer, names: names, attempt: attempt)
+            await open(with: computer, names: names, attempt: attempt, speech: speech)
         }
         changed()
     }
@@ -113,6 +116,9 @@ final class DosiTalk {
             deadline?.cancel()
             deadline = nil
             self.shown = shown
+            if usingSoniox, !heardWords {
+                heardWords = shown.words.contains { $0.isLetter || $0.isNumber }
+            }
             sound?.lower(shown.low)
         case "talk.finish" where phase == .on && !ending:
             settle()
@@ -130,20 +136,22 @@ final class DosiTalk {
         }
     }
 
-    private func open(with computer: DosiComputer, names: [String], attempt: Int) async {
+    private func open(with computer: DosiComputer, names: [String], attempt: Int, speech: UInt64?) async {
         do {
-            guard let models = Self.models else { throw Failure.noModels }
+            guard speech == nil ? Self.hasVoice : Self.hasDetector else { throw Failure.noModels }
             guard await AVAudioApplication.requestRecordPermission() else {
                 return fail(.microphone, attempt: attempt)
             }
             guard current(attempt) else { return }
             setDeadline(Self.mostToGetReady)
-            let words = try await TalkRecognizer.prepare(languages: Self.languages, names: names)
-            guard current(attempt) else { return await words.stop() }
+            let words: TalkRecognizer? = if speech != nil { nil }
+            else { try await TalkRecognizer.prepare(languages: Self.languages, names: names) }
+            guard current(attempt) else { await words?.stop(); return }
             recognizer = words
+            guard SpeechAccount.shared.active == speech else { return close() }
             let audio = TalkAudio()
             let voice = try DosiTalkSound(
-                audio: audio, runtime: runtime, words: words.format, hearWords: { words.hear($0) },
+                audio: audio, runtime: runtime, words: words?.format, hearWords: { words?.hear($0) },
                 loudness: { [weak self] decibels in
                     Task { @MainActor in
                         guard let self, self.current(attempt) else { return }
@@ -155,7 +163,7 @@ final class DosiTalk {
             watch(voice, audio, attempt: attempt)
             DosiTalkPresence.show()
             async let running: Void = voice.start()
-            try await words.start(heard: { [weak self] result in
+            try await words?.start(heard: { [weak self] result in
                 guard let self, current(attempt) else { return }
                 hear(result)
             }, ended: { [weak self] error in
@@ -164,9 +172,15 @@ final class DosiTalk {
             })
             try await running
             guard current(attempt) else { return }
+            guard SpeechAccount.shared.active == speech else { return close() }
             guard runtime.talkPlay(through: voice) else { throw Failure.noRuntime }
             ScreenAwake.talk(on: true)
-            commands.request("talk.start", ["device": .string(computer.device), "models": .string(models.path)]) { [weak self] result in
+            var fields: [String: JSONValue] = ["device": .string(computer.device), "models": .string(Self.models.path)]
+            if let speech {
+                fields["speech"] = .uint(speech)
+                fields["languages"] = SpeechStream.languages
+            }
+            commands.request("talk.start", fields) { [weak self] result in
                 guard let self, current(attempt) else { return }
                 switch result {
                 case .success: phase = .on

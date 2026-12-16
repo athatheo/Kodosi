@@ -117,6 +117,9 @@ private struct ChatTalkBar: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.updatesFrequently)
+            if talk.usingSoniox {
+                Text(verbatim: "Soniox").appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
+            }
             StopKey(tint: theme.colors.accent, label: Text("Stop talking", bundle: .module), action: stop)
                 .tip(Text("Stop talking", bundle: .module))
                 .accessibilityIdentifier("chat.talk.stop")
@@ -291,6 +294,7 @@ public struct TalkSendKey: View {
 
 public enum TalkTrouble: Equatable, Sendable {
     case microphone, unsupported, failed
+    case speech(String)
 }
 
 public struct TalkTroubleNote: View {
@@ -331,6 +335,7 @@ public struct TalkTroubleNote: View {
         case .microphone: microphoneMessage
         case .unsupported: String(localized: "This device can't turn your speech into text.", bundle: .module)
         case .failed: String(localized: "Kodosi couldn't start listening.", bundle: .module)
+        case let .speech(message): message
         }
     }
 

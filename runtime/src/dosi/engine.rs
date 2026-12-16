@@ -13,11 +13,11 @@ use uuid::Uuid;
 use super::{
     AGENTS, DosiAgent, DosiBody, DosiComputer, DosiFound, DosiInstructions, DosiItem, DosiLive,
     DosiLiveItem, DosiPage, DosiQueued, DosiRecord, DosiSnapshot, DosiState, DosiTone,
-    DosiToolStatus, MAX_INSTRUCTIONS_BYTES, MAX_MEMORY_BYTES, MAX_MEMORY_LINES, SharedInstructions,
-    SharedMemory, TOKEN_VARIABLE,
+    DosiToolStatus, DosiVoice, MAX_INSTRUCTIONS_BYTES, MAX_MEMORY_BYTES, MAX_MEMORY_LINES,
+    SharedInstructions, SharedMemory, TOKEN_VARIABLE,
     adapters::{Adapter, Choice, Event},
     chat::{Account, Chat, Heard, Message, Output},
-    check_memory, context, conversation, folder, live, memory_lines,
+    check_memory, context, conversation, expression, folder, live, memory_lines,
     process::{self, Child, Spawn},
     store::{ProviderConversation, Saved, Store, TurnTime},
 };
@@ -669,14 +669,14 @@ impl Engine {
         attachments: Vec<super::DosiAttachment>,
         context: Option<String>,
         computer: Option<DosiComputer>,
-        spoken: bool,
+        voice: Option<DosiVoice>,
         out: &mut Output,
     ) -> Result<()> {
         let text = text.trim();
         if let Some(computer) = computer.filter(|computer| computer.device != self.chat.device()) {
             return self
                 .chat
-                .ask(text, attachments, context, computer, spoken, out);
+                .ask(text, attachments, context, computer, voice, out);
         }
         if !self.saved.on {
             return Err(Error::Refused(text!(
@@ -697,14 +697,14 @@ impl Engine {
                     id: Uuid::now_v7().to_string(),
                     text: text.to_owned(),
                     attachments,
-                    spoken,
+                    voice,
                 },
                 context,
             ));
             out.snapshot = true;
             return Ok(());
         }
-        self.start_message(None, text, attachments, context, spoken, out)
+        self.start_message(None, text, attachments, context, voice, out)
     }
 
     pub(crate) fn input_folder(&self) -> PathBuf {
@@ -727,7 +727,7 @@ impl Engine {
         text: &str,
         attachments: Vec<super::DosiAttachment>,
         context: Option<String>,
-        spoken: bool,
+        voice: Option<DosiVoice>,
         out: &mut Output,
     ) -> Result<()> {
         let files = if attachments.is_empty() {
@@ -739,7 +739,7 @@ impl Engine {
             )?)
         };
         self.sync_local_files(out);
-        let mut message = self.compose(text, context, spoken);
+        let mut message = self.compose(text, context, voice);
         if let Some(files) = files {
             if !message.is_empty() {
                 message.push_str("\n\n");
@@ -747,16 +747,19 @@ impl Engine {
             message.push_str(&files);
         }
         let person = turn.is_none().then_some((text, attachments));
-        self.begin(turn, person, message, spoken, out);
+        self.begin(turn, person, message, voice, out);
         Ok(())
     }
 
-    fn compose(&mut self, text: &str, context: Option<String>, spoken: bool) -> String {
+    fn compose(&mut self, text: &str, context: Option<String>, voice: Option<DosiVoice>) -> String {
         self.wake = false;
         let mut parts = std::mem::take(&mut self.notes);
         parts.extend(context);
-        if spoken {
+        if let Some(voice) = voice {
             parts.push(SPOKEN.to_owned());
+            if voice == DosiVoice::Soniox {
+                parts.push(expression::suggestions());
+            }
         }
         if let Some(file) = &self.transcript {
             parts.push(format!(
@@ -772,24 +775,19 @@ impl Engine {
             if self.saved.on
                 && let Some((next, context)) = self.queue.pop_front()
             {
-                if let Err(error) = self.start_message(
-                    None,
-                    &next.text,
-                    next.attachments,
-                    context,
-                    next.spoken,
-                    out,
-                ) {
+                if let Err(error) =
+                    self.start_message(None, &next.text, next.attachments, context, next.voice, out)
+                {
                     self.refuse(&next.id, &error.text(), out);
                     continue;
                 }
             } else if let Some(ask) = self.chat.asked_here() {
-                let (turn, text, attachments, context, spoken) = (
+                let (turn, text, attachments, context, voice) = (
                     ask.turn.clone(),
                     ask.text.clone(),
                     ask.attachments.clone(),
                     ask.context.clone(),
-                    ask.spoken,
+                    ask.voice,
                 );
                 self.chat.take(&turn);
                 if let Some(reason) = self.refusal() {
@@ -797,7 +795,7 @@ impl Engine {
                     continue;
                 }
                 if let Err(error) =
-                    self.start_message(Some(turn.clone()), &text, attachments, context, spoken, out)
+                    self.start_message(Some(turn.clone()), &text, attachments, context, voice, out)
                 {
                     self.refuse(&turn, &error.text(), out);
                     continue;
@@ -806,7 +804,7 @@ impl Engine {
                 self.wake = false;
                 self.sync_local_files(out);
                 let message = std::mem::take(&mut self.notes).join("\n\n");
-                self.begin(None, None, message, false, out);
+                self.begin(None, None, message, None, out);
             }
             return;
         }
@@ -860,7 +858,7 @@ impl Engine {
         turn: Option<String>,
         person: Option<(&str, Vec<super::DosiAttachment>)>,
         text: String,
-        spoken: bool,
+        voice: Option<DosiVoice>,
         out: &mut Output,
     ) {
         let Some(agent) = self.agent().filter(|_| self.saved.on) else {
@@ -902,7 +900,7 @@ impl Engine {
                 text: None,
             })
         });
-        let person = conversation.begin(turn.clone(), person);
+        let person = conversation.begin(turn.clone(), person, voice);
         let id = conversation.id.clone();
         if retire {
             self.saved
@@ -930,7 +928,10 @@ impl Engine {
         self.turn_ran_tool = false;
         self.beat_later();
         out.snapshot = true;
-        let effort = effective_effort(self.saved.setup.pick(agent).effort.as_deref(), spoken);
+        let effort = effective_effort(
+            self.saved.setup.pick(agent).effort.as_deref(),
+            voice.is_some(),
+        );
         let key = Key {
             conversation: id,
             agent,

@@ -32,7 +32,7 @@ fn validate_participants(users: &[String]) -> Result<()> {
     Ok(())
 }
 
-pub const VERSION: u32 = 151;
+pub const VERSION: u32 = 152;
 include!(concat!(env!("OUT_DIR"), "/protocol_contract.rs"));
 pub const MAX_COMMAND_BYTES: usize = 2 * 1024 * 1024;
 const MOST_WINDOW_WORDS: usize = 512;
@@ -1173,6 +1173,8 @@ pub enum Command {
         #[serde(rename = "requestId")]
         request_id: String,
         call: String,
+        #[serde(default)]
+        incomplete: bool,
     },
     #[serde(rename = "dosi.new")]
     DosiNew {
@@ -1234,6 +1236,34 @@ pub enum Command {
         request_id: String,
         conversation: String,
     },
+    #[serde(rename = "speech.save")]
+    SpeechSave {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        revision: u64,
+        enabled: bool,
+        region: crate::speech::Region,
+        voice: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        key: Option<crate::speech::ProjectKey>,
+        #[serde(default)]
+        remove: bool,
+    },
+    #[serde(rename = "speech.open")]
+    SpeechOpen {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        revision: u64,
+        stream: String,
+        source: crate::speech::Source,
+    },
+    #[serde(rename = "speech.feed")]
+    SpeechFeed {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        stream: String,
+        feed: crate::speech::Feed,
+    },
     #[serde(rename = "talk.start")]
     TalkStart {
         #[serde(rename = "requestId")]
@@ -1241,6 +1271,10 @@ pub enum Command {
         #[serde(default)]
         device: Option<String>,
         models: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        speech: Option<u64>,
+        #[serde(default)]
+        languages: Vec<String>,
     },
     #[serde(rename = "talk.stop")]
     TalkStop {
@@ -2089,6 +2123,30 @@ pub enum EventBody {
         operation: String,
         message: Text,
     },
+    #[serde(rename = "speech.state")]
+    SpeechState {
+        revision: u64,
+        enabled: bool,
+        configured: bool,
+        region: crate::speech::Region,
+        voice: String,
+    },
+    #[serde(rename = "speech.frame")]
+    SpeechFrame {
+        stream: String,
+        frame: crate::speech::Frame,
+    },
+    #[serde(rename = "speech.result")]
+    SpeechResult {
+        request_id: String,
+        operation: String,
+    },
+    #[serde(rename = "speech.error")]
+    SpeechError {
+        request_id: String,
+        operation: String,
+        message: Text,
+    },
     #[serde(rename = "talk.state")]
     TalkState {
         talk: Option<Talk>,
@@ -2674,6 +2732,8 @@ impl EventBody {
             | Self::DosiError { request_id, .. }
             | Self::MeetingResult { request_id, .. }
             | Self::MeetingError { request_id, .. }
+            | Self::SpeechResult { request_id, .. }
+            | Self::SpeechError { request_id, .. }
             | Self::TalkResult { request_id, .. }
             | Self::TalkError { request_id, .. }
             | Self::CanvasResult { request_id, .. }
@@ -2764,6 +2824,10 @@ impl EventBody {
             Self::MeetingNotice { .. } => "meeting.notice",
             Self::MeetingResult { .. } => "meeting.result",
             Self::MeetingError { .. } => "meeting.error",
+            Self::SpeechState { .. } => "speech.state",
+            Self::SpeechFrame { .. } => "speech.frame",
+            Self::SpeechResult { .. } => "speech.result",
+            Self::SpeechError { .. } => "speech.error",
             Self::TalkState { .. } => "talk.state",
             Self::TalkFinish { .. } => "talk.finish",
             Self::TalkResult { .. } => "talk.result",
@@ -2993,6 +3057,9 @@ impl Command {
             Self::DosiLive { .. } => "dosi.live",
             Self::DosiWarm { .. } => "dosi.warm",
             Self::TalkStart { .. } => "talk.start",
+            Self::SpeechSave { .. } => "speech.save",
+            Self::SpeechOpen { .. } => "speech.open",
+            Self::SpeechFeed { .. } => "speech.feed",
             Self::TalkStop { .. } => "talk.stop",
             Self::Resize { .. } => "session.resize",
             Self::Focus { .. } => "session.focus",
@@ -3034,6 +3101,13 @@ impl Command {
 
     pub const fn is_talk(&self) -> bool {
         matches!(self, Self::TalkStart { .. } | Self::TalkStop { .. })
+    }
+
+    pub const fn is_speech(&self) -> bool {
+        matches!(
+            self,
+            Self::SpeechSave { .. } | Self::SpeechOpen { .. } | Self::SpeechFeed { .. }
+        )
     }
 
     pub const fn runs_on_other_computers(&self) -> bool {
@@ -3211,6 +3285,9 @@ impl Command {
             | Self::DosiLive { request_id, .. }
             | Self::DosiWarm { request_id, .. }
             | Self::TalkStart { request_id, .. }
+            | Self::SpeechSave { request_id, .. }
+            | Self::SpeechOpen { request_id, .. }
+            | Self::SpeechFeed { request_id, .. }
             | Self::TalkStop { request_id, .. }
             | Self::Focus { request_id, .. }
             | Self::Blur { request_id, .. } => request_id,
@@ -3890,6 +3967,39 @@ impl Command {
                 parse_id(id).map(drop)?;
             }
             Self::FinishLogin { url, .. } => text(url, "url", 8192)?,
+            Self::SpeechSave { key, voice, .. } => {
+                if let Some(key) = key {
+                    text(&key.0, "key", 1024)?;
+                }
+                text(voice, "voice", 80)?;
+            }
+            Self::SpeechOpen { stream, source, .. } => {
+                parse_id(stream)?;
+                match source {
+                    crate::speech::Source::Read {
+                        text: words,
+                        language,
+                    } => {
+                        if words.trim().is_empty()
+                            || words.len() > 256 * 1024
+                            || words.contains('\0')
+                        {
+                            return Err(Error::Invalid("Invalid speech text.".into()));
+                        }
+                        text(language, "language", 64)?;
+                    }
+                    crate::speech::Source::Meeting { call, .. } => {
+                        parse_id(call)?;
+                    }
+                    crate::speech::Source::Dictation { .. } => {}
+                }
+            }
+            Self::SpeechFeed { stream, feed, .. } => {
+                parse_id(stream)?;
+                if let crate::speech::Feed::Audio { data } = feed {
+                    text(data, "audio", 44_000)?;
+                }
+            }
             Self::NotesSend { frame, .. } if frame.len() > notes::MOST_FRAME_BYTES => {
                 return Err(Error::Invalid(
                     "The message for the notes is too long.".to_owned(),
@@ -4220,7 +4330,10 @@ pub fn message_wait(bytes: usize) -> std::time::Duration {
 }
 
 pub fn answers(operation: &str) -> bool {
-    !matches!(operation, "document.send" | "document.close" | "notes.send")
+    !matches!(
+        operation,
+        "document.send" | "document.close" | "notes.send" | "speech.feed"
+    )
 }
 
 pub fn is_final(kind: &str) -> bool {

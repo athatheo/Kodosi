@@ -480,6 +480,15 @@
     <string name="paste">붙여넣기</string>
     <string name="select_text">텍스트 선택</string>
     <string name="read_aloud">소리 내어 읽기</string>
+    <string name="speech_soniox">음성 처리에 Soniox 사용</string>
+    <string name="speech_disclosure">Soniox가 오디오와 소리 내어 읽을 텍스트를 받아 사용료를 직접 청구해요. 키와 설정은 종단 간 암호화로 승인된 기기에 동기화돼요.</string>
+    <string name="speech_region">프로젝트 리전</string>
+    <string name="speech_key">Soniox API 키</string>
+    <string name="speech_replace_key">API 키 교체</string>
+    <string name="speech_voice">목소리 이름</string>
+    <string name="speech_enable">확인 후 켜기</string>
+    <string name="speech_edit">목소리 및 키</string>
+    <string name="speech_remove">API 키 삭제</string>
     <string name="stop_reading">읽기 중지</string>
     <string name="open_link">링크 열기</string>
     <string name="open_app_link">다른 앱에서 열까요?</string>

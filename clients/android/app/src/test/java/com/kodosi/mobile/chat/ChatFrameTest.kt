@@ -20,6 +20,15 @@ import org.junit.Test
 
 class ChatFrameTest {
     @Test
+    fun lateSpeechConfirmationLeavesTheAnswerEditableInsteadOfSendingTheGuess() {
+        val turn = TalkTurn(0, requireFinal = true)
+        assertEquals(TalkTurn.Step.Wait, turn.hearing("Ναι", 20, true))
+        assertEquals(TalkTurn.Step.Wait, turn.askToSend(30, true))
+        assertEquals(TalkTurn.Step.End, turn.tick(3030, true))
+        assertEquals("Ναι", turn.takeUnsent())
+    }
+
+    @Test
     fun unfinishedAnswersSurviveReopeningOnlyTheirOriginalForm() = runTest {
         val chat = CanvasStore(SentCommands().sink, TestWords, backgroundScope).chat("session")
         fun show(destination: String = "one", title: String = "Where?"): QuestionDraft {

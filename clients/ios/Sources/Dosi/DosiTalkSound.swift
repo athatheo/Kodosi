@@ -36,7 +36,7 @@ final nonisolated class DosiTalkSound: TalkSpeaker, @unchecked Sendable {
     private var tapped = false
 
     init(
-        audio: TalkAudio, runtime: RuntimeHandle, words: AVAudioFormat,
+        audio: TalkAudio, runtime: RuntimeHandle, words: AVAudioFormat?,
         hearWords: @escaping @Sendable (AVAudioPCMBuffer) -> Void, loudness: @escaping @Sendable (Double) -> Void,
     ) throws {
         guard let voice = AVAudioFormat(standardFormatWithSampleRate: RuntimeHandle.talkVoiceRate, channels: 1),
@@ -46,7 +46,7 @@ final nonisolated class DosiTalkSound: TalkSpeaker, @unchecked Sendable {
         self.runtime = runtime
         self.voice = voice
         self.ears = ears
-        self.words = words
+        self.words = words ?? ears
         self.hearWords = hearWords
         self.loudness = loudness
     }

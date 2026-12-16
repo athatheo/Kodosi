@@ -123,6 +123,25 @@ pub(super) fn command(heard: &str) -> Option<Command> {
     command_in(bare(&words(heard)))
 }
 
+pub(super) fn multilingual_command(heard: &str) -> Option<Command> {
+    let trimmed = heard
+        .trim_matches(|c: char| !c.is_alphanumeric())
+        .to_lowercase();
+    match trimmed.as_str() {
+        "σταμάτα" | "σταμάτησε" | "σταμάτα να μιλάς" | "停" | "停止" | "别说了" => {
+            Some(Command::Stop)
+        }
+        "περίμενε" | "μισό λεπτό" | "等一下" | "稍等" => Some(Command::Wait),
+        "επανάλαβε" | "πες το ξανά" | "πες το πάλι" | "再说一遍" | "重复一遍" => {
+            Some(Command::Repeat)
+        }
+        "αντίο" | "γεια χαρά" | "τέλος συζήτησης" | "再见" | "结束对话" => {
+            Some(Command::End)
+        }
+        _ => None,
+    }
+}
+
 fn command_in(said: &[String]) -> Option<Command> {
     let is = |phrases: &[&[&str]]| phrases.iter().any(|phrase| same(said, phrase));
     if is(ENDS) {

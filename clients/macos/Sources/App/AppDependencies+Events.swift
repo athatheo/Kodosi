@@ -51,6 +51,7 @@ extension AppDependencies {
             accountKnown = true
             accountEpoch = event.accountEpoch
             commandSink.setAccount(userId: account.userId, epoch: accountEpoch)
+            SpeechAccount.shared.reset(commandSink)
             workbench.switchAccount(account.userId)
         }
         return event.accountEpoch == accountEpoch && event.accountUserId == account.userId
@@ -79,6 +80,7 @@ extension AppDependencies {
         case "project", "projects": try receiveProject(event)
         case "dosi": try receiveDosi(event)
         case "meeting": try receiveMeeting(event)
+        case "speech": SpeechAccount.shared.receive(event)
         case "sharing": try approvals.receive(event)
         case "term", "session", "document": receiveTerminal(event)
         default: break
@@ -216,6 +218,7 @@ extension AppDependencies {
             return
         }
         guard event.type == "system.ready" else { return }
+        SpeechAccount.shared.interruptStreams()
         hostForeground = event.string("host") == "foreground"
         let version: UInt32 = try event.value("protocolVersion")
         guard version == RuntimeHandle.expectedProtocolVersion else {

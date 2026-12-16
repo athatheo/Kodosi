@@ -83,6 +83,9 @@ struct GeneralSettingsView: View {
                     )
                 }
             }
+            if deps.account.isReady {
+                SpeechSettings().id(deps.accountEpoch)
+            }
             ListGroup(footer: closeFooter) {
                 Toggle(isOn: Binding(get: { settings.keepRunning }, set: { keeps in
                     settings.keepRunning = keeps

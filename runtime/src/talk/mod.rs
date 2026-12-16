@@ -1,5 +1,6 @@
 mod answers;
 mod clock;
+mod cloud;
 mod cue;
 mod ear;
 mod ears;
@@ -60,7 +61,18 @@ pub(crate) enum News {
 #[derive(Debug)]
 pub(crate) enum Message {
     Heard(ears::Heard),
-    Unsaid { sentence: Option<u64>, why: String },
+    Soniox {
+        text: String,
+        language: String,
+        settled: bool,
+        from: u32,
+        to: u32,
+    },
+    SpeechError(crate::text::Text),
+    Unsaid {
+        sentence: Option<u64>,
+        why: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -85,6 +97,7 @@ pub(crate) enum Do {
     Show,
     Close,
     End(String),
+    SpeechError(crate::text::Text),
 }
 
 pub(crate) struct Talk {
@@ -98,6 +111,7 @@ pub(crate) struct Talk {
     closing: Option<Instant>,
     reach: Reach,
     clock: Clock,
+    cloud: Option<cloud::Listening>,
 }
 
 impl Talk {
@@ -111,12 +125,42 @@ impl Talk {
         let voice = Voice::start(models, speaker, move |sentence, why| {
             drop(unsaid.send(Message::Unsaid { sentence, why }));
         });
+        let ears = Ears::start(models, move |sound| {
+            drop(heard.send(Message::Heard(sound)));
+        });
+        Self::new(voice, ears, None)
+    }
+
+    pub(crate) fn soniox(
+        models: &Path,
+        speaker: Speaker,
+        messages: &mpsc::UnboundedSender<Message>,
+        client: crate::speech::Client,
+        languages: Vec<String>,
+    ) -> Self {
+        let heard = messages.clone();
+        let (mic, listening) = cloud::Listening::start(client.clone(), languages, messages);
+        let voice = Voice::soniox(speaker, client, listening.input.clone(), messages.clone());
+        let ears = Ears::start_with(models, Some(mic), move |sound| {
+            drop(heard.send(Message::Heard(sound)));
+        });
+        Self::new(voice, ears, Some(listening))
+    }
+
+    pub(crate) const fn uses_soniox(&self) -> bool {
+        self.cloud.is_some()
+    }
+
+    pub(crate) fn spoken_language(&self) -> Option<&str> {
+        self.cloud.as_ref().map(|cloud| cloud.language.as_str())
+    }
+
+    fn new(voice: Voice, ears: Ears, cloud: Option<cloud::Listening>) -> Self {
         Self {
-            floor: Floor::default(),
+            floor: Floor::new(cloud.is_some()),
             pause: Pause::default(),
-            ears: Ears::start(models, move |sound| {
-                drop(heard.send(Message::Heard(sound)));
-            }),
+            cloud,
+            ears,
             voice,
             answers: Answers::default(),
             shown: Shown {
@@ -173,6 +217,9 @@ impl Talk {
             return;
         }
         self.voice.hush();
+        if let Some(listening) = &mut self.cloud {
+            listening.stop();
+        }
         if farewell {
             self.voice.say(voice::LINE, FAREWELL.to_owned());
         }
@@ -181,7 +228,7 @@ impl Talk {
     }
 
     pub(crate) fn words(&mut self, words: Words<'_>, settled: bool, now: Instant) -> Vec<Do> {
-        if self.closing.is_some() {
+        if self.closing.is_some() || self.cloud.is_some() {
             return Vec::new();
         }
         let heard = !words.done.trim().is_empty() || !words.pending.trim().is_empty();
@@ -210,9 +257,7 @@ impl Talk {
     }
 
     pub(crate) fn sounded(&mut self, sentence: u64, ended: bool, now: Instant) -> Vec<Do> {
-        if ended {
-            self.voice.played(sentence);
-        }
+        let incomplete = ended && !self.voice.played(sentence);
         if self.closing.is_some() {
             return if sentence == voice::END_CUE && ended {
                 vec![Do::Close]
@@ -223,7 +268,9 @@ impl Talk {
         if matches!(sentence, voice::CUE | voice::END_CUE) {
             return Vec::new();
         }
-        let actions = if ended {
+        let actions = if incomplete {
+            self.floor.failed(sentence, now)
+        } else if ended {
             self.floor.played(sentence, now)
         } else {
             self.floor.sound_started(sentence)
@@ -246,6 +293,45 @@ impl Talk {
             return Vec::new();
         }
         match message {
+            Message::SpeechError(problem) => vec![Do::SpeechError(problem)],
+            Message::Soniox {
+                text,
+                language,
+                settled,
+                from,
+                to,
+            } => {
+                if self.cloud.is_none() {
+                    return Vec::new();
+                }
+                if settled
+                    && !self
+                        .floor
+                        .takes(f64::from(from) / 1000., f64::from(to) / 1000.)
+                {
+                    let clear = self.floor.words("", "", now);
+                    return self.act(clear, now);
+                }
+                if text.chars().any(char::is_alphanumeric) {
+                    self.active = now;
+                }
+                let actions = self.floor.words("", &text, now);
+                let mut does = self.act(actions, now);
+                if settled {
+                    does.extend(self.step(Some(Step::End), now));
+                    if let Some(cloud) = &mut self.cloud
+                        && language.len() == 2
+                        && language.bytes().all(|c| c.is_ascii_lowercase())
+                        && does.iter().any(|action| {
+                            matches!(action, Do::Send { text, .. }
+                            if judge::judge(text, "") != judge::Verdict::Acknowledgement)
+                        })
+                    {
+                        cloud.language = language;
+                    }
+                }
+                does
+            }
             Message::Heard(ears::Heard::Ready) => {
                 self.voice.cue(Cue::Ready);
                 vec![Do::Show]
@@ -254,7 +340,11 @@ impl Talk {
                 if !speaks {
                     self.clock.quiet(ears::STOPS_AFTER, now);
                 }
-                let step = self.pause.voice(speaks, now);
+                let step = if self.cloud.is_none() {
+                    self.pause.voice(speaks, now)
+                } else {
+                    None
+                };
                 let actions = self.floor.voice(speaks, now);
                 let mut does = self.act(actions, now);
                 does.extend(self.step(step, now));
@@ -348,9 +438,10 @@ impl Talk {
                     turn,
                     message,
                     more,
+                    emotion,
                     whole,
                 } => {
-                    let mut actions = self.floor.answer_text(&turn, &message, &more, now);
+                    let mut actions = self.floor.answer_text(&turn, &message, &more, emotion, now);
                     if whole {
                         actions.extend(self.floor.answer_text_end(&turn, &message));
                     }
@@ -408,9 +499,18 @@ impl Talk {
                     });
                 }
                 Action::Cut { turn } => does.push(Do::Cut { turn }),
-                Action::Say { sentence, text } => {
+                Action::Say {
+                    sentence,
+                    text,
+                    emotion,
+                } => {
                     self.clock.said(now);
-                    self.voice.say(sentence, text);
+                    if let Some(cloud) = &self.cloud {
+                        self.voice
+                            .say_in(sentence, text, cloud.language.clone(), emotion);
+                    } else {
+                        self.voice.say(sentence, text);
+                    }
                 }
                 Action::Fill { text } => {
                     let said = ear::say(&[ear::Piece {
@@ -431,6 +531,9 @@ impl Talk {
                 Action::StopPulse(sentence) => self.voice.stop_pulse(sentence),
                 Action::Bye => self.close(true, now),
                 Action::Show(phase) => {
+                    if self.shown.phase == TalkPhase::Speaking && phase != Phase::Speaking {
+                        self.voice.end_segment();
+                    }
                     self.shown.phase = match phase {
                         Phase::Listening => TalkPhase::Listening,
                         Phase::Thinking => TalkPhase::Thinking,

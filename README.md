@@ -94,7 +94,7 @@ On a Mac, [record a meeting](docs/GETTING_STARTED.md#record-a-meeting-on-a-mac) 
   </a>
 </p>
 
-<sub>The audio stays on your Mac and isn’t saved. If you ask for AI notes, your provider receives the transcript.</sub>
+<sub>By default audio stays on your Mac. If you choose Soniox, it receives the audio for transcription. Kodosi saves only text. If you ask for AI notes, your provider receives the transcript.</sub>
 
 ## Notes
 

@@ -7,7 +7,7 @@ use crate::{
     Command, Error, Result,
     canvas::{CanvasHandle, Show},
     dosi::Output,
-    protocol::{MeetingReport, MeetingTarget, parse_id},
+    protocol::{ListenSide, ListenWord, MeetingReport, MeetingTarget, parse_id},
 };
 
 mod transcript;
@@ -19,6 +19,7 @@ pub(super) struct Active {
     canvas: CanvasHandle,
     shown: tokio::task::JoinHandle<()>,
     listening: Listening,
+    incomplete: bool,
 }
 
 fn now() -> i64 {
@@ -149,6 +150,7 @@ impl Runtime {
                     canvas,
                     shown,
                     listening,
+                    incomplete: false,
                 });
                 self.meeting_changed(target.is_none());
                 self.emit(answer);
@@ -161,30 +163,59 @@ impl Runtime {
                 until,
                 ..
             } => {
-                if let Some(active) = self
-                    .meeting
-                    .as_mut()
-                    .filter(|active| active.app == consumer && active.listening.is(call))
-                {
-                    let saved = active.listening.hear(*side, words.clone(), *until);
-                    if active.listening.is_over(now()) {
-                        self.finish_meeting(true);
-                    }
-                    saved.map_err(save_error)?;
-                }
+                self.hear_meeting(consumer, call, *side, words.clone(), *until)?;
             }
-            Command::MeetingStop { call, .. } => {
+            Command::MeetingStop {
+                call, incomplete, ..
+            } => {
                 if self
                     .meeting
                     .as_ref()
                     .is_some_and(|active| active.app == consumer && active.listening.is(call))
                 {
+                    if *incomplete {
+                        self.meeting_incomplete(call);
+                    }
                     self.stop_meeting(true)?;
                 }
             }
             _ => return Err(Error::Invalid("Expected a meeting command.".into())),
         }
         self.result(command);
+        Ok(())
+    }
+
+    pub(super) fn is_meeting_app(&self, app: Uuid, call: &str) -> bool {
+        self.meeting
+            .as_ref()
+            .is_some_and(|active| active.app == app && active.listening.is(call))
+    }
+
+    pub(super) fn meeting_incomplete(&mut self, call: &str) {
+        if let Some(active) = self.meeting.as_mut().filter(|a| a.listening.is(call)) {
+            active.incomplete = true;
+        }
+    }
+
+    pub(super) fn hear_meeting(
+        &mut self,
+        app: Uuid,
+        call: &str,
+        side: ListenSide,
+        words: Vec<ListenWord>,
+        until: u32,
+    ) -> Result<()> {
+        if let Some(active) = self
+            .meeting
+            .as_mut()
+            .filter(|a| a.app == app && a.listening.is(call))
+        {
+            let saved = active.listening.hear(side, words, until);
+            if active.listening.is_over(now()) {
+                self.finish_meeting(true);
+            }
+            saved.map_err(save_error)?;
+        }
         Ok(())
     }
 
@@ -286,10 +317,13 @@ impl Runtime {
             canvas,
             shown,
             listening,
+            incomplete,
         }) = self.meeting.take()
         else {
             return;
         };
+        let interrupted = self.stop_meeting_speech(&listening.id().to_string());
+        let ask = ask && !incomplete && !interrupted;
         let file = listening.path().to_string_lossy().into_owned();
         self.dosi.transcript = None;
         self.meeting_changed(target.is_none());
@@ -327,7 +361,7 @@ impl Runtime {
         let Some(target) = target else {
             let mut out = Output::default();
             self.dosi
-                .send(&request, Vec::new(), None, None, false, &mut out)?;
+                .send(&request, Vec::new(), None, None, None, &mut out)?;
             self.dosi_output(out);
             return Ok(());
         };

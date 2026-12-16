@@ -598,6 +598,7 @@ fun DosiScreen(
                     talk.shown.takeIf { talk.phase == DosiTalk.Phase.ON },
                     { talk.level },
                     state.mood(),
+                    talk.usingSoniox,
                     talk::end
                 )
             } else {

@@ -178,11 +178,15 @@ impl State {
                         "signature": BASE64.encode(signature)}]),
                 )
             }
-            ("GET", ["api", "projects"]) => (
-                200,
-                json!({"projects": [{"id": person.listed, "name": "Launch", "ownerUserId": user}],
-                    "invitations": [], "dosi": null, "notes": self.project}),
-            ),
+            ("GET", ["api", "projects"]) => {
+                let speech = self.made.first().is_some_and(|body| body["speech"] == true);
+                (
+                    200,
+                    json!({"projects": [{"id": person.listed, "name": "Launch", "ownerUserId": user}],
+                    "invitations": [], "dosi": null, "notes": self.project.filter(|_| !speech),
+                    "speech":self.project.filter(|_| speech)}),
+                )
+            }
             ("POST", ["api", "projects"]) => self.made(body),
             ("GET", ["api", "projects", id]) => (
                 200,
@@ -387,6 +391,68 @@ impl NotesServer {
             ..State::default()
         };
     }
+}
+
+#[tokio::test]
+async fn speech_is_not_a_note_and_removed_keys_cannot_be_replayed() {
+    use crate::speech::{ProjectKey, Region, Settings};
+    let server = NotesServer::start().await;
+    let (_one, first) = server.device().await;
+    let (_two, second) = server.device().await;
+    let user = server.user().to_string();
+    let settings = Settings {
+        enabled: true,
+        key: Some(ProjectKey("not-a-real-speech-credential".into())),
+        region: Region::Eu,
+        voice: "Emma".into(),
+    };
+    first.speech_save(&user, 0, &settings).await.unwrap();
+    let old = server.kept.state().items[0].clone();
+    let envelope = BASE64.decode(old["body"].as_str().unwrap()).unwrap();
+    assert!(
+        !String::from_utf8(envelope)
+            .unwrap()
+            .contains("not-a-real-speech-credential")
+    );
+    let listed = second.project_list().await.unwrap();
+    assert!(listed.get("speech").is_none());
+    let credentials = second.credentials().unwrap();
+    let project = server.kept.state().project.unwrap();
+    second
+        .refresh_project(&credentials, project, None, true, &mut Lookups::default())
+        .await
+        .unwrap();
+    assert_eq!(
+        second.speech_read(&user).await.unwrap(),
+        (1, settings.clone())
+    );
+    assert!(
+        second
+            .speech_read(&Uuid::now_v7().to_string())
+            .await
+            .is_err()
+    );
+    server.fill(true);
+    assert!(
+        first
+            .speech_save(&user, 1, &Settings::default())
+            .await
+            .is_err()
+    );
+    assert!(!first.speech_read(&user).await.unwrap().1.enabled);
+    assert!(second.speech_read(&user).await.unwrap().1.enabled);
+    server.fill(false);
+    second
+        .speech_save(&user, 1, &Settings::default())
+        .await
+        .unwrap();
+    assert!(first.speech_save(&user, 1, &settings).await.is_err());
+    assert_eq!(
+        first.speech_read(&user).await.unwrap(),
+        (2, Settings::default())
+    );
+    server.kept.state().items[0] = old;
+    assert!(first.speech_read(&user).await.is_err());
 }
 
 #[tokio::test]

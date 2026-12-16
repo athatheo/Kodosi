@@ -317,7 +317,7 @@ async fn serve_commands(
                     ClientRequest::Command{mut command}=>{
                         let request_id=command.command.request_id().to_owned();
                         let operation=command.command.operation();
-                        if !app && (command.command.desktop_owner_only() || command.command.from_recorder()) {
+                        if !app && (command.command.desktop_owner_only() || command.command.from_recorder() || command.command.is_speech()) {
                             write_json(&mut writer,&json!({"kind":"rejected","requestId":request_id,"operation":operation,"message":"Use the Kodosi app for this action."})).await?;
                             continue;
                         }

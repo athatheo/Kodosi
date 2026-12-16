@@ -13,7 +13,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.kodosi.mobile.chat.SpeechAccount
 import com.kodosi.mobile.chat.TalkNote
+import com.kodosi.mobile.chat.speechAccount
 import com.kodosi.mobile.runtime.CommandSink
 import com.kodosi.mobile.runtime.Ffi
 import com.kodosi.mobile.runtime.RuntimeEvent
@@ -81,7 +83,10 @@ internal class DosiTalk(
     var level by mutableFloatStateOf(0f)
         private set
 
-    val available: Boolean = SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
+    private val localAvailable = SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
+    val available: Boolean get() = localAvailable || context.speechAccount.state.enabled
+    var usingSoniox by mutableStateOf(false)
+        private set
 
     val permitted: Boolean
         get() = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
@@ -100,6 +105,8 @@ internal class DosiTalk(
     fun start(computer: DosiComputer, names: List<String>) {
         val runtime = runtime ?: return
         if (phase != Phase.OFF) return
+        val speech = context.speechAccount.active
+        usingSoniox = speech != null
         com.kodosi.mobile.chat.MessageReader.stop()
         this.computer = computer
         phase = Phase.STARTING
@@ -116,12 +123,16 @@ internal class DosiTalk(
         opening = scope.launch {
             DosiTalkSound.awaitPreviousStop()
             val models = try {
-                withContext(Dispatchers.IO) { TalkModels.folder(context) }
+                withContext(Dispatchers.IO) { TalkModels.folder(context, detectorOnly = speech != null) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
                 Log.w(TAG, "The models of a talk with Dosi did not get ready.", error)
                 fail(TalkNote.FAILED)
+                return@launch
+            }
+            if (speech != null) {
+                listen(runtime, computer, models, speech)
                 return@launch
             }
             try {
@@ -177,14 +188,16 @@ internal class DosiTalk(
         }
     }
 
-    private fun listen(runtime: TalkRuntime, computer: DosiComputer, models: File) {
+    private fun listen(runtime: TalkRuntime, computer: DosiComputer, models: File, speech: Long? = null) {
         if (phase != Phase.STARTING || sound != null) return
-        val recognizer = words ?: return
-        val device = DosiTalkSound(
+        val recognizer = words
+        if (recognizer == null && speech == null) return
+        lateinit var device: DosiTalkSound
+        device = DosiTalkSound(
             context,
             runtime,
-            heard = recognizer::hear,
-            lost = { main.post { if (words === recognizer) end() } }
+            heard = { samples, count -> recognizer?.hear(samples, count) },
+            lost = { main.post { if (sound === device) end() } }
         )
         if (!device.start()) {
             fail(TalkNote.FAILED)
@@ -201,7 +214,13 @@ internal class DosiTalk(
                 startRequest = id
                 commands.request(
                     "talk.start",
-                    fields("requestId" to id, "device" to computer.device, "models" to models.path)
+                    fields(
+                        "requestId" to id,
+                        "device" to computer.device,
+                        "models" to models.path,
+                        "speech" to speech,
+                        "languages" to if (speech == null) emptyList() else SpeechAccount.languages()
+                    )
                 )
             } catch (cancelled: CancellationException) {
                 throw cancelled

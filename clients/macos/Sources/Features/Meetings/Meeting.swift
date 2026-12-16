@@ -55,8 +55,8 @@ extension CommandSink {
         }
     }
 
-    func stopMeeting(_ call: String) async throws {
-        _ = try await request("meeting.stop", ["call": .string(call)])
+    func stopMeeting(_ call: String, incomplete: Bool = false) async throws {
+        _ = try await request("meeting.stop", ["call": .string(call), "incomplete": .bool(incomplete)])
     }
 }
 
@@ -69,7 +69,7 @@ private struct MeetingAction: Decodable {
 }
 
 extension AppDependencies {
-    func startMeeting(_ source: ListenSource, target: MeetingTarget?, notes: Bool) {
+    func startMeeting(_ source: ListenSource, target: MeetingTarget?, notes: Bool, speech: UInt64? = nil) {
         guard !listener.busy, !listener.recordingOnHost else { return }
         if let target {
             guard session(target.sessionId).flatMap(MeetingTarget.init) == target else { return }
@@ -78,7 +78,7 @@ extension AppDependencies {
             workbench.openDosi()
         }
         dosiDictation.end()
-        listener.start(source, target: target, notes: notes)
+        listener.start(source, target: target, notes: notes, speech: speech)
     }
 
     func receiveMeeting(_ event: RuntimeEvent) throws {
@@ -123,6 +123,9 @@ extension AppDependencies {
         case .start:
             guard !listener.busy, !listener.recordingOnHost else {
                 return failure(String(localized: "A meeting is already being recorded."))
+            }
+            guard !SpeechAccount.shared.enabled else {
+                return failure(String(localized: "Start the meeting in the Mac app to choose whether to send audio to Soniox."))
             }
             guard action.everyoneKnows == true, let name = action.source, let notes = action.notes,
                   let source = ListenSource.named(name, in: ListenSource.apps())

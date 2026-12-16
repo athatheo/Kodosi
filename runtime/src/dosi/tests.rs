@@ -145,16 +145,21 @@ fn reading_a_search_hit_stays_in_the_visible_exchange() {
 
     let mut chat = Conversation::begun(Uuid::now_v7().to_string());
     let withdrawn = chat
-        .begin("withdrawn".into(), Some(("old answer", vec![])))
+        .begin("withdrawn".into(), Some(("old answer", vec![])), None)
         .unwrap();
     chat.withdraw("withdrawn");
-    chat.begin("earlier".into(), Some(("Outside the window.", vec![])));
+    chat.begin(
+        "earlier".into(),
+        Some(("Outside the window.", vec![])),
+        None,
+    );
     let before = chat.push(DosiBody::Text {
         text: "Two options.".into(),
         live: false,
+        emotion: None,
     });
     let question = chat
-        .begin("current".into(), Some(("Which option?", vec![])))
+        .begin("current".into(), Some(("Which option?", vec![])), None)
         .unwrap();
     let tool = chat.push(DosiBody::Tool {
         action: DosiAction::Read,
@@ -175,15 +180,17 @@ fn reading_a_search_hit_stays_in_the_visible_exchange() {
             "z".repeat(4_000)
         ),
         live: false,
+        emotion: None,
     });
     let next = chat
-        .begin("next".into(), Some(("Thank you.", vec![])))
+        .begin("next".into(), Some(("Thank you.", vec![])), None)
         .unwrap();
     let after = chat.push(DosiBody::Text {
         text: "Welcome.".into(),
         live: false,
+        emotion: None,
     });
-    chat.begin("later".into(), Some(("New subject.", vec![])));
+    chat.begin("later".into(), Some(("New subject.", vec![])), None);
     let hits = chat.search("CHOSEN");
     assert_eq!(hits.len(), 1);
     assert_eq!(hits[0].id, answer.id);
@@ -362,6 +369,95 @@ fn codex_items_become_tools_and_text_and_an_unfinished_turn_fails() {
 }
 
 #[test]
+fn soniox_cues_stay_out_of_live_text_history_and_search() {
+    use super::{DosiBody, DosiVoice, conversation::Conversation};
+
+    let mut chat = Conversation::begun("chat".into());
+    let original = " [Excited] [warm] Ναι! [curious] 好。[SERIOUS]「好！」";
+    let visible = "Ναι! 好。「好！」";
+    chat.begin("spoken".into(), None, Some(DosiVoice::Soniox));
+    for ch in original.chars() {
+        chat.apply(Event::TextDelta {
+            block: "one".into(),
+            text: ch.to_string(),
+        });
+        let Some(item) = chat.items().next_back() else {
+            continue;
+        };
+        let DosiBody::Text { text, .. } = &item.body else {
+            panic!()
+        };
+        assert!(visible.starts_with(text.trim_start()), "{text}");
+    }
+    for live in [true, false] {
+        if !live {
+            chat.apply(Event::TextDone {
+                block: "one".into(),
+                text: original.into(),
+            });
+        }
+        let body = &chat.items().next_back().unwrap().body;
+        assert_eq!(
+            json!(body),
+            json!({
+                "kind": "text", "live": live, "text": visible, "emotion": "excited"
+            })
+        );
+    }
+    assert!(chat.search("excited").is_empty());
+    assert_eq!(chat.search("Ναι")[0].text, visible);
+    assert!(
+        serde_json::from_value::<DosiBody>(json!({
+            "kind": "text", "live": false, "text": "Hi", "emotion": "shouting"
+        }))
+        .is_err()
+    );
+
+    for (voice, text) in [
+        (Some(DosiVoice::Local), "[excited] literal"),
+        (None, "[warm] literal"),
+        (
+            Some(DosiVoice::Soniox),
+            "[warm](https://example.org) `[serious]` `` [warm] `` [1] [cur",
+        ),
+    ] {
+        chat.begin(Uuid::now_v7().to_string(), None, voice);
+        for ch in text.chars() {
+            chat.apply(Event::TextDelta {
+                block: "two".into(),
+                text: ch.to_string(),
+            });
+        }
+        let settled = chat.settle(false);
+        assert!(
+            matches!(&settled[0].body, DosiBody::Text { text: shown, emotion: None, .. } if shown == text)
+        );
+    }
+}
+
+#[test]
+fn a_cue_without_words_creates_no_live_or_saved_bubble() {
+    use super::{DosiVoice, conversation::Conversation};
+    let mut chat = Conversation::begun("chat".into());
+    chat.begin("spoken".into(), None, Some(DosiVoice::Soniox));
+    chat.apply(Event::TextDelta {
+        block: "one".into(),
+        text: "[warm]".into(),
+    });
+    assert!(chat.window().0.is_empty());
+    assert!(chat.unfinished().unwrap().1.is_empty());
+    assert!(
+        chat.apply(Event::TextDone {
+            block: "one".into(),
+            text: "[warm]".into()
+        })
+        .is_none()
+    );
+    assert!(chat.settle(false).is_empty());
+    assert!(chat.window().0.is_empty());
+}
+
+#[test]
 fn a_large_live_reply_and_its_completion_fit_the_same_unicode_limit() {
     use super::{
         DosiBody,
@@ -369,7 +465,7 @@ fn a_large_live_reply_and_its_completion_fit_the_same_unicode_limit() {
     };
 
     let mut chat = Conversation::begun("chat".into());
-    chat.begin("turn".into(), None);
+    chat.begin("turn".into(), None, None);
     let start = "x".repeat(MAX_TEXT_BYTES - 1);
     for part in [&start[..], "🙂", "a"] {
         chat.apply(Event::TextDelta {
@@ -388,7 +484,7 @@ fn a_large_live_reply_and_its_completion_fit_the_same_unicode_limit() {
         text: format!("{start}🙂a"),
     });
     assert!(matches!(&chat.items().last().unwrap().body,
-        DosiBody::Text { text, live: false } if text == &draft));
+        DosiBody::Text { text, live: false, .. } if text == &draft));
     let dir = tempfile::tempdir().unwrap();
     let outbox = super::outbox::Outbox::open(dir.path().join("pending"));
     let mut shared = super::shared::Shared::new(Uuid::now_v7(), "host".into(), Some(0), outbox);

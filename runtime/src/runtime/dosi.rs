@@ -177,7 +177,7 @@ impl Runtime {
                 .and_then(|context| self.dosi_context(context));
             let computer = device.as_deref().map(|device| self.dosi_computer(device));
             self.dosi
-                .send(text, attachments, context, computer, false, &mut out)
+                .send(text, attachments, context, computer, None, &mut out)
         });
         match sent {
             Ok(()) => self.dosi_answer(command, out, None),
@@ -204,7 +204,7 @@ impl Runtime {
                     .and_then(|context| self.dosi_context(context));
                 let computer = device.as_deref().map(|device| self.dosi_computer(device));
                 self.dosi
-                    .send(text, Vec::new(), context, computer, false, &mut out)?;
+                    .send(text, Vec::new(), context, computer, None, &mut out)?;
                 None
             }
             Command::DosiStop { .. } => {

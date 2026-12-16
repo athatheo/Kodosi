@@ -75,6 +75,9 @@ impl Runtime {
                 Ok(())
             }
             Command::DocumentOpen { .. } => self.open_document(command, consumer, lifetime),
+            Command::SpeechOpen { .. }
+            | Command::SpeechSave { .. }
+            | Command::SpeechFeed { .. } => self.speech_command(command, consumer, lifetime),
             Command::MeetingStart { .. }
             | Command::MeetingHeard { .. }
             | Command::MeetingStop { .. }
@@ -1918,6 +1921,11 @@ impl Runtime {
         }
         let current = self.in_scope(&job.scope);
         match job.completion {
+            Completion::Speech { request, result } => {
+                if current {
+                    self.speech_updated(request, result);
+                }
+            }
             #[cfg(feature = "host")]
             Completion::MeetingNotes { app, result } => {
                 if current && let Err(error) = result {

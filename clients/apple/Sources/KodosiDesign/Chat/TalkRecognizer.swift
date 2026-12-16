@@ -3,7 +3,7 @@ import KodosiBridge
 import Speech
 
 @MainActor
-public final class TalkRecognizer {
+public final class TalkRecognizer: ChatRecognizer {
     public enum Failure: Error {
         case unsupported
     }

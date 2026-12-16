@@ -478,6 +478,7 @@ pub(super) fn registry_fixture() -> (Runtime, tempfile::TempDir) {
             #[cfg(not(feature = "host"))]
             dosi: crate::dosi::Viewer::load(&config.data_root).0,
             notes: crate::notes::Notebook::load(&config.data_root, true),
+            speech: speech::Speech::default(),
             #[cfg(feature = "host")]
             launcher,
             #[cfg(feature = "host")]
@@ -833,6 +834,8 @@ async fn catching_up_preserves_the_last_talk_update_and_recovers_a_missed_hangup
                 request_id: Uuid::now_v7().to_string(),
                 device: None,
                 models: root.path().display().to_string(),
+                speech: None,
+                languages: vec![],
             })
             .unwrap();
         assert_eq!(recovered(&runtime), None);
@@ -3342,6 +3345,7 @@ async fn only_the_recording_app_writes_the_meeting_and_its_exit_ends_the_call() 
     let stopped = answer(
         &mut runtime,
         Command::MeetingStop {
+            incomplete: false,
             request_id: Uuid::now_v7().to_string(),
             call,
         },
@@ -3416,6 +3420,7 @@ async fn a_failed_meeting_stop_keeps_the_last_line_and_waits_to_ask_for_notes() 
         until,
     };
     let stop = || Command::MeetingStop {
+        incomplete: false,
         request_id: Uuid::now_v7().to_string(),
         call: call.into(),
     };

@@ -494,6 +494,15 @@
     <string name="paste">Incolla</string>
     <string name="select_text">Seleziona testo</string>
     <string name="read_aloud">Leggi ad alta voce</string>
+    <string name="speech_soniox">Usa Soniox per la voce</string>
+    <string name="speech_disclosure">Soniox riceve l’audio e il testo da leggere ad alta voce e ti addebita direttamente i costi. La chiave e le impostazioni si sincronizzano con i dispositivi approvati tramite crittografia end-to-end.</string>
+    <string name="speech_region">Regione del progetto</string>
+    <string name="speech_key">Chiave API di Soniox</string>
+    <string name="speech_replace_key">Sostituisci chiave API</string>
+    <string name="speech_voice">Nome della voce</string>
+    <string name="speech_enable">Verifica e attiva</string>
+    <string name="speech_edit">Voce e chiave</string>
+    <string name="speech_remove">Rimuovi chiave API</string>
     <string name="stop_reading">Interrompi la lettura</string>
     <string name="open_link">Apri collegamento</string>
     <string name="open_app_link">Aprire in un\'altra app?</string>

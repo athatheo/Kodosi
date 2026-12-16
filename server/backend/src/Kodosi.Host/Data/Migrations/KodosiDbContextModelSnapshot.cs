@@ -16,13 +16,13 @@ partial class KodosiDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261203211010_AddDosiSessions";
+    public override string LastMigrationId => "20261216162748_KeepSpeechSettingsPrivate";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
 #pragma warning disable 612, 618
         modelBuilder
-            .HasAnnotation("ProductVersion", "11.0.0")
+            .HasAnnotation("ProductVersion", "11.0.1")
             .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
         NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -334,6 +334,9 @@ partial class KodosiDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("OwnerUserId")
                     .HasColumnType("uuid");
 
+                b.Property<bool>("Speech")
+                    .HasColumnType("boolean");
+
                 b.HasKey("Id");
 
                 b.HasIndex("OwnerUserId");
@@ -345,6 +348,10 @@ partial class KodosiDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("Notes", "OwnerUserId")
                     .IsUnique()
                     .HasFilter("\"Notes\"");
+
+                b.HasIndex("Speech", "OwnerUserId")
+                    .IsUnique()
+                    .HasFilter("\"Speech\"");
 
                 b.ToTable("projects");
             });

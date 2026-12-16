@@ -9,6 +9,8 @@ mod conversation;
 #[cfg(feature = "host")]
 mod engine;
 #[cfg(feature = "host")]
+mod expression;
+#[cfg(feature = "host")]
 mod folder;
 mod live;
 mod outbox;
@@ -134,8 +136,15 @@ pub struct DosiQueued {
     pub text: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub attachments: Vec<DosiAttachment>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub spoken: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice: Option<DosiVoice>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum DosiVoice {
+    Local,
+    Soniox,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, specta::Type)]
@@ -206,6 +215,8 @@ pub enum DosiBody {
     Text {
         text: String,
         live: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        emotion: Option<crate::speech::Emotion>,
     },
     Reasoning {
         text: String,
@@ -487,8 +498,8 @@ pub enum DosiRecord {
         conversation: String,
         computer: DosiComputer,
         context: Option<String>,
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        spoken: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        voice: Option<DosiVoice>,
         item: DosiItem,
     },
 }

@@ -94,7 +94,7 @@ Wenn alle Bescheid wissen, kannst du auf dem Mac [eine Besprechung aufnehmen](GE
   </a>
 </p>
 
-<sub>Der Ton bleibt auf deinem Mac und wird nicht gespeichert. Wenn du KI-Notizen anforderst, erhält dein Anbieter die Mitschrift.</sub>
+<sub>Standardmäßig bleibt der Ton auf deinem Mac. Wenn du Soniox wählst, erhält Soniox den Ton zur Transkription. Kodosi speichert nur Text. Wenn du KI-Notizen anforderst, erhält dein Anbieter die Mitschrift.</sub>
 
 ## Notizen
 

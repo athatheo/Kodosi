@@ -27,10 +27,10 @@ struct MeetingKey: View {
         }
         .disabled(listener.phase == .stopping || (!recording && (listener.busy || listener.recordingOnHost)))
         .kodosiPopover(isPresented: $choosing, arrowEdge: target == nil ? .top : .bottom, alignment: .trailing) {
-            MeetingStart(identifier: identifier) { source in
+            MeetingStart(identifier: identifier) { source, speech in
                 choosing = false
                 guard deps.accountEpoch == epoch else { return }
-                deps.startMeeting(source, target: target, notes: listener.notes)
+                deps.startMeeting(source, target: target, notes: listener.notes, speech: speech)
             }
         }
         .onChange(of: deps.accountEpoch) { choosing = false }
@@ -43,16 +43,18 @@ struct MeetingStart: View {
     @Environment(AppDependencies.self) private var deps
     @Environment(\.theme) private var theme
     let identifier: String
-    let start: (ListenSource) -> Void
+    let start: (ListenSource, UInt64?) -> Void
     @State private var sources: [ListenSource] = []
     @State private var chosen: ListenSource.Kind?
     @State private var acknowledged: ListenSource.Kind?
+    @State private var local = false
 
     var body: some View {
         @Bindable var listener = deps.listener
         let offered = sources + [.everything, .room]
         let choice = chosen ?? sources.first(where: \.playing)?.kind
         let selected = offered.first { $0.kind == choice }
+        let speech = local ? nil : SpeechAccount.shared.active
         VStack(alignment: .leading, spacing: 10) {
             Text("Record meeting").appTextStyle(.headline).foregroundStyle(theme.colors.ink)
             VStack(alignment: .leading, spacing: 1) {
@@ -69,7 +71,11 @@ struct MeetingStart: View {
                 row(.everything, selected: choice == .everything)
                 row(.room, selected: choice == .room)
             }
-            if CallListener.languages.count > 1 {
+            if SpeechAccount.shared.enabled {
+                Toggle("Use on-device speech for this meeting", isOn: $local)
+                    .toggleStyle(TickStyle())
+            }
+            if speech == nil, CallListener.languages.count > 1 {
                 Picker("Language", selection: $listener.language) {
                     ForEach(CallListener.languages, id: \.self) { code in
                         Text(verbatim: Locale.current.localizedString(forIdentifier: code)?.localizedCapitalized ?? code).tag(code)
@@ -86,14 +92,21 @@ struct MeetingStart: View {
                 if knows {
                     chosen = selected?.kind
                 }
-            })) { Text("Everyone knows about the transcript") }
-                .toggleStyle(TickStyle())
-                .disabled(selected == nil)
-                .accessibilityIdentifier("\(identifier).known")
-            if let share = listener.downloading {
+            })) {
+                if speech != nil {
+                    Text("Everyone agrees to send the meeting audio to Soniox for transcription.")
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Text("Everyone knows about the transcript")
+                }
+            }
+            .toggleStyle(TickStyle())
+            .disabled(selected == nil)
+            .accessibilityIdentifier("\(identifier).known")
+            if speech == nil, let share = listener.downloading {
                 ModelDownloadProgress(share: share, label: Text("Downloading the speech models (\(listener.downloadSize))"))
                     .accessibilityIdentifier("\(identifier).downloading")
-            } else if let error = listener.downloadError {
+            } else if speech == nil, let error = listener.downloadError {
                 HStack {
                     Text(verbatim: error.message).appTextStyle(.footnote).foregroundStyle(theme.colors.caution)
                     if error.retryable {
@@ -101,7 +114,7 @@ struct MeetingStart: View {
                             .buttonStyle(.kodosi(.secondary, size: .small))
                     }
                 }
-            } else if listener.modelsReady == false {
+            } else if speech == nil, listener.modelsReady == false {
                 Text("The first start downloads the speech models (\(listener.downloadSize)).")
                     .appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted).fixedSize(horizontal: false, vertical: true)
             }
@@ -109,24 +122,27 @@ struct MeetingStart: View {
                 Spacer()
                 Button("Start") {
                     if let selected, acknowledged == selected.kind {
-                        start(selected)
+                        start(selected, speech)
                     }
                 }
                 .buttonStyle(.kodosi(.primary, size: .small))
                 .keyboardShortcut(.defaultAction)
-                .disabled(selected == nil || acknowledged != selected?.kind || listener.downloadError?.retryable == false)
+                .disabled(selected == nil || acknowledged != selected?.kind || (speech == nil && listener.downloadError?.retryable == false))
                 .accessibilityIdentifier("\(identifier).start")
             }
         }
         .padding(14).frame(width: 300)
         .onChange(of: selected?.kind) { acknowledged = nil }
+        .onChange(of: speech) { acknowledged = nil }
         .task {
             while !Task.isCancelled {
                 sources = ListenSource.apps()
                 try? await Task.sleep(for: .seconds(2))
             }
         }
-        .task(id: listener.language) { await listener.prepare() }
+        .task(id: speech == nil ? listener.language : nil) {
+            if speech == nil { await listener.prepare() }
+        }
     }
 
     private func row(_ source: ListenSource, selected: Bool) -> some View {
@@ -253,6 +269,7 @@ private struct MeetingBar: View {
                     Text("Starting").appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
                 }
             case .listening, .stopping:
+                if listener.usingSoniox { Text(verbatim: "Soniox").appTextStyle(.footnote) }
                 ViewThatFits(in: .horizontal) {
                     recording(compact: false, meters: true)
                     recording(compact: true, meters: true)

@@ -149,7 +149,7 @@ operating rules directly to the agent. You have one conversation with Dosi. Afte
 agent starts fresh with that context and the last messages, so an old conversation is not summarized
 again and again, and Dosi finds earlier words with a search.
 
-On a phone or tablet you can also talk with Dosi: you speak, and it answers aloud, in English. Dosi
+On a phone or tablet you can also talk with Dosi: you speak, and it answers aloud, in English by default. Dosi
 answers when you finished your thought, you can speak over it to stop it, and a short line tells you
 that it works when an answer takes time. A talk needs no look at the screen: it goes on with the
 screen off and behind other apps, so you can talk through a headset with the phone in a pocket. A
@@ -158,14 +158,21 @@ quick settings on Android, after the app's own lock, and the lock screen shows a
 on, with a key that ends it. Short sounds tell you when Dosi listens, when it took your words, and
 when the talk ends, and a few plain words end the talk, stop Dosi, or make it say its answer again.
 While you talk, Dosi also tells you when one of your sessions starts to wait for you, is done, or
-failed. Your speech turns into text on the device and Dosi's voice is made on it, so no audio leaves
-the device.
+failed. By default your device turns speech into text and makes Dosi's voice.
+
+**Use Soniox for speech** in Settings is optional. Each person supplies their own Soniox project
+key. The choice and key sync encrypted to that person's approved devices. The device doing the
+listening sends audio to Soniox; the device reading aloud sends the words to say. This also lets
+people switch languages while talking to Dosi. Their agent still writes the answers. Takeover
+uses on-device speech regardless of the setting.
 
 ### Meetings
 On a Mac, any agent running in a session can transcribe a call or a meeting in the room. Dosi can
 too. Start it yourself or ask the agent, once everyone speaking knows. The transcript grows on
 that session's canvas, with the same audience as the session. A Dosi meeting stays on Dosi's
-canvas. The Mac turns speech into text without keeping the audio. When you stop, the selected
+canvas. The Mac turns speech into text without keeping the audio. With Soniox enabled, start in
+the Mac app and confirm everyone agrees to send audio to Soniox, or keep this meeting on the Mac.
+When you stop, the selected
 agent can write notes from the transcript.
 
 ### Mobile access

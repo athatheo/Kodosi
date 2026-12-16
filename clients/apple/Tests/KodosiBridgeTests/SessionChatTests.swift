@@ -4,6 +4,16 @@ import Foundation
 import KodosiKit
 import Testing
 
+@Test func `cloud dictation keeps provisional words in the draft when confirmation is lost`() {
+    let now = Date(timeIntervalSince1970: 0)
+    var turn = TalkTurn(at: now, requireFinal: true)
+    let preview = TalkResult(words: "Ναι", final: false, start: 0, end: 0.5)
+    #expect(turn.hear(preview, at: now, holding: true) == .wait)
+    #expect(turn.askToSend(at: now, holding: true) == .wait)
+    #expect(turn.tick(at: now.addingTimeInterval(3), holding: true) == .end)
+    #expect(turn.takeUnsent() == "Ναι")
+}
+
 @MainActor
 @Test(.timeLimit(.minutes(1))) func `reset cannot redirect an in-flight send`() async throws {
     let log = ProjectCommandLog()

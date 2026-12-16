@@ -494,6 +494,15 @@
     <string name="paste">Pegar</string>
     <string name="select_text">Seleccionar texto</string>
     <string name="read_aloud">Leer en voz alta</string>
+    <string name="speech_soniox">Usar Soniox para la voz</string>
+    <string name="speech_disclosure">Soniox recibe el audio y el texto que lee en voz alta y te cobra directamente. Tu clave y tus ajustes se sincronizan con tus dispositivos aprobados mediante cifrado de extremo a extremo.</string>
+    <string name="speech_region">Región del proyecto</string>
+    <string name="speech_key">Clave de API de Soniox</string>
+    <string name="speech_replace_key">Reemplazar clave de API</string>
+    <string name="speech_voice">Nombre de la voz</string>
+    <string name="speech_enable">Comprobar y activar</string>
+    <string name="speech_edit">Voz y clave</string>
+    <string name="speech_remove">Quitar clave de API</string>
     <string name="stop_reading">Dejar de leer</string>
     <string name="open_link">Abrir enlace</string>
     <string name="open_app_link">¿Abrir en otra app?</string>

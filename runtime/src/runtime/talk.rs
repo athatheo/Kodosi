@@ -11,7 +11,7 @@ use uuid::Uuid;
 use super::Runtime;
 use crate::{
     Command, Error, Result,
-    dosi::{DosiBody, DosiComputer, DosiItem, Output},
+    dosi::{DosiBody, DosiComputer, DosiItem, DosiVoice, Output},
     protocol::{EventBody, SessionEntry},
     talk::{self, Do, Microphone, News, Speaker, Talk},
     terminal::Waiting,
@@ -85,6 +85,12 @@ pub(super) struct Talks {
 }
 
 impl Talks {
+    pub(super) fn uses_soniox(&self) -> bool {
+        self.open
+            .as_ref()
+            .is_some_and(|open| open.talk.uses_soniox())
+    }
+
     pub(super) const fn new(line: Arc<Line>) -> Self {
         Self { line, open: None }
     }
@@ -124,13 +130,31 @@ impl Talks {
 impl Runtime {
     pub(super) fn talk_command(&mut self, command: &Command) -> Result<()> {
         match command {
-            Command::TalkStart { device, models, .. } => {
+            Command::TalkStart {
+                device,
+                models,
+                speech,
+                languages,
+                ..
+            } => {
                 let speaker = self.talk.line.speaker().ok_or_else(|| {
                     Error::Invalid("this app plays no sound of a talk".to_owned())
                 })?;
+                let client = speech
+                    .map(|revision| self.speech_client(revision))
+                    .transpose()?;
                 self.talk_drop();
                 let (sender, messages) = mpsc::unbounded_channel();
-                let talk = Talk::start(Path::new(models), speaker, &sender);
+                let talk = match client {
+                    Some(client) => Talk::soniox(
+                        Path::new(models),
+                        speaker,
+                        &sender,
+                        client,
+                        languages.clone(),
+                    ),
+                    None => Talk::start(Path::new(models), speaker, &sender),
+                };
                 self.talk.line.listen_with(Some(talk.microphone()));
                 self.talk.open = Some(Open {
                     talk,
@@ -250,9 +274,14 @@ impl Runtime {
                     continues,
                     told,
                 } => {
-                    let Some(computer) = self.talk.open.as_ref().map(|open| open.computer.clone())
-                    else {
+                    let Some(open) = self.talk.open.as_ref() else {
                         return;
+                    };
+                    let computer = open.computer.clone();
+                    let voice = if open.talk.uses_soniox() {
+                        DosiVoice::Soniox
+                    } else {
+                        DosiVoice::Local
                     };
                     let continues = continues && (stopped || taken_back.is_empty());
                     let text = std::mem::take(&mut taken_back)
@@ -262,9 +291,9 @@ impl Runtime {
                         .join(" ");
                     let context = self.talk_context(heard.as_ref(), continues, &told);
                     let mut out = Output::default();
-                    let sent = self
-                        .dosi
-                        .send(&text, Vec::new(), context, computer, true, &mut out);
+                    let sent =
+                        self.dosi
+                            .send(&text, Vec::new(), context, computer, Some(voice), &mut out);
                     let turn = out.items.iter().rev().find_map(|item| {
                         matches!(&item.body, DosiBody::Person { text: said, .. } if said == text.trim())
                             .then(|| item.turn.clone())
@@ -312,6 +341,10 @@ impl Runtime {
                 Do::Show => show = true,
                 Do::Close => {
                     self.talk_end(None);
+                    return;
+                }
+                Do::SpeechError(problem) => {
+                    self.talk_end(Some(problem));
                     return;
                 }
                 Do::End(why) => {
@@ -372,6 +405,14 @@ impl Runtime {
         told: &[String],
     ) -> Option<String> {
         let mut parts = Vec::new();
+        if let Some(language) = self
+            .talk
+            .open
+            .as_ref()
+            .and_then(|open| open.talk.spoken_language())
+        {
+            parts.push(format!("(Reply in the speaker's language, ISO code {language}, unless they request another language. Use simplified characters for Chinese.)"));
+        }
         let sessions: Vec<String> = self
             .entries()
             .iter()

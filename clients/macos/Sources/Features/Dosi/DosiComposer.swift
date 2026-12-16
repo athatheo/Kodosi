@@ -59,6 +59,9 @@ struct DosiComposer: View {
                     TalkLevel(level: talk.level, live: talk.phase == .listening)
                     Text(talk.phase == .listening ? DosiFace.Mood.listening.label : String(localized: "Starting"))
                         .appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
+                    if talk.usingSoniox {
+                        Text(verbatim: "Soniox").appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
+                    }
                     Spacer()
                     Button("Cancel") {
                         talk.end(keepingWords: false)
@@ -113,7 +116,12 @@ struct DosiComposer: View {
 
     private func send() {
         guard canSend else { return }
-        deps.dosiDictation.end()
+        let talk = deps.dosiDictation
+        if talk.phase == .listening, talk.usingSoniox, !talk.words.isEmpty {
+            talk.send()
+            return
+        }
+        talk.end()
         deps.sendToDosi()
     }
 

@@ -58,9 +58,11 @@ Kodosi Browser 是 Chromium，它会自行调用以下 Google 服务，且其中
 
 ### 会议文字记录
 
-Agent 可以在自己的会话中用 `kodosi meeting start` 开始录制。`--everyone-knows` 选项表示已确认所有发言人都知道会议会转成文字。Kodosi 不会再次询问。macOS 要求授予麦克风访问权限，录制通话还需要系统音频访问权限。在 Kodosi 终端中运行的程序会继承这些权限。
+使用设备端语音处理时，Agent 可以在自己的会话中用 `kodosi meeting start` 开始录制。`--everyone-knows` 选项表示已确认所有发言人都知道会议会转成文字。Kodosi 不会再次询问。macOS 要求授予麦克风访问权限，录制通话还需要系统音频访问权限。在 Kodosi 终端中运行的程序会继承这些权限。
 
-Kodosi 在 Mac 上将语音转成文字，不保存或发送音频。语音模型通过 HTTPS 从 Hugging Face 下载，版本固定。文字记录以 Markdown 文件保存在 Mac 上。共享此会话的所有人都能在画布上实时阅读。Dosi 的会议使用 Dosi 自己的画布。Agent 读取文字记录来写笔记时，其提供商会收到这些文字。
+默认情况下，Kodosi 在 Mac 上将语音转成文字，不保存或发送音频。语音模型通过 HTTPS 从 Hugging Face 下载，版本固定。文字记录以 Markdown 文件保存在 Mac 上。共享此会话的所有人都能在画布上实时阅读。Dosi 的会议使用 Dosi 自己的画布。Agent 读取文字记录来写笔记时，其提供商会收到这些文字。
+
+启用 **使用 Soniox 处理语音** 后，麦克风和所选通话的音频、语言提示以及要朗读的文本会直接发送到你项目所在区域的 Soniox。Soniox 处理这些内容并向你的账户收费。Kodosi 服务器为你已批准的设备加密存储设置和密钥，不保存音频。请在 Mac App 中开始录制会议并确认所有人都同意发送音频，或为本次会议选择设备端处理。从 Kodosi 移除密钥不会将其吊销。如果设备丢失，请在 Soniox 中吊销密钥并输入新密钥。
 
 ### Agent 的版本与安装
 

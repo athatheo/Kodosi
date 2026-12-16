@@ -23,6 +23,16 @@ pub(super) struct Spoken {
 }
 
 impl Spoken {
+    pub(super) fn new(multilingual: bool) -> Self {
+        Self {
+            sentences: Sentences {
+                multilingual,
+                ..Sentences::default()
+            },
+            ..Self::default()
+        }
+    }
+
     pub(super) fn feed(&mut self, more: &str) -> Vec<Line> {
         let visible = self.tables.feed(&self.fences.feed(more));
         if visible.is_empty() {
@@ -30,7 +40,11 @@ impl Spoken {
         }
         let mut sentences = self.sentences.feed(&visible);
         if sentences.is_empty() && !self.said_any {
-            sentences.extend(self.sentences.first_clause(FIRST_CLAUSE));
+            sentences.extend(self.sentences.first_clause(if self.sentences.multilingual {
+                16
+            } else {
+                FIRST_CLAUSE
+            }));
         }
         self.lines(&sentences)
     }
@@ -52,13 +66,16 @@ impl Spoken {
     }
 
     fn lines(&mut self, sentences: &[Sentence]) -> Vec<Line> {
-        let lines: Vec<Line> = sentences.iter().filter_map(line).collect();
+        let lines: Vec<Line> = sentences
+            .iter()
+            .filter_map(|sentence| line(sentence, self.sentences.multilingual))
+            .collect();
         self.said_any |= !lines.is_empty();
         lines
     }
 }
 
-fn line(sentence: &Sentence) -> Option<Line> {
+fn line(sentence: &Sentence, multilingual: bool) -> Option<Line> {
     let runs: Vec<Run> = if sentence.starts_line {
         let mut runs = Vec::new();
         for block in prose::blocks(&sentence.text, None, &[]) {
@@ -92,7 +109,11 @@ fn line(sentence: &Sentence) -> Option<Line> {
             code: run.code,
         })
         .collect();
-    let said = ear::say(&pieces);
+    let said = if multilingual {
+        written.clone()
+    } else {
+        ear::say(&pieces)
+    };
     said.chars()
         .any(char::is_alphanumeric)
         .then_some(Line { written, said })
@@ -206,6 +227,7 @@ struct Sentence {
 struct Sentences {
     waiting: String,
     starts_line: bool,
+    multilingual: bool,
 }
 
 impl Default for Sentences {
@@ -213,6 +235,7 @@ impl Default for Sentences {
         Self {
             waiting: String::new(),
             starts_line: true,
+            multilingual: false,
         }
     }
 }
@@ -252,12 +275,13 @@ impl Sentences {
     fn first_clause(&mut self, shortest: usize) -> Option<Sentence> {
         let signs: Vec<char> = self.waiting.chars().collect();
         let at = (shortest..signs.len().saturating_sub(1)).find(|&at| {
-            signs[at] == ','
-                && signs[at + 1].is_whitespace()
-                && !at
-                    .checked_sub(1)
-                    .and_then(|before| signs.get(before))
-                    .is_some_and(char::is_ascii_digit)
+            (self.multilingual && signs[at] == '，')
+                || signs[at] == ','
+                    && signs[at + 1].is_whitespace()
+                    && !at
+                        .checked_sub(1)
+                        .and_then(|before| signs.get(before))
+                        .is_some_and(char::is_ascii_digit)
         })?;
         let text: String = signs[..=at].iter().collect();
         let starts_line = self.starts_line || begins_with_line_break(text.chars());
@@ -291,7 +315,9 @@ impl Sentences {
                 start = at;
                 continue;
             }
-            if !matches!(sign, '.' | '!' | '?' | ';') {
+            let closes_here = self.multilingual
+                && matches!(sign, '。' | '！' | '？' | '\u{037e}' | '؟' | '।' | '॥');
+            if !closes_here && !matches!(sign, '.' | '!' | '?' | ';') {
                 at += 1;
                 continue;
             }
@@ -299,7 +325,11 @@ impl Sentences {
             while signs.get(end + 1).is_some_and(|sign| closes(*sign)) {
                 end += 1;
             }
-            match boundary_after(signs.get(end + 1..).unwrap_or_default()) {
+            match if closes_here {
+                Boundary::Here
+            } else {
+                boundary_after(signs.get(end + 1..).unwrap_or_default(), self.multilingual)
+            } {
                 Boundary::Undecided if !paused => break,
                 Boundary::None => {
                     at += 1;
@@ -333,7 +363,7 @@ impl Sentences {
     }
 }
 
-fn boundary_after(rest: &[char]) -> Boundary {
+fn boundary_after(rest: &[char], multilingual: bool) -> Boundary {
     let Some(first) = rest.first() else {
         return Boundary::Undecided;
     };
@@ -359,7 +389,10 @@ fn boundary_after(rest: &[char]) -> Boundary {
     let Some(next) = rest.get(at) else {
         return Boundary::Undecided;
     };
-    if next.is_uppercase() || matches!(next, '"' | '\'' | '\u{201c}' | '\u{2018}') {
+    if next.is_uppercase()
+        || (multilingual && next.is_alphabetic() && !next.is_lowercase())
+        || matches!(next, '"' | '\'' | '\u{201c}' | '\u{2018}')
+    {
         return Boundary::Here;
     }
     if !next.is_ascii_digit() {

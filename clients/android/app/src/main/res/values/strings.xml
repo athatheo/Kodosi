@@ -495,6 +495,15 @@
     <string name="paste">Paste</string>
     <string name="select_text">Select text</string>
     <string name="read_aloud">Read aloud</string>
+    <string name="speech_soniox">Use Soniox for speech</string>
+    <string name="speech_disclosure">Soniox receives your audio and the text it reads aloud, and bills you directly. Your key and settings sync to your approved devices with end-to-end encryption.</string>
+    <string name="speech_region">Project region</string>
+    <string name="speech_key">Soniox API key</string>
+    <string name="speech_replace_key">Replace API key</string>
+    <string name="speech_voice">Voice name</string>
+    <string name="speech_enable">Check and enable</string>
+    <string name="speech_edit">Voice and key</string>
+    <string name="speech_remove">Remove API key</string>
     <string name="stop_reading">Stop reading</string>
     <string name="open_link">Open link</string>
     <string name="open_app_link">Open in another app?</string>

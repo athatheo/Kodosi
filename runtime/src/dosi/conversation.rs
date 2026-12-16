@@ -7,8 +7,9 @@ use uuid::Uuid;
 use super::{DosiBody, DosiItem, DosiPage};
 #[cfg(feature = "host")]
 use super::{
-    DosiTone, DosiToolStatus,
+    DosiTone, DosiToolStatus, DosiVoice,
     adapters::Event,
+    expression::Cues,
     receipt::{self, Shown},
 };
 
@@ -35,11 +36,16 @@ struct Entry {
     unsent: bool,
 }
 
+fn blank_reply(item: &DosiItem) -> bool {
+    matches!(&item.body, DosiBody::Text { text, live: true, .. } if text.trim().is_empty())
+}
+
 #[cfg(feature = "host")]
 struct Block {
     item: String,
     clipped: bool,
     began: Option<Instant>,
+    cues: Cues,
 }
 
 pub(super) struct Conversation {
@@ -51,6 +57,8 @@ pub(super) struct Conversation {
     writers: VecDeque<(String, String)>,
     #[cfg(feature = "host")]
     turn: Option<String>,
+    #[cfg(feature = "host")]
+    voice: Option<DosiVoice>,
     #[cfg(feature = "host")]
     blocks: HashMap<String, Block>,
     #[cfg(feature = "host")]
@@ -104,7 +112,7 @@ pub(super) fn clip(text: &str, bytes: usize) -> String {
     result
 }
 
-fn append_clipped(current: &mut String, text: &str, bytes: usize) -> bool {
+pub(super) fn append_clipped(current: &mut String, text: &str, bytes: usize) -> bool {
     if current.len() + text.len() <= bytes {
         current.push_str(text);
         return false;
@@ -146,6 +154,8 @@ impl Conversation {
             #[cfg(feature = "host")]
             turn: None,
             #[cfg(feature = "host")]
+            voice: None,
+            #[cfg(feature = "host")]
             blocks: HashMap::new(),
             #[cfg(feature = "host")]
             tools: HashMap::new(),
@@ -157,7 +167,7 @@ impl Conversation {
     fn shown(&self) -> impl DoubleEndedIterator<Item = &Entry> {
         self.entries
             .iter()
-            .filter(|entry| !self.withdrawn.contains(&entry.item.turn))
+            .filter(|entry| !self.withdrawn.contains(&entry.item.turn) && !blank_reply(&entry.item))
     }
 
     #[cfg(feature = "host")]
@@ -174,7 +184,9 @@ impl Conversation {
                 DosiBody::Person { text, attachments } => {
                     (true, super::DosiAttachment::words(text, attachments))
                 }
-                DosiBody::Text { text, live: false } => (false, Cow::Borrowed(text.as_str())),
+                DosiBody::Text {
+                    text, live: false, ..
+                } => (false, Cow::Borrowed(text.as_str())),
                 DosiBody::Question {
                     question,
                     answer: Some(answer),
@@ -281,8 +293,10 @@ impl Conversation {
         &mut self,
         turn: String,
         person: Option<(&str, Vec<super::DosiAttachment>)>,
+        voice: Option<DosiVoice>,
     ) -> Option<DosiItem> {
         self.turn = Some(turn);
+        self.voice = voice;
         self.blocks.clear();
         self.tools.clear();
         self.hidden.clear();
@@ -449,6 +463,7 @@ impl Conversation {
                     item,
                     clipped: false,
                     began: None,
+                    cues: Cues::default(),
                 },
             );
             self.entries.len() - 1
@@ -462,13 +477,11 @@ impl Conversation {
     #[cfg(feature = "host")]
     pub(super) fn apply(&mut self, event: Event) -> Option<Applied> {
         match event {
-            Event::TextDelta { block, text } => {
-                self.stream(&block, &text, false).map(Applied::Live)
-            }
+            Event::TextDelta { block, text } => self.stream(&block, text, false).map(Applied::Live),
             Event::ReasoningDelta { block, text } => {
-                self.stream(&block, &text, true).map(Applied::Live)
+                self.stream(&block, text, true).map(Applied::Live)
             }
-            Event::TextDone { block, text } => self.text_done(&block, &text).map(Applied::Item),
+            Event::TextDone { block, text } => self.text_done(&block, text).map(Applied::Item),
             Event::ReasoningDone { block, text } => {
                 self.reasoning_done(&block, &text).map(Applied::Item)
             }
@@ -486,10 +499,11 @@ impl Conversation {
     }
 
     #[cfg(feature = "host")]
-    fn stream(&mut self, block: &str, text: &str, reasoning: bool) -> Option<String> {
-        if text.is_empty() {
+    fn stream(&mut self, block: &str, more: String, reasoning: bool) -> Option<String> {
+        if more.is_empty() {
             return None;
         }
+        let soniox = self.voice == Some(DosiVoice::Soniox);
         let (item, writing) = self.block(block, || {
             if reasoning {
                 DosiBody::Reasoning {
@@ -501,32 +515,59 @@ impl Conversation {
                 DosiBody::Text {
                     text: String::new(),
                     live: true,
+                    emotion: None,
                 }
             }
         })?;
-        let current = super::live::growing_mut(&mut item.body)?;
         if writing.clipped {
             return None;
         }
+        if soniox
+            && let DosiBody::Text {
+                text,
+                emotion,
+                live: true,
+            } = &mut item.body
+        {
+            writing.clipped = writing.cues.append(text, emotion, more, true);
+            return (!text.trim().is_empty()).then(|| item.id.clone());
+        }
+        let current = super::live::growing_mut(&mut item.body)?;
         if reasoning {
             writing.began.get_or_insert_with(Instant::now);
         }
-        writing.clipped = append_clipped(current, text, MAX_TEXT_BYTES);
+        writing.clipped = append_clipped(current, &more, MAX_TEXT_BYTES);
         Some(item.id.clone())
     }
 
     #[cfg(feature = "host")]
-    fn text_done(&mut self, block: &str, text: &str) -> Option<DosiItem> {
-        if text.trim().is_empty() && !self.blocks.contains_key(block) {
+    fn text_done(&mut self, block: &str, more: String) -> Option<DosiItem> {
+        if more.trim().is_empty() && !self.blocks.contains_key(block) {
             return None;
         }
+        let mut emotion = None;
+        let text = if self.voice == Some(DosiVoice::Soniox) {
+            let mut text = String::new();
+            Cues::default().append(&mut text, &mut emotion, more, false);
+            if text.trim().is_empty() {
+                if let Some(writing) = self.blocks.remove(block) {
+                    self.entries.retain(|entry| entry.item.id != writing.item);
+                }
+                return None;
+            }
+            text
+        } else {
+            clip(&more, MAX_TEXT_BYTES)
+        };
         let (item, _) = self.block(block, || DosiBody::Text {
             text: String::new(),
             live: false,
+            emotion: None,
         })?;
         item.body = DosiBody::Text {
-            text: clip(text, MAX_TEXT_BYTES),
+            text,
             live: false,
+            emotion,
         };
         Some(item.clone())
     }
@@ -609,7 +650,7 @@ impl Conversation {
             .rev()
             .filter(|entry| entry.mine && entry.item.turn == turn)
             .map(|entry| &entry.item)
-            .filter(|item| super::live::unfinished(&item.body))
+            .filter(|item| super::live::unfinished(&item.body) && !blank_reply(item))
             .take(super::live::MAX_LIVE_ITEMS)
             .collect::<Vec<_>>();
         items.reverse();
@@ -621,6 +662,30 @@ impl Conversation {
         let Some(turn) = self.turn.clone() else {
             return Vec::new();
         };
+        if self.voice == Some(DosiVoice::Soniox) {
+            // An interrupted provider need not send TextDone. Release any literal partial prefix.
+            for block in self
+                .blocks
+                .values_mut()
+                .filter(|block| block.cues.pending())
+            {
+                if let Some(entry) = self
+                    .entries
+                    .iter_mut()
+                    .rfind(|entry| entry.item.id == block.item)
+                    && let DosiBody::Text {
+                        text,
+                        emotion,
+                        live: true,
+                    } = &mut entry.item.body
+                {
+                    block.cues.append(text, emotion, String::new(), false);
+                }
+            }
+            self.entries.retain(|entry| {
+                !entry.mine || entry.item.turn != turn || !blank_reply(&entry.item)
+            });
+        }
         let mut changed = Vec::new();
         for entry in self
             .entries
@@ -761,7 +826,11 @@ fn size(item: &DosiItem) -> usize {
 #[cfg(feature = "host")]
 pub(super) fn finished(body: DosiBody, interrupted: bool) -> DosiBody {
     match body {
-        DosiBody::Text { text, .. } => DosiBody::Text { text, live: false },
+        DosiBody::Text { text, emotion, .. } => DosiBody::Text {
+            text,
+            live: false,
+            emotion,
+        },
         DosiBody::Reasoning { text, seconds, .. } => DosiBody::Reasoning {
             text,
             live: false,

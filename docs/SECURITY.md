@@ -137,15 +137,22 @@ and count against your account's allowance. It receives neither audio nor pictur
 
 ### Meeting transcripts
 
-An agent can start recording in its own session with `kodosi meeting start`. The
+With local speech, an agent can start recording in its own session with `kodosi meeting start`. The
 `--everyone-knows` flag confirms that everyone speaking knows about the transcript. Kodosi
 doesn't ask again. macOS requires microphone access and, for calls, system audio access.
 Programs in Kodosi terminals inherit these permissions.
 
-Kodosi transcribes speech on your Mac without saving or sending the audio. It downloads fixed
+By default Kodosi transcribes speech on your Mac without saving or sending the audio. It downloads fixed
 versions of speech models from Hugging Face over HTTPS. The transcript is a Markdown file on the
 Mac. Anyone sharing the session can read it live on the canvas. Dosi's meetings use Dosi's own
 canvas. When the agent reads the transcript to write notes, its provider receives the text.
+
+**Use Soniox for speech** sends microphone and selected call audio, language hints and text to be
+spoken directly to Soniox in your project's region. Soniox processes the content and bills your
+account. The Kodosi server stores the setting and key encrypted for your approved devices, not
+the audio. When enabled, start a meeting in the Mac app and confirm everyone agrees to this
+transfer, or use local speech for that meeting. Removing a key in Kodosi is not revocation.
+If you lose a device, revoke the key in Soniox and enter a replacement.
 
 ### Agent versions and installs
 

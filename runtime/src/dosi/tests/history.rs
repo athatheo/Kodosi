@@ -14,6 +14,7 @@ fn reply(sequence: u64) -> DosiItem {
         body: DosiBody::Text {
             text: "🌊".repeat(MAX_TEXT_BYTES / 4),
             live: false,
+            emotion: None,
         },
     }
 }
@@ -125,6 +126,7 @@ fn small_messages_keep_the_existing_page_sizes_and_skip_withdrawn_turns() {
             body: DosiBody::Text {
                 text: "ok".into(),
                 live: false,
+                emotion: None,
             },
             computer: None,
         });
