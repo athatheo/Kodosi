@@ -10,6 +10,10 @@ viewing of this computer (owner's other devices only). Anyone watching the sessi
 the browser in real time on every device, including your browser cursor and live document edits
 under your name, and can click, type, and edit alongside you.
 
+`kodosi show screen` lets the person drive. To operate a native app yourself, run
+`kodosi skill desktop` in the private session that needs the app. You can target a window
+on another computer directly, without opening a screen stream.
+
 ## Showing files, URLs, and screen
 
 - `kodosi show <file>`: adds one or more files and opens the canvas to the first (even if closed).

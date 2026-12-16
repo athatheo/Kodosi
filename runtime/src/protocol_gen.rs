@@ -276,6 +276,16 @@ fn rename(name: &str, rule: Option<&str>, variant: bool) -> Result<String> {
     match rule {
         None => Ok(name.to_owned()),
         Some("lowercase") => Ok(name.to_ascii_lowercase()),
+        Some("snake_case") if variant => {
+            let mut result = String::new();
+            for ch in name.chars() {
+                if ch.is_ascii_uppercase() && !result.is_empty() {
+                    result.push('_');
+                }
+                result.push(ch.to_ascii_lowercase());
+            }
+            Ok(result)
+        }
         Some("camelCase") if variant => {
             let mut chars = name.chars();
             let mut result = chars

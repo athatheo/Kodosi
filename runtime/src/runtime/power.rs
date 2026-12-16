@@ -227,6 +227,7 @@ impl Runtime {
             self.error(command, &Error::Busy);
             return;
         }
+        self.services.desktop.revoke();
         self.power.sleeping = true;
         self.power.slept = false;
         self.result(command);

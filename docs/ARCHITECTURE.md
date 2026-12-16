@@ -198,6 +198,68 @@ captures the screen and plays viewers' input over pipes from the host. Only the 
 see a computer's screen. A Linux account without a display can get its desktop on a virtual screen,
 which only the owner's devices start.
 
+### Native app tools
+
+The [session host](../runtime/src/desktop/) matches `kodosi desktop` to the running terminal
+or Dosi process in a private session. `use` resolves a window by app, title or a reference
+bound to the native window and process lifetime. An ambiguous name returns no target. The
+canvas carries a revision, not the window list, tool results or video.
+
+The calling agent chooses the destination. `desktop spaces` lists online computers on the
+same account. `windows` and `use` accept `--computer`; without it they use the active target's
+computer or, before selection, the session host. There is no saved destination.
+A [window route](../runtime/src/desktop/host/remote.rs) binds the caller
+and viewer to an authenticated device call. The destination resolves the window and
+checks each operation. A separate call for video must match the
+control link's device and run. Both pass through the session host. Neither a lost link nor an
+unavailable destination changes the target to a local window or a whole screen.
+
+The app starts `kodosi-desktop` over private pipes. Only this [worker](../libs/desktop/worker/)
+links the pinned Cua Driver SDK. Its bounded session covers one process and native window.
+The [desktop library](../libs/desktop/) carries typed observations, actions and receipts. The
+host retires the writer generation before draining native work. A missing stop acknowledgement
+prevents handoff. Direct input interrupts the agent. Resuming starts a new worker and invalidates
+the old references. Physical input at a routed destination ends that run: the person there has
+no local session to resume, and a watcher cannot resume on their behalf. Neither choosing a
+window nor operating it calls another model.
+
+While the agent decides, the destination checks the selected window's accessibility data.
+These checks take no screenshots, send no control text and do not extend the session.
+A change invalidates the agent's references even if the window later looks the same.
+The worker checks again before input. A pixel click or drag also requires a fresh image
+that matches the window image the agent requested.
+
+On macOS the agent waits briefly for the user before a pixel gesture, a menu action or input
+to the front app. It can still operate controls in the background without taking focus.
+The worker reads button state and time since input, not keystrokes. Takeover skips this wait.
+
+The [CLI](../runtime/src/cli/desktop.rs) can run a [batch](../libs/desktop/src/batch.rs) of
+up to eight preselected steps. It sends ordinary operations, checks each effect and uses
+the returned observation to resolve the next control. A pause, missing match or uncertain
+result stops the batch. It never replays or rolls back input.
+
+Kodosi Screen captures the same window only when an owner watches. The private pipe reuses the
+stream encoders and viewers. It separates video sizing from input, has no clipboard, and never
+falls back to a display. ScreenCaptureKit, Windows Graphics Capture and X11 Composite provide
+window surfaces. A Wayland portal stream without a matching native identity is not a target.
+The first press reserves a writer generation. The viewer's seat holds the gesture until the
+helper acknowledges the change and the viewer presents a fresh frame. Hover never requests input.
+
+### Takeover
+
+The owner can start Takeover on the front app on a Mac or on an existing window. The first
+path binds a process and window directly, without an agent run to start or resume. The second
+isolates the owner's commands from the interrupted agent's references. Both use the same
+native worker and Kodosi pointer as the CLI.
+
+The [native host](../runtime/src/desktop/host/live.rs) interprets both typed instructions and
+final speech. A partial transcript can warm a window read but cannot authorize input. An exact
+match needs no model. The owner can resolve other phrases with Foundation Models on the Mac or,
+by choice, [Copilot Decisions](../runtime/src/agents/decisions.rs) on the session host. The
+matcher receives only the target phrase and eligible labels, never the text to type into a field.
+The host binds the action to that observation, rechecks the control's identity and consumes its
+reference once, within eight seconds.
+
 ### Video streams
 
 [libs/stream/](../libs/stream/) is a standalone library for live video: the protocol between a stream and its

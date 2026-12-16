@@ -79,6 +79,10 @@ function(kodosi_install_evidence doc_dir)
         DESTINATION "${doc_dir}/screen"
     )
     install(
+        DIRECTORY "${KODOSI_DESKTOP_DIR}/notices/"
+        DESTINATION "${doc_dir}/desktop"
+    )
+    install(
         DIRECTORY "${PROJECT_SOURCE_DIR}/packaging/licenses/qt/${KODOSI_QT_VERSION}/"
         DESTINATION "${doc_dir}/qt"
     )

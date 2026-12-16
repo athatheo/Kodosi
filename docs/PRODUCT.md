@@ -78,6 +78,21 @@ screen that nobody sits at. Only the owner's devices ever see the screen, even i
 with friends. A computer that does not let Kodosi control it never passes for a plain video: every
 device says so beside the picture, with where the person at the computer allows control.
 
+### Native apps
+
+In a private session, the same agent that writes code chooses the computer, finds the window
+and uses the app. No other agent or model is involved. **Watch** shows the window on another
+device. **Follow agent** changes only your view. Click or type in the window to interrupt.
+**Resume** lets the agent see what changed. **Stop control** leaves the app and terminal open.
+If someone clicks or types in the window directly at the remote computer, control ends.
+A viewer cannot resume it for them.
+
+**Takeover** lets you direct the pointer yourself with short spoken or typed instructions.
+On a supported Mac, choose **Menu** > **Takeover** to work in the front app without asking an
+agent first. Ask where a control is, then tell Kodosi what to do with it. A new instruction
+replaces a pending one. The microphone is optional. Only show Takeover when the device can
+use Apple Intelligence or the session has eligible Copilot Decisions access.
+
 ### Notes
 Everyone has a notebook of their own with two parts. **Notes** holds the notes that the person
 writes, each with its time, in categories of their own, with pinning, search, and filters by date

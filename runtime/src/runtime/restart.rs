@@ -56,7 +56,13 @@ fn stops(prompt: bool, program: Option<&str>) -> bool {
 }
 
 pub(super) fn busy(entry: &SessionEntry) -> bool {
-    super::works(entry) || entry.helpers > 0 || super::waits(entry) == Some(Waiting::Blocked)
+    super::works(entry)
+        || entry.helpers > 0
+        || super::waits(entry) == Some(Waiting::Blocked)
+        || entry
+            .canvas
+            .as_ref()
+            .is_some_and(|c| c.desktop_revision.is_some())
 }
 
 fn joined(entry: &SessionEntry, me: Option<&str>) -> bool {
@@ -172,6 +178,7 @@ impl Runtime {
             || !self.creating.is_empty()
             || !self.restart.continuing.is_empty()
             || self.services.screen.keeps_a_desktop()
+            || self.services.desktop.busy()
             || self.dosi.works()
             || self.meeting.is_some()
             || self.power.installing();

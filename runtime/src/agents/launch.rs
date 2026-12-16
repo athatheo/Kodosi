@@ -115,6 +115,10 @@ impl Saved {
 }
 
 impl Launcher {
+    pub(super) fn provider_paths(&self) -> (&Path, &Path) {
+        (&self.shell, &self.home)
+    }
+
     pub fn load(data_root: &Path, home: &Path, shell: &Path) -> Self {
         let file = data_root.join(FILE);
         let saved: Saved = std::fs::read(&file)

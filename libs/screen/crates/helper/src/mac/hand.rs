@@ -3,7 +3,7 @@ use std::{
     ptr::{self, NonNull},
     sync::{
         OnceLock,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicU32, AtomicU64, Ordering},
     },
     time::{Duration, Instant},
 };
@@ -16,7 +16,7 @@ use objc2_core_graphics::{
     CGEventTapProxy, CGEventType,
 };
 
-use super::app;
+use super::{app, session::Physical};
 
 const FIRST: Duration = Duration::from_secs(1);
 const HEARD: [CGEventType; 14] = [
@@ -38,6 +38,15 @@ const HEARD: [CGEventType; 14] = [
 
 static STARTED: OnceLock<Instant> = OnceLock::new();
 static LOCAL: AtomicU64 = AtomicU64::new(0);
+static TARGET: AtomicU32 = AtomicU32::new(0);
+static ESCAPE: AtomicU64 = AtomicU64::new(0);
+
+pub(super) fn watch(pid: Option<u32>) {
+    let pid = pid.unwrap_or(0);
+    if TARGET.swap(pid, Ordering::AcqRel) != pid {
+        ESCAPE.store(0, Ordering::Relaxed);
+    }
+}
 
 pub(super) fn busy() -> bool {
     let at = LOCAL.load(Ordering::Relaxed);
@@ -51,6 +60,7 @@ fn now() -> u64 {
 pub(super) struct Tap {
     port: CFRetained<CFMachPort>,
     source: CFRetained<CFRunLoopSource>,
+    targeted: bool,
 }
 
 impl Tap {
@@ -58,10 +68,18 @@ impl Tap {
         let mask = HEARD
             .iter()
             .fold(0, |mask: CGEventMask, kind| mask | 1 << kind.0);
+        // A floating command bar can receive keys while the target remains
+        // the front normal window. Only annotated events know the recipient.
+        let targeted = TARGET.load(Ordering::Acquire) != 0;
+        let location = if targeted {
+            CGEventTapLocation::AnnotatedSessionEventTap
+        } else {
+            CGEventTapLocation::HIDEventTap
+        };
         // SAFETY: the callback only reads the events that it is given, and takes no user data.
         let port = unsafe {
             CGEvent::tap_create(
-                CGEventTapLocation::HIDEventTap,
+                location,
                 CGEventTapPlacement::TailAppendEventTap,
                 CGEventTapOptions::ListenOnly,
                 mask,
@@ -73,11 +91,23 @@ impl Tap {
         // SAFETY: `kCFRunLoopCommonModes` is an immutable Core Foundation constant.
         let modes = unsafe { kCFRunLoopCommonModes };
         CFRunLoop::main()?.add_source(Some(&source), modes);
-        Some(Self { port, source })
+        Some(Self {
+            port,
+            source,
+            targeted,
+        })
+    }
+
+    pub(super) fn matches_target(&self) -> bool {
+        self.targeted == (TARGET.load(Ordering::Acquire) != 0)
     }
 
     pub(super) fn resume(&self) {
         CGEvent::tap_enable(&self.port, true);
+    }
+
+    pub(super) fn enabled(&self) -> bool {
+        CGEvent::tap_is_enabled(&self.port)
     }
 }
 
@@ -108,6 +138,37 @@ unsafe extern "C-unwind" fn heard(
     let event_ref = unsafe { event.as_ref() };
     if CGEvent::integer_value_field(Some(event_ref), CGEventField::EventSourceUserData) != MARK {
         LOCAL.store(now().max(1), Ordering::Relaxed);
+        let field = |key| CGEvent::integer_value_field(Some(event_ref), key);
+        let pid = TARGET.load(Ordering::Acquire);
+        if pid != 0 && field(CGEventField::EventSourceUnixProcessID) == 0 {
+            let recipient = field(CGEventField::EventTargetUnixProcessID);
+            let direct = recipient <= 0 || recipient == i64::from(pid);
+            match kind {
+                CGEventType::KeyDown if field(CGEventField::KeyboardEventAutorepeat) == 0 => {
+                    let escape = field(CGEventField::KeyboardEventKeycode) == 53;
+                    let at = if escape { now().max(1) } else { 0 };
+                    let previous = ESCAPE.swap(at, Ordering::Relaxed);
+                    if escape && previous != 0 && at.saturating_sub(previous) <= 500 {
+                        ESCAPE.store(0, Ordering::Relaxed);
+                        app::physical(Physical::Stop);
+                    } else if direct {
+                        app::physical(Physical::Key);
+                    }
+                }
+                CGEventType::ScrollWheel
+                    if field(CGEventField::ScrollWheelEventMomentumPhase) != 0 => {}
+                CGEventType::LeftMouseDown
+                | CGEventType::RightMouseDown
+                | CGEventType::OtherMouseDown
+                | CGEventType::ScrollWheel => {
+                    ESCAPE.store(0, Ordering::Relaxed);
+                    if direct {
+                        app::physical(Physical::Pointer(CGEvent::location(Some(event_ref))));
+                    }
+                }
+                _ => {}
+            }
+        }
     }
     event.as_ptr()
 }

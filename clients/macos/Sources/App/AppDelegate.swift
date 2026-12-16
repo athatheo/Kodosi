@@ -1,6 +1,7 @@
 import AppKit
 import KodosiBridge
 import KodosiDesign
+import KodosiKit
 import os
 @preconcurrency import UserNotifications
 
@@ -18,6 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 
     let storageBootstrap: RuntimeStorageBootstrap
     let dependencies: AppDependencies
+    private let desktopPointer = LocalDesktopPointer()
     private lazy var sharingQuestions = SharingQuestions(
         approvals: dependencies.approvals, defaults: storageBootstrap.defaults,
     ) { [dependencies] window in dependencies.question = AppWindow(window) }
@@ -45,9 +47,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     }
 
     func applicationDidFinishLaunching(_: Notification) {
+        guard prepareApp() else { return }
         UNUserNotificationCenter.current().delegate = self
         SystemPresenceSignals.observe(dependencies.presence)
         sharingQuestions.start()
+        desktopPointer.follow(dependencies)
         dependencies.watchAppearance()
         for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(keyWindowChanged), name: name, object: nil)
@@ -83,6 +87,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                 NSApp.hide(nil)
             }
         }
+    }
+
+    private func prepareApp() -> Bool {
+        var preferences: UnsafePointer<CChar>?
+        var role = kodosi_prepare({ _, _, _ in
+            Task { @MainActor in AppWindow.main.bringToFront() }
+        }, nil, &preferences)
+        if role == KODOSI_APP_SECONDARY {
+            role = Array("{}".utf8).withUnsafeBufferPointer {
+                kodosi_forward_activation($0.baseAddress, UInt($0.count))
+            }
+            if role == KODOSI_APP_FORWARDED { exit(EXIT_SUCCESS) }
+        }
+        guard role == KODOSI_APP_OWNER else {
+            dependencies.failRuntime(RuntimeStartFailure.last()?.message ?? String(localized: "Sessions could not start."))
+            return false
+        }
+        return true
     }
 
     private func warnWhenUpdatesCannotInstall() {
@@ -173,8 +195,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             }
         }
         terminating = true
+        desktopPointer.stop()
         Task { [weak self] in
             guard let self else { return }
+            if let session = dependencies.controlledSession {
+                await dependencies.canvas.desktop(session).endBeforeQuit()
+            }
             await dependencies.listener.end(within: .seconds(3))
             dependencies.shutdownProcess { [weak self] in
                 Task {
@@ -252,6 +278,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     }
 
     func applicationWillTerminate(_: Notification) {
+        kodosi_close_app()
         do {
             try (storageBootstrap.defaults as? EphemeralUserDefaults)?.cleanUp()
         } catch {

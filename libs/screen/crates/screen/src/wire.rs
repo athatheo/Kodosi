@@ -33,6 +33,10 @@ pub(crate) enum ToScreen {
     Input {
         input: Input,
     },
+    WindowInput {
+        generation: u64,
+        input: Input,
+    },
     Show {
         source: Source,
     },
@@ -78,6 +82,8 @@ pub(crate) struct State {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) away: Option<Away>,
     pub(crate) control: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) generation: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) copied: Option<String>,
 }

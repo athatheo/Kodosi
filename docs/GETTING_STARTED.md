@@ -363,6 +363,22 @@ you only want the transcript.
   on an X11 desktop without a tray, with a button that stops the sharing until someone at the
   computer turns it on again.
 
+### Use a native app
+
+Ask the agent in a private session to use an app. It finds the computer and window itself.
+To work on another computer, name it in your request. On another device, **Watch** shows the
+window. Click or type in it to pause the agent. **Resume** lets it see your changes and continue.
+**Stop control** leaves the app open.
+
+To direct Kodosi yourself on a supported Mac, bring the app forward, then choose
+**Menu** > **Takeover**. You don't need a running agent. Type “Where is Dark Mode?” in the bar.
+When the pointer shows you the switch, type “Turn it on”. Use the microphone or ⌘D to speak
+instead. A new instruction replaces a pending one. “Stop” leaves the bar open.
+
+In the session terminal, `kodosi desktop use "Editor"` selects a window and reads its controls.
+For multiple matches, use `kodosi desktop windows --find "Editor"`, then
+`kodosi desktop use @REF` with the matching reference. `kodosi skill desktop` lists the commands.
+
 ## 5. Ask Dosi
 
 Dosi is your agent for coordinating your other agents. Click Dosi's face at the bottom of the

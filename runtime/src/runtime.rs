@@ -592,13 +592,14 @@ struct Local {
 impl Local {
     fn stop(&self, comes_back: bool) -> impl Future<Output = ()> + use<> {
         let terminal = self.terminal.clone();
+        let canvas = terminal.canvas.end(!comes_back);
         let worktree = self.worktree.clone().filter(|_| !comes_back);
         let files = (!comes_back).then(|| self.files.1.clone());
         async move {
             if terminal.close().await.is_err() {
                 terminal.cancel();
             }
-            terminal.canvas.end(!comes_back).await;
+            canvas.await;
             if let Some(worktree) = worktree {
                 crate::worktree::remove_unchanged(worktree).await;
             }
@@ -1731,6 +1732,11 @@ pub async fn start(config: Config) -> Result<RuntimeHandle> {
     let (dosi, dosi_messages) = crate::dosi::Viewer::load(&config.data_root);
     let notes = crate::notes::Notebook::load(&config.data_root, cfg!(feature = "host"));
     #[cfg(feature = "host")]
+    let services =
+        crate::canvas::CanvasServices::new(&config.data_root, config.isolated, network.owner());
+    #[cfg(feature = "host")]
+    services.desktop.connect(&network);
+    #[cfg(feature = "host")]
     network.answer_calls(handle.command_client(Origin::Device).answering());
     #[cfg(feature = "host")]
     let links = crate::chat::Links::serve(&config.data_root).await;
@@ -1745,11 +1751,7 @@ pub async fn start(config: Config) -> Result<RuntimeHandle> {
         coming: pictures::Coming::new(&config.data_root),
         direct: HashMap::new(),
         #[cfg(feature = "host")]
-        services: crate::canvas::CanvasServices::new(
-            &config.data_root,
-            config.isolated,
-            network.owner(),
-        ),
+        services,
         #[cfg(feature = "host")]
         links,
         #[cfg(feature = "host")]
@@ -1893,6 +1895,19 @@ impl Runtime {
                         answers.remove(request);
                     }
                 }
+                if matches!(
+                    &event.event,
+                    crate::EventBody::CanvasResult {
+                        answer: crate::canvas::CanvasAnswer::DesktopTool { .. }
+                            | crate::canvas::CanvasAnswer::Desktop { .. },
+                        ..
+                    }
+                ) {
+                    if let Some(queue) = event.recipient.and_then(|id| self.direct.get(&id)) {
+                        drop(queue.try_send(event));
+                    }
+                    return;
+                }
                 self.send_event(event);
             }
             Err(error) => tracing::error!(%error, "invalid runtime event"),
@@ -1958,6 +1973,10 @@ impl Runtime {
                     | Command::NotesSend { .. }
             ) {
             Err(Error::Stale)
+        } else if origin != Origin::App && command.desktop_owner_only() {
+            Err(Error::Invalid(
+                "Use the Kodosi app to control a window.".to_owned(),
+            ))
         } else if origin != Origin::App && command.from_recorder() {
             Err(Error::Invalid(
                 "Only the recording app can write a meeting transcript.".to_owned(),
@@ -3823,6 +3842,7 @@ impl Runtime {
         }
         #[cfg(feature = "host")]
         {
+            self.services.desktop.revoke();
             self.finish_meeting(false);
             self.fail_meeting_requests(
                 false,
@@ -4204,6 +4224,7 @@ impl Runtime {
                     .entry
                     .shared_with
                     .retain(|user| remote.shared_with.contains(user));
+                local.tell_canvas_who_shares();
                 self.rename_here(remote.id, &remote.name);
             }
         }
@@ -4692,6 +4713,7 @@ impl Runtime {
                     local.terminal.chat.forget_app_plan();
                     local.entry.program_account = None;
                     local.account_folder = None;
+                    local.terminal.canvas.desktop.copilot(&self.launcher, None);
                     local.entry.program_outside = false;
                     local.entry.program_note = None;
                     local.entry.program_settings = None;
@@ -4901,6 +4923,7 @@ impl Runtime {
                     entry.shows_screen = owner && metadata.screen_available;
                     entry.canvas = metadata.canvas.map(|canvas| crate::canvas::Canvas {
                         screen: canvas.screen.filter(|_| owner),
+                        desktop_revision: canvas.desktop_revision.filter(|_| owner),
                         ..*canvas
                     });
                     entry.face = metadata.face;

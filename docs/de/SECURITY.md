@@ -130,6 +130,25 @@ Passwortmanager als privat markiert, bleibt auf dem Computer. Solange die Person
 Maus oder Tastatur benutzt, warten die Eingaben der Zuschauer einen Moment, und ein gesperrter
 Bildschirm bleibt gesperrt: Zuschauer sehen, dass er gesperrt ist, aber nicht, was er zeigt.
 
+### App-Fenster
+
+In einer privaten Session kann das laufende Programm Fenster auflisten und jeweils eines
+bedienen, ohne bei jedem Fenster nachzufragen. Ein anderer Computer muss zu deinem Konto
+gehören und die Freigabe erlauben. Geräteverbindungen sind verschlüsselt. Beim Zusehen allein
+werden keine Eingaben gesendet. Klicks und Tastatureingaben im Fenster pausieren den Agenten
+und werden übertragen. Die Zwischenablage wird nicht geteilt. Die Steuerung endet beim Sperren,
+Teilen der Session oder Neustart, nach fünf Minuten Inaktivität oder spätestens nach einer Stunde.
+Bereits gelesene Inhalte können im Verlauf beim Anbieter bleiben.
+
+Arbeitet der Agent auf einem anderen Computer, endet die Fernsteuerung, sobald jemand dort
+direkt im Fenster klickt oder tippt. Wer zusieht, kann sie nicht für diese Person fortsetzen.
+
+Bei der **Live-Steuerung** ist das Mikrofon anfangs aus. Spracherkennung und der Abgleich
+genauer Namen von Bedienelementen erfolgen auf dem Gerät. Auf unterstützten Macs kann Apple
+Intelligence andere Formulierungen deuten. Wählst du Copilot Decisions, erhält Copilot nicht
+zugeordnete Formulierungen und die Namen möglicher Bedienelemente, aber weder Ton noch Bilder.
+Die Anfragen zählen zu deinem Kontingent.
+
 ### Mitschriften von Besprechungen
 
 Ein Agent kann mit `kodosi meeting start` in seiner eigenen Session eine Aufnahme starten. Mit

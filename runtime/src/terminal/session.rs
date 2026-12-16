@@ -140,6 +140,7 @@ pub(crate) struct Foreground {
 #[derive(Clone)]
 pub(crate) struct TerminalSession {
     pub incarnation_id: Uuid,
+    pub(crate) process: Option<kodosi_os::process::Identity>,
     pub canvas: CanvasHandle,
     pub chat: ChatHandle,
     commands: mpsc::Sender<Request>,
@@ -214,6 +215,7 @@ impl TerminalSession {
         let screen_available = canvas.screen_availability();
         let session = Self {
             incarnation_id,
+            process: kodosi_os::process::Identity::of(pty.child_pid()),
             canvas: canvas.clone(),
             chat: chat.clone(),
             commands,
@@ -2078,8 +2080,13 @@ impl LocalActor {
             HostRequest::Connected {
                 connection_id,
                 user_id,
+                device_id,
+                lifetime,
             } => {
-                if self.viewers.connect(connection_id, user_id) {
+                if self
+                    .viewers
+                    .connect(connection_id, user_id, device_id, lifetime)
+                {
                     self.publish_presence();
                 }
             }

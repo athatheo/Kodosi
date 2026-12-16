@@ -51,17 +51,30 @@ pub async fn serve_activations(
                 local_error(error)
             }
         })?;
+    let mut desktop = kodosi_os::ipc::Listener::bind(&role_endpoint(&claim.root, "desktop")?)
+        .await
+        .map_err(local_error)?;
     let cancel = CancellationToken::new();
     let stop = cancel.clone();
     let deliver = std::sync::Arc::new(deliver);
     let task = tokio::spawn(async move {
         let slots = std::sync::Arc::new(Semaphore::new(MAX_PENDING_ACTIVATIONS));
+        let worker = std::sync::Arc::new(Semaphore::new(1));
+        let mut worker_failure = crate::diagnostics::Repeats::new();
         let mut requests = JoinSet::new();
         let mut failure = crate::diagnostics::Repeats::new();
         loop {
             tokio::select! {
                 biased;
                 () = stop.cancelled() => break,
+                pipe = next_client(&mut desktop, &mut worker_failure, "desktop") => {
+                    let Ok(permit) = std::sync::Arc::clone(&worker).try_acquire_owned() else { continue };
+                    let root = claim.root.clone();
+                    requests.spawn(async move {
+                        let _permit = permit;
+                        drop(super::desktop::serve(&root, pipe).await);
+                    });
+                }
                 stream = next_client(&mut listener, &mut failure, "app") => {
                     let Ok(permit) = std::sync::Arc::clone(&slots).try_acquire_owned() else {
                         continue;

@@ -65,6 +65,7 @@ public final class CanvasStore {
     @ObservationIgnored private var reading: [Stored: Task<(UInt64, Data), any Error>] = [:]
     @ObservationIgnored private var feeds: [String: BrowserFeed] = [:]
     @ObservationIgnored private var screens: [String: ScreenFeed] = [:]
+    @ObservationIgnored private var desktops: [String: DesktopControl] = [:]
     @ObservationIgnored private var seen: [String: FeedState] = [:]
     @ObservationIgnored private var chats: [String: SessionChat] = [:]
     @ObservationIgnored private let documents = NSHashTable<DocumentLink>.weakObjects()
@@ -76,6 +77,9 @@ public final class CanvasStore {
             }
             for screen in screens.values {
                 screen.sendSize()
+            }
+            for desktop in desktops.values where desktop.watching {
+                desktop.feed.sendSize()
             }
         }
     }
@@ -132,14 +136,17 @@ public final class CanvasStore {
         for screen in screens.values {
             screen.still = nil
         }
+        for desktop in desktops.values {
+            desktop.feed.still = nil
+        }
     }
 
     func browser(of session: String) -> DocumentLink {
         video(CanvasShown.browserKey, of: session)
     }
 
-    func screen(of session: String) -> DocumentLink {
-        video(CanvasShown.screenKey, of: session)
+    func screen(of session: String, window: Bool = false) -> DocumentLink {
+        video(window ? "desktop-window" : CanvasShown.screenKey, of: session)
     }
 
     private func video(_ key: String, of session: String) -> DocumentLink {
@@ -186,6 +193,17 @@ public final class CanvasStore {
     public func observe(_ sessions: [RuntimeSession]) {
         seen = Dictionary(sessions.lazy.map { ($0.id, FeedState($0)) }) { _, last in last }
         let ids = Set(seen.keys)
+        for id in desktops.keys where !ids.contains(id) {
+            desktops.removeValue(forKey: id)?.retire()
+        }
+        for session in sessions {
+            guard let control = desktops[session.id] else { continue }
+            if !session.isOwner || !session.isConnected || session.incarnationId != control.incarnation {
+                desktops.removeValue(forKey: session.id)?.retire()
+            } else {
+                control.observe(session)
+            }
+        }
         for session in sessions where firstSeen[session.id] == nil {
             firstSeen[session.id] = session.canvas?.newest?.changed ?? 0
         }
@@ -270,7 +288,7 @@ public final class CanvasStore {
     }
 
     public func current(_ session: RuntimeSession) -> CanvasShown? {
-        guard let canvas = session.canvas else { return nil }
+        guard let canvas = session.canvas, !watchingWindow(session) else { return nil }
         let open = sections(session)
         if let pick = picks[session.id].flatMap(canvas.shown), open.contains(pick.section) {
             return pick
@@ -286,7 +304,11 @@ public final class CanvasStore {
     }
 
     public func showsSomething(_ session: RuntimeSession) -> Bool {
-        !sections(session).isEmpty
+        watchingWindow(session) || !sections(session).isEmpty
+    }
+
+    public func watchingWindow(_ session: RuntimeSession) -> Bool {
+        session.hasDesktopRun && desktop(session).watching
     }
 
     public func closedSections(_ session: RuntimeSession) -> [CanvasSection] {
@@ -340,7 +362,7 @@ public final class CanvasStore {
     }
 
     public func news(_ session: RuntimeSession) -> [CanvasNews] {
-        guard let canvas = session.canvas else { return [] }
+        guard let canvas = session.canvas, !watchingWindow(session) else { return [] }
         var news: [(at: UInt64, news: CanvasNews)] = []
         if let open = canvas.open, open.at > opened[session.id] ?? started {
             opened[session.id] = open.at
@@ -366,6 +388,7 @@ public final class CanvasStore {
     }
 
     public func closeCanvas(_ session: String) {
+        desktops[session]?.hide()
         shut.insert(session)
     }
 
@@ -402,7 +425,19 @@ public final class CanvasStore {
         return feed
     }
 
+    public func desktop(_ session: RuntimeSession) -> DesktopControl {
+        if let desktop = desktops[session.id], desktop.incarnation == session.incarnationId {
+            return desktop
+        }
+        desktops[session.id]?.retire()
+        let desktop = DesktopControl(session: session, store: self, commands: commands)
+        desktops[session.id] = desktop
+        desktop.observe(session)
+        return desktop
+    }
+
     public func pick(_ key: String?, in session: String) {
+        desktops[session]?.hide()
         picks[session] = key
         if let key, key != CanvasShown.browserKey, key != CanvasShown.screenKey {
             lastFiles[session] = key
@@ -416,6 +451,7 @@ public final class CanvasStore {
     }
 
     private func place(_ section: CanvasSection, in session: RuntimeSession) {
+        desktops[session.id]?.hide()
         settle(session)
         shut.remove(session.id)
         closed[session.id]?[section] = nil
@@ -538,6 +574,7 @@ public final class CanvasStore {
     }
 
     private func open(_ section: CanvasSection, of session: RuntimeSession, by asking: () async throws -> Void) async throws {
+        desktops[session.id]?.hide()
         shut.remove(session.id)
         closed[session.id]?[section] = nil
         opening[session.id] = section

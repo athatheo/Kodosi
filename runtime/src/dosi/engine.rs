@@ -195,6 +195,20 @@ pub(crate) struct Engine {
 }
 
 impl Engine {
+    pub(crate) fn desktop_decisions(&self) -> Option<agents::decisions::Account> {
+        (self.saved.on && self.agent() == Some(Agent::Copilot)).then(|| {
+            agents::decisions::Account::Dosi(self.saved.setup.pick(Agent::Copilot).account)
+        })
+    }
+
+    pub(crate) fn desktop_process(&self) -> Option<kodosi_os::process::Identity> {
+        self.process
+            .as_ref()
+            .filter(|_| self.phase == Phase::Working)?
+            .child
+            .identity
+    }
+
     pub(crate) fn load(
         data_root: &Path,
         home: &Path,

@@ -87,6 +87,9 @@ on all of their devices, and nobody else ever does.
   When a page needs a sign-in, ask the user to sign in on the canvas.
 - `kodosi doc` reads and edits Word, Excel, PowerPoint, PDF, and text files live with the user.
 - `kodosi show screen` puts this computer's screen there for the user's other devices.
+- For native apps, read `skills/kodosi-desktop/SKILL.md`. Run `kodosi desktop` here, not through
+  another terminal. Choose the computer and window yourself. On `paused`, run
+  `kodosi --json desktop wait-resume` once and check the fresh controls before continuing.
 - A file that the user drops on your canvas lands in your directory.
 - Read `skills/kodosi-canvas/SKILL.md` and `skills/kodosi-documents/SKILL.md` in your folder for
   canvas, browser, and live document commands (they speak of a session's canvas; for you it is your

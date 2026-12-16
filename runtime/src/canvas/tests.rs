@@ -114,14 +114,16 @@ async fn the_browser_of_a_session_that_becomes_shared_says_it_keeps_its_own_sign
         .await
         .unwrap();
 
-    canvas.set_shared(true);
-    tokio::time::timeout(
-        std::time::Duration::from_secs(5),
-        state.wait_for(|canvas| own(canvas) == Some(true)),
-    )
-    .await
-    .expect("the browser says that it keeps its own sign-ins")
-    .unwrap();
+    for shared in [true, false] {
+        canvas.set_shared(shared);
+        tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            state.wait_for(|canvas| own(canvas) == Some(shared)),
+        )
+        .await
+        .expect("the browser's sign-in profile follows the session")
+        .unwrap();
+    }
 }
 
 #[tokio::test]

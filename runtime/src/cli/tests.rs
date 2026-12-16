@@ -1,5 +1,28 @@
 use super::*;
 
+#[tokio::test]
+async fn desktop_capture_requires_explicit_json_in_either_position() {
+    for command in [
+        "kodosi --json desktop inspect --image",
+        "kodosi desktop inspect --image --json",
+    ] {
+        let args = Arguments::try_parse_from(command.split_whitespace()).unwrap();
+        assert!(args.json);
+        assert!(matches!(
+            args.command,
+            Action::Desktop(desktop::Action::Inspect { image: true, .. })
+        ));
+    }
+    let plain = Arguments::try_parse_from(["kodosi", "desktop", "inspect", "--image"]).unwrap();
+    assert!(matches!(dispatch(plain).await, Err(Error::Invalid(_))));
+    assert!(
+        Arguments::try_parse_from(
+            "kodosi --json desktop inspect --image --find Save".split_whitespace()
+        )
+        .is_err()
+    );
+}
+
 #[test]
 fn dosi_can_inspect_devices_but_cannot_approve_one_or_change_identity() {
     let permitted = |command: &str| {
@@ -80,6 +103,7 @@ fn cli_and_provider_plugins_deliver_the_same_skill_bodies() {
     for (command, name) in [
         ("kodosi skill", "kodosi"),
         ("kodosi skill canvas", "kodosi-canvas"),
+        ("kodosi skill desktop", "kodosi-desktop"),
         ("kodosi skill documents", "kodosi-documents"),
         ("kodosi skill meeting", "kodosi-call-notes"),
         ("kodosi skill drawing", "kodosi-drawing"),

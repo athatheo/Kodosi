@@ -25,6 +25,8 @@ class SessionCatalogModel;
 class CanvasModel final : public QObject {
     Q_OBJECT
     Q_PROPERTY(int revision READ revision NOTIFY changed FINAL)
+    Q_PROPERTY(QString controlledSession READ controlledSession NOTIFY desktopChanged FINAL)
+    Q_PROPERTY(QVariantMap desktopWindows READ desktopWindows NOTIFY desktopChanged FINAL)
     Q_PROPERTY(bool browserKnown READ browserKnown NOTIFY browserChanged FINAL)
     Q_PROPERTY(QStringList browserSources READ browserSources NOTIFY browserChanged FINAL)
     Q_PROPERTY(int browserSites READ browserSites NOTIFY browserChanged FINAL)
@@ -93,6 +95,9 @@ public:
     Q_INVOKABLE void showShelf(const QString& sessionId, bool shown);
     Q_INVOKABLE void openBrowser(const QString& sessionId);
     Q_INVOKABLE void openScreen(const QString& sessionId);
+    [[nodiscard]] QVariantMap desktopWindows() const;
+    Q_INVOKABLE void desktopIntent(const QString& sessionId, const QVariantMap& intent);
+    [[nodiscard]] QString controlledSession() const;
     Q_INVOKABLE [[nodiscard]] bool opens(const QString& sessionId) const;
     [[nodiscard]] bool hostsSession(const QString& sessionId) const;
     [[nodiscard]] bool takeChoice(const QString& sessionId, const QString& section);
@@ -136,6 +141,7 @@ public:
 
 signals:
     void changed();
+    void desktopChanged();
     void browserChanged();
     void screenSharingChanged();
     void videoChosen(const QString& sessionId, const QString& section);
@@ -181,7 +187,13 @@ private:
         QStringList keys;
         qsizetype waiting;
     };
-    enum class Asked { Read, Act, Wake, Remove, Attach, Give };
+    struct Desktop {
+        QString incarnation;
+        quint64 revision = 0;
+        quint64 reading = 0;
+        QVariantMap state;
+    };
+    enum class Asked { Read, Act, Wake, Remove, Attach, Give, Desktop, DesktopRead };
     struct Request {
         Asked asked;
         QString sessionId;
@@ -197,6 +209,7 @@ private:
     QHash<QString, QHash<QString, quint64>> m_marks;
     QHash<QString, quint64> m_firstSeen;
     QHash<QString, quint64> m_sequences;
+    QHash<QString, Desktop> m_desktops;
     QHash<QString, QString> m_picks;
     QHash<QString, QString> m_lastFiles;
     QHash<QString, QHash<QString, quint64>> m_closed;
@@ -241,6 +254,7 @@ private:
     [[nodiscard]] QVariantMap item(const QString& sessionId, const QString& key) const;
     [[nodiscard]] int publish(const QString& sessionId, const QString& key);
     void observe();
+    void readDesktop(const QString& id, Desktop& desktop);
     void display(const QString& sessionId, const QString& section);
     void choose(const QString& sessionId, const QString& section);
     void expect(const QString& sessionId, const QString& section);

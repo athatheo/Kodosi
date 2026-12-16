@@ -404,6 +404,23 @@ Kodosi. Se vuoi solo la trascrizione, disattiva **Scrivi le note alla fine** pri
   desktop X11 senza area di notifica, indica quali dispositivi stanno guardando, con un pulsante che
   interrompe la condivisione finché qualcuno davanti al computer non la riattiva.
 
+### Usare un’app nativa
+
+In una sessione privata, chiedi all’agente di usare un’app. Trova da solo il computer e la
+finestra. Per usare un altro computer, indicane il nome nella richiesta. Da un altro dispositivo,
+**Guarda** mostra la finestra. Fai clic o scrivi nella finestra per mettere in pausa l’agente.
+Con **Riprendi**, l’agente vede le modifiche e continua. **Termina controllo** lascia l’app aperta.
+
+Per guidare tu stesso Kodosi su un Mac compatibile, porta l’app in primo piano e scegli
+**Menu** > **Controllo in tempo reale**. Non serve un agente in esecuzione. Scrivi
+«Where is Dark Mode?» nella barra. Quando il puntatore indica l’interruttore, scrivi «Turn it on».
+Per parlare, usa il microfono o ⌘D. Una nuova istruzione sostituisce quella in attesa.
+«Stop» lascia aperta la barra.
+
+Nel terminale della sessione, `kodosi desktop use "Editor"` seleziona una finestra e ne legge
+i controlli. Se ci sono più risultati, usa `kodosi desktop windows --find "Editor"`, poi
+`kodosi desktop use @REF` con il riferimento giusto. `kodosi skill desktop` elenca i comandi.
+
 ## 5. Chiedi a Dosi
 
 Dosi è il tuo agente per coordinare tutti gli altri agenti. Fai clic sul volto di Dosi in fondo

@@ -27,6 +27,7 @@ class CanvasStore(private val commands: CommandSink, private val words: Words, p
     private val cache = LinkedHashMap<Cached, ByteArray>(16, 0.75f, true)
     private val links = mutableSetOf<DocumentLink>()
     private val chats = mutableMapOf<String, SessionChat>()
+    private val desktops = mutableMapOf<String, DesktopControl>()
     private val seenNotices = mutableMapOf<String, Long>()
     internal val pictures = ChatPictureCache()
     private val pictureRequests = Semaphore(PICTURE_REQUESTS)
@@ -43,6 +44,8 @@ class CanvasStore(private val commands: CommandSink, private val words: Words, p
         generation++
         chats.values.forEach(SessionChat::close)
         chats.clear()
+        desktops.values.forEach(DesktopControl::close)
+        desktops.clear()
         links.toList().forEach(DocumentLink::close)
         cache.clear()
         pictures.clear()
@@ -55,11 +58,18 @@ class CanvasStore(private val commands: CommandSink, private val words: Words, p
     fun observe(sessions: List<RuntimeSession>) {
         if (sessions == observed) return
         observed = sessions
-        val present = sessions.map { it.id }.toSet()
+        val byId = sessions.associateBy { it.id }
+        val present = byId.keys
         cache.keys.removeAll { it.session !in present }
         seenNotices.keys.retainAll(present)
         woken.retainAll(sessions.filter { it.canvas?.browser?.state == "asleep" }.map { it.id }.toSet())
         chats.entries.removeAll { (session, chat) -> (session !in present).also { gone -> if (gone) chat.close() } }
+        desktops.entries.removeAll { (id, control) ->
+            val session = byId[id]
+            val gone = session == null || !session.hasDesktopRun || session.incarnationId != control.incarnation
+            if (gone) control.close() else control.observe(session)
+            gone
+        }
         news.value = sessions.mapNotNull { session ->
             if (!session.isConnected && session.canvas == null) return@mapNotNull null
             val show = session.canvas?.latestNotice
@@ -82,6 +92,7 @@ class CanvasStore(private val commands: CommandSink, private val words: Words, p
     }
 
     fun renewPipes() {
+        desktops.values.forEach(DesktopControl::endTakeover)
         links.toList().forEach(DocumentLink::renewAfterLoss)
     }
 
@@ -91,9 +102,20 @@ class CanvasStore(private val commands: CommandSink, private val words: Words, p
         .also { links.add(it) }
 
     internal val unavailable get() = words.unavailable
+    internal val account get() = commands.accountUserId to commands.accountEpoch
 
     fun chat(session: String): SessionChat =
         chats.getOrPut(session) { SessionChat(this, session, scope) { unreadableChatFrame(it) } }
+
+    internal fun desktop(session: RuntimeSession): DesktopControl {
+        val current = desktops[session.id]
+        if (current?.incarnation == session.incarnationId) return current
+        current?.close()
+        return DesktopControl(this, session, scope).also {
+            desktops[session.id] = it
+            it.observe(session)
+        }
+    }
 
     suspend fun ask(session: String, request: JsonObject): JsonObject =
         commands.request("canvas.request", fields("sessionId" to session, "request" to request)).value("answer")

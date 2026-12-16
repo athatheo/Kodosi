@@ -284,7 +284,7 @@ enum TalkInputFailure: Error {
 }
 
 @MainActor
-private final class TalkListener: TalkInput {
+final class TalkListener: TalkInput {
     private let recognizer: TalkRecognizer
     private let microphone: Microphone
     private let audio: TalkAudio
@@ -304,13 +304,24 @@ private final class TalkListener: TalkInput {
         loudness: @escaping @MainActor (Double) -> Void,
         ended: @escaping @MainActor (any Error?) -> Void,
     ) async throws -> TalkListener {
+        try await open(names: names, heard: heard, loudness: loudness, ended: ended, meter: nil)
+    }
+
+    static func open(
+        names: [String],
+        heard: @escaping @MainActor (TalkResult) -> Void,
+        loudness: @escaping @MainActor (Double) -> Void,
+        ended: @escaping @MainActor (any Error?) -> Void,
+        meter: (@Sendable (Double, TimeInterval) -> Void)?,
+    ) async throws -> TalkListener {
         guard await AVAudioApplication.requestRecordPermission() else { throw TalkInputFailure.microphoneDenied }
         try Task.checkCancellation()
-        let recognizer = try await TalkRecognizer.prepare(languages: Locale.preferredLanguages, names: names)
+        let recognizer = try await TalkRecognizer.prepare(languages: Locale.preferredLanguages, names: names, shortForm: meter != nil)
         let microphone = Microphone(
             format: recognizer.format,
             feed: { @Sendable buffer in recognizer.hear(buffer) },
             loudness: { @Sendable decibels in Task { @MainActor in loudness(decibels) } },
+            meter: meter,
         )
         let listener = TalkListener(recognizer: recognizer, microphone: microphone)
         let engine: AVAudioEngine
@@ -361,6 +372,7 @@ private final class TalkListener: TalkInput {
         observers.append(center.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self, !self.stopped else { return }
+                if microphone.meter != nil { return ended(nil) }
                 do {
                     try await microphone.restart()
                 } catch {
@@ -379,14 +391,18 @@ private final class Microphone: @unchecked Sendable {
     private let format: AVAudioFormat
     private let feed: @Sendable (AVAudioPCMBuffer) -> Void
     private let loudness: @Sendable (Double) -> Void
+    let meter: (@Sendable (Double, TimeInterval) -> Void)?
     private var tapped = false
     private var audioTaken = false
     private var closed = false
 
-    init(format: AVAudioFormat, feed: @escaping @Sendable (AVAudioPCMBuffer) -> Void, loudness: @escaping @Sendable (Double) -> Void) {
+    init(format: AVAudioFormat, feed: @escaping @Sendable (AVAudioPCMBuffer) -> Void, loudness: @escaping @Sendable (Double) -> Void,
+         meter: (@Sendable (Double, TimeInterval) -> Void)?)
+    {
         self.format = format
         self.feed = feed
         self.loudness = loudness
+        self.meter = meter
     }
 
     func prepareAudio(audio: TalkAudio) async throws {
@@ -459,7 +475,7 @@ private final class Microphone: @unchecked Sendable {
     private func startOnQueue() throws -> AVAudioEngine {
         let engine = engine ?? AVAudioEngine()
         self.engine = engine
-        try engine.inputNode.installTalkTap(words: format, feed: feed, loudness: loudness)
+        try engine.inputNode.installTalkTap(words: format, feed: feed, loudness: loudness, meter: meter)
         tapped = true
         engine.prepare()
         try engine.start()

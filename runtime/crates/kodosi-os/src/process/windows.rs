@@ -35,6 +35,85 @@ use windows_sys::Win32::{
     UI::WindowsAndMessaging::AllowSetForegroundWindow,
 };
 
+fn opened(pid: u32) -> Option<OwnedHandle> {
+    // SAFETY: transfer ownership of a successful OpenProcess to OwnedHandle.
+    let process = unsafe {
+        OpenProcess(
+            PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE,
+            0,
+            pid,
+        )
+    };
+    (!process.is_null()).then(|| unsafe { OwnedHandle::from_raw_handle(process) })
+}
+
+pub(super) fn started(pid: u32) -> Option<u64> {
+    use windows_sys::Win32::System::Threading::GetProcessTimes;
+    let process = opened(pid)?;
+    let (mut created, mut exited, mut kernel, mut user) = (
+        Default::default(),
+        Default::default(),
+        Default::default(),
+        Default::default(),
+    );
+    // SAFETY: all buffers are valid for their declared sizes; handles stay open during use.
+    unsafe {
+        if GetProcessTimes(
+            process.as_raw_handle(),
+            &mut created,
+            &mut exited,
+            &mut kernel,
+            &mut user,
+        ) == 0
+            || WaitForSingleObject(process.as_raw_handle(), 0) != WAIT_TIMEOUT
+        {
+            return None;
+        }
+    }
+    Some((u64::from(created.dwHighDateTime) << 32) | u64::from(created.dwLowDateTime))
+}
+
+pub(super) fn parents() -> Option<std::collections::HashMap<u32, u32>> {
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
+        TH32CS_SNAPPROCESS,
+    };
+    let mut parents = std::collections::HashMap::new();
+    // SAFETY: the snapshot owns its handle and row has the required struct size.
+    unsafe {
+        let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if snapshot == INVALID_HANDLE_VALUE {
+            return None;
+        }
+        let snapshot = OwnedHandle::from_raw_handle(snapshot);
+        let mut row = PROCESSENTRY32W {
+            dwSize: u32::try_from(size_of::<PROCESSENTRY32W>()).ok()?,
+            ..Default::default()
+        };
+        let mut found = Process32FirstW(snapshot.as_raw_handle(), &mut row);
+        while found != 0 {
+            parents.insert(row.th32ProcessID, row.th32ParentProcessID);
+            found = Process32NextW(snapshot.as_raw_handle(), &mut row);
+        }
+    }
+    Some(parents)
+}
+
+pub(super) fn executable(pid: u32) -> Option<PathBuf> {
+    use windows_sys::Win32::System::Threading::QueryFullProcessImageNameW;
+    let process = opened(pid)?;
+    let mut length = 32768;
+    let mut path = vec![0u16; 32768];
+    // SAFETY: length initially covers the writable buffer, and is updated on success.
+    if unsafe {
+        QueryFullProcessImageNameW(process.as_raw_handle(), 0, path.as_mut_ptr(), &mut length)
+    } == 0
+    {
+        return None;
+    }
+    Some(OsString::from_wide(&path[..usize::try_from(length).ok()?]).into())
+}
+
 fn executable_extensions() -> Vec<String> {
     std::env::var("PATHEXT")
         .ok()
@@ -162,18 +241,10 @@ pub(super) fn detach(command: &mut std::process::Command) {
 pub(super) const fn reset_signals() {}
 
 pub(super) fn is_running(pid: u32) -> bool {
-    let handle = unsafe {
-        OpenProcess(
-            PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE,
-            0,
-            pid,
-        )
-    };
-    if handle.is_null() {
+    let Some(handle) = opened(pid) else {
         return std::io::Error::last_os_error().raw_os_error()
             != Some(ERROR_INVALID_PARAMETER.cast_signed());
-    }
-    let handle = unsafe { OwnedHandle::from_raw_handle(handle) };
+    };
     unsafe { WaitForSingleObject(handle.as_raw_handle(), 0) == WAIT_TIMEOUT }
 }
 

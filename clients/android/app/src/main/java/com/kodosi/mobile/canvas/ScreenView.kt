@@ -7,6 +7,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +33,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -61,8 +67,18 @@ import com.kodosi.mobile.ui.well
 import kotlin.math.roundToInt
 
 @Composable
-fun ScreenView(model: AppModel, session: String, computer: String, shared: Boolean, offline: Boolean) {
-    val feed = remember(session) { model.video.screen(session) }
+fun ScreenView(
+    model: AppModel,
+    session: String,
+    computer: String,
+    shared: Boolean,
+    offline: Boolean,
+    desktop: DesktopState? = null
+) {
+    val run = desktop?.run
+    val feed = remember(session, run) {
+        if (run == null) model.video.screen(session) else model.video.window(session, run)
+    }
     val picture by feed.picture.collectAsStateWithLifecycle()
     val live by feed.live.collectAsStateWithLifecycle()
     val pictureSize by feed.pictureSize.collectAsStateWithLifecycle()
@@ -85,7 +101,22 @@ fun ScreenView(model: AppModel, session: String, computer: String, shared: Boole
         feed.show(true)
         onPauseOrDispose { feed.show(false) }
     }
-    CopiesToClipboard(feed)
+    if (desktop == null) CopiesToClipboard(feed)
+    val generation by feed.generation.collectAsStateWithLifecycle()
+    val marker by feed.windowMark.collectAsStateWithLifecycle()
+    val following by feed.followsAgent.collectAsStateWithLifecycle()
+    val density = LocalDensity.current.density
+    val writer = desktop?.inputGeneration
+    if (desktop != null) {
+        LaunchedEffect(feed, marker, following, placing, area, density) {
+            val mark = marker ?: return@LaunchedEffect
+            feed.followMark(mark, area.width.toFloat(), area.height.toFloat(), density)
+        }
+        DisposableEffect(feed, writer) {
+            feed.authorization = writer
+            onDispose { feed.authorization = null }
+        }
+    }
     val shows = screenShows(
         shared,
         offline,
@@ -95,8 +126,9 @@ fun ScreenView(model: AppModel, session: String, computer: String, shared: Boole
         live = live && picture,
         kept = picture
     )
-    val controls = access?.input != false
-    val placement = remember(zoom, placing, area, region, control) {
+    val controls =
+        access?.input != false && (desktop == null || (writer != null && (generation == null || writer == generation)))
+    val placement = remember(feed, zoom, placing, area, region, control) {
         feed.placement(area.width.toFloat(), area.height.toFloat())
     }
     Column(Modifier.fillMaxSize()) {
@@ -105,7 +137,18 @@ fun ScreenView(model: AppModel, session: String, computer: String, shared: Boole
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            ScreenSources(feed, Modifier.weight(1f, fill = false))
+            if (desktop == null) ScreenSources(feed, Modifier.weight(1f, fill = false))
+            if (desktop?.phase == "agent") {
+                Text(
+                    stringResource(R.string.control_follow),
+                    Modifier.clip(CircleShape).well(KodosiTheme.colors, CircleShape)
+                        .toggleable(following, enabled = live, role = Role.Switch) {
+                            if (it) feed.followsAgent.value = true else feed.showWhole()
+                        }.padding(horizontal = 10.dp, vertical = 12.dp),
+                    color = if (following) KodosiTheme.colors.accent else KodosiTheme.colors.inkMuted,
+                    maxLines = 1
+                )
+            }
             if (zoom.scale > 1f) ActionIcon(AppSymbol.SHRINK, R.string.screen_whole, feed::showWhole)
             Box(Modifier.weight(1f))
             if (controls) {
@@ -121,7 +164,7 @@ fun ScreenView(model: AppModel, session: String, computer: String, shared: Boole
             }
             KeyboardButton(view, enabled = shows == ScreenShows.LIVE && controls)
         }
-        if (!controls && (shows == ScreenShows.LIVE || shows == ScreenShows.RESTING)) {
+        if (desktop == null && !controls && (shows == ScreenShows.LIVE || shows == ScreenShows.RESTING)) {
             Text(
                 stringResource(R.string.screen_uncontrolled, computer),
                 Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 6.dp),
@@ -135,7 +178,7 @@ fun ScreenView(model: AppModel, session: String, computer: String, shared: Boole
                 AndroidView(
                     factory = { ScreenSurface(it, feed).also { created -> view = created } },
                     update = {
-                        it.interactive = shows == ScreenShows.LIVE
+                        it.interactive = shows == ScreenShows.LIVE && (desktop == null || controls)
                         it.place(placement, region, pictureSize)
                         it.rest(shows == ScreenShows.RESTING)
                         it.trackpad = trackpad && controls
@@ -143,7 +186,22 @@ fun ScreenView(model: AppModel, session: String, computer: String, shared: Boole
                     modifier = Modifier.fillMaxSize()
                 )
             }
-            if (placement != null && (shows == ScreenShows.LIVE || shows == ScreenShows.RESTING)) {
+            if (desktop != null && !controls) {
+                Box(
+                    Modifier.fillMaxSize().pointerInput(feed) {
+                        detectTransformGestures { center, pan, scale, _ ->
+                            feed.move(center, center + pan, scale, size.width.toFloat(), size.height.toFloat())
+                        }
+                    }
+                )
+            }
+            val directed = desktop?.phase == "live"
+            val point = marker?.takeIf { desktop?.phase == "agent" || directed }
+            if (placement != null && point != null && shows == ScreenShows.LIVE) {
+                model.canvasSession(session)?.let { WindowPointer(it, point, placement, area, directed) }
+            } else if (((desktop == null && controls) || desktop?.phase == "human") && placement != null &&
+                (shows == ScreenShows.LIVE || shows == ScreenShows.RESTING)
+            ) {
                 ScreenPointer(feed, placement, area)
             }
             KodosiTheme(dark = true) {
@@ -269,9 +327,16 @@ private fun ScreenSources(feed: ScreenFeed, modifier: Modifier) {
 @Composable
 private fun ScreenPointer(feed: ScreenFeed, placement: Placement, area: IntSize) {
     val pointer by feed.pointer.collectAsStateWithLifecycle()
+    val aiming by feed.aiming.collectAsStateWithLifecycle()
+    if (feed.run != null) {
+        val position = aiming ?: pointer?.let { Offset(it.x, it.y) } ?: return
+        val spot = placement.viewPoint(position, area.width.toFloat(), area.height.toFloat())
+        val clicks by feed.windowClicks.collectAsStateWithLifecycle()
+        CanvasPointer(Rect(spot, Size.Zero), area, clicks = clicks)
+        return
+    }
     val shapes by feed.shapes.collectAsStateWithLifecycle()
     val density = LocalDensity.current
-    val aiming by feed.aiming.collectAsStateWithLifecycle()
     val at = pointer ?: return
     val shape = shapes[at.shape] ?: return
     val scale = maxOf(placement.fit(area.width.toFloat(), area.height.toFloat()), SMALLEST_POINTER * density.density)

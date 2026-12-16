@@ -65,6 +65,7 @@ import androidx.window.core.layout.WindowSizeClass
 import com.kodosi.mobile.AppModel
 import com.kodosi.mobile.R
 import com.kodosi.mobile.canvas.CanvasNotice
+import com.kodosi.mobile.canvas.WindowControls
 import com.kodosi.mobile.chat.CanvasResult
 import com.kodosi.mobile.chat.ChatFile
 import com.kodosi.mobile.chat.ChatFind
@@ -281,7 +282,9 @@ fun DosiScreen(
     Column(Modifier.fillMaxSize().imePadding()) {
         if (!compactIme()) {
             PageHeader(stringResource(R.string.dosi), back, actions = {
-                if (shown?.canvas != null) ActionIcon(AppSymbol.CANVAS, R.string.canvas, { canvas(shown, null) })
+                if (shown != null && !shown.canvas?.partChanges().isNullOrEmpty()) {
+                    ActionIcon(AppSymbol.CANVAS, R.string.canvas, { canvas(shown, null) })
+                }
                 ActionIcon(AppSymbol.COMPOSE, R.string.new_chat, { renewing = true }, enabled = state.connected)
                 if (rows.isNotEmpty()) {
                     Box {
@@ -493,6 +496,7 @@ fun DosiScreen(
         if (!finding && !compactIme()) {
             LatestKey(following, scroll, end, Modifier.align(Alignment.CenterHorizontally))
         }
+        if (shown != null) WindowControls(model, shown, microphoneBusy = talking)
         val reachable = computer != null && account.online && computer.device in account.onlineHosts &&
             (attachments.attached.isEmpty() || shown?.isConnected == true)
         Unfolding(computer != null && (computers.size > 1 || !reachable)) {

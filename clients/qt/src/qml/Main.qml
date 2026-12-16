@@ -155,6 +155,11 @@ ApplicationWindow {
         function onNotesRequested() {
             notes.open();
         }
+        function onStopControlRequested() {
+            const session = Models.Canvas.controlledSession;
+            if (session)
+                Models.Canvas.desktopIntent(session, { "do": "stop", run: Models.Canvas.desktopWindows[session].run });
+        }
         function onQuitRequested() {
             window.quitDialog().request(false);
         }
@@ -165,6 +170,11 @@ ApplicationWindow {
         target: Models.Tray
         property: "notesOffered"
         value: notes.offered
+    }
+    Binding {
+        target: Models.Tray
+        property: "controlling"
+        value: Models.Canvas.controlledSession !== ""
     }
     Connections {
         function onRestartOffered() {

@@ -197,6 +197,10 @@ pub struct KodosiPty {
 }
 
 impl KodosiPty {
+    pub const fn child_pid(&self) -> u32 {
+        self.child_pid
+    }
+
     pub fn spawn_program(
         program: &Path,
         arguments: &[String],

@@ -1764,6 +1764,62 @@ async fn running_here(runtime: &mut Runtime) -> Uuid {
 
 #[cfg(all(unix, feature = "host"))]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn browser_scope_follows_the_last_share_even_when_the_project_update_arrives_first() {
+    let (mut runtime, _root) = registry_fixture();
+    sign_in(&mut runtime, false);
+    let id = running_here(&mut runtime).await;
+    let terminal = runtime.local[&id].terminal.clone();
+    let incarnation = terminal.incarnation_id;
+    let shared = terminal.canvas.desktop.sharing();
+    let project = |project: Option<Uuid>, sequence| {
+        json!({
+            "sessionId":id, "incarnationId":incarnation, "projectId":project,
+            "sharedWith":[], "projectSequence":sequence
+        })
+    };
+    runtime.sharing_changed(&project(Some(Uuid::now_v7()), 1));
+    runtime.administering.insert(id);
+    runtime.sharing_changed(&project(None, 2));
+    assert!(*shared.borrow(), "detaching has not succeeded yet");
+
+    let scope = runtime.scope.clone();
+    let mut finish = |command: Command| {
+        runtime.network_completed(
+            &scope,
+            &command,
+            true,
+            scope.network_generation,
+            Ok(BackendReply {
+                generation: scope.network_generation,
+                user_id: scope.user.clone(),
+                events: vec![],
+                answered_later: false,
+            }),
+        );
+    };
+    finish(Command::AttachSession {
+        request_id: Uuid::now_v7().to_string(),
+        session_id: id.to_string(),
+        expected_runtime_incarnation_id: incarnation.to_string(),
+        project_id: None,
+    });
+    assert!(!*shared.borrow(), "the session left the project");
+    for users in [vec!["friend".to_owned()], vec![]] {
+        let expected = !users.is_empty();
+        finish(Command::ShareSession {
+            request_id: Uuid::now_v7().to_string(),
+            session_id: id.to_string(),
+            expected_runtime_incarnation_id: incarnation.to_string(),
+            user_ids: users,
+            expected_user_ids: None,
+        });
+        assert_eq!(*shared.borrow(), expected);
+    }
+    terminal.close().await.unwrap();
+}
+
+#[cfg(all(unix, feature = "host"))]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_share_of_a_terminal_here_asks_only_once_it_can_run() {
     let (mut runtime, _root) = registry_fixture();
     sign_in(&mut runtime, false);

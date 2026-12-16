@@ -24,7 +24,7 @@ pub(super) enum CanvasAction {
     },
 }
 
-fn canvas_here(context: &Context) -> Result<(Uuid, &Value)> {
+pub(super) fn canvas_here(context: &Context) -> Result<(Uuid, &Value)> {
     let session = super::this_session()
         .and_then(|id| Uuid::parse_str(&id).ok())
         .and_then(|id| Some((id, &context.session(id).ok()?["canvas"])));

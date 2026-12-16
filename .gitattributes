@@ -1,5 +1,7 @@
 * text=auto eol=lf
 third_party/conpty/LICENSE -text
+# Blank context lines in the pinned unified diff contain a single space.
+third_party/CuaDriver.dispatch.patch whitespace=-blank-at-eol
 third_party/ghostty/Vendor/** -whitespace linguist-vendored
 third_party/ghostty/ThirdPartyNotices/** -whitespace linguist-vendored
 clients/qt/packaging/licenses/** -whitespace linguist-vendored

@@ -394,6 +394,13 @@ impl Runtime {
         #[cfg(feature = "host")]
         {
             if publish_live {
+                if let Some(canvas) = self.dosi_canvas.as_ref() {
+                    canvas
+                        .place
+                        .canvas
+                        .desktop
+                        .copilot(&self.launcher, self.dosi.desktop_decisions());
+                }
                 let version = self.dosi.live_version();
                 self.dosi_live
                     .send_if_modified(|told| std::mem::replace(told, version) != version);

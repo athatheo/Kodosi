@@ -116,6 +116,23 @@ it gives the computer that device's text. Text that a password manager marks as 
 the computer. While the person at the computer uses its mouse or keyboard, viewers' input waits a
 moment, and a locked screen stays locked: viewers see that it is locked, not what it shows.
 
+### Native windows
+
+In a private session, the running program can list windows and operate one at a time without
+a prompt for each window. Another computer must belong to your account and allow sharing.
+Device connections are encrypted. Watching alone sends no input. Clicking or typing in the
+window pauses the agent and sends that input. The clipboard isn't shared.
+Control ends on lock, sharing the session, restart, five idle minutes or one hour in total.
+Stopping cannot erase what a program has read. Tool results may remain in provider history.
+
+If the agent is using another computer, clicking or typing in the window at that computer
+ends remote control. A viewer cannot resume it on behalf of the person there.
+
+**Takeover** starts with the microphone off. Speech recognition and exact control matches
+stay on the device. Apple Intelligence can interpret other phrases on a supported Mac.
+If you choose Copilot Decisions, unmatched phrases and candidate control names go to Copilot
+and count against your account's allowance. It receives neither audio nor pictures.
+
 ### Meeting transcripts
 
 An agent can start recording in its own session with `kodosi meeting start`. The

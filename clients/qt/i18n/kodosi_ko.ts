@@ -935,6 +935,10 @@
         <translation>화면 전체 보기</translation>
     </message>
     <message>
+        <source>Follow agent</source>
+        <translation>에이전트 따라가기</translation>
+    </message>
+    <message>
         <source>%1 does not allow control. Allow it in Kodosi&apos;s settings there.</source>
         <translation>%1에서 제어를 허용하지 않았어요. 그곳의 Kodosi 설정에서 허용하세요.</translation>
     </message>
@@ -5359,6 +5363,89 @@
     </message>
 </context>
 <context>
+    <name>WindowControl</name>
+    <message>
+        <source>You</source>
+        <translation>나</translation>
+    </message>
+    <message>
+        <source>Another device</source>
+        <translation>다른 기기</translation>
+    </message>
+    <message>
+        <source>Paused</source>
+        <translation>일시 정지됨</translation>
+    </message>
+    <message>
+        <source>%1 · Verified</source>
+        <translation>%1 · 확인됨</translation>
+    </message>
+    <message>
+        <source>Watch</source>
+        <translation>보기</translation>
+    </message>
+    <message>
+        <source>Resume</source>
+        <translation>계속</translation>
+    </message>
+    <message>
+        <source>Stop control</source>
+        <translation>제어 중지</translation>
+    </message>
+    <message>
+        <source>Bring the window to the front and close any open menus.</source>
+        <translation>창을 앞으로 가져오고 열린 메뉴를 닫으세요.</translation>
+    </message>
+    <message>
+        <source>%1 · Already set</source>
+        <translation>%1 · 이미 설정됨</translation>
+    </message>
+    <message>
+        <source>%1 · Window read</source>
+        <translation>%1 · 창 읽기 완료</translation>
+    </message>
+    <message>
+        <source>%1 · Input sent</source>
+        <translation>%1 · 입력 보냄</translation>
+    </message>
+    <message>
+        <source>%1 · Not confirmed</source>
+        <translation>%1 · 확인되지 않음</translation>
+    </message>
+    <message>
+        <source>%1 · Reading</source>
+        <translation>%1 · 읽는 중</translation>
+    </message>
+    <message>
+        <source>%1 · Checking…</source>
+        <translation>%1 · 확인 중…</translation>
+    </message>
+    <message>
+        <source>%1 · Typing</source>
+        <translation>%1 · 입력 중</translation>
+    </message>
+    <message>
+        <source>%1 · Pointing</source>
+        <translation>%1 · 가리키는 중</translation>
+    </message>
+    <message>
+        <source>%1 · Clicking</source>
+        <translation>%1 · 클릭 중</translation>
+    </message>
+    <message>
+        <source>%1 · Dragging</source>
+        <translation>%1 · 드래그 중</translation>
+    </message>
+    <message>
+        <source>%1 · Scrolling</source>
+        <translation>%1 · 스크롤 중</translation>
+    </message>
+    <message>
+        <source>%1 · Working</source>
+        <translation>%1 · 작업 중</translation>
+    </message>
+</context>
+<context>
     <name>WindowControls</name>
     <message>
         <source>Minimize</source>
@@ -5768,6 +5855,10 @@
     <message>
         <source>Open Kodosi</source>
         <translation>Kodosi 열기</translation>
+    </message>
+    <message>
+        <source>Stop control</source>
+        <translation>제어 중지</translation>
     </message>
     <message>
         <source>Quit Kodosi</source>

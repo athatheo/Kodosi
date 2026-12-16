@@ -21,6 +21,7 @@ use windows::{
             SystemServices::GUID_CONSOLE_DISPLAY_STATE,
         },
         UI::{
+            Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent},
             Shell::{
                 NIF_ICON, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY,
                 NIM_SETVERSION, NIN_SELECT, NINF_KEY, NOTIFYICON_VERSION_4, NOTIFYICONDATAW,
@@ -29,13 +30,15 @@ use windows::{
             WindowsAndMessaging::{
                 AppendMenuW, CreateIconIndirect, CreatePopupMenu, CreateWindowExW,
                 DEVICE_NOTIFY_WINDOW_HANDLE, DefWindowProcW, DestroyIcon, DestroyMenu,
-                DestroyWindow, DispatchMessageW, GetMessageW, GetSystemMetrics, HICON, ICONINFO,
-                MF_GRAYED, MF_SEPARATOR, MF_STRING, MSG, PBT_POWERSETTINGCHANGE, PostMessageW,
-                PostQuitMessage, RegisterClassExW, RegisterWindowMessageW, SM_CXSMICON,
-                SendMessageW, SetForegroundWindow, TPM_BOTTOMALIGN, TPM_RIGHTBUTTON,
-                TrackPopupMenuEx, TranslateMessage, WINDOW_EX_STYLE, WM_APP, WM_CLIPBOARDUPDATE,
-                WM_CLOSE, WM_COMMAND, WM_CONTEXTMENU, WM_DESTROY, WM_DISPLAYCHANGE, WM_NULL,
-                WM_POWERBROADCAST, WM_SETTINGCHANGE, WM_WTSSESSION_CHANGE, WNDCLASSEXW, WS_POPUP,
+                DestroyWindow, DispatchMessageW, EVENT_OBJECT_DESTROY, GetMessageW,
+                GetSystemMetrics, HICON, ICONINFO, MF_GRAYED, MF_SEPARATOR, MF_STRING, MSG,
+                OBJID_WINDOW, PBT_POWERSETTINGCHANGE, PostMessageW, PostQuitMessage,
+                RegisterClassExW, RegisterWindowMessageW, SM_CXSMICON, SendMessageW,
+                SetForegroundWindow, TPM_BOTTOMALIGN, TPM_RIGHTBUTTON, TrackPopupMenuEx,
+                TranslateMessage, WINDOW_EX_STYLE, WINEVENT_OUTOFCONTEXT, WM_APP,
+                WM_CLIPBOARDUPDATE, WM_CLOSE, WM_COMMAND, WM_CONTEXTMENU, WM_DESTROY,
+                WM_DISPLAYCHANGE, WM_NULL, WM_POWERBROADCAST, WM_SETTINGCHANGE,
+                WM_WTSSESSION_CHANGE, WNDCLASSEXW, WS_POPUP,
             },
         },
     },
@@ -68,11 +71,14 @@ struct Shell {
 }
 
 #[derive(Clone, Copy)]
-pub(super) struct Window(usize);
+pub(super) struct Window {
+    handle: usize,
+    pub(super) tracking: bool,
+}
 
 impl Window {
     fn handle(self) -> HWND {
-        HWND(self.0 as *mut c_void)
+        HWND(self.handle as *mut c_void)
     }
 
     pub(super) fn notice(self, notice: Option<Notice>) {
@@ -113,9 +119,22 @@ impl Window {
 pub(super) fn run(token: String) {
     let (say, saying) = mpsc::channel(session::MESSAGES);
     let (events, hearing) = mpsc::unbounded_channel();
-    let Some(window) = open(events.clone()) else {
+    let Some(mut window) = open(events.clone()) else {
         return;
     };
+    // SAFETY: this thread pumps the messages and removes the hook before it exits.
+    let hook = unsafe {
+        SetWinEventHook(
+            EVENT_OBJECT_DESTROY,
+            EVENT_OBJECT_DESTROY,
+            None,
+            Some(destroyed),
+            0,
+            0,
+            WINEVENT_OUTOFCONTEXT,
+        )
+    };
+    window.tracking = !hook.is_invalid();
     let linked = std::thread::Builder::new()
         .name("kodosi-screen-link".to_owned())
         .spawn(move || {
@@ -131,6 +150,30 @@ pub(super) fn run(token: String) {
                 let _ = TranslateMessage(&raw const message);
                 DispatchMessageW(&raw const message);
             }
+        }
+        if window.tracking {
+            // SAFETY: the hook was installed on this thread above.
+            let _ = unsafe { UnhookWinEvent(hook) };
+        }
+    }
+
+    unsafe extern "system" fn destroyed(
+        _: HWINEVENTHOOK,
+        _: u32,
+        window: HWND,
+        object: i32,
+        child: i32,
+        _: u32,
+        _: u32,
+    ) {
+        if object == OBJID_WINDOW.0 && child == 0 && !window.is_invalid() {
+            with(|shell| {
+                drop(
+                    shell
+                        .events
+                        .send(Event::Destroyed(window.0 as usize as u64)),
+                )
+            });
         }
     }
 }
@@ -190,7 +233,10 @@ fn open(events: mpsc::UnboundedSender<Event>) -> Option<Window> {
         ));
         drop(AddClipboardFormatListener(window));
     }
-    Some(Window(window.0 as usize))
+    Some(Window {
+        handle: window.0 as usize,
+        tracking: false,
+    })
 }
 
 unsafe extern "system" fn procedure(

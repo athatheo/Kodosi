@@ -1428,6 +1428,8 @@ async fn canvas_view(user: &str) -> CanvasView {
         .send(HostRequest::Connected {
             connection_id: connection,
             user_id: user.to_owned(),
+            device_id: Uuid::now_v7().to_string(),
+            lifetime: CancellationToken::new(),
         })
         .await
         .unwrap();

@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import Kodosi 1.0
 import QtQuick
 import QtQuick.Layouts
+import Kodosi.Models 1.0 as Models
 
 FocusScope {
     id: root
@@ -40,6 +41,15 @@ FocusScope {
             sequence: "Ctrl+Shift+F"
             enabled: root.visible && root.activeFocus
             onActivated: thread.find()
+        }
+        Loader {
+            Layout.fillWidth: true
+            active: Models.Dosi.canvas.hasDesktopRun === true
+            visible: active
+            sourceComponent: WindowControl {
+                session: Models.Dosi.canvas
+                sessionId: session.id || ""
+            }
         }
         DosiComposer {
             id: composer

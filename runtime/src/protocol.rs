@@ -32,7 +32,7 @@ fn validate_participants(users: &[String]) -> Result<()> {
     Ok(())
 }
 
-pub const VERSION: u32 = 149;
+pub const VERSION: u32 = 151;
 include!(concat!(env!("OUT_DIR"), "/protocol_contract.rs"));
 pub const MAX_COMMAND_BYTES: usize = 2 * 1024 * 1024;
 const MOST_WINDOW_WORDS: usize = 512;
@@ -677,6 +677,19 @@ pub enum Command {
         session_id: String,
         folder: String,
         arguments: Vec<String>,
+    },
+    #[serde(rename = "canvas.desktop")]
+    CanvasDesktop {
+        #[serde(rename = "requestId")]
+        request_id: String,
+        #[serde(rename = "sessionId")]
+        session_id: String,
+        #[serde(rename = "expectedRuntimeIncarnationId")]
+        expected_runtime_incarnation_id: String,
+        tool: crate::desktop::DesktopTool,
+        #[serde(skip)]
+        #[specta(skip)]
+        caller: Option<kodosi_os::process::Identity>,
     },
     #[serde(rename = "canvas.request")]
     CanvasAsk {
@@ -2830,6 +2843,16 @@ fn validated_command<'de, D: Deserializer<'de>>(
 }
 
 impl Command {
+    pub(crate) fn desktop_owner_only(&self) -> bool {
+        matches!(
+            self,
+            Self::CanvasAsk {
+                request: crate::canvas::CanvasRequest::Desktop { .. },
+                ..
+            }
+        ) || matches!(self, Self::DocumentOpen { key, .. } if key == crate::desktop::WINDOW_PIPE)
+    }
+
     pub fn operation(&self) -> &'static str {
         match self {
             Self::Login { .. } => "auth.login.start",
@@ -2903,6 +2926,7 @@ impl Command {
             Self::ActInProject { .. } => "project.act",
             Self::CanvasShow { .. } => "canvas.show",
             Self::CanvasBrowse { .. } => "canvas.browser",
+            Self::CanvasDesktop { .. } => "canvas.desktop",
             Self::CanvasAsk { .. } => "canvas.request",
             Self::CanvasAttach { .. } => "canvas.attach",
             Self::CanvasDocument { .. } => "canvas.document",
@@ -3120,6 +3144,7 @@ impl Command {
             | Self::ActInProject { request_id, .. }
             | Self::CanvasShow { request_id, .. }
             | Self::CanvasBrowse { request_id, .. }
+            | Self::CanvasDesktop { request_id, .. }
             | Self::CanvasAsk { request_id, .. }
             | Self::CanvasAttach { request_id, .. }
             | Self::CanvasDocument { request_id, .. }
@@ -3224,6 +3249,7 @@ impl Command {
             | Self::AttachSession { session_id, .. }
             | Self::CanvasShow { session_id, .. }
             | Self::CanvasBrowse { session_id, .. }
+            | Self::CanvasDesktop { session_id, .. }
             | Self::CanvasAsk { session_id, .. }
             | Self::CanvasAttach { session_id, .. }
             | Self::CanvasDocument { session_id, .. }
@@ -3393,6 +3419,16 @@ impl Command {
 
     fn validate_canvas(&self) -> Result<()> {
         match self {
+            Self::CanvasDesktop {
+                tool,
+                expected_runtime_incarnation_id,
+                ..
+            } => {
+                parse_id(expected_runtime_incarnation_id)?;
+                if !tool.valid() {
+                    return Err(Error::Invalid("Invalid desktop request.".into()));
+                }
+            }
             Self::CanvasShow {
                 paths,
                 address,
@@ -4173,7 +4209,9 @@ pub fn answer_time(operation: &str) -> std::time::Duration {
         "auth.login.start" => crate::network::SIGN_IN_LIFE + std::time::Duration::from_mins(1),
         "auth.deleteAccount" => crate::network::DELETION_LIFE + std::time::Duration::from_mins(1),
         "project.act" => std::time::Duration::from_mins(1),
-        "canvas.browser" | "canvas.document" => std::time::Duration::from_mins(3),
+        "canvas.browser" | "canvas.document" | "canvas.desktop" => {
+            std::time::Duration::from_mins(3)
+        }
         "canvas.attach" => {
             message_wait(crate::terminal::MOST_FILE_BYTES) + std::time::Duration::from_mins(1)
         }

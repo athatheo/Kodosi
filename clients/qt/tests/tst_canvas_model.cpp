@@ -319,6 +319,43 @@ private slots:
         QCOMPARE(commands.last(operation).value(QStringLiteral("scope")).toString(), QStringLiteral("all"));
     }
 
+    void windowUpdatesCannotRestoreAnOldWriterOrResetTheSessionTile()
+    {
+        Commands commands;
+        kodosi::SessionCatalogModel sessions;
+        kodosi::CanvasModel model(commands, sessions);
+        const auto announce = [&](int revision, int incarnation) {
+            auto entry = terminal({ { QStringLiteral("sequence"), 1 }, { QStringLiteral("desktopRevision"), revision } });
+            entry.insert(QStringLiteral("incarnationId"), test::id(incarnation));
+            sessions.apply(test::snapshot({ entry }));
+        };
+        const auto receipt = [&](int revision) {
+            const QJsonObject state { { QStringLiteral("phase"), QStringLiteral("human") },
+                { QStringLiteral("run"), test::id(3) }, { QStringLiteral("revision"), revision },
+                { QStringLiteral("inputGeneration"), revision } };
+            return answer(commands, { { QStringLiteral("answer"), QStringLiteral("desktop") }, { QStringLiteral("state"), state } });
+        };
+        announce(1, 100);
+        QSignalSpy resets(&sessions, &QAbstractItemModel::modelReset);
+        announce(2, 100);
+        announce(3, 100);
+        QCOMPARE(resets.size(), 0);
+        QCOMPARE(commands.count(QStringLiteral("canvas.request")), 1);
+        model.apply(receipt(1));
+        QVERIFY(model.desktopWindows().isEmpty());
+        QCOMPARE(commands.count(QStringLiteral("canvas.request")), 2);
+        model.apply(receipt(3));
+        QCOMPARE(model.controlledSession(), test::id(1));
+
+        announce(4, 100);
+        const auto delayed = receipt(4);
+        announce(4, 101);
+        model.apply(delayed);
+        QVERIFY(model.desktopWindows().isEmpty());
+        model.apply(receipt(4));
+        QCOMPARE(model.controlledSession(), test::id(1));
+    }
+
     void anItemIsReadInPartsAndAgainWhenItChanges()
     {
         Commands commands;

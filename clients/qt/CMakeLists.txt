@@ -178,6 +178,28 @@ if(CMAKE_BUILD_TYPE STREQUAL "Release")
     install(PROGRAMS "${KODOSI_SCREEN_HELPER}" DESTINATION "${CMAKE_INSTALL_BINDIR}")
 endif()
 
+set(KODOSI_DESKTOP_DIR "${PROJECT_BINARY_DIR}/generated/desktop-helper")
+set(KODOSI_DESKTOP_NAME "kodosi-desktop${CMAKE_EXECUTABLE_SUFFIX}")
+set(KODOSI_DESKTOP_HELPER "${KODOSI_DESKTOP_DIR}/bin/${KODOSI_DESKTOP_NAME}")
+set(KODOSI_DESKTOP_DIGEST "${KODOSI_DESKTOP_DIR}/bin/kodosi-desktop.sha256")
+if(CMAKE_BUILD_TYPE STREQUAL "Release")
+    set(desktop_args --notices "${KODOSI_DESKTOP_DIR}/notices")
+    install(PROGRAMS "${KODOSI_DESKTOP_HELPER}" DESTINATION "${CMAKE_INSTALL_BINDIR}")
+    install(FILES "${KODOSI_DESKTOP_DIGEST}" DESTINATION "${CMAKE_INSTALL_BINDIR}")
+else()
+    set(desktop_args --debug)
+endif()
+add_custom_target(kodosi-desktop-helper-build ALL
+    COMMAND
+        "${CMAKE_COMMAND}" -E env ${KODOSI_CARGO_ENVIRONMENT}
+        "${Python3_EXECUTABLE}" "${KODOSI_RUNTIME_ROOT}/scripts/dev/build-desktop-helper.py"
+        --target "${KODOSI_RUST_TARGET}" --output-dir "${KODOSI_DESKTOP_DIR}/bin" ${desktop_args}
+    BYPRODUCTS "${KODOSI_DESKTOP_HELPER}" "${KODOSI_DESKTOP_DIGEST}"
+    COMMENT "Building the pinned desktop control helper"
+    WORKING_DIRECTORY "${KODOSI_RUNTIME_ROOT}"
+    VERBATIM
+)
+
 if(CMAKE_BUILD_TYPE STREQUAL "Release")
     set(KODOSI_SOURCE_IDENTITY
         "${CMAKE_CURRENT_BINARY_DIR}/generated/source-identity.json"

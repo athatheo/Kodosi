@@ -35,6 +35,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.window.core.layout.WindowSizeClass
 import com.kodosi.mobile.AppModel
+import com.kodosi.mobile.canvas.WindowControls
 import com.kodosi.mobile.sessions.AgentKind
 import com.kodosi.mobile.sessions.AgentSettingsSection
 import com.kodosi.mobile.sessions.RuntimeSession
@@ -184,6 +185,7 @@ fun SessionChatView(
                         modifier = Modifier.weight(1f).fillMaxWidth()
                     )
                 }
+                WindowControls(model, session, microphoneBusy = talk.on)
                 if (finding && compactIme() && !talk.on) {
                     if (chat.focusDraft) LaunchedEffect(Unit) { closeFind() }
                     return@Column

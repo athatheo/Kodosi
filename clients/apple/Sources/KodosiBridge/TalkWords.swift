@@ -17,6 +17,7 @@ public struct TalkResult: Equatable, Sendable {
 public struct TalkWords: Equatable, Sendable {
     public private(set) var settled = ""
     public private(set) var tentative = ""
+    private var keptTentative = false
     private var sentThrough = -Double.infinity
     private static let overlap = 0.05
     private var settledThrough = -Double.infinity
@@ -32,6 +33,10 @@ public struct TalkWords: Equatable, Sendable {
         text.allSatisfy(\.isWhitespace)
     }
 
+    public var confirmed: Bool {
+        !keptTentative && tentative.isEmpty && !isEmpty
+    }
+
     @discardableResult
     mutating func hear(_ result: TalkResult) -> Bool {
         guard result.start >= sentThrough - Self.overlap else { return false }
@@ -39,6 +44,7 @@ public struct TalkWords: Equatable, Sendable {
         var words = settled.isEmpty ? String(result.words.drop { $0.isWhitespace || $0.closesPhrase }) : result.words
         if result.final {
             if Self.spoken(words).isEmpty {
+                if !tentative.isEmpty { keptTentative = true }
                 words = tentative
             }
             settled = Self.joined(settled, words)
@@ -56,6 +62,7 @@ public struct TalkWords: Equatable, Sendable {
         sentThrough = tentative.isEmpty ? settledThrough : heardThrough
         settled = ""
         tentative = ""
+        keptTentative = false
         return message
     }
 

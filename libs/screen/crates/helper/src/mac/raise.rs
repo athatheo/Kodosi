@@ -13,6 +13,10 @@ pub(super) fn raise(window: u32, at: CGPoint) -> bool {
     if sources::front_window_at(at) == Some(window) {
         return false;
     }
+    activate(window)
+}
+
+pub(super) fn activate(window: u32) -> bool {
     let Some(placed) = sources::placed_window(window) else {
         return false;
     };
@@ -21,15 +25,18 @@ pub(super) fn raise(window: u32, at: CGPoint) -> bool {
     let Some(windows) = attribute::<CFArray>(&app, "AXWindows") else {
         return false;
     };
-    let found = (0..windows.count()).find_map(|index| {
+    let mut matches = (0..windows.count()).filter_map(|index| {
         let each = item::<AXUIElement>(&windows, index)?;
         frame(each)
             .is_some_and(|frame| near(frame, placed.bounds))
             .then_some(each)
     });
-    let Some(found) = found else {
+    let Some(found) = matches.next() else {
         return false;
     };
+    if matches.next().is_some() {
+        return false;
+    }
     let front: &CFType = CFBoolean::new(true);
     // SAFETY: windows support `AXRaise`, and apps take a `CFBoolean` for `AXFrontmost`.
     unsafe {

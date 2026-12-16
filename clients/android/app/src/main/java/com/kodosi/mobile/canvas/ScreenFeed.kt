@@ -7,6 +7,7 @@ import android.view.Surface
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import com.kodosi.mobile.runtime.RuntimeJson
 import com.kodosi.mobile.runtime.decimal
 import com.kodosi.mobile.runtime.fields
 import com.kodosi.mobile.runtime.flag
@@ -24,6 +25,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.decodeFromJsonElement
 
 data class Placement(val sourceWidth: Float, val sourceHeight: Float, val look: FrameRegion) {
     fun fit(viewWidth: Float, viewHeight: Float): Float = minOf(viewWidth / look.width, viewHeight / look.height)
@@ -132,8 +134,23 @@ internal data class VideoZoom(val scale: Float = 1f, private val center: Offset 
     }
 }
 
-class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, decoders: List<JsonObject>) :
-    VideoFeed(pipes, session, "screen", scope, decoders, textureBacked = true) {
+class ScreenFeed(
+    pipes: VideoPipes,
+    session: String,
+    scope: CoroutineScope,
+    decoders: List<JsonObject>,
+    val run: String? = null
+) : VideoFeed(pipes, session, if (run == null) "screen" else WINDOW_PIPE, scope, decoders, textureBacked = true) {
+    internal val generation = MutableStateFlow<Long?>(null)
+    internal val windowMark = MutableStateFlow<DesktopState.Marker?>(null)
+    internal val windowClicks = MutableStateFlow(0)
+    internal val followsAgent = MutableStateFlow(false)
+
+    @Volatile
+    internal var authorization: Long? = null
+
+    override val writer: Long?
+        get() = authorization?.takeIf { live.value && (generation.value == null || generation.value == it) }
     data class Source(val kind: String, val id: Long)
 
     data class Display(val id: Long)
@@ -198,7 +215,7 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
     fun placement(viewWidth: Float, viewHeight: Float): Placement? {
         val size = size.value ?: return null
         if (size.width <= 0 || size.height <= 0 || viewWidth <= 0 || viewHeight <= 0) return null
-        if (!control.value) {
+        if (!control.value && run == null) {
             return Placement(size.width, size.height, region.value ?: FrameRegion(0f, 0f, size.width, size.height))
         }
         return zoom.value.placement(size.width, size.height, viewWidth, viewHeight)
@@ -224,6 +241,7 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
 
     internal fun move(from: Offset, to: Offset, factor: Float, viewWidth: Float, viewHeight: Float) {
         val before = placement(viewWidth, viewHeight) ?: return
+        followsAgent.value = false
         val most = maxOf(1f, CLOSEST / minOf(viewWidth / before.sourceWidth, viewHeight / before.sourceHeight))
         val next = zoom.value.moved(before, viewWidth, viewHeight, from, to, factor, most)
         if (next == zoom.value) return
@@ -233,9 +251,23 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
     }
 
     fun showWhole() {
+        followsAgent.value = false
         if (zoom.value.scale <= 1f) return
         zoom.value = VideoZoom()
         execute { sendLook(interacting = true) }
+    }
+
+    internal fun followMark(mark: DesktopState.Marker, width: Float, height: Float, density: Float) {
+        if (!followsAgent.value || control.value || run == null) return
+        val before = placement(width, height) ?: return
+        val x = before.sourceWidth / 10000f
+        val y = before.sourceHeight / 10000f
+        val fit = minOf(width / before.sourceWidth, height / before.sourceHeight)
+        val readable = minOf(CLOSEST, 1.85f * density, width / (mark.width * x + 96), height / (mark.height * y + 128))
+        zoom.value = VideoZoom(
+            (readable / fit).coerceIn(1f, 4f),
+            Offset((mark.x + mark.width / 2) * x, (mark.y + mark.height / 2) * y)
+        )
     }
 
     fun show(source: Source) = execute { post(fields("type" to "show", "source" to source.json)) }
@@ -246,6 +278,9 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
     }
 
     override fun disconnected() {
+        generation.value = null
+        windowMark.value = null
+        followsAgent.value = false
         looking?.cancel()
         looking = null
         aiming.value = null
@@ -253,7 +288,8 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
     }
 
     override val takesInput: Boolean
-        get() = liveOrUnstarted && away.value == null && access.value?.screen != false && access.value?.input != false
+        get() = (run == null || writer != null) && liveOrUnstarted && away.value == null &&
+            access.value?.screen != false && access.value?.input != false
 
     override fun watched() = sendLook()
 
@@ -264,6 +300,7 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
 
     private fun sendLook(interacting: Boolean = false) {
         val source = source.value ?: return
+        if (run != null && !control.value) return
         if (!watching || (!control.value && !interacting)) return
         val claim = !control.value
         if (claim) control.value = true
@@ -296,6 +333,14 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
     }
 
     override fun take(message: JsonObject) {
+        if ("windowMark" in message) {
+            if (run != null) {
+                windowMark.value = (message["windowMark"] as? JsonObject)?.let {
+                    runCatching { RuntimeJson.decodeFromJsonElement<DesktopState.Marker>(it) }.getOrNull()
+                }
+            }
+            return
+        }
         if ("move" in message) {
             val move = message.pointerAt("move")
             if (move == null) remote.replace(null) else remote.move(move)
@@ -336,6 +381,15 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
         if (away.value != null || access.value?.screen == false) stale()
         val controlled = control.value
         control.value = message.flag("control")
+        if (run != null) {
+            val current = message.number("generation")?.takeIf { control.value }
+            if (generation.value != current) {
+                generation.value = current
+                if (current != null) {
+                    followsAgent.value = false
+                }
+            }
+        }
         if (controlled && !control.value) {
             looking?.cancel()
             looking = null
@@ -343,6 +397,7 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
         } else if (!controlled && control.value) {
             sendLook()
         }
+        if (run != null) return
         val arrived = message.objects("shapes").mapNotNull(::shape)
         if (arrived.isNotEmpty()) {
             val next = LinkedHashMap(shapes.value)
@@ -359,7 +414,7 @@ class ScreenFeed(pipes: VideoPipes, session: String, scope: CoroutineScope, deco
     }
 
     fun clipboard(text: String) = execute {
-        if (takesInput) post(fields("type" to "clipboard", "text" to text))
+        if (run == null && takesInput) post(fields("type" to "clipboard", "text" to text))
     }
 
     internal fun textureMade(made: SurfaceTexture, width: Int, height: Int, density: Float) {

@@ -38,6 +38,12 @@ struct DosiComposer: View {
         let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
         VStack(alignment: .leading, spacing: 6) {
             DosiQueue(dosi)
+            if let session = deps.dosiCanvas, session.hasDesktopRun {
+                DesktopStrip(DesktopTools(session, store: deps.canvas))
+                    .onChange(of: deps.canvas.watchingWindow(session)) { _, watching in
+                        if watching { deps.workbench.showDosiCanvas(on: session.hostDeviceId) }
+                    }
+            }
             if dosi.state == .connecting {
                 DosiConnectionNote(dosi, account: deps.account, connecting: String(localized: "Connecting"))
             }
@@ -79,6 +85,9 @@ struct DosiComposer: View {
                 .arrive(delay: talk.phase == .off ? 0.12 : 0, rise: 0)
                 ChatAttachKey(dosi.attachments, enabled: deps.canAskDosi && !dosi.sending, identifier: "dosi.attach")
                     .id(ObjectIdentifier(dosi.attachments))
+                if let session = deps.dosiCanvas, session.kind == .local, session.hasPrivateDesktop, !deps.canvas.watchingWindow(session) {
+                    TakeoverKey(DesktopTools(session, store: deps.canvas))
+                }
                 action
             }
             .takesFiles(dosi.attachments, enabled: deps.canAskDosi && !dosi.sending)
@@ -132,7 +141,7 @@ struct DosiComposer: View {
             .transition(AnyTransition.pop)
         } else {
             HStack(spacing: 4) {
-                if talk.available, deps.canAskDosi {
+                if talk.available, deps.canAskDosi, !deps.talkingToWindow {
                     IconButton(title: "Dictate message", symbol: .mic, identifier: "dosi.dictate", size: 30, action: deps.dictateToDosi)
                         .accessibilityAddTraits(.startsMediaSession)
                         .disabled(deps.listener.busy)
@@ -169,7 +178,7 @@ struct DosiVoiceKeys: View {
                     }
                     .tip("Stop dictation")
                     .accessibilityIdentifier("dosi.dictate.stop")
-                } else if talk.available {
+                } else if talk.available, !deps.talkingToWindow {
                     IconButton(title: "Dictate message", symbol: .mic, identifier: "dosi.dictate", size: 30, action: deps.dictateToDosi)
                         .accessibilityAddTraits(.startsMediaSession)
                         .disabled(deps.listener.busy)

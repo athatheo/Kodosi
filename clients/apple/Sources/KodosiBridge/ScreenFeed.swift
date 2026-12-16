@@ -14,7 +14,7 @@ public final class ScreenFeed {
     public private(set) var failure: String?
     // Off and on can arrive in the same SwiftUI update. A new share must
     // replace the old surface even if the view never observed the off state.
-    public private(set) var shareID: UUID? = UUID()
+    public private(set) var shareID: UUID?
     public var shared: Bool {
         shareID != nil
     }
@@ -22,12 +22,19 @@ public final class ScreenFeed {
     public private(set) var offline = false
     public private(set) var away: ScreenAway?
     public private(set) var control = true
+    public let window: Bool
+    private var generation: UInt64?
+    private var authorized: UInt64?
+    private var presented: UInt64?
     private var followed: CGRect?
     public var still: VideoStill?
     public private(set) var sources = ScreenSources()
     public private(set) var source: ScreenSource?
     public private(set) var size = CGSize.zero
     public private(set) var pointer: ScreenPointer?
+    public private(set) var windowMark: DesktopState.Marker?
+    public private(set) var windowClicks = 0
+    public private(set) var followsAgent = false
     public var trackpad = false
     public var aiming: CGPoint?
     public private(set) var shapes: [UInt64: ScreenShape] = [:]
@@ -42,6 +49,7 @@ public final class ScreenFeed {
     @ObservationIgnored public var viewSize = CGSize.zero {
         didSet {
             if viewSize != oldValue {
+                followMark()
                 settleSize()
             }
         }
@@ -68,9 +76,21 @@ public final class ScreenFeed {
     @ObservationIgnored private var joined = false
     @ObservationIgnored private var opened = false
 
-    init(store: CanvasStore, session: String) {
+    init(store: CanvasStore, session: String, window: Bool = false) {
         self.store = store
         self.session = session
+        self.window = window
+        shareID = window ? nil : UUID()
+    }
+
+    func beginWindow() {
+        if window, !shared { shareID = UUID() }
+    }
+
+    func authorize(_ current: UInt64?) {
+        guard window else { return }
+        authorized = current
+        if current == nil { aiming = nil }
     }
 
     public var showing: VideoShowing {
@@ -99,7 +119,11 @@ public final class ScreenFeed {
     }
 
     public func watch(copied: (String) -> Void = { _ in }) async {
-        guard let shareID, let link = store?.screen(of: session), let heard = await channel.start(link) else { return }
+        guard let shareID, let link = store?.screen(of: session, window: window),
+              let heard = await channel.start(link, turn: { [window] message in
+                  guard window, case let .state(state) = message else { return nil }
+                  return state.generation ?? 0
+              }) else { return }
         guard shareID == self.shareID else {
             channel.stop()
             return
@@ -133,6 +157,10 @@ public final class ScreenFeed {
     }
 
     private func disconnect() {
+        generation = nil
+        presented = nil
+        windowMark = nil
+        followsAgent = false
         channel.stop()
         settling?.cancel()
         looking?.cancel()
@@ -171,24 +199,30 @@ public final class ScreenFeed {
     public func hide(from surface: AnyObject) -> Bool {
         guard surface === self.surface else { return false }
         self.surface = nil
+        presented = nil
         channel.hide()
         return true
     }
 
     public var canControl: Bool {
-        showing == .live && access?.input != false
+        showing == .live && access?.input != false && (!window || authorized != nil && (generation == nil || authorized == generation))
     }
 
     public func send(_ input: ViewerInput) {
-        guard canControl || input.isRelease else { return }
-        channel.post(ToScreen.input(input), motion: input.isMotion)
+        guard canControl || !window && input.isRelease else { return }
+        if window, !control, input.isPlainMove { return }
+        if window, case let .mouse(event, x, y, _, _, _, _, _) = input, event != .mouseWheel {
+            aiming = CGPoint(x: x, y: y)
+            if event == .mousePressed { windowClicks += 1 }
+        }
+        channel.post(ToScreen.input(input, generation: window ? authorized : nil), motion: input.isMotion)
         if !input.isPlainMove {
             sendSize()
         }
     }
 
     public func sendClipboard(_ text: String) {
-        guard canControl, !text.isEmpty, text.utf8.count <= Self.mostClipboard else { return }
+        guard !window, canControl, !text.isEmpty, text.utf8.count <= Self.mostClipboard else { return }
         channel.post(ToScreen.clipboard(text))
     }
 
@@ -231,18 +265,20 @@ public final class ScreenFeed {
         followed = nil
         framing = VideoZoom()
         control = true
+        authorized = nil
         away = nil
         access = nil
         failure = nil
     }
 
     public func show(_ source: ScreenSource) {
+        guard !window else { return }
         channel.post(ToScreen.show(source))
     }
 
     public func placement(in view: CGSize) -> VideoPlacement? {
         guard size.width > 0, size.height > 0, view.width > 0, view.height > 0 else { return nil }
-        guard control else { return VideoPlacement(source: size, look: followed ?? CGRect(origin: .zero, size: size)) }
+        guard control || window else { return VideoPlacement(source: size, look: followed ?? CGRect(origin: .zero, size: size)) }
         return framing.placement(of: size, in: view)
     }
 
@@ -264,6 +300,7 @@ public final class ScreenFeed {
 
     public func zoom(by factor: CGFloat, at anchor: CGPoint, in view: CGSize) {
         guard let before = placement(in: view) else { return }
+        followsAgent = false
         let most = max(1, Self.closest / min(view.width / size.width, view.height / size.height))
         guard framing.zoom(by: factor, at: anchor, in: view, from: before, maximum: most) else { return }
         sendLook(interacting: true)
@@ -271,14 +308,31 @@ public final class ScreenFeed {
 
     public func pan(by distance: CGSize, in view: CGSize) {
         guard zoom > 1, let before = framing.placement(of: size, in: view) else { return }
+        followsAgent = false
         framing.pan(by: distance, in: view, from: before)
         sendLook(interacting: true)
     }
 
     public func showWhole() {
+        followsAgent = false
         guard zoom > 1 else { return }
         framing = VideoZoom()
         sendLook(interacting: true)
+    }
+
+    public func followAgent(_ follow: Bool) {
+        guard window, !control else { return }
+        followsAgent = follow
+        if follow {
+            followMark()
+        } else {
+            showWhole()
+        }
+    }
+
+    private func followMark() {
+        guard followsAgent, !control, let windowMark else { return }
+        framing.follow(windowMark.frame(in: size), in: size, view: viewSize)
     }
 
     private func join() {
@@ -312,6 +366,7 @@ public final class ScreenFeed {
     }
 
     private func sendLook(interacting: Bool = false) {
+        if window, !control { return }
         guard joined, control || interacting, let source else { return }
         // Show an intentional zoom immediately. Resizing and timer callbacks
         // only refresh the current controller's crop.
@@ -344,6 +399,8 @@ public final class ScreenFeed {
         switch heard {
         case let .news(.lost(reason)):
             joined = false
+            generation = nil
+            presented = nil
             if picture == .live {
                 picture = .kept
             }
@@ -352,13 +409,19 @@ public final class ScreenFeed {
             if pointer != at {
                 pointer = at
             }
+        case let .message(.windowMark(marker)):
+            if window {
+                windowMark = marker
+                followMark()
+            }
         case let .message(.state(state)):
             take(state)
-            if let text = state.copied {
+            if !window, let text = state.copied {
                 copied(text)
             }
         case let .shown(number, region):
             if number == surfaces, surface != nil {
+                presented = generation
                 followed = region
                 picture = .live
                 still = nil
@@ -371,6 +434,18 @@ public final class ScreenFeed {
     }
 
     private func take(_ message: ScreenState) {
+        if window, generation != message.generation {
+            generation = message.generation
+            presented = nil
+            if let generation {
+                followsAgent = false
+                Task { [weak self] in
+                    try? await Task.sleep(for: .milliseconds(400))
+                    guard let self, self.generation == generation, presented != generation else { return }
+                    channel.restart()
+                }
+            }
+        }
         if let sources = message.sources, sources != self.sources {
             self.sources = sources
         }
@@ -383,6 +458,7 @@ public final class ScreenFeed {
         let size = CGSize(width: message.width, height: message.height)
         if size != self.size {
             self.size = size
+            followMark()
         }
         if message.pointer != pointer {
             pointer = message.pointer
@@ -431,7 +507,7 @@ public final class ScreenFeed {
 private enum ToScreen: Encodable {
     case watch(VideoSize, decoders: [DeviceDecoder], opened: Bool, commandKey: Bool)
     case size(VideoSize)
-    case input(ViewerInput)
+    case input(ViewerInput, generation: UInt64?)
     case show(ScreenSource)
     case look(CGRect?, of: ScreenSource, claim: Bool)
     case clipboard(String)
@@ -449,8 +525,9 @@ private enum ToScreen: Encodable {
         case let .size(size):
             try container.encode("size", forKey: .type)
             try container.encode(size, forKey: .size)
-        case let .input(input):
-            try container.encode("input", forKey: .type)
+        case let .input(input, generation):
+            try container.encode(generation == nil ? "input" : "windowInput", forKey: .type)
+            try container.encodeIfPresent(generation, forKey: .generation)
             try container.encode(input, forKey: .input)
         case let .show(source):
             try container.encode("show", forKey: .type)
@@ -466,7 +543,7 @@ private enum ToScreen: Encodable {
         }
     }
 
-    private enum Field: String, CodingKey { case type, size, decoders, anchors, opened, commandKey, input, source, region, claim, text }
+    private enum Field: String, CodingKey { case type, size, decoders, anchors, opened, commandKey, input, generation, source, region, claim, text }
 }
 
 private struct Region: Encodable {

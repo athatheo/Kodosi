@@ -12,7 +12,7 @@ use fast_image_resize::{
     FilterType, PixelType, ResizeAlg, ResizeOptions, Resizer,
     images::{Image, ImageRef},
 };
-use screen::link::Source;
+use screen::link::{Source, WindowId};
 use stream::Region;
 use stream_encode::Picture;
 use tokio::sync::{mpsc, oneshot};
@@ -86,6 +86,7 @@ pub(super) struct Capture {
 impl Capture {
     pub(super) async fn start(
         screen: Screen,
+        target: Option<WindowId>,
         wanted: Wanted,
         frames: Arc<Frames>,
         say: mpsc::Sender<Bytes>,
@@ -100,13 +101,26 @@ impl Capture {
         let taking = Arc::clone(&shared);
         let thread = std::thread::Builder::new()
             .name("kodosi-screen-capture".to_owned())
-            .spawn(move || match Duplicated::new(&screen.device) {
-                Ok(duplicated) => {
-                    drop(ready.send(Ok(())));
-                    Taking::new(duplicated, taking, frames, say, events).run();
-                }
-                Err(problem) => drop(ready.send(Err(problem))),
-            })
+            .spawn(
+                move || match Duplicated::device(&screen.device, target.is_none()) {
+                    Ok(duplicated) => {
+                        let mut capture = Taking::new(duplicated, taking, frames, say, events);
+                        if let Some(target) = target {
+                            drop(ready.send(Ok(())));
+                            if let Err(problem) = capture.window(target, screen.scale) {
+                                drop(capture.events.send(Event::Failed(
+                                    capture.frames.generation,
+                                    problem.message(),
+                                )));
+                            }
+                        } else {
+                            drop(ready.send(Ok(())));
+                            capture.run();
+                        }
+                    }
+                    Err(problem) => drop(ready.send(Err(problem))),
+                },
+            )
             .map_err(|error| error.to_string())?;
         started
             .await
@@ -155,6 +169,10 @@ struct Duplicated {
 
 impl Duplicated {
     fn new(name: &str) -> Result<Self, String> {
+        Self::device(name, true)
+    }
+
+    fn device(name: &str, display: bool) -> Result<Self, String> {
         let (adapter, output) = sources::outputs()
             .into_iter()
             .find(|(_, output)| {
@@ -192,7 +210,9 @@ impl Duplicated {
             height: 0,
             scale: 1.0,
         };
-        duplicated.duplicate().map_err(|error| error.message())?;
+        if display {
+            duplicated.duplicate().map_err(|error| error.message())?;
+        }
         Ok(duplicated)
     }
 
@@ -337,6 +357,104 @@ impl Taking {
             waiting: true,
             encoded_at: None,
         }
+    }
+
+    fn window(&mut self, target: WindowId, scale: f64) -> windows::core::Result<()> {
+        use windows::{
+            Foundation::TypedEventHandler,
+            Graphics::{
+                Capture::{
+                    Direct3D11CaptureFramePool, GraphicsCaptureItem, GraphicsCaptureSession,
+                },
+                DirectX::{Direct3D11::IDirect3DDevice, DirectXPixelFormat},
+            },
+            Win32::{
+                Foundation::E_FAIL,
+                Graphics::Dxgi::IDXGIDevice,
+                System::WinRT::{
+                    Direct3D11::{
+                        CreateDirect3D11DeviceFromDXGIDevice, IDirect3DDxgiInterfaceAccess,
+                    },
+                    Graphics::Capture::IGraphicsCaptureItemInterop,
+                    RO_INIT_MULTITHREADED, RoInitialize, RoUninitialize,
+                },
+            },
+        };
+        // SAFETY: this is a dedicated capture thread. All WinRT objects are dropped before the apartment.
+        unsafe {
+            RoInitialize(RO_INIT_MULTITHREADED)?;
+        }
+        // SAFETY: balance this thread's successful RoInitialize exactly once.
+        let _apartment = std::mem::DropGuard::new((), |()| unsafe { RoUninitialize() });
+        if !GraphicsCaptureSession::IsSupported()? {
+            return Err(E_FAIL.into());
+        }
+        let handle = sources::handle(target).ok_or(E_FAIL)?;
+        let factory = windows::core::factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>()?;
+        // SAFETY: a checked, process-owned HWND is the only source, even when it is covered.
+        let item: GraphicsCaptureItem = unsafe { factory.CreateForWindow(handle)? };
+        let dxgi: IDXGIDevice = self.duplicated.device.cast()?;
+        // SAFETY: dxgi is the live D3D11 device held by the capture.
+        let device: IDirect3DDevice =
+            unsafe { CreateDirect3D11DeviceFromDXGIDevice(&dxgi)? }.cast()?;
+        let format = DirectXPixelFormat::B8G8R8A8UIntNormalized;
+        let mut size = item.Size()?;
+        let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(&device, format, 2, size)?;
+        let session = pool.CreateCaptureSession(&item)?;
+        session.SetIsCursorCaptureEnabled(false)?;
+        let thread = std::thread::current();
+        let wake = pool.FrameArrived(&TypedEventHandler::new(move |_, _| {
+            thread.unpark();
+            Ok(())
+        }))?;
+        let closed = Arc::new(AtomicBool::new(false));
+        let gone = Arc::clone(&closed);
+        let end = item.Closed(&TypedEventHandler::new(move |_, _| {
+            gone.store(true, Ordering::Release);
+            Ok(())
+        }))?;
+        session.StartCapture()?;
+        self.duplicated.scale = scale;
+        while !self.shared.stopping() {
+            if closed.load(Ordering::Acquire) || sources::handle(target) != Some(handle) {
+                return Err(E_FAIL.into());
+            }
+            if let Ok(frame) = pool.TryGetNextFrame() {
+                let current = frame.ContentSize()?;
+                if current.Width <= 0 || current.Height <= 0 {
+                    return Err(E_FAIL.into());
+                }
+                if current != size {
+                    frame.Close()?;
+                    size = current;
+                    pool.Recreate(&device, format, 2, size)?;
+                    self.desktop = None;
+                    continue;
+                }
+                let access: IDirect3DDxgiInterfaceAccess = frame.Surface()?.cast()?;
+                // SAFETY: WGC returns an ID3D11Texture2D retained by this frame.
+                let texture: ID3D11Texture2D = unsafe { access.GetInterface()? };
+                self.duplicated.width = current.Width as u32;
+                self.duplicated.height = current.Height as u32;
+                if !self.copy(&texture) {
+                    return Err(E_FAIL.into());
+                }
+                frame.Close()?;
+                self.waiting = true;
+                self.changed = 1.0;
+            }
+            if self.shared.changed.swap(false, Ordering::Relaxed) {
+                self.waiting = true;
+            }
+            if self.waiting && self.desktop.is_some() && self.wait() == 0 {
+                self.encode();
+            }
+            std::thread::park_timeout(Duration::from_millis(u64::from(self.wait().max(1))));
+        }
+        item.RemoveClosed(end)?;
+        pool.RemoveFrameArrived(wake)?;
+        session.Close()?;
+        pool.Close()
     }
 
     fn run(mut self) {

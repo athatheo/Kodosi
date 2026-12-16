@@ -321,23 +321,36 @@ abstract class VideoFeed(
 
     protected open val takesInput: Boolean get() = liveOrUnstarted
 
-    fun input(value: JsonObject) = pipes.execute {
+    protected open val writer: Long? get() = null
+
+    fun input(value: JsonObject) {
+        val generation = writer
+        if (part == WINDOW_PIPE && generation == null) return
+        pipes.execute { sendInput(value, generation) }
+    }
+
+    private fun sendInput(value: JsonObject, generation: Long?) {
+        if (generation != writer) return
         val kind = value.string("kind")
         val action = value.string("action")
         val releasing =
             kind == "cancelInput" || (kind == "mouse" && action == "release") || (kind == "key" && action == "up")
-        if (!takesInput && !releasing) return@execute
+        if (!takesInput && (!releasing || generation != null)) return
         inputAt = System.nanoTime()
         pipes.wake(this)
         post(
-            fields("type" to "input", "input" to value),
+            if (generation == null) {
+                fields("type" to "input", "input" to value)
+            } else {
+                fields("type" to "windowInput", "generation" to generation, "input" to value)
+            },
             motion =
                 kind == "mouse" && (action == "move" || action == "wheel")
         )
         if (kind == "cancelInput") holding = false
         if (kind == "mouse") {
             when (action) {
-                "move" -> if (value.string("button") == "none") return@execute
+                "move" -> if (value.string("button") == "none") return
                 "press" -> holding = true
                 "release" -> holding = false
             }
@@ -428,7 +441,7 @@ abstract class VideoFeed(
             ?: return
         execute {
             if (openPipe != pipe) return@execute
-            message.string("copied")?.let(copies::tryEmit)
+            if (part != WINDOW_PIPE) message.string("copied")?.let(copies::tryEmit)
             take(message)
         }
     }
@@ -447,7 +460,7 @@ abstract class VideoFeed(
         }
     }
 
-    private fun restart() {
+    protected fun restart() {
         if (decoder != null) link.pipe?.let(pipes::restart)
     }
 

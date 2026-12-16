@@ -17,6 +17,7 @@ use std::{
 use uuid::Uuid;
 
 mod canvas;
+mod desktop;
 mod dosi;
 mod meeting;
 mod projects;
@@ -83,7 +84,7 @@ enum Action {
         about = "Print the skill that lets an agent work with the people and agents in Kodosi, or another part of it."
     )]
     Skill {
-        /// context: the short note for an agent; canvas: show files, URLs, or a remote desktop and use the shared browser; documents: co-edit files; meeting: record a call or meeting and write notes; drawing: sketch in Notes; pencil: the drawing module; page: the canvas page template.
+        /// context: the short note for an agent; canvas: show files, URLs, or a remote desktop and use the shared browser; desktop: operate local or remote app windows; documents: co-edit files; meeting: record a call or meeting and write notes; drawing: sketch in Notes; pencil: the drawing module; page: the canvas page template.
         #[arg(value_enum)]
         topic: Option<SkillTopic>,
     },
@@ -100,6 +101,9 @@ enum Action {
         #[command(subcommand)]
         action: Option<canvas::CanvasAction>,
     },
+    /// Find and operate native apps on the session host or another computer.
+    #[command(subcommand)]
+    Desktop(desktop::Action),
     #[command(
         about = "Run an agent-browser command on the shared browser of this session.",
         disable_help_flag = true
@@ -193,6 +197,7 @@ const LIVE_FAST: &str =
 enum SkillTopic {
     Context,
     Canvas,
+    Desktop,
     Documents,
     Meeting,
     Drawing,
@@ -848,6 +853,17 @@ async fn dispatch(args: Arguments) -> Result<u8> {
     {
         return run_acp(command, model, effort, mode, resume, prompt).await;
     }
+    // clap checks a subcommand's `requires` before propagating a leading global flag.
+    if !args.json
+        && matches!(
+            args.command,
+            Action::Desktop(desktop::Action::Inspect { image: true, .. })
+        )
+    {
+        return Err(Error::Invalid(
+            "Use --json with desktop inspect --image.".into(),
+        ));
+    }
     let mut config = Config::load()?;
     if matches!(args.command, Action::Host { action: None }) {
         config.host = HostKind::Foreground;
@@ -862,6 +878,12 @@ async fn dispatch(args: Arguments) -> Result<u8> {
     if let Some(skill) = skill(&args.command) {
         return print_text(skill).map(|()| 0);
     }
+    if matches!(args.command, Action::Desktop(_))
+        && this_session().is_none()
+        && std::env::var_os(crate::dosi::TOKEN_VARIABLE).is_none()
+    {
+        return desktop::outside(args.json);
+    }
     if let Some(code) = canvas::without_session(&args.command, &config.data_root).await? {
         return Ok(code);
     }
@@ -870,6 +892,9 @@ async fn dispatch(args: Arguments) -> Result<u8> {
     let mut context = Context::from_events(&client.initial_events);
     list_sessions(&args.command, &mut client, &mut context).await;
     let json_output = args.json;
+    if let Action::Desktop(action) = args.command {
+        return desktop::execute(action, &mut client, &mut context, json_output).await;
+    }
     if let Some(code) =
         canvas::execute(&args.command, &mut client, &mut context, json_output).await?
     {
@@ -982,6 +1007,9 @@ const fn skill(action: &Action) -> Option<&'static str> {
             topic: Some(SkillTopic::Canvas),
         } => Some(crate::agents::CANVAS_SKILL),
         Action::Skill {
+            topic: Some(SkillTopic::Desktop),
+        } => Some(crate::agents::DESKTOP_SKILL),
+        Action::Skill {
             topic: Some(SkillTopic::Documents),
         } => Some(crate::agents::DOCUMENTS_SKILL),
         Action::Skill {
@@ -1066,6 +1094,7 @@ async fn command(
         | Action::Skill { .. }
         | Action::Show { .. }
         | Action::Canvas { .. }
+        | Action::Desktop(_)
         | Action::Browser { .. }
         | Action::Doc { .. }
         | Action::Acp { .. }

@@ -13,6 +13,8 @@ public final class TalkMicrophone {
         current != nil || closing != nil
     }
 
+    static var claimed: Bool { current != nil }
+
     public static func releaseCurrent() async {
         current?.end?()
         await closing?.value
@@ -55,6 +57,7 @@ private final class TalkTap: @unchecked Sendable {
     private var microphone: AVAudioFormat?
     private var forWords: AVAudioConverter?
     private var forDetector: AVAudioConverter?
+    private var duration: TimeInterval = 0
     private var peak = -Double.infinity
     private var nextLevel = ContinuousClock.now
 
@@ -65,10 +68,12 @@ private final class TalkTap: @unchecked Sendable {
 
     func take(
         _ buffer: AVAudioPCMBuffer, feed: (AVAudioPCMBuffer) -> Void,
-        detect: (AVAudioPCMBuffer) -> Void, loudness: (Double) -> Void,
+        detect: (AVAudioPCMBuffer) -> Void, loudness: (Double) -> Void, meter: (@Sendable (Double, TimeInterval) -> Void)?,
     ) {
         let now = ContinuousClock.now
-        peak = max(peak, buffer.decibelsBelowFullScale)
+        let volume = buffer.decibelsBelowFullScale
+        meter?(volume, duration)
+        peak = max(peak, volume)
         if now >= nextLevel {
             loudness(peak)
             peak = -Double.infinity
@@ -85,6 +90,7 @@ private final class TalkTap: @unchecked Sendable {
             detect(heard)
         }
         if let heard = forWords?.convertOnce(buffer) {
+            if meter != nil { duration += Double(heard.frameLength) / words.sampleRate }
             if detector == words {
                 detect(heard)
             }
@@ -96,7 +102,8 @@ private final class TalkTap: @unchecked Sendable {
 public extension AVAudioInputNode {
     func installTalkTap(
         words: AVAudioFormat, feed: @escaping @Sendable (AVAudioPCMBuffer) -> Void,
-        loudness: @escaping @Sendable (Double) -> Void, detector: AVAudioFormat? = nil,
+        loudness: @escaping @Sendable (Double) -> Void, meter: (@Sendable (Double, TimeInterval) -> Void)? = nil,
+        detector: AVAudioFormat? = nil,
         detect: @escaping @Sendable (AVAudioPCMBuffer) -> Void = { _ in },
     ) throws {
         let hardware = outputFormat(forBus: 0)
@@ -105,7 +112,7 @@ public extension AVAudioInputNode {
         let tap = TalkTap(words: words, detector: detector)
         // During a route change the hardware format can already be stale. Passing it to installTap can crash.
         installTap(onBus: 0, bufferSize: size, format: nil) { @Sendable buffer, _ in
-            tap.take(buffer, feed: feed, detect: detect, loudness: loudness)
+            tap.take(buffer, feed: feed, detect: detect, loudness: loudness, meter: meter)
         }
     }
 }

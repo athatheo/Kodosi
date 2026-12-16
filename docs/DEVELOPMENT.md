@@ -8,9 +8,9 @@ See [AGENTS.md](../AGENTS.md) for contribution rules and [ARCHITECTURE.md](ARCHI
 |---|---|
 | [clients/](../clients/) | Native apps: `macos`, `ios`, `android` and `qt` (Linux/Windows). `apple` is shared Swift; `assets` holds shared fonts, icons and voice-model notices and pins. |
 | [runtime/](../runtime/) and [protocol/](../protocol/) | The Rust host, viewer, CLI and C interface; the protocol files are shared contracts. |
-| [libs/](../libs/) | Standalone product code: the document editor (including its own desktop app), notebook, shared browser, screen sharing and video streaming. `libs/documents` edits files; `docs` explains Kodosi. |
+| [libs/](../libs/) | Standalone product code: the document editor (including its own desktop app), notebook, shared browser, window control, screen sharing and video streaming. `libs/documents` edits files; `docs` explains Kodosi. |
 | [server/](../server/) | `backend` is the ASP.NET Core service and its local Compose stack. `sign-in` is the Keycloak theme and extension. |
-| [third_party/](../third_party/) | External integrations and pins: Ghostty, ConPTY and agent-browser. |
+| [third_party/](../third_party/) | External integrations and pins: Ghostty, ConPTY, agent-browser and Cua Driver. |
 | [scripts/](../scripts/) and [.github/workflows/](../.github/workflows/) | Shared build/developer tools in `dev`, verification in `ci`, publishing in `release`, license evidence in `licenses`. Tooling specific to one client or library stays beside it. GitHub Actions invokes these tools or the native commands below. |
 
 ## Toolchains
@@ -20,6 +20,11 @@ Install Python 3.12+ and only the toolchains you touch (all project-local):
 - **.NET / Bun / Maven**: install the SDK pinned in [server/backend/global.json](../server/backend/global.json) (system-wide, or `dotnet-install.sh --jsonfile server/backend/global.json --install-dir server/backend/.tools/dotnet` and put that folder on `PATH`); `python3 scripts/dev/bun.py` installs the Bun pinned in [.bun-version](../.bun-version) into `.tools/bun/` and prints its path (`documents` tests need it on `PATH`: `export PATH="$(dirname "$(python3 scripts/dev/bun.py)"):$PATH"`); `.tools/maven/`.
 - **Clients**: [macOS](../clients/macos/README.md), [iOS](../clients/ios/README.md), [Android](../clients/android/README.md), [Qt](../clients/qt/README.md). On Windows, run scripts in Git Bash, and install the pinned ConPTY once before Rust tests or `--bin kodosi`: `python3 third_party/conpty/install-conpty.py --arch "$(source scripts/dev/windows-env.sh && kodosi_windows_arch)" --output runtime/target/debug`.
 - **Worktrees**: share installed tools, not Cargo targets. Keep the existing app-specific build directories. Do not copy a live `target/` to seed a new checkout. Preview stale caches with `python3 scripts/dev/prune-caches.py --dry-run`.
+- **Window control**: `python3 scripts/dev/build-desktop-helper.py --prepare` fetches the revision in
+  [CuaDriver.lock](../third_party/CuaDriver.lock) into `libs/desktop/worker/.tools/`, verifies the
+  source lock, applies the reviewed dispatch patch to a copy and checks the resulting digest.
+  No installed Cua command or service is used. Linux also needs `libxi-dev` and `libxtst-dev`.
+  The Mac and Qt builds package the worker and generate its own license inventory for release.
 
 Override publish-age cooldowns ([.cargo/config.toml](../.cargo/config.toml), `bunfig.toml`, [server/backend/NuGet.Config](../server/backend/NuGet.Config)) for urgent security fixes:
 ```sh
@@ -36,6 +41,7 @@ dotnet package update <package>@<version> --project server/backend/Kodosi.slnx
 | --- | --- | --- |
 | Runtime (Rust) | `cargo fmt --manifest-path runtime/Cargo.toml --all` · `scripts/ci/check-rust-deps.sh` · `cargo clippy --manifest-path runtime/Cargo.toml --locked --workspace --lib --bins -- -D warnings` | `cargo test --manifest-path runtime/Cargo.toml --locked --workspace --tests` |
 | Runtime viewer | `cargo clippy --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --features kodosi-ffi-c/talk --lib -- -D warnings` | `cargo test --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --features kodosi-ffi-c/talk --tests` |
+| Window control | `cargo fmt --manifest-path libs/desktop/worker/Cargo.toml -p kodosi-desktop` · `cargo clippy --manifest-path libs/desktop/worker/Cargo.toml --locked -p kodosi-desktop --no-deps -- -D warnings` | `cargo test --manifest-path libs/desktop/Cargo.toml --locked --all-features` · `cargo test --manifest-path libs/desktop/worker/Cargo.toml --locked -p kodosi-desktop` · `cargo test --manifest-path libs/screen/Cargo.toml --locked --workspace --tests` |
 | Standalone libs | `cargo fmt --manifest-path libs/<lib>/Cargo.toml --all` | `cargo test --manifest-path libs/<lib>/Cargo.toml --locked --workspace --tests` (`documents`, `notes`, `browser/crate`, `stream`, `screen`); in either `libs/documents/views` or `libs/notes/views`: `"$(python3 ../../../scripts/dev/bun.py)" run test` |
 | Backend (.NET) | `python3 server/backend/scripts/verify-sdk-pin.py` | `cd server/backend && dotnet restore Kodosi.slnx --locked-mode && dotnet test --solution Kodosi.slnx --no-restore` |
 | Sign-in | `cd server/sign-in && "$(python3 ../../scripts/dev/bun.py)" run lint` | `cd server/sign-in && "$(python3 ../../scripts/dev/bun.py)" run build && extension/maven.sh -q verify` |

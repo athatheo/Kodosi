@@ -492,6 +492,7 @@ qt_add_qml_module(kodosi-ui
         qml/Workbench/CanvasFile.qml
         qml/Workbench/CanvasPage.qml
         qml/Workbench/CanvasPanel.qml
+        qml/Workbench/CanvasPointer.qml
         qml/Workbench/CanvasScreen.qml
         qml/Workbench/DocumentViews.qml
         qml/Workbench/CanvasStage.qml
@@ -517,6 +518,7 @@ qt_add_qml_module(kodosi-ui
         qml/Workbench/SessionDivider.qml
         qml/Workbench/SessionStage.qml
         qml/Workbench/SessionTile.qml
+        qml/Workbench/WindowControl.qml
         qml/Workbench/VideoCover.qml
     RESOURCES
         qml/assets/kodosi-mark.png
@@ -632,6 +634,8 @@ add_custom_target(kodosi-qt-host-program ALL
         "$<TARGET_FILE_DIR:kodosi-qt>/${KODOSI_RUNTIME_CLI_NAME}"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${KODOSI_SCREEN_HELPER}"
         "$<TARGET_FILE_DIR:kodosi-qt>/${KODOSI_SCREEN_HELPER_NAME}"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${KODOSI_DESKTOP_HELPER}" "${KODOSI_DESKTOP_DIGEST}"
+        "$<TARGET_FILE_DIR:kodosi-qt>"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${KODOSI_AGENT_BROWSER}"
         "$<TARGET_FILE_DIR:kodosi-qt>/${KODOSI_AGENT_BROWSER_NAME}"
     COMMAND "${CMAKE_COMMAND}" -E copy_directory "${KODOSI_DOCUMENT_VIEWS}"
@@ -642,7 +646,7 @@ add_custom_target(kodosi-qt-host-program ALL
     VERBATIM
 )
 add_dependencies(kodosi-qt-host-program kodosi-qt kodosi-runtime-library-build kodosi-screen-helper-build
-    kodosi-agent-browser-build kodosi-views-build)
+    kodosi-desktop-helper-build kodosi-agent-browser-build kodosi-views-build)
 
 kodosi_install(kodosi-qt)
 

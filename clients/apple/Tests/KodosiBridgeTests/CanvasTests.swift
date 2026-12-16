@@ -235,3 +235,262 @@ private let canvasNotes = CanvasItem(key: "notes.txt", name: "notes.txt", kind: 
         return
     }
 }
+
+@MainActor
+private struct DesktopRequests {
+    let log: ProjectCommandLog
+    let commands: CommandSink
+    let run = "01992e43-53db-7040-8e02-f6ebf4149b30"
+
+    init() {
+        let log = ProjectCommandLog()
+        self.log = log
+        commands = CommandSink { data in
+            RuntimeContract.verify(data)
+            log.append(data)
+            return 0
+        }
+    }
+
+    func next(_ action: String, _ fields: [String: JSONValue] = [:]) async throws -> String {
+        let request = try await log.next("canvas.request")
+        let body = try #require(request["request"] as? [String: Any])
+        #expect(body["type"] as? String == "desktop")
+        let data = try JSONSerialization.data(withJSONObject: #require(body["intent"]))
+        var expected = fields
+        expected["do"] = .string(action)
+        #expect(try JSONDecoder().decode([String: JSONValue].self, from: data) == expected)
+        return try #require(request["requestId"] as? String)
+    }
+
+    func answer(_ id: String, phase: String, generation: UInt64 = 1, _ values: [String: JSONValue] = [:]) throws {
+        let mine = phase == "human" || phase == "live"
+        var state: [String: JSONValue] = [
+            "phase": .string(phase), "generation": .uint(generation), "mine": .bool(mine),
+            "canResume": .bool(mine), "inputGeneration": .uint(phase == "human" ? generation : generation + 1),
+            "watchable": .bool(true), "watching": .array([]),
+        ]
+        if phase != "idle" {
+            state["run"] = .string(run)
+            state["revision"] = .uint(generation)
+        }
+        state.merge(values) { _, new in new }
+        try commands.receive(canvasEvent("canvas.result", fields: [
+            "operation": .string("canvas.request"), "requestId": .string(id), "answer": .object(["state": .object(state)]),
+        ]))
+    }
+
+    func turn(_ number: Int64) -> [String: JSONValue] {
+        ["run": .string(run), "generation": .int(number)]
+    }
+
+    func wait(_ ready: @escaping @MainActor () -> Bool) async {
+        for await done in Observations({ ready() }) where done { return }
+    }
+}
+
+@MainActor
+@Test(.timeLimit(.minutes(1))) func `a burst of window revisions skips obsolete writer grants and stops reading on release`() async throws {
+    let host = DesktopRequests()
+    let store = CanvasStore(commands: host.commands)
+    let control = try store.desktop(canvasTerminal(canvas: ["desktopRevision": .uint(1)], remote: true))
+    let first = try await host.next("state")
+    for revision in 2 ... 8 {
+        try store.observe([canvasTerminal(canvas: ["desktopRevision": .uint(UInt64(revision))], remote: true)])
+    }
+    try host.answer(first, phase: "human")
+    let last = try await host.next("state")
+    #expect(control.state == nil && !control.feed.shared)
+    try #require(host.log.take("canvas.request") == nil)
+    try host.answer(last, phase: "agent", generation: 8)
+    await host.wait { control.state?.generation == 8 }
+    control.watch()
+    #expect(control.watching && control.feed.shared)
+    try store.observe([canvasTerminal(canvas: nil, remote: true)])
+    #expect(!control.watching && !control.feed.shared && control.state == nil)
+}
+
+@MainActor
+@Test(.timeLimit(.minutes(1))) func `Takeover opens without agent activity and typed follow ups use the pointed control`() async throws {
+    let host = DesktopRequests()
+    let store = CanvasStore(commands: host.commands)
+    let control = try store.desktop(canvasTerminal(canvas: nil))
+    let ready = Task { await control.checkDecisions() }
+    try await host.answer(host.next("liveReady"), phase: "idle", ["decisions": .bool(true)])
+    await ready.value
+    control.startTakeover(.copilot, front: (42, 55))
+    let launch = try await host.next("liveWindow", ["pid": .int(42), "window": .int(55)])
+    try host.answer(launch, phase: "live", ["localWindow": .int(55), "canResume": .bool(false)])
+    await host.wait { !control.changing }
+    let live = try #require(control.takeover)
+    #expect(!control.usingMicrophone)
+    var previous: JSONValue?
+    for (index, words) in ["Where is Show icons?", "Turn it on"].enumerated() {
+        live.submit(words)
+        let reference = "target-\(index + 1)-1-2"
+        let item = JSONValue.object(["reference": .string(reference), "label": .string("Show icons"), "kind": .string("toggle")])
+        var read = host.turn(1)
+        read["words"] = .string(words)
+        read["previous"] = previous
+        try await host.answer(host.next("liveRead", read), phase: "live", ["controls": .array([item]), "choice": .string(reference)])
+        var fields = host.turn(1)
+        fields["reference"] = .string(reference)
+        try await host.answer(host.next("liveAct", fields), phase: "live", ["result": .string(index == 0 ? "pointed" : "verified")])
+        await host.wait { live.feedback != .checking }
+        previous = item
+    }
+    live.close()
+    try await host.answer(host.next("stop", ["run": .string(host.run)]), phase: "idle")
+    #expect(!control.usingMicrophone && control.takeover == nil)
+}
+
+@MainActor
+@Test(.timeLimit(.minutes(1))) func `steering cancels a pending match and Stop keeps the command bar open`() async throws {
+    let host = DesktopRequests()
+    let store = CanvasStore(commands: host.commands)
+    let control = try store.desktop(canvasTerminal(canvas: nil))
+    let ready = Task { await control.checkDecisions() }
+    try await host.answer(host.next("liveReady"), phase: "idle", ["decisions": .bool(true)])
+    await ready.value
+    control.startTakeover(.copilot, front: (42, 55))
+    let launch = try await host.next("liveWindow", ["pid": .int(42), "window": .int(55)])
+    try host.answer(launch, phase: "live", ["localWindow": .int(55), "canResume": .bool(false)])
+    await host.wait { !control.changing }
+    let live = try #require(control.takeover)
+    live.submit("Start the video")
+    var query = host.turn(1)
+    query["words"] = .string("Start the video")
+    let item = JSONValue.object(["reference": .string("old"), "label": .string("Play"), "kind": .string("button")])
+    try await host.answer(host.next("liveRead", query), phase: "live", ["target": .string("start the video"), "controls": .array([item])])
+    var match = host.turn(1)
+    match["basis"] = .string("old")
+    let pending = try await host.next("liveChoose", match)
+    live.editing()
+    #expect(live.feedback == .ready)
+    try host.answer(pending, phase: "live", ["choice": .string("old")])
+    live.submit("Stop")
+    try await host.answer(host.next("liveRead", host.turn(1)), phase: "live")
+    #expect(control.takeover === live && live.feedback == .ready)
+    live.submit("Stop control")
+    try await host.answer(host.next("stop", ["run": .string(host.run)]), phase: "idle")
+    #expect(control.takeover == nil && host.log.take("canvas.request") == nil)
+}
+
+@MainActor
+@Test(.timeLimit(.minutes(1))) func `live speech starts directly on a watched target and does not replay on exit`() async throws {
+    final class Input: TakeoverInput {
+        func start(_ live: Takeover) { live.started() }
+        func settle() async {}
+        func stop() {}
+    }
+    let host = DesktopRequests()
+    let store = CanvasStore(commands: host.commands)
+    let session = try canvasTerminal(canvas: ["desktopRevision": .uint(1)])
+    let control = store.desktop(session)
+    try await host.answer(host.next("state"), phase: "agent")
+    await host.wait { control.state?.phase == .agent }
+    #expect(!control.usingMicrophone)
+
+    let ready = Task { await control.checkDecisions() }
+    try await host.answer(host.next("liveReady"), phase: "idle", ["decisions": .bool(true)])
+    await ready.value
+    control.startTakeover(.copilot)
+    try await host.answer(host.next("liveStart", host.turn(1)), phase: "live", generation: 2)
+    await host.wait { !control.changing }
+    let voice = try #require(control.takeover)
+    voice.listen(Input())
+    let button = JSONValue.object(["reference": .string("a"), "label": .string("Play"), "kind": .string("button")])
+    for (index, words) in ["Play", "Start the video"].enumerated() {
+        let now = Date()
+        let start = Double(index)
+        voice.hear(TalkResult(words: words, final: true, start: start, end: start + 0.5), at: now)
+        voice.tick(at: now + 0.4)
+        var query = host.turn(2)
+        query["words"] = .string(words)
+        var reply: [String: JSONValue] = ["controls": .array([button])]
+        if index == 0 {
+            reply["choice"] = .string("a")
+        } else {
+            query["previous"] = button
+            reply["target"] = .string(words.lowercased())
+        }
+        try await host.answer(host.next("liveRead", query), phase: "live", generation: 2, reply)
+        if index == 1 {
+            var fields = host.turn(2)
+            fields["basis"] = .string("a")
+            try await host.answer(host.next("liveChoose", fields), phase: "live", generation: 2, ["choice": .string("a")])
+        }
+        var press = host.turn(2)
+        press["reference"] = .string("a")
+        try await host.answer(host.next("liveAct", press), phase: "live", generation: 2, ["result": .string("sent")])
+        await host.wait { voice.feedback == .sent("Play") }
+    }
+    voice.close()
+    #expect(!voice.listening)
+    try await host.answer(host.next("resume", host.turn(2)), phase: "agent", generation: 3)
+    await host.wait { control.state?.generation == 3 }
+    #expect(control.state?.phase == .agent && control.takeover == nil)
+    #expect(host.log.take("canvas.request") == nil)
+}
+
+@MainActor
+@Test(.timeLimit(.minutes(1))) func `a delayed launch cannot replace a newer window or turn on speech`() async throws {
+    let host = DesktopRequests()
+    let store = CanvasStore(commands: host.commands)
+    let control = try store.desktop(canvasTerminal(canvas: nil))
+    let ready = Task { await control.checkDecisions() }
+    try await host.answer(host.next("liveReady"), phase: "idle", ["decisions": .bool(true)])
+    await ready.value
+    control.startTakeover(.copilot, front: (22, 33))
+    let pending = try await host.next("liveWindow", ["pid": .int(22), "window": .int(33)])
+    try store.observe([canvasTerminal(canvas: ["desktopRevision": .uint(3)])])
+    try await host.answer(host.next("state"), phase: "live", generation: 3)
+    await host.wait { control.state?.generation == 3 }
+    try host.answer(pending, phase: "live", ["localWindow": .int(33)])
+    await host.wait { !control.changing }
+    #expect(control.state?.generation == 3 && control.takeover == nil && !control.usingMicrophone)
+}
+
+@Test func `window speech never falls back to tentative words or replays late finals`() {
+    var turn = WindowPhrase()
+    let now = Date()
+    _ = turn.hear(TalkResult(words: "Play", final: false, start: 0, end: 1), at: now)
+    #expect(turn.tick(at: now + 0.5) == .settle)
+    _ = turn.hear(TalkResult(words: "", final: true, start: 0, end: 1), at: now + 0.6)
+    #expect(turn.tick(at: now + 2.5) == .discard)
+    _ = turn.sound(through: 1.5, at: now + 3)
+    _ = turn.hear(TalkResult(words: "Play", final: true, start: 1, end: 1.2), at: now + 3.1)
+    #expect(turn.tick(at: now + 3.5) == .settle)
+    #expect(turn.tick(at: now + 5.5) == .discard)
+    for i in [3.0, 4.0] {
+        let result = TalkResult(words: "Play", final: true, start: i, end: i + 0.5)
+        let began = turn.hear(result, at: now + i + 3)
+        #expect(began)
+        #expect(turn.tick(at: now + i + 3.5) == .commit("Play"))
+        let replayed = turn.hear(result, at: now + i + 3.6)
+        #expect(!replayed)
+    }
+}
+
+@Test func `a voice action needs final words covering the last sound but not trailing silence`() {
+    let now = Date()
+    for lastSound in [1.9, 2.3] {
+        var turn = WindowPhrase()
+        _ = turn.sound(through: lastSound, at: now)
+        _ = turn.hear(TalkResult(words: "Press play", final: false, start: 0, end: 2.36), at: now + 0.2)
+        _ = turn.hear(TalkResult(words: "Press play.", final: true, start: 0.9, end: 2.1), at: now + 0.38)
+        let result = turn.tick(at: now + 0.4)
+        #expect(result == (lastSound < 2.1 ? .commit("Press play.") : .settle))
+    }
+}
+
+@Test func `window annotations never decode as a screen state or an input grant`() throws {
+    let data = Data(#"{"windowMark":{"x":8,"y":7,"width":21,"height":13,"action":"point","step":2,"note":"Here","verified":false}}"#.utf8)
+    guard case let .windowMark(marker?) = try JSONDecoder().decode(ScreenMessage.self, from: data),
+          case .windowMark(nil) = try JSONDecoder().decode(ScreenMessage.self, from: Data(#"{"windowMark":null}"#.utf8))
+    else {
+        Issue.record("Expected a transient scoped annotation and its removal")
+        return
+    }
+    #expect(marker.note == "Here")
+}

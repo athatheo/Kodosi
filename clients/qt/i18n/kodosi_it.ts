@@ -937,6 +937,10 @@
         <translation>Mostra tutto lo schermo</translation>
     </message>
     <message>
+        <source>Follow agent</source>
+        <translation>Segui l’agente</translation>
+    </message>
+    <message>
         <source>%1 does not allow control. Allow it in Kodosi&apos;s settings there.</source>
         <translation>%1 non consente il controllo. Consentilo lì, nelle impostazioni di Kodosi.</translation>
     </message>
@@ -5380,6 +5384,89 @@
     </message>
 </context>
 <context>
+    <name>WindowControl</name>
+    <message>
+        <source>You</source>
+        <translation>Tu</translation>
+    </message>
+    <message>
+        <source>Another device</source>
+        <translation>Altro dispositivo</translation>
+    </message>
+    <message>
+        <source>Paused</source>
+        <translation>In pausa</translation>
+    </message>
+    <message>
+        <source>%1 · Verified</source>
+        <translation>%1 · Verificato</translation>
+    </message>
+    <message>
+        <source>Watch</source>
+        <translation>Guarda</translation>
+    </message>
+    <message>
+        <source>Resume</source>
+        <translation>Riprendi</translation>
+    </message>
+    <message>
+        <source>Stop control</source>
+        <translation>Termina controllo</translation>
+    </message>
+    <message>
+        <source>Bring the window to the front and close any open menus.</source>
+        <translation>Porta la finestra in primo piano e chiudi i menu aperti.</translation>
+    </message>
+    <message>
+        <source>%1 · Already set</source>
+        <translation>%1 · Già impostato</translation>
+    </message>
+    <message>
+        <source>%1 · Window read</source>
+        <translation>%1 · Finestra letta</translation>
+    </message>
+    <message>
+        <source>%1 · Input sent</source>
+        <translation>%1 · Input inviato</translation>
+    </message>
+    <message>
+        <source>%1 · Not confirmed</source>
+        <translation>%1 · Non confermato</translation>
+    </message>
+    <message>
+        <source>%1 · Reading</source>
+        <translation>%1 · Sta leggendo</translation>
+    </message>
+    <message>
+        <source>%1 · Checking…</source>
+        <translation>%1 · Verifica in corso…</translation>
+    </message>
+    <message>
+        <source>%1 · Typing</source>
+        <translation>%1 · Digitazione</translation>
+    </message>
+    <message>
+        <source>%1 · Pointing</source>
+        <translation>%1 · Indicazione</translation>
+    </message>
+    <message>
+        <source>%1 · Clicking</source>
+        <translation>%1 · Clic in corso</translation>
+    </message>
+    <message>
+        <source>%1 · Dragging</source>
+        <translation>%1 · Trascinamento</translation>
+    </message>
+    <message>
+        <source>%1 · Scrolling</source>
+        <translation>%1 · Scorrimento</translation>
+    </message>
+    <message>
+        <source>%1 · Working</source>
+        <translation>%1 · Al lavoro</translation>
+    </message>
+</context>
+<context>
     <name>WindowControls</name>
     <message>
         <source>Minimize</source>
@@ -5798,6 +5885,10 @@
     <message>
         <source>Open Kodosi</source>
         <translation>Apri Kodosi</translation>
+    </message>
+    <message>
+        <source>Stop control</source>
+        <translation>Termina controllo</translation>
     </message>
     <message>
         <source>Quit Kodosi</source>

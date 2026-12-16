@@ -130,6 +130,7 @@ pub async fn serve(
                 stream = next_client(&mut listener, &mut failure, "host") => {
                     let Ok(permit) = std::sync::Arc::clone(&slots).try_acquire_owned() else { continue; };
                     let handle = runtime.clone(); let expected = identity.clone(); let cancel = stop.child_token();
+                    let folder = root.clone();
                     clients.send_modify(|count| *count += 1);
                     let slot = DropGuard::new(std::sync::Arc::clone(&clients), |clients| {
                         clients.send_modify(|count| *count = count.saturating_sub(1));
@@ -140,7 +141,7 @@ pub async fn serve(
                         tokio::select! {
                             biased;
                             () = cancel.cancelled() => {},
-                            result = serve_connection(stream, handle, expected, cancel.clone(), host) => {
+                            result = serve_connection(stream, handle, expected, cancel.clone(), host, &folder) => {
                                 if let Err(error) = result {
                                     tracing::debug!(%error, "local client disconnected");
                                 }
@@ -167,6 +168,7 @@ async fn serve_connection(
     root: String,
     cancel: CancellationToken,
     host: HostDescription,
+    folder: &Path,
 ) -> Result<()> {
     let hello: Hello =
         tokio::time::timeout(HELLO_TIMEOUT, read_json(&mut FrameReader::new(&mut stream)))
@@ -203,11 +205,16 @@ async fn serve_connection(
         return serve_video(stream, &runtime, pipe, cancel).await;
     }
     let Some(session) = hello.session_id else {
+        let pid = stream.peer_pid();
+        let app = hello.client == ClientKind::App && desktop::belongs_to(folder, pid, "app").await;
+        let caller = pid.and_then(kodosi_os::process::Identity::of);
         return serve_commands(
             stream,
             runtime.command_client(hello.client.into()),
             cancel,
             host,
+            app,
+            caller,
         )
         .await;
     };
@@ -282,6 +289,8 @@ async fn serve_commands(
     runtime: RuntimeHandle,
     cancel: CancellationToken,
     host: HostDescription,
+    app: bool,
+    caller: Option<kodosi_os::process::Identity>,
 ) -> Result<()> {
     let (snapshot, mut events) = runtime.observe().await?;
     let mut direct = runtime.direct().await?;
@@ -306,9 +315,16 @@ async fn serve_commands(
             ()=cancel.cancelled()=>return Ok(()),
             request=read_json::<_,ClientRequest>(&mut reader)=>{
                 match request? {
-                    ClientRequest::Command{command}=>{
+                    ClientRequest::Command{mut command}=>{
                         let request_id=command.command.request_id().to_owned();
                         let operation=command.command.operation();
+                        if !app && (command.command.desktop_owner_only() || command.command.from_recorder()) {
+                            write_json(&mut writer,&json!({"kind":"rejected","requestId":request_id,"operation":operation,"message":"Use the Kodosi app for this action."})).await?;
+                            continue;
+                        }
+                        if let crate::Command::CanvasDesktop { caller: peer, .. } = &mut command.command {
+                            *peer = caller;
+                        }
                         if let Err(error)=runtime.try_send(*command) {
                             write_json(&mut writer,&json!({"kind":"rejected","requestId":request_id,"operation":operation,"message":error.text()})).await?;
                         }

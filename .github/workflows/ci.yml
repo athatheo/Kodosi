@@ -15,6 +15,10 @@ on:
       - libs/notes/crates/notes/Cargo.toml
       - libs/stream/crates/stream/Cargo.toml
       - libs/screen/crates/screen/Cargo.toml
+      - libs/desktop/Cargo.lock
+      - libs/desktop/worker/Cargo.toml
+      - libs/desktop/worker/Cargo.lock
+      - third_party/CuaDriver.*
       - libs/browser/crate/Cargo.toml
       - .cargo/config.toml
       - rust-toolchain.toml
@@ -75,12 +79,14 @@ jobs:
             esac >> "$GITHUB_OUTPUT"
           }
           changed rust runtime VERSION .cargo/config.toml rust-toolchain.toml \
+            libs/desktop third_party/CuaDriver.lock third_party/CuaDriver.dispatch.patch scripts/dev/build-desktop-helper.py \
             libs/documents/Cargo.toml libs/documents/crates libs/notes/Cargo.toml libs/notes/crates/notes \
             libs/stream/Cargo.toml libs/stream/crates/stream libs/screen/Cargo.toml libs/screen/crates/screen \
             libs/browser/crate/Cargo.toml libs/browser/crate/src ':(exclude,glob)libs/**/README.md' \
             third_party/ghostty/Ghostty.lock third_party/ghostty/LinuxGhostty.ref \
             third_party/ghostty/Vendor/GhosttyVt/linux-x86_64 third_party/ghostty/Vendor/GhosttyVt/linux-x86_64.version
           changed contracts protocol runtime/build.rs runtime/src/protocol.rs runtime/src/protocol_gen.rs runtime/crates/kodosi-ffi-c \
+            libs/desktop/src runtime/src/desktop \
             runtime/skills runtime/src/cli runtime/src/agents/mod.rs runtime/src/dosi/folder.rs \
             runtime/src/identity/wire_codec.rs runtime/src/network/wire.rs runtime/src/network/wire \
             ':(glob)runtime/src/**/crypto.rs' runtime/src/network/terminal_connections.rs runtime/src/network/terminal_connections \
@@ -120,10 +126,11 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: runtime
-          key: host-viewer-tests-${{ hashFiles('libs/*/Cargo.toml', 'libs/documents/crates/*/Cargo.toml', 'libs/notes/crates/notes/Cargo.toml', 'libs/stream/crates/stream/Cargo.toml', 'libs/screen/crates/screen/Cargo.toml', 'libs/browser/crate/Cargo.toml') }}
+          key: host-viewer-tests-${{ hashFiles('libs/*/Cargo.toml', 'libs/desktop/Cargo.lock', 'libs/documents/crates/*/Cargo.toml', 'libs/notes/crates/notes/Cargo.toml', 'libs/stream/crates/stream/Cargo.toml', 'libs/screen/crates/screen/Cargo.toml', 'libs/browser/crate/Cargo.toml') }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: |
           cargo fmt --manifest-path runtime/Cargo.toml --all -- --check
+          cargo test --manifest-path libs/desktop/Cargo.toml --locked --all-features
           cargo clippy --manifest-path runtime/Cargo.toml --locked --workspace --lib --bins --tests -- -D warnings
           cargo clippy --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --features kodosi-ffi-c/talk --lib --bins --tests -- -D warnings
           cargo clippy --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --all-features --lib --bins --tests -- -D warnings
@@ -188,6 +195,7 @@ jobs:
         if: ${{ !cancelled() }}
         shell: bash
         run: |
+          python3 scripts/dev/build-desktop-helper.py --prepare
           git ls-files -z --error-unmatch -- ':(glob)**/Cargo.lock' ':(glob)**/bun.lock' > "$RUNNER_TEMP/locks"
           failed=0
           bun=$(python3 scripts/dev/bun.py) || failed=1

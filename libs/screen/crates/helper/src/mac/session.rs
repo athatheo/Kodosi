@@ -6,7 +6,7 @@ use objc2_application_services::{
 };
 use objc2_core_foundation::{CFBoolean, CFDictionary, CFString, CGPoint};
 use objc2_core_graphics::{CGPreflightScreenCaptureAccess, CGRequestScreenCaptureAccess};
-use screen::link::{self, Access, Away, FromHelper, Source, Sources, ToHelper, VERSION};
+use screen::link::{self, Access, Away, FromHelper, Source, Sources, ToHelper, VERSION, WindowId};
 use stream::viewer::{Input, MouseAction};
 use stream_encode::{Encoder, Settings};
 use tokio::sync::mpsc;
@@ -30,6 +30,7 @@ const COPIES_EVERY: Duration = Duration::from_millis(500);
 
 pub(super) enum Event {
     Stopped,
+    Physical(Physical),
     Failed(u64, String),
     Copied {
         generation: u64,
@@ -38,6 +39,12 @@ pub(super) enum Event {
     },
     Changed,
     Listed(Option<Content>),
+}
+
+pub(super) enum Physical {
+    Key,
+    Pointer(CGPoint),
+    Stop,
 }
 
 pub(super) fn print_access() {
@@ -119,6 +126,9 @@ struct Session {
     capture: Option<Capture>,
     hands: Hands,
     clipboard: Clipboard,
+    bound: Option<WindowId>,
+    writer: Option<u64>,
+    requested: bool,
 }
 
 impl Session {
@@ -137,6 +147,9 @@ impl Session {
             capture: None,
             hands: Hands::new(),
             clipboard: Clipboard::new(),
+            bound: None,
+            writer: None,
+            requested: false,
         }
     }
 
@@ -161,6 +174,8 @@ impl Session {
         looking.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         let mut copies = tokio::time::interval(COPIES_EVERY);
         copies.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        let mut physical = tokio::time::interval(Duration::from_millis(50));
+        physical.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
             tokio::select! {
                 said = hearing.recv() => {
@@ -172,8 +187,16 @@ impl Session {
                     }
                 }
                 Some(event) = events.recv() => self.event(event).await,
-                _ = looking.tick() => self.look().await,
-                _ = copies.tick(), if self.active().is_some() => self.copies(),
+                _ = looking.tick() => {
+                    if self.bound.is_some() && !app::listening().await { break; }
+                    self.look().await;
+                }
+                _ = copies.tick(), if self.bound.is_none() && self.active().is_some() => self.copies(),
+                _ = physical.tick(), if self.bound.is_some() => {
+                    if self.bound_window().is_none() {
+                        break;
+                    }
+                }
             }
         }
         self.stop().await;
@@ -181,6 +204,13 @@ impl Session {
 
     async fn hear(&mut self, said: ToHelper) -> bool {
         match said {
+            ToHelper::Capture { source, .. }
+                if self.bound.is_some_and(|target| {
+                    source != (Source::Window { id: target.id }) || self.bound_window().is_none()
+                }) =>
+            {
+                return false;
+            }
             ToHelper::Capture { .. } if self.away.is_some() || !self.access.screen => {}
             ToHelper::Capture {
                 generation,
@@ -217,7 +247,49 @@ impl Session {
                 self.with_frames(|f| f.configure(|s| s.bitrate = bitrate))
             }
             ToHelper::Pace { pace } => self.with_frames(|f| f.configure(|s| s.pace = pace)),
-            ToHelper::Input { input } => self.play(&input).await,
+            ToHelper::Input { input } => {
+                if self.bound.is_none() {
+                    self.play(&input).await;
+                }
+            }
+            ToHelper::Fence {
+                serial,
+                target,
+                writing,
+            } => {
+                self.hands.let_go();
+                self.writer = None;
+                let compatible = target.is_none() || self.bound.is_none() || self.bound == target;
+                self.bound = target;
+                let accepted = compatible
+                    && (target.is_none()
+                        || (self.bound_window().is_some()
+                            && self.access.input
+                            && self.access.screen
+                            && power::session_away().is_none()));
+                hand::watch(target.map(|window| window.pid));
+                self.follow();
+                let accepted = accepted && (target.is_none() || app::listening().await);
+                if accepted
+                    && writing
+                    && !hand::busy()
+                    && let Some(target) = target
+                    && sources::front_window() != Some(target.id)
+                    && raise::activate(target.id)
+                {
+                    tokio::time::sleep(RAISING).await;
+                }
+                self.writer = (accepted && writing && target.is_some()).then_some(serial);
+                self.tell(FromHelper::Fenced { serial, accepted }).await;
+                if !accepted {
+                    return false;
+                }
+            }
+            ToHelper::WindowInput { serial, input } => {
+                if self.writer == Some(serial) {
+                    self.play_bound(&input).await;
+                }
+            }
             ToHelper::Notice { notice } => {
                 let first = notice.is_some() && !self.watched;
                 self.watched = notice.is_some();
@@ -229,7 +301,8 @@ impl Session {
             }
             ToHelper::Clipboard { text } => {
                 // A paste may follow the watch request before the first frame.
-                if self.watched && self.away.is_none() && self.access.screen {
+                if self.bound.is_none() && self.watched && self.away.is_none() && self.access.screen
+                {
                     self.clipboard.put(&text);
                 }
             }
@@ -240,7 +313,13 @@ impl Session {
                     ask_control();
                 }
             }
-            ToHelper::Look => self.check_access(true).await,
+            ToHelper::Look => {
+                self.requested = true;
+                self.look().await;
+                if !self.access.screen || self.away.is_some() {
+                    self.reply_access().await;
+                }
+            }
             ToHelper::Quit => return false,
         }
         true
@@ -285,11 +364,14 @@ impl Session {
         let capture = self
             .active()
             .map(|capture| (capture.source, capture.frames.generation));
-        app::follow(capture, self.access.input);
+        app::follow(
+            capture,
+            self.access.input && (capture.is_some() || self.bound.is_some()),
+        );
     }
 
     fn end_input(&mut self) {
-        app::follow(None, false);
+        app::follow(None, self.bound.is_some() && self.access.input);
         self.hands.let_go();
     }
 
@@ -313,10 +395,24 @@ impl Session {
 
     async fn event(&mut self, event: Event) {
         match event {
-            Event::Stopped => {
-                self.stop().await;
+            Event::Physical(Physical::Stop) if self.bound.is_none() => {}
+            Event::Stopped | Event::Physical(Physical::Stop) => {
+                self.writer = None;
+                self.hands.let_go();
                 app::notice(None);
                 self.tell(FromHelper::Stopped).await;
+                self.stop().await;
+            }
+            Event::Physical(action) => {
+                let Some(window) = self.bound else { return };
+                let focused = match action {
+                    Physical::Key => sources::front_window(),
+                    Physical::Pointer(at) => sources::front_window_at(at),
+                    Physical::Stop => unreachable!(),
+                };
+                if focused == Some(window.id) {
+                    self.interrupt(FromHelper::Interrupted).await;
+                }
             }
             Event::Failed(generation, problem) => {
                 if self
@@ -330,15 +426,21 @@ impl Session {
                 self.listing.retire();
                 self.look().await;
             }
-            Event::Listed(content) => self.listed(content).await,
+            Event::Listed(content) => {
+                self.listed(content).await;
+                if self.listing == Listing::Idle {
+                    self.reply_access().await;
+                }
+            }
             Event::Copied {
                 generation,
                 seen,
                 text,
             } => {
-                if self
-                    .active()
-                    .is_some_and(|capture| capture.frames.generation == generation)
+                if self.bound.is_none()
+                    && self
+                        .active()
+                        .is_some_and(|capture| capture.frames.generation == generation)
                     && seen == self.clipboard.seen()
                 {
                     self.tell(FromHelper::Copied { generation, text }).await;
@@ -379,6 +481,49 @@ impl Session {
         });
     }
 
+    fn bound_window(&self) -> Option<sources::Placed> {
+        let target = self.bound?;
+        sources::placed_window(target.id).filter(|w| {
+            target.native == u64::from(w.id) && u32::try_from(w.owner) == Ok(target.pid)
+        })
+    }
+
+    async fn interrupt(&mut self, reason: FromHelper) {
+        self.writer = None;
+        self.hands.let_go();
+        self.tell(reason).await;
+    }
+
+    async fn play_bound(&mut self, input: &Input) {
+        let hover = input.hover();
+        if hand::busy() && hover {
+            return;
+        }
+        let Some(target) = self.bound_window().filter(|target| {
+            self.access.input
+                && power::session_away().is_none()
+                && self
+                    .active()
+                    .is_some_and(|c| c.source == (Source::Window { id: target.id }))
+        }) else {
+            self.interrupt(FromHelper::Obstructed).await;
+            return;
+        };
+        let bounds = target.bounds;
+        let safe = match input {
+            Input::Mouse { x, y, .. } => {
+                let point = CGPoint::new(bounds.origin.x + x, bounds.origin.y + y);
+                sources::contains(bounds, point) && sources::uncovered(target.id, point)
+            }
+            Input::Key { .. } | Input::Text { .. } => sources::focused(target.id),
+        };
+        if safe && (!hand::busy() || lets_go(input)) {
+            self.hands.play(input, bounds);
+        } else if !hover {
+            self.interrupt(FromHelper::Obstructed).await;
+        }
+    }
+
     async fn play(&mut self, input: &Input) {
         let Some(source) = self.active().map(|capture| capture.source) else {
             return;
@@ -406,7 +551,7 @@ impl Session {
     }
 
     async fn look(&mut self) {
-        self.check_access(false).await;
+        self.check_access().await;
         let away = self.away_now();
         if away.is_some() || !self.access.screen {
             self.listing.retire();
@@ -434,7 +579,7 @@ impl Session {
             return;
         }
         if !CGPreflightScreenCaptureAccess() {
-            self.check_access(false).await;
+            self.check_access().await;
             return;
         }
         // Preserve the order on wake. The host resumes capture as soon as it
@@ -445,7 +590,7 @@ impl Session {
         }
         let sources = content.sources();
         self.content = Some(content);
-        if !same(&sources, &self.sources) {
+        if self.requested || !same(&sources, &self.sources) {
             self.sources = sources.clone();
             self.tell(FromHelper::Sources { sources }).await;
         }
@@ -476,7 +621,16 @@ impl Session {
         (asleep && slept).then_some(Away::Asleep)
     }
 
-    async fn check_access(&mut self, reply: bool) {
+    async fn reply_access(&mut self) {
+        if std::mem::take(&mut self.requested) {
+            self.tell(FromHelper::Access {
+                access: self.access,
+            })
+            .await;
+        }
+    }
+
+    async fn check_access(&mut self) {
         let access = access();
         let old = std::mem::replace(&mut self.access, access);
         if old != access {
@@ -491,7 +645,7 @@ impl Session {
                 self.follow();
             }
         }
-        if reply || old != access {
+        if old != access && !self.requested {
             self.tell(FromHelper::Access { access }).await;
         }
         if old.screen && !access.screen {
@@ -563,6 +717,10 @@ mod tests {
             windows: [1, 2]
                 .map(|id| Window {
                     id,
+                    native: u64::from(id),
+                    pid: 12,
+                    x: 0.0,
+                    y: 0.0,
                     app: "Editor".into(),
                     title: format!("Document {id}"),
                     width: 400.0,

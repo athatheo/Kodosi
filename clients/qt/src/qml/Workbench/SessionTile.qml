@@ -568,6 +568,15 @@ Item {
                 }
             }
         }
+        Loader {
+            Layout.fillWidth: true
+            active: root.session.hasDesktopRun === true
+            visible: active
+            sourceComponent: WindowControl {
+                sessionId: root.sessionId
+                session: root.session
+            }
+        }
         Item {
             Layout.fillHeight: true
             Layout.fillWidth: true

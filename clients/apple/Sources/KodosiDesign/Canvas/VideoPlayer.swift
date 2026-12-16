@@ -35,6 +35,7 @@ final class VideoPlayer: VideoDisplay, @unchecked Sendable {
             let size = CGSize(decoded.size)
             pictures.detail.decoded(width: Int(size.width), height: Int(size.height))
             pictures.newest = VideoStill(buffer: decoded, region: sample.region)
+            pictures.drawn = sample.drawn
         }
         redraw()
         return true
@@ -115,13 +116,15 @@ final class VideoPlayer: VideoDisplay, @unchecked Sendable {
         var resized = false
         if let gpu = VideoGPU.shared, let drawable = layer.nextDrawable() {
             let target = CGSize(width: drawable.texture.width, height: drawable.texture.height)
-            let (picture, placement, resting, changes) = pictures.withLock {
+            let (picture, placement, resting, changes, drawn) = pictures.withLock {
                 resized = $0.size != target
                 let frame = $0.take(for: target)
-                return (frame, $0.placement, $0.resting, frame == nil ? VideoDetail.Batch() : $0.detail.take())
+                let drawn = $0.drawn
+                if frame != nil { $0.drawn = nil }
+                return (frame, $0.placement, $0.resting, frame == nil ? VideoDetail.Batch() : $0.detail.take(), drawn)
             }
             if let picture {
-                gpu.draw(picture, placement, resting: resting, detail: detailTexture, changes: changes, on: drawable)
+                gpu.draw(picture, placement, resting: resting, detail: detailTexture, changes: changes, on: drawable, drawn: drawn)
                 return
             }
         }
@@ -138,6 +141,7 @@ struct VideoPictures {
     private enum Draw: Equatable { case idle, requested, waiting(UInt64), retrying }
 
     var newest: VideoStill?
+    var drawn: (@Sendable () -> Void)?
     var shown: VideoStill?
     var detail = VideoDetail()
     var size: CGSize?
@@ -150,6 +154,7 @@ struct VideoPictures {
     mutating func stop() {
         newest = nil
         detail.stop()
+        drawn = nil
         draw = .idle
     }
 
@@ -331,7 +336,7 @@ private final class VideoGPU: @unchecked Sendable {
     private static let resting = SIMD2<Float>(0.5, 0.55)
 
     func draw(_ picture: VideoStill, _ placement: VideoPlacement?, resting: Bool, detail: VideoDetailTexture,
-              changes: VideoDetail.Batch, on drawable: any CAMetalDrawable)
+              changes: VideoDetail.Batch, on drawable: any CAMetalDrawable, drawn: (@Sendable () -> Void)?)
     {
         let planes: (PlaneTexture, PlaneTexture)? = textures.withLock { cache in
             picture.buffer.withUnsafeBuffer { buffer in
@@ -367,7 +372,10 @@ private final class VideoGPU: @unchecked Sendable {
         encoder.endEncoding()
         commands.present(drawable)
         // The GPU reads `luma` and `chroma` until the command buffer completes.
-        commands.addCompletedHandler { _ in withExtendedLifetime((luma, chroma)) {} }
+        commands.addCompletedHandler { buffer in
+            withExtendedLifetime((luma, chroma)) {}
+            if buffer.status == .completed { drawn?() }
+        }
         commands.commit()
     }
 

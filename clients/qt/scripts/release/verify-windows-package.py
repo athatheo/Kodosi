@@ -36,6 +36,8 @@ REQUIRED_FILES = (
     "kodosi-qt.exe",
     "kodosi.exe",
     "kodosi-screen.exe",
+    "kodosi-desktop.exe",
+    "kodosi-desktop.sha256",
     "agent-browser.exe",
     "doc/agent-browser/LICENSE",
     "DocumentViews/index.html",
@@ -206,7 +208,7 @@ def verify_qml_modules(files: dict[str, zipfile.ZipInfo]) -> None:
 
 def verify_home(read: Reader) -> None:
     home = str(Path.home()).encode("utf-8")
-    for name in ("kodosi-qt.exe", "kodosi.exe", "kodosi-screen.exe", "agent-browser.exe"):
+    for name in ("kodosi-qt.exe", "kodosi.exe", "kodosi-screen.exe", "kodosi-desktop.exe", "agent-browser.exe"):
         data = read(name)
         if (start := data.find(home)) >= 0:
             path = data[start : data.find(b"\0", start)][:300].decode("utf-8", "replace")
@@ -268,9 +270,12 @@ def verify_evidence(files: dict[str, zipfile.ZipInfo], read: Reader, build_dir: 
         fail("missing doc/provenance/source-identity.json")
     try:
         verify_source_identity(read("doc/provenance/source-identity.json"), source_identity(ROOT))
+        for name in ("kodosi-desktop.exe", "kodosi-desktop.sha256"):
+            same(files, read, name, build_dir / "generated/desktop-helper/bin" / name)
         for packaged, generated in (
             ("doc/rust/", build_dir / "generated/rust-dependency-licenses"),
             ("doc/screen/", build_dir / "generated/screen-helper/notices"),
+            ("doc/desktop/", build_dir / "generated/desktop-helper/notices"),
         ):
             verify_rust_licenses(
                 {name.removeprefix(packaged): read(name) for name in files if name.startswith(packaged)},

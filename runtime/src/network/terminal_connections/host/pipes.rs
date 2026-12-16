@@ -86,7 +86,10 @@ impl Pipes {
             incoming: pipe::Incoming::new(sender),
             output: Output::Opening(output),
             pending: Bytes::new(),
-            video: key == BROWSER_PIPE || key == SCREEN_PIPE,
+            video: matches!(
+                key.as_str(),
+                BROWSER_PIPE | SCREEN_PIPE | crate::desktop::WINDOW_PIPE
+            ),
             flow: None,
         };
         open.link(media, &mut self.queued);

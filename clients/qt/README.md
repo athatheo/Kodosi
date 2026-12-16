@@ -14,7 +14,7 @@ sudo apt-get install build-essential g++-14 git curl unzip zstd pkg-config \
   libglib2.0-dev libdbus-1-3 dbus-x11 libxcb-cursor0 libxkbcommon-x11-0 \
   libnss3 libasound2t64 libgbm1 libxcb-dri3-0 libxcomposite1 libxdamage1 \
   libxrandr2 libxtst6 libxkbfile1 libwayland-dev libxext-dev libva-dev libpulse0 \
-  libpipewire-0.3-dev libclang-dev
+  libpipewire-0.3-dev libclang-dev libxi-dev libxtst-dev
 export CC=gcc-14 CXX=g++-14
 cd clients/qt && ./scripts/build/install-tools.sh && .tools/cmake/bin/cmake --preset dev && .tools/cmake/bin/cmake --build --preset dev
 ./build/dev/src/kodosi-qt
@@ -22,7 +22,7 @@ cd clients/qt && ./scripts/build/install-tools.sh && .tools/cmake/bin/cmake --pr
 
 The first build downloads pinned Qt (with Qt WebEngine), CMake, Ninja, and Python tools into
 `clients/qt/.tools/`, which a Linux worktree links to the main checkout's, and compiles Kodosi
-Screen and the pinned `agent-browser` binary next to the app.
+Screen, the native window worker and the pinned `agent-browser` binary next to the app.
 
 `clients/qt/scripts/build/lint-linux.sh` runs pin, license, icon, QML, and translation checks; `clients/qt/scripts/build/check-linux.sh` builds and runs CTest. `clients/qt/scripts/release/package-linux-release.sh` builds
 the Debian, Arch, and portable packages into `build/release/` (requires `patchelf`, `dpkg-deb`,

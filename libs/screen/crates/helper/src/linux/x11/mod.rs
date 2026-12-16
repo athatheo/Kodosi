@@ -2,6 +2,7 @@ mod capture;
 mod desk;
 mod keys;
 mod session;
+mod window;
 
 use std::{
     fmt,

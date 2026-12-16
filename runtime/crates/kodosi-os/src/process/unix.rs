@@ -3,6 +3,56 @@ use std::{
     path::{Path, PathBuf},
 };
 
+#[cfg(target_os = "linux")]
+pub(super) fn birth(pid: u32) -> Option<(u64, u32)> {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    let mut fields = stat.rsplit_once(')')?.1.split_whitespace();
+    if matches!(fields.next()?, "Z" | "X") {
+        return None;
+    }
+    let parent = fields.next()?.parse().ok()?;
+    Some((fields.nth(17)?.parse().ok()?, parent))
+}
+
+#[cfg(target_os = "linux")]
+pub(super) fn executable(pid: u32) -> Option<PathBuf> {
+    std::fs::read_link(format!("/proc/{pid}/exe")).ok()
+}
+
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
+pub(super) fn birth(pid: u32) -> Option<(u64, u32)> {
+    use nix::libc::{PROC_PIDTBSDINFO, proc_bsdinfo, proc_pidinfo};
+    let pid = i32::try_from(pid).ok().filter(|pid| *pid > 0)?;
+    let mut info = std::mem::MaybeUninit::<proc_bsdinfo>::uninit();
+    let size = i32::try_from(size_of::<proc_bsdinfo>()).ok()?;
+    // SAFETY: proc_pidinfo initializes one proc_bsdinfo only on a full-size return.
+    let count = unsafe { proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, info.as_mut_ptr().cast(), size) };
+    if count != size {
+        return None;
+    }
+    let info = unsafe { info.assume_init() };
+    Some((
+        info.pbi_start_tvsec
+            .checked_mul(1_000_000)?
+            .checked_add(info.pbi_start_tvusec)?,
+        info.pbi_ppid,
+    ))
+}
+
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
+pub(super) fn executable(pid: u32) -> Option<PathBuf> {
+    use std::os::unix::ffi::OsStringExt as _;
+    let mut path = vec![0u8; 4096];
+    // SAFETY: the buffer has the supplied capacity and is only read up to the returned length.
+    let n = unsafe {
+        nix::libc::proc_pidpath(i32::try_from(pid).ok()?, path.as_mut_ptr().cast(), 4096)
+    };
+    path.truncate(usize::try_from(n).ok()?);
+    (!path.is_empty()).then(|| PathBuf::from(OsString::from_vec(path)))
+}
+
 pub(super) fn find_executables<'a>(
     name: &'a str,
     paths: &'a OsStr,

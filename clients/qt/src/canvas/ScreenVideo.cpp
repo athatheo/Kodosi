@@ -60,6 +60,13 @@ ScreenVideo::~ScreenVideo()
 
 void ScreenVideo::take(const QJsonObject& message)
 {
+    if (message.contains(QStringLiteral("windowMark"))) {
+        if (windowOnly()) {
+            m_windowMark = message.value(QStringLiteral("windowMark")).toObject().toVariantMap();
+            emit windowMarkChanged();
+        }
+        return;
+    }
     if (message.contains(QStringLiteral("move"))) {
         const auto at = message.value(QStringLiteral("move")).toObject().toVariantMap();
         if (at != m_pointerAt) {
@@ -110,7 +117,7 @@ void ScreenVideo::take(const QJsonObject& message)
         emit computerPointerChanged();
         update();
     }
-    if (const auto text = message.value(QStringLiteral("copied")).toString(); !text.isEmpty()) {
+    if (const auto text = message.value(QStringLiteral("copied")).toString(); !windowOnly() && !text.isEmpty()) {
         QGuiApplication::clipboard()->setText(text);
         emit copied();
     }
@@ -144,7 +151,7 @@ void ScreenVideo::takeShape(const QVariantMap& shape)
 void ScreenVideo::followShape()
 {
     const auto key = m_pointerAt.value(QStringLiteral("shape")).toULongLong();
-    const auto found = takesInput() && !m_pointerAt.isEmpty() ? m_shapes.object(key) : nullptr;
+    const auto found = !windowOnly() && takesInput() && !m_pointerAt.isEmpty() ? m_shapes.object(key) : nullptr;
     if (!found) {
         if (std::exchange(m_cursorShape, std::nullopt))
             unsetCursor();
@@ -161,6 +168,8 @@ void ScreenVideo::followShape()
 
 void ScreenVideo::forget()
 {
+    m_windowMark.clear();
+    emit windowMarkChanged();
     m_displays.clear();
     m_windows.clear();
     m_source.clear();
@@ -222,7 +231,8 @@ void ScreenVideo::setShared(bool shared)
 
 bool ScreenVideo::takesInput() const
 {
-    return showing() == QStringLiteral("live") && m_access.value(QStringLiteral("input"), true).toBool();
+    return (!windowOnly() || acceptsWindowInput()) && showing() == QStringLiteral("live")
+        && m_access.value(QStringLiteral("input"), true).toBool();
 }
 
 QString ScreenVideo::away() const
@@ -240,6 +250,8 @@ QString ScreenVideo::away() const
 
 void ScreenVideo::seated()
 {
+    m_windowMark.clear();
+    emit windowMarkChanged();
     m_sentLook.reset();
     m_looking.stop();
     m_lookSent.invalidate();
@@ -269,7 +281,7 @@ qreal ScreenVideo::fit() const
 
 std::optional<QRectF> ScreenVideo::look() const
 {
-    if (m_control)
+    if (m_control || windowOnly())
         return ownLook();
     if (fit() <= 0)
         return std::nullopt;
@@ -384,15 +396,34 @@ void ScreenVideo::showWhole()
     looked();
 }
 
+void ScreenVideo::followMark()
+{
+    const auto whole = fit();
+    if (!windowOnly() || m_control || m_windowMark.isEmpty() || whole <= 0)
+        return;
+    const auto x = m_sourceSize.width() / 10000;
+    const auto y = m_sourceSize.height() / 10000;
+    const QRectF target(m_windowMark.value(QStringLiteral("x")).toDouble() * x,
+        m_windowMark.value(QStringLiteral("y")).toDouble() * y,
+        m_windowMark.value(QStringLiteral("width")).toDouble() * x,
+        m_windowMark.value(QStringLiteral("height")).toDouble() * y);
+    const auto readable = std::min({ 1.85, width() / (target.width() + 96), height() / (target.height() + 128) });
+    m_zoom = std::clamp(readable / whole, 1.0, 4.0);
+    m_center = target.center();
+    looked();
+}
+
 void ScreenVideo::show(const QString& kind, qint64 id)
 {
+    if (windowOnly())
+        return;
     post({ { QStringLiteral("type"), QStringLiteral("show") },
         { QStringLiteral("source"), QJsonObject { { QStringLiteral("kind"), kind }, { QStringLiteral("id"), id } } } });
 }
 
 void ScreenVideo::giveClipboard()
 {
-    if (!takesInput())
+    if (windowOnly() || !takesInput())
         return;
     const auto text = QGuiApplication::clipboard()->text();
     if (text.isEmpty() || text.toUtf8().size() > mostClipboardBytes)
@@ -402,7 +433,7 @@ void ScreenVideo::giveClipboard()
 
 void ScreenVideo::looked()
 {
-    const bool claim = !std::exchange(m_control, true);
+    const bool claim = !windowOnly() && !std::exchange(m_control, true);
     if (const auto shown = ownLook())
         m_center = shown->center();
     emit placed();

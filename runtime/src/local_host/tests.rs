@@ -170,6 +170,39 @@ async fn serve_into(
     (server, received)
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_client_label_cannot_resume_a_paused_window() {
+    let (_storage, root, handle) = hosted(HostKind::Background).await;
+    let mut client = Client::connect(&root, ClientKind::App).await.unwrap();
+    let scope = client.initial_events[0].clone();
+    let request = Uuid::now_v7().to_string();
+    client
+        .command(json!({
+            "type": "canvas.request", "sessionId": Uuid::now_v7(), "requestId": request,
+            "accountUserId": scope["accountUserId"], "accountEpoch": scope["accountEpoch"],
+            "request": { "type": "desktop", "intent": { "do": "resume", "run": Uuid::now_v7(), "generation": 2 } }
+        }))
+        .await
+        .unwrap();
+    loop {
+        let frame = client.next().await.unwrap();
+        if frame["requestId"] == request.as_str() {
+            assert_eq!(frame["kind"], "rejected");
+            break;
+        }
+        assert_ne!(frame["event"]["requestId"], request.as_str());
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let (app, _) = serve_into(claim_app(&root).unwrap().unwrap(), true).await;
+        assert!(desktop::belongs_to(&root, Some(std::process::id()), "app").await);
+        assert!(desktop::connect(&root).await.is_some());
+        app.shutdown().await;
+        assert!(desktop::connect(&root).await.is_none());
+    }
+    handle.shutdown().await;
+}
+
 #[tokio::test]
 async fn one_app_claims_a_folder_and_later_launches_hand_it_their_request() {
     let root = tempfile::tempdir().unwrap();

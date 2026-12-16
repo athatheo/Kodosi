@@ -159,6 +159,9 @@ private struct DosiScreen: View {
             .onChange(of: canvas?.canOpen) { _, _ in view(canvas, while: shown) }
             .onChange(of: canvas?.canvas?.open) { _, _ in follow(canvas) }
             .onChange(of: canvas?.canvas?.change) { _, _ in follow(canvas) }
+            .onChange(of: canvas.map { model.sessions.canvas.watchingWindow($0) }) { _, watching in
+                if watching == true { openCanvas = canvas?.id }
+            }
             .onChange(of: openCanvas) { _, open in
                 view(canvas, while: shown)
                 if open != nil {

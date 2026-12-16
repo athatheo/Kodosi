@@ -502,6 +502,8 @@ async fn connect(
         .send(HostRequest::Connected {
             connection_id: id,
             user_id: user.clone(),
+            device_id: device.clone(),
+            lifetime: cancel.child_token(),
         })
         .await
         .map_err(|_| Error::Closed)?;

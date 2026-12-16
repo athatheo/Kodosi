@@ -67,7 +67,7 @@ extension AppDependencies {
     }
 
     func dictateToDosi() {
-        guard canAskDosi, dosiDictation.available, !listener.busy else { return }
+        guard canAskDosi, dosiDictation.available, !listener.busy, !talkingToWindow else { return }
         openDosi()
         let names = ["Dosi"] + listedSessions.map(\.name) + projects.entries.map(\.name)
         dosiDictation.dictate(
@@ -134,6 +134,11 @@ extension AppDependencies {
 
     var dosiCanvas: RuntimeSession? {
         dosi.canvas(on: workbench.dosiCanvasComputer ?? dosi.snapshot?.last?.device) ?? dosi.canvases.first
+    }
+
+    var talkingToWindow: Bool {
+        guard let session = dosiCanvas, session.hasDesktopRun else { return false }
+        return canvas.desktop(session).usingMicrophone
     }
 
     var showsDosiCanvas: Bool {

@@ -36,7 +36,7 @@ PLUGINS = (
     "plugins/platformthemes/libqxdgdesktopportal.so",
     "qml/QtQuick/Controls/libqtquickcontrols2plugin.so",
 )
-DEBIAN_DEPENDENCIES = ("libopengl0", "desktop-file-utils", "xdg-desktop-portal", "xdg-utils")
+DEBIAN_DEPENDENCIES = ("libopengl0", "libxi6", "libxtst6", "desktop-file-utils", "xdg-desktop-portal", "xdg-utils")
 
 
 class PackageError(Exception):
@@ -400,6 +400,9 @@ def check_rust_licenses(packaged: Path, generated: Path) -> None:
 def check_evidence(root: Path, build_dir: Path) -> None:
     check_rust_licenses(root / DOC / "rust", build_dir / "generated/rust-dependency-licenses")
     check_rust_licenses(root / DOC / "screen", build_dir / "generated/screen-helper/notices")
+    check_rust_licenses(root / DOC / "desktop", build_dir / "generated/desktop-helper/notices")
+    same(root, f"{PRIVATE}/bin/kodosi-desktop.sha256", build_dir / "generated/desktop-helper/bin/kodosi-desktop.sha256")
+    same(root, f"{PRIVATE}/bin/kodosi-desktop", build_dir / "generated/desktop-helper/bin/kodosi-desktop")
     same(root, f"{DOC}/provenance/dependencies.lock.json", ROOT / "dependencies.lock.json")
 
     for name in ("LICENSE", "LICENSE-GHOSTTY", "LinuxGhostty.ref", "THIRD_PARTY_NOTICES.md"):
@@ -457,6 +460,7 @@ def check_files(root: Path, qt_version: str, webengine_version: str) -> None:
         f"{PRIVATE}/bin/kodosi",
         f"{PRIVATE}/bin/kodosi-qt",
         f"{PRIVATE}/bin/kodosi-screen",
+        f"{PRIVATE}/bin/kodosi-desktop",
         f"{PRIVATE}/bin/agent-browser",
         WEB_ENGINE_PROCESS,
     ):
@@ -516,7 +520,7 @@ def check_links(root: Path) -> None:
     if not re.search(r"^\s*Class:\s+ELF64$", run("readelf", "-h", str(cli)), re.MULTILINE):
         fail(f"{PRIVATE}/bin/kodosi is not a 64-bit ELF program")
     private = os.path.normpath(root / PRIVATE) + os.sep
-    for name in (f"{PRIVATE}/bin/kodosi", f"{PRIVATE}/bin/kodosi-qt", f"{PRIVATE}/bin/kodosi-screen", WEB_ENGINE_PROCESS, *(f"{PRIVATE}/{plugin}" for plugin in PLUGINS)):
+    for name in (f"{PRIVATE}/bin/kodosi", f"{PRIVATE}/bin/kodosi-qt", f"{PRIVATE}/bin/kodosi-screen", f"{PRIVATE}/bin/kodosi-desktop", WEB_ENGINE_PROCESS, *(f"{PRIVATE}/{plugin}" for plugin in PLUGINS)):
         output = run("ldd", str(root / name))
         if "not found" in output:
             fail(f"{name} needs a library that the system and the package do not have:\n{output}")

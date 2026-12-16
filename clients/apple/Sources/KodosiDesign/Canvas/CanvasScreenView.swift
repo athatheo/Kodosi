@@ -134,7 +134,7 @@ private struct ThisScreen: View {
     }
 }
 
-private struct ScreenStage: View {
+struct ScreenStage: View {
     @Environment(\.appearsActive) private var appearsActive
     @Environment(\.theme) private var theme
     @Environment(\.displayScale) private var displayScale
@@ -142,6 +142,7 @@ private struct ScreenStage: View {
     let computer: String
     let feed: ScreenFeed
     let typing: Bool
+    var controlled: DesktopTools?
     @State private var inside = false
     @State private var tries = 0
     @State private var copies = 0
@@ -165,8 +166,12 @@ private struct ScreenStage: View {
                 if feed.canControl {
                     ScreenInputArea(feed: feed, typing: typing, inside: $inside)
                         .onDisappear { inside = false }
+                } else if feed.window, pictured {
+                    WindowZoom(feed: feed, size: area.size)
                 }
-                if pictured {
+                if pictured, let controlled, let placement {
+                    WindowPointer(tools: controlled, placement: placement, size: area.size, showArrow: !(inside && appearsActive))
+                } else if pictured, !feed.window {
                     ScreenPointer(feed: feed, placement: placement, size: area.size)
                         .opacity(inside && appearsActive ? 0 : 1)
                 }
@@ -191,6 +196,26 @@ private struct ScreenStage: View {
                     copies += 1
                 }
             }
+        }
+    }
+}
+
+private struct WindowPointer: View {
+    let tools: DesktopTools
+    let placement: VideoPlacement
+    let size: CGSize
+    let showArrow: Bool
+
+    var body: some View {
+        let feed = tools.control.feed
+        let phase = tools.control.state?.phase
+        if phase == .agent || phase == .live, let marker = feed.windowMark {
+            DesktopPointer(session: tools.session, marker: marker,
+                           frame: placement.viewRect(marker.frame(in: placement.source), in: size), directed: phase == .live)
+        } else if phase == .human, let point = feed.aiming ?? feed.pointer.map({ CGPoint(x: $0.x, y: $0.y) }) {
+            let at = placement.viewPoint(point, in: size)
+            CanvasPointer(target: CGRect(origin: at, size: .zero), viewport: size,
+                          clicks: feed.windowClicks, showArrow: showArrow) { EmptyView() }
         }
     }
 }

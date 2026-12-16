@@ -108,6 +108,11 @@ fn listed(window: &SCWindow, displays: &[(Display, CGRect)]) -> Option<Window> {
         .map_or(1.0, |(display, _)| display.scale);
     Some(Window {
         id,
+        native: u64::from(id),
+        // SAFETY: the owning app belongs to this content snapshot.
+        pid: u32::try_from(unsafe { app.processID() }).ok()?,
+        x: frame.origin.x,
+        y: frame.origin.y,
         // SAFETY: this getter only reads the valid content snapshot.
         app: unsafe { app.applicationName() }.to_string(),
         title: title.map_or_else(String::new, |title| title.to_string()),
@@ -168,6 +173,45 @@ pub(super) fn front_window_at(at: CGPoint) -> Option<u32> {
     placed(&windows)
         .find(|window| window.layer == 0 && contains(window.bounds, at))
         .map(|window| window.id)
+}
+
+pub(super) fn front_window() -> Option<u32> {
+    let windows = CGWindowListCopyWindowInfo(
+        CGWindowListOption::OptionOnScreenOnly | CGWindowListOption::ExcludeDesktopElements,
+        0,
+    )?;
+    placed(&windows)
+        .find(|window| window.layer == 0)
+        .map(|w| w.id)
+}
+
+pub(super) fn uncovered(id: u32, at: CGPoint) -> bool {
+    let Some(windows) = CGWindowListCopyWindowInfo(
+        CGWindowListOption::OptionOnScreenOnly | CGWindowListOption::ExcludeDesktopElements,
+        0,
+    ) else {
+        return false;
+    };
+    placed(&windows)
+        .find(|window| window.layer >= 0 && contains(window.bounds, at))
+        .is_some_and(|window| window.id == id)
+}
+
+pub(super) fn focused(id: u32) -> bool {
+    let Some(windows) = CGWindowListCopyWindowInfo(
+        CGWindowListOption::OptionOnScreenOnly | CGWindowListOption::ExcludeDesktopElements,
+        0,
+    ) else {
+        return false;
+    };
+    let Some(front) = placed(&windows).find(|window| window.layer == 0) else {
+        return false;
+    };
+    // Menus and sheets may belong to the same application, but not to this grant.
+    front.id == id
+        && !placed(&windows)
+            .take_while(|window| window.id != id)
+            .any(|window| window.owner == front.owner && window.layer > 0)
 }
 
 fn placed(windows: &CFArray) -> impl Iterator<Item = Placed> {

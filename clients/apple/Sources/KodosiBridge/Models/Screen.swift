@@ -172,18 +172,31 @@ struct VideoZoom {
         let fit = before.fit(in: view)
         center = CGPoint(x: before.look.midX + distance.width / fit, y: before.look.midY + distance.height / fit)
     }
+
+    mutating func follow(_ target: CGRect, in source: CGSize, view: CGSize) {
+        guard let current = placement(of: source, in: view) else { return }
+        let whole = min(view.width / source.width, view.height / source.height)
+        let readable = min(1.85, view.width / (target.width + 96), view.height / (target.height + 128))
+        let next = min(4, max(1, readable / whole))
+        if abs(scale - next) < 0.2, current.look.insetBy(dx: 18, dy: 18).contains(target) { return }
+        scale = next
+        center = CGPoint(x: target.midX, y: target.midY)
+    }
 }
 
 enum ScreenMessage: Decodable, Sendable {
     case motion(ScreenPointer?)
+    case windowMark(DesktopState.Marker?)
     case state(ScreenState)
 
-    private enum CodingKeys: String, CodingKey { case move }
+    private enum CodingKeys: String, CodingKey { case move, windowMark }
 
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         if container.contains(.move) {
             self = try .motion(container.decodeIfPresent(ScreenPointer.self, forKey: .move))
+        } else if container.contains(.windowMark) {
+            self = try .windowMark(container.decodeIfPresent(DesktopState.Marker.self, forKey: .windowMark))
         } else {
             self = try .state(ScreenState(from: decoder))
         }
@@ -215,6 +228,7 @@ struct ScreenState: Decodable, Sendable {
     let access: ScreenAccess
     let away: ScreenAway?
     let control: Bool
+    let generation: UInt64?
     let copied: String?
 
     init(from decoder: any Decoder) throws {
@@ -228,10 +242,11 @@ struct ScreenState: Decodable, Sendable {
         access = try container.decode(ScreenAccess.self, forKey: .access)
         away = try? container.decodeIfPresent(ScreenAway.self, forKey: .away)
         control = try container.decode(Bool.self, forKey: .control)
+        generation = try container.decodeIfPresent(UInt64.self, forKey: .generation)
         copied = try container.decodeIfPresent(String.self, forKey: .copied)
     }
 
-    private enum CodingKeys: String, CodingKey { case sources, source, width, height, pointer, shapes, access, away, control, copied }
+    private enum CodingKeys: String, CodingKey { case sources, source, width, height, pointer, shapes, access, away, control, generation, copied }
 }
 
 public struct ScreenSharing: Equatable, Sendable {

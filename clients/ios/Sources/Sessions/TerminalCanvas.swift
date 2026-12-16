@@ -124,7 +124,9 @@ struct CanvasScreen: View {
                     Rectangle().fill(theme.colors.hairline.opacity(0.6)).frame(height: 0.5)
                 }
                 ZStack {
-                    if let session, shelf {
+                    if let session, store.watchingWindow(session), !model.lock.locked {
+                        DesktopWatch(DesktopTools(session, store: store)) { dismiss() }
+                    } else if let session, shelf {
                         CanvasShelf(session: session, store: store) { key in
                             store.pick(key, in: session.id)
                         } remove: { item in
@@ -201,6 +203,12 @@ struct CanvasScreen: View {
         }
         .onChange(of: shows) { _, shows in
             if !shows {
+                dismiss()
+            }
+        }
+        .onChange(of: model.lock.locked) { _, locked in
+            if locked, let session, store.watchingWindow(session) {
+                store.closeCanvas(sessionId)
                 dismiss()
             }
         }

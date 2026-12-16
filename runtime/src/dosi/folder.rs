@@ -8,6 +8,7 @@ use super::conversation::clip;
 const READY_SKILLS: &[(&str, &str)] = &[
     ("kodosi", crate::agents::SKILL),
     ("kodosi-canvas", crate::agents::CANVAS_SKILL),
+    ("kodosi-desktop", crate::agents::DESKTOP_SKILL),
     ("kodosi-documents", crate::agents::DOCUMENTS_SKILL),
     ("kodosi-drawing", crate::agents::DRAWING_SKILL),
     ("kodosi-dosi", SKILL),

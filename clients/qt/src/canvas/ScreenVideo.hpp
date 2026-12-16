@@ -28,6 +28,8 @@ class ScreenVideo : public StreamVideo {
     Q_PROPERTY(bool zoomed READ zoomed NOTIFY placed FINAL)
     Q_PROPERTY(bool follows READ follows NOTIFY placed FINAL)
     Q_PROPERTY(QVariantMap computerPointer READ computerPointer NOTIFY computerPointerChanged FINAL)
+    Q_PROPERTY(QVariantMap windowMark READ windowMark NOTIFY windowMarkChanged FINAL)
+    Q_PROPERTY(QRectF windowFrame READ windowFrame NOTIFY placed FINAL)
 
 public:
     explicit ScreenVideo(QQuickItem* parent = nullptr);
@@ -42,10 +44,13 @@ public:
     [[nodiscard]] bool zoomed() const { return m_zoom > 1; }
     [[nodiscard]] bool follows() const { return !m_control; }
     [[nodiscard]] QVariantMap computerPointer() const;
+    [[nodiscard]] QVariantMap windowMark() const { return m_windowMark; }
+    [[nodiscard]] QRectF windowFrame() const { return pictureRect(); }
 
     Q_INVOKABLE void zoom(qreal factor, qreal x, qreal y);
     Q_INVOKABLE bool pan(qreal dx, qreal dy);
     Q_INVOKABLE void showWhole();
+    Q_INVOKABLE void followMark();
     Q_INVOKABLE void show(const QString& kind, qint64 id);
     Q_INVOKABLE void giveClipboard();
 
@@ -54,6 +59,7 @@ signals:
     void sourceChanged();
     void accessChanged();
     void computerPointerChanged();
+    void windowMarkChanged();
     void placed();
     void copied();
 
@@ -98,6 +104,7 @@ private:
     bool m_control = true;
     QSizeF m_sourceSize;
     QVariantMap m_pointerAt;
+    QVariantMap m_windowMark;
     QCache<quint64, Shape> m_shapes { 256 };
     std::optional<quint64> m_cursorShape;
     qreal m_zoom = 1;

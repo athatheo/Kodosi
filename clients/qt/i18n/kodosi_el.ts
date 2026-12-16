@@ -937,6 +937,10 @@
         <translation>Εμφάνιση ολόκληρης της οθόνης</translation>
     </message>
     <message>
+        <source>Follow agent</source>
+        <translation>Ακολουθήστε τον agent</translation>
+    </message>
+    <message>
         <source>%1 does not allow control. Allow it in Kodosi&apos;s settings there.</source>
         <translation>Το %1 δεν επιτρέπει τον έλεγχο. Επιτρέψτε τον εκεί, στις ρυθμίσεις του Kodosi.</translation>
     </message>
@@ -5380,6 +5384,89 @@
     </message>
 </context>
 <context>
+    <name>WindowControl</name>
+    <message>
+        <source>You</source>
+        <translation>Εσείς</translation>
+    </message>
+    <message>
+        <source>Another device</source>
+        <translation>Άλλη συσκευή</translation>
+    </message>
+    <message>
+        <source>Paused</source>
+        <translation>Σε παύση</translation>
+    </message>
+    <message>
+        <source>%1 · Verified</source>
+        <translation>%1 · Επαληθεύτηκε</translation>
+    </message>
+    <message>
+        <source>Watch</source>
+        <translation>Παρακολούθηση</translation>
+    </message>
+    <message>
+        <source>Resume</source>
+        <translation>Συνέχιση</translation>
+    </message>
+    <message>
+        <source>Stop control</source>
+        <translation>Διακοπή ελέγχου</translation>
+    </message>
+    <message>
+        <source>Bring the window to the front and close any open menus.</source>
+        <translation>Φέρτε το παράθυρο στο προσκήνιο και κλείστε τα ανοιχτά μενού.</translation>
+    </message>
+    <message>
+        <source>%1 · Already set</source>
+        <translation>%1 · Έχει ήδη ρυθμιστεί</translation>
+    </message>
+    <message>
+        <source>%1 · Window read</source>
+        <translation>%1 · Το παράθυρο διαβάστηκε</translation>
+    </message>
+    <message>
+        <source>%1 · Input sent</source>
+        <translation>%1 · Η εντολή στάλθηκε</translation>
+    </message>
+    <message>
+        <source>%1 · Not confirmed</source>
+        <translation>%1 · Χωρίς επιβεβαίωση</translation>
+    </message>
+    <message>
+        <source>%1 · Reading</source>
+        <translation>%1 · Διαβάζει</translation>
+    </message>
+    <message>
+        <source>%1 · Checking…</source>
+        <translation>%1 · Γίνεται έλεγχος…</translation>
+    </message>
+    <message>
+        <source>%1 · Typing</source>
+        <translation>%1 · Πληκτρολόγηση</translation>
+    </message>
+    <message>
+        <source>%1 · Pointing</source>
+        <translation>%1 · Επισήμανση</translation>
+    </message>
+    <message>
+        <source>%1 · Clicking</source>
+        <translation>%1 · Κλικ</translation>
+    </message>
+    <message>
+        <source>%1 · Dragging</source>
+        <translation>%1 · Μεταφορά</translation>
+    </message>
+    <message>
+        <source>%1 · Scrolling</source>
+        <translation>%1 · Κύλιση</translation>
+    </message>
+    <message>
+        <source>%1 · Working</source>
+        <translation>%1 · Δουλεύει</translation>
+    </message>
+</context>
+<context>
     <name>WindowControls</name>
     <message>
         <source>Minimize</source>
@@ -5798,6 +5885,10 @@
     <message>
         <source>Open Kodosi</source>
         <translation>Άνοιγμα Kodosi</translation>
+    </message>
+    <message>
+        <source>Stop control</source>
+        <translation>Διακοπή ελέγχου</translation>
     </message>
     <message>
         <source>Quit Kodosi</source>

@@ -388,6 +388,11 @@ QVariantMap SessionCatalogModel::fields(const Session& session) const
     const auto* s = &session;
     const auto p = presentation(session);
     const bool local = s->kind == QStringLiteral("local");
+    // A pointer update belongs to CanvasModel, not a reset of every terminal delegate.
+    auto canvas = s->canvas;
+    const bool desktop = canvas.contains(QStringLiteral("desktopRevision"));
+    if (desktop)
+        canvas.remove(QStringLiteral("desktopRevision"));
     return { { QStringLiteral("id"), s->id }, { QStringLiteral("incarnationId"), s->incarnationId }, { QStringLiteral("name"), s->name },
         { QStringLiteral("activity"), s->activity }, { QStringLiteral("working"), s->working },
         { QStringLiteral("progress"), s->working ? s->programProgress : -1 },
@@ -419,7 +424,8 @@ QVariantMap SessionCatalogModel::fields(const Session& session) const
         { QStringLiteral("sharedWith"), s->sharedWith }, { QStringLiteral("canControl"), p.canType },
         { QStringLiteral("canClose"), p.canType || (!local && p.away) }, { QStringLiteral("hidden"), s->hidden },
         { QStringLiteral("dosi"), s->dosi }, { QStringLiteral("computerId"), s->hostDeviceId },
-        { QStringLiteral("canvas"), s->canvas.isEmpty() ? QVariant {} : QVariant(s->canvas) } };
+        { QStringLiteral("hasDesktopRun"), desktop },
+        { QStringLiteral("canvas"), canvas.isEmpty() ? QVariant {} : QVariant(canvas) } };
 }
 std::optional<SessionCatalogModel::Session> SessionCatalogModel::decode(const QJsonObject& o)
 {
@@ -689,6 +695,8 @@ std::optional<QVariantMap> SessionCatalogModel::decodeCanvas(const QJsonValue& v
     if (!mark(QStringLiteral("open")) || !mark(QStringLiteral("change")))
         return std::nullopt;
     const auto screen = canvas.value(QStringLiteral("screen"));
+    if (const auto desktop = canvas.value(QStringLiteral("desktopRevision")); !desktop.isUndefined() && !count(desktop))
+        return std::nullopt;
     if (!screen.isUndefined() && !screen.isNull()
         && (!screen.isObject() || !screen.toObject().value(QStringLiteral("shared")).isBool()))
         return std::nullopt;

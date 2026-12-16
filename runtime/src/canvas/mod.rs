@@ -19,7 +19,7 @@ mod place;
 #[cfg(feature = "host")]
 mod render;
 #[cfg(feature = "host")]
-mod screen;
+pub(crate) mod screen;
 #[cfg(all(test, feature = "host"))]
 mod tests;
 #[cfg(feature = "host")]
@@ -58,6 +58,8 @@ const MOST_TEXT: usize = 1024 * 1024;
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Canvas {
     pub sequence: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub desktop_revision: Option<u64>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub items: Vec<CanvasItem>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -234,6 +236,9 @@ pub struct BrowserHighlight {
     deny_unknown_fields
 )]
 pub enum CanvasRequest {
+    Desktop {
+        intent: crate::desktop::DesktopIntent,
+    },
     Read {
         key: String,
         revision: u64,
@@ -287,7 +292,7 @@ pub enum BrowserAct {
     Wake,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(
     tag = "answer",
     rename_all = "camelCase",
@@ -295,6 +300,12 @@ pub enum BrowserAct {
     deny_unknown_fields
 )]
 pub enum CanvasAnswer {
+    Desktop {
+        state: crate::desktop::DesktopState,
+    },
+    DesktopTool {
+        result: crate::desktop::DesktopReply,
+    },
     Done,
     Text {
         text: String,
@@ -321,7 +332,10 @@ pub enum CanvasAnswer {
 impl Canvas {
     #[cfg(feature = "host")]
     pub(crate) fn is_empty(&self) -> bool {
-        self.items.is_empty() && self.browser.is_none() && self.screen.is_none()
+        self.items.is_empty()
+            && self.browser.is_none()
+            && self.screen.is_none()
+            && self.desktop_revision.is_none()
     }
 
     pub(crate) fn is_valid(&self) -> bool {
@@ -388,6 +402,7 @@ impl CanvasBrowser {
 impl CanvasRequest {
     pub(crate) fn is_valid(&self) -> bool {
         match self {
+            Self::Desktop { intent } => intent.valid(),
             Self::Read { key, .. } | Self::Trash { key } => bounded(key, MOST_KEY),
             Self::Remove { keys } => {
                 keys.len() <= MOST_ITEMS && keys.iter().all(|key| bounded(key, MOST_KEY))
@@ -403,6 +418,8 @@ impl CanvasRequest {
 impl CanvasAnswer {
     pub(crate) fn is_valid(&self) -> bool {
         match self {
+            Self::Desktop { state } => state.valid(),
+            Self::DesktopTool { .. } => false,
             Self::Done => true,
             Self::Text { text, .. } => text.len() <= MOST_TEXT,
             Self::Part {

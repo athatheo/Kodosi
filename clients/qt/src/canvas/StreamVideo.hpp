@@ -24,6 +24,8 @@ class StreamVideo : public QQuickItem {
     Q_PROPERTY(QObject* canvas READ canvas WRITE setCanvas FINAL)
     Q_PROPERTY(QString sessionId READ sessionId WRITE setSessionId FINAL)
     Q_PROPERTY(bool active READ active WRITE setActive FINAL)
+    Q_PROPERTY(bool windowOnly READ windowOnly WRITE setWindowOnly FINAL)
+    Q_PROPERTY(qint64 authorized READ authorized WRITE setAuthorized FINAL)
     Q_PROPERTY(bool offline READ offline WRITE setOffline FINAL)
     Q_PROPERTY(QString showing READ showing NOTIFY showingChanged FINAL)
     Q_PROPERTY(QString problem READ problem NOTIFY showingChanged FINAL)
@@ -40,6 +42,10 @@ public:
     void setSessionId(const QString& sessionId);
     [[nodiscard]] bool active() const { return m_active; }
     void setActive(bool active);
+    [[nodiscard]] bool windowOnly() const { return m_key == QStringLiteral("desktop-window"); }
+    void setWindowOnly(bool enabled);
+    [[nodiscard]] qint64 authorized() const { return m_authorized; }
+    void setAuthorized(qint64 generation) { m_authorized = generation; }
     [[nodiscard]] bool offline() const { return m_offline; }
     void setOffline(bool offline);
     [[nodiscard]] QString showing() const;
@@ -85,6 +91,7 @@ protected:
     void keep();
     void restate();
     [[nodiscard]] bool watching() const { return m_watching; }
+    [[nodiscard]] bool acceptsWindowInput() const { return m_authorized > 0 && (!m_generation || m_generation == m_authorized); }
     [[nodiscard]] QSize pictureSize() const;
     [[nodiscard]] std::optional<QRectF> pictureRegion() const { return m_region; }
 
@@ -116,6 +123,9 @@ private:
     [[nodiscard]] QJsonObject sizeMessage() const;
 
     QString m_key;
+    qint64 m_generation = 0;
+    qint64 m_authorized = 0;
+    bool m_fresh = false;
     QPointer<CanvasDocuments> m_documents;
     QPointer<CanvasModel> m_canvas;
     QString m_sessionId;

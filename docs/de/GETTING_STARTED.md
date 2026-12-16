@@ -415,6 +415,24 @@ Kodosi beendest. Wenn du nur die Mitschrift möchtest, schalte vor dem Start
   X11-Desktop ohne Infobereich eine Mitteilung, welche Geräte zusehen, mit einem Button, der das
   Teilen beendet, bis jemand am Computer es wieder einschaltet.
 
+### Eine App bedienen
+
+Bitte den Agenten in einer privaten Session, eine App zu bedienen. Er findet den Computer und
+das Fenster selbst. Soll er auf einem anderen Computer arbeiten, nenne ihn in deiner Anfrage.
+Mit **Zusehen** siehst du das Fenster auf einem anderen Gerät. Klicke oder tippe darin, um den
+Agenten zu pausieren. Mit **Fortsetzen** sieht er deine Änderungen und arbeitet weiter.
+**Steuerung beenden** lässt die App offen.
+
+Du kannst Kodosi auch selbst anleiten. Hole auf einem unterstützten Mac die App nach vorn und
+wähle **Menü** > **Live-Steuerung**. Dafür muss kein Agent laufen. Gib in die Leiste
+„Where is Dark Mode?“ ein. Wenn der Zeiger den Schalter zeigt, gib „Turn it on“ ein. Mit dem
+Mikrofon oder ⌘D kannst du stattdessen sprechen. Eine neue Anweisung ersetzt die ausstehende.
+Bei „Stop“ bleibt die Leiste offen.
+
+Im Terminal der Session wählt `kodosi desktop use "Editor"` ein Fenster aus und liest dessen
+Bedienelemente. Bei mehreren Treffern nutze `kodosi desktop windows --find "Editor"` und dann
+`kodosi desktop use @REF` mit der passenden Referenz. `kodosi skill desktop` zeigt die Befehle.
+
 ## 5. Dosi fragen
 
 Dosi ist dein Agent zum Koordinieren deiner anderen Agents. Klicke unten in der Seitenleiste auf

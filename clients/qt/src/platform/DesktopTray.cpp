@@ -19,6 +19,8 @@ DesktopTray::DesktopTray(DesktopSettings& settings, QObject* parent)
     m_menu->addAction(tr("Open Kodosi"), this, &DesktopTray::openRequested);
     m_notesAction = m_menu->addAction(tr("Notes"), this, &DesktopTray::notesRequested);
     m_notesAction->setVisible(m_notesOffered);
+    m_stopControl = m_menu->addAction(tr("Stop control"), this, &DesktopTray::stopControlRequested);
+    m_stopControl->setVisible(false);
     m_menu->addSeparator();
     m_menu->addAction(tr("Quit Kodosi"), this, &DesktopTray::quitRequested);
     m_icon = std::make_unique<QSystemTrayIcon>(QIcon(QStringLiteral(":/kodosi/kodosi-tray.svg")));
@@ -44,9 +46,21 @@ void DesktopTray::setNotesOffered(bool value)
     emit notesOfferedChanged();
 }
 
+void DesktopTray::setControlling(bool value)
+{
+    if (m_controlling == value)
+        return;
+    m_controlling = value;
+    if (m_stopControl) {
+        m_stopControl->setVisible(value);
+        follow();
+    }
+    emit controllingChanged();
+}
+
 void DesktopTray::follow()
 {
-    m_icon->setVisible(m_settings.keepRunning());
+    m_icon->setVisible(m_settings.keepRunning() || m_controlling);
 }
 
 }

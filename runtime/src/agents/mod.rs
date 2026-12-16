@@ -1,6 +1,8 @@
 #[cfg(feature = "host")]
 mod accounts;
 #[cfg(feature = "host")]
+pub(crate) mod decisions;
+#[cfg(feature = "host")]
 mod launch;
 mod live;
 #[cfg(feature = "host")]
@@ -612,6 +614,8 @@ pub(crate) const SKILL: &str = include_str!("../../skills/kodosi/SKILL.md");
 #[cfg(feature = "host")]
 pub(crate) const CANVAS_SKILL: &str = include_str!("../../skills/kodosi-canvas/SKILL.md");
 #[cfg(feature = "host")]
+pub(crate) const DESKTOP_SKILL: &str = include_str!("../../skills/kodosi-desktop/SKILL.md");
+#[cfg(feature = "host")]
 pub(crate) const DOCUMENTS_SKILL: &str = include_str!("../../skills/kodosi-documents/SKILL.md");
 #[cfg(feature = "host")]
 pub(crate) const MEETING_SKILL: &str = include_str!("../../skills/kodosi-call-notes/SKILL.md");
@@ -719,6 +723,10 @@ pub(crate) fn write_notes(folder: &Path) -> std::io::Result<()> {
         let skills = plugin.join("skills");
         [
             (skills.join("kodosi").join("SKILL.md"), SKILL.to_owned()),
+            (
+                skills.join("kodosi-desktop").join("SKILL.md"),
+                DESKTOP_SKILL.to_owned(),
+            ),
             (
                 skills.join("kodosi-canvas").join("SKILL.md"),
                 CANVAS_SKILL.to_owned(),

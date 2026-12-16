@@ -1,7 +1,7 @@
 use std::{
     sync::{
         OnceLock,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc,
     },
     thread::JoinHandle,
@@ -14,7 +14,9 @@ use windows::Win32::{
     UI::WindowsAndMessaging::{
         CallNextHookEx, GetMessageW, HC_ACTION, KBDLLHOOKSTRUCT, LLKHF_INJECTED, LLMHF_INJECTED,
         MSG, MSLLHOOKSTRUCT, PM_NOREMOVE, PeekMessageW, PostThreadMessageW, SetWindowsHookExW,
-        UnhookWindowsHookEx, WH_KEYBOARD_LL, WH_MOUSE_LL, WM_QUIT,
+        UnhookWindowsHookEx, WH_KEYBOARD_LL, WH_MOUSE_LL, WM_KEYDOWN, WM_LBUTTONDOWN,
+        WM_MBUTTONDOWN, WM_MOUSEHWHEEL, WM_MOUSEWHEEL, WM_QUIT, WM_RBUTTONDOWN, WM_SYSKEYDOWN,
+        WM_XBUTTONDOWN,
     },
 };
 
@@ -22,17 +24,22 @@ const FIRST: Duration = Duration::from_secs(1);
 
 static STARTED: OnceLock<Instant> = OnceLock::new();
 static LOCAL: AtomicU64 = AtomicU64::new(0);
+static PRESSED: AtomicBool = AtomicBool::new(false);
 
 pub(super) fn busy() -> bool {
     let at = LOCAL.load(Ordering::Relaxed);
     at != 0 && Duration::from_millis(now().saturating_sub(at)) < FIRST
 }
 
+pub(super) fn take_press() -> bool {
+    PRESSED.swap(false, Ordering::Relaxed)
+}
+
 fn now() -> u64 {
     u64::try_from(STARTED.get_or_init(Instant::now).elapsed().as_millis()).unwrap_or(u64::MAX)
 }
 
-/// Windows delays all input until these hooks return, so they only record the time.
+/// Windows delays all input until these hooks return. Never query a window here.
 pub(super) struct Listening {
     thread: u32,
     listener: Option<JoinHandle<()>>,
@@ -97,6 +104,17 @@ unsafe extern "system" fn mouse(code: i32, wparam: WPARAM, lparam: LPARAM) -> LR
         let input = unsafe { &*(lparam.0 as *const MSLLHOOKSTRUCT) };
         if input.flags & LLMHF_INJECTED == 0 {
             LOCAL.store(now().max(1), Ordering::Relaxed);
+            if matches!(
+                wparam.0 as u32,
+                WM_LBUTTONDOWN
+                    | WM_MBUTTONDOWN
+                    | WM_RBUTTONDOWN
+                    | WM_XBUTTONDOWN
+                    | WM_MOUSEWHEEL
+                    | WM_MOUSEHWHEEL
+            ) {
+                PRESSED.store(true, Ordering::Relaxed);
+            }
         }
     }
     // SAFETY: the arguments pass on unchanged from the hook's caller.
@@ -109,6 +127,9 @@ unsafe extern "system" fn keyboard(code: i32, wparam: WPARAM, lparam: LPARAM) ->
         let input = unsafe { &*(lparam.0 as *const KBDLLHOOKSTRUCT) };
         if input.flags.0 & LLKHF_INJECTED.0 == 0 {
             LOCAL.store(now().max(1), Ordering::Relaxed);
+            if matches!(wparam.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN) {
+                PRESSED.store(true, Ordering::Relaxed);
+            }
         }
     }
     // SAFETY: the arguments pass on unchanged from the hook's caller.

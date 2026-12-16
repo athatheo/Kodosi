@@ -500,6 +500,8 @@ async fn only_a_device_of_the_owner_tells_the_host_that_the_terminal_was_seen() 
             .send(HostRequest::Connected {
                 connection_id,
                 user_id,
+                device_id: Uuid::now_v7().to_string(),
+                lifetime: CancellationToken::new(),
             })
             .await
             .expect("viewer");
@@ -538,6 +540,8 @@ async fn only_a_device_of_the_owner_puts_this_computers_screen_on_the_canvas_or_
             .send(HostRequest::Connected {
                 connection_id,
                 user_id,
+                device_id: Uuid::now_v7().to_string(),
+                lifetime: CancellationToken::new(),
             })
             .await
             .expect("viewer");

@@ -115,7 +115,18 @@ impl Process {
         id: u64,
         method: &str,
     ) -> Result<Value, String> {
-        let body = json!({"jsonrpc": "2.0", "id": id, "method": method, "params": {}}).to_string();
+        self.request_with(agent, id, method, json!({})).await
+    }
+
+    pub(super) async fn request_with(
+        &mut self,
+        agent: Agent,
+        id: u64,
+        method: &str,
+        params: Value,
+    ) -> Result<Value, String> {
+        let body =
+            json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}).to_string();
         self.send(encode_frame(&body).as_bytes()).await?;
         loop {
             let frame = read_frame(&mut self.output, MAX_MESSAGE)

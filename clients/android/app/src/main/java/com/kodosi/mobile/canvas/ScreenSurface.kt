@@ -33,6 +33,7 @@ internal class ScreenSurface(context: Context, private val feed: ScreenFeed) :
     private var pictureSize: IntSize? = null
 
     fun place(placement: Placement?, region: FrameRegion?, pictureSize: IntSize?) {
+        if (this.placement == placement && this.region == region && this.pictureSize == pictureSize) return
         this.placement = placement
         this.region = region
         this.pictureSize = pictureSize
@@ -80,6 +81,7 @@ internal class ScreenSurface(context: Context, private val feed: ScreenFeed) :
     override fun placement() = feed.placement(width.toFloat(), height.toFloat())
 
     override fun paste(): Boolean {
+        if (feed.run != null) return false
         val clip = context.getSystemService(ClipboardManager::class.java).primaryClip
         val text = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
         if (!text.isNullOrEmpty() && text.encodeToByteArray().size <= MOST_PASTED) feed.clipboard(text)

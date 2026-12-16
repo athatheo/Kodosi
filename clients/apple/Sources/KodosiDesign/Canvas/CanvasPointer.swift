@@ -12,15 +12,12 @@ struct AgentPointerLayer: View {
         GeometryReader { geometry in
             if let shown, let point = shown.point, let at = feed.viewPoint(x: Double(point.x), y: Double(point.y), in: geometry.size) {
                 let kind = AgentKind(agentName: shown.agent)
-                ZStack(alignment: .topLeading) {
-                    ClickRing(color: kind.tint, trigger: clicks)
-                        .offset(x: at.x - ClickRing.size / 2, y: at.y - ClickRing.size / 2)
-                    AgentArrow(color: kind.tint, pressed: browser.doing?.kind == .click)
-                        .offset(x: at.x, y: at.y)
+                CanvasPointer(target: CGRect(origin: at, size: .zero), viewport: geometry.size,
+                              clicks: shown.kind == .click ? clicks : 0, pressed: browser.doing?.kind == .click)
+                {
                     AgentMark(kind: kind, size: 18, activity: browser.doing == nil ? .awake : .working)
-                        .offset(x: at.x + 13, y: at.y + 17)
                 }
-                .animation(theme.motion.spring, value: point)
+                .animation(theme.motion.snappy, value: point)
                 .transition(.opacity)
             }
         }
@@ -28,7 +25,7 @@ struct AgentPointerLayer: View {
         .accessibilityHidden(true)
         .onChange(of: browser.doing) { _, doing in
             guard let doing, doing.point != nil, browser.highlight == nil else { return }
-            withAnimation(shown == nil ? nil : theme.motion.spring) { shown = doing }
+            shown = doing
             if doing.kind == .click {
                 clicks += 1
             }
@@ -62,16 +59,12 @@ struct BrowserPointersLayer: View {
             ForEach(feed.pointers) { pointer in
                 if let at = feed.viewPoint(x: pointer.x, y: pointer.y, in: geometry.size) {
                     let tint = PersonTint.color(for: pointer.person)
-                    ZStack(alignment: .topLeading) {
-                        AgentArrow(color: tint, pressed: false)
+                    CanvasPointer(target: CGRect(origin: at, size: .zero), viewport: geometry.size, color: tint) {
                         Text(verbatim: pointer.name).appTextStyle(.caption).lineLimit(1)
                             .foregroundStyle(.white)
                             .padding(.horizontal, 5).padding(.vertical, 1)
                             .background(Capsule().fill(tint))
-                            .offset(x: 12, y: 18)
-                            .fixedSize()
                     }
-                    .offset(x: at.x, y: at.y)
                     .animation(theme.motion.reduced ? nil : .linear(duration: 1.0 / 30), value: pointer)
                 }
             }
@@ -81,68 +74,147 @@ struct BrowserPointersLayer: View {
     }
 }
 
-private struct AgentArrow: View {
-    let color: Color
-    let pressed: Bool
-
-    var body: some View {
-        ArrowShape()
-            .fill(color)
-            .overlay { ArrowShape().stroke(.white, style: StrokeStyle(lineWidth: 1.4, lineJoin: .round)) }
-            .frame(width: 15, height: 21)
-            .shadow(color: .black.opacity(0.35), radius: 1.5, x: 0.6, y: 1.2)
-            .scaleEffect(pressed ? 0.86 : 1, anchor: .topLeading)
-    }
-}
-
 private struct ArrowShape: Shape {
     func path(in rect: CGRect) -> Path {
-        let width = rect.width / 15
-        let height = rect.height / 21
+        let p = { (x: CGFloat, y: CGFloat) in CGPoint(x: rect.minX + x * rect.width / 16, y: rect.minY + y * rect.height / 21) }
         var path = Path()
-        for (index, corner) in [(0.0, 0.0), (0, 17), (4.3, 13.2), (7.4, 20), (10.4, 18.7), (7.4, 12.1), (13, 12.1)].enumerated() {
-            let point = CGPoint(x: rect.minX + corner.0 * width, y: rect.minY + corner.1 * height)
-            if index == 0 {
-                path.move(to: point)
-            } else {
-                path.addLine(to: point)
-            }
-        }
+        path.move(to: p(0, 0))
+        path.addLine(to: p(0.7, 15.3))
+        path.addQuadCurve(to: p(2.6, 16.1), control: p(0.8, 17.6))
+        path.addLine(to: p(5.7, 13.5))
+        path.addLine(to: p(8.6, 19.7))
+        path.addQuadCurve(to: p(10.6, 20.4), control: p(9.2, 21.1))
+        path.addLine(to: p(12.5, 19.5))
+        path.addQuadCurve(to: p(13.2, 17.5), control: p(13.9, 18.9))
+        path.addLine(to: p(10.3, 11.6))
+        path.addLine(to: p(14.8, 11.4))
+        path.addQuadCurve(to: p(15.1, 9.6), control: p(17.2, 11.3))
         path.closeSubpath()
+        path.move(to: p(5.7, 13.5))
+        path.addQuadCurve(to: p(10.3, 11.6), control: p(7.6, 11.7))
         return path
     }
 }
 
-private struct ClickRing: View {
-    static let size: CGFloat = 34
-
-    @Environment(\.theme) private var theme
-    let color: Color
-    let trigger: Int
-
-    var body: some View {
-        if !theme.motion.reduced {
-            Circle().stroke(color, lineWidth: 2)
-                .frame(width: Self.size, height: Self.size)
-                .keyframeAnimator(initialValue: Ring(), trigger: trigger) { view, ring in
-                    view.scaleEffect(ring.scale).opacity(ring.opacity)
-                } keyframes: { _ in
-                    KeyframeTrack(\.scale) {
-                        LinearKeyframe(0.3, duration: 0.24)
-                        CubicKeyframe(1.25, duration: 0.42)
-                    }
-                    KeyframeTrack(\.opacity) {
-                        LinearKeyframe(0, duration: 0.24)
-                        LinearKeyframe(0.9, duration: 0.04)
-                        CubicKeyframe(0, duration: 0.38)
-                    }
-                }
+private struct FocusCorners: Shape {
+    func path(in rect: CGRect) -> Path {
+        let w = min(rect.width / 3, 12)
+        let h = min(rect.height / 3, 12)
+        let radius = min(Radius.xs, w, h)
+        var path = Path()
+        for dx: CGFloat in [-1, 1] {
+            for dy: CGFloat in [-1, 1] {
+                let x = dx > 0 ? rect.minX : rect.maxX
+                let y = dy > 0 ? rect.minY : rect.maxY
+                path.move(to: CGPoint(x: x + w * dx, y: y))
+                path.addLine(to: CGPoint(x: x + radius * dx, y: y))
+                path.addQuadCurve(to: CGPoint(x: x, y: y + radius * dy), control: CGPoint(x: x, y: y))
+                path.addLine(to: CGPoint(x: x, y: y + h * dy))
+            }
         }
+        return path
+    }
+}
+
+/// Leave the control readable when pointing or after a press. A pixel
+/// target has no surrounding control, so its tip never moves.
+private struct PointerPlacement {
+    let viewport: CGSize
+    let box: CGRect
+    let tip: CGPoint
+    let left: Bool
+    let up: Bool
+
+    init(target: CGRect, viewport: CGSize, pointing: Bool) {
+        self.viewport = viewport
+        let bounds = CGRect(origin: .zero, size: viewport).insetBy(dx: 2, dy: 2)
+        box = min(target.width, target.height) > 4 ? target.insetBy(dx: -4, dy: -4).intersection(bounds) : .null
+        var point = CGPoint(x: target.midX, y: target.midY)
+        if pointing, !box.isEmpty {
+            let below = viewport.height - box.maxY >= 30
+            let above = !below && box.minY >= 30
+            point.x = viewport.width - box.maxX >= 26 ? box.maxX : box.minX >= 26 ? box.minX : box.midX
+            point.y = below ? box.maxY : above ? box.minY : box.midY
+        }
+        tip = point
+        left = (pointing && !box.isEmpty && point.x == box.minX) || point.x + 22 > viewport.width
+        up = (pointing && !box.isEmpty && point.y == box.minY) || point.y + 24 > viewport.height
     }
 
-    struct Ring {
-        var scale = 0.3
-        var opacity = 0.0
+    func badge(_ size: CGSize) -> CGSize {
+        let right = max(tip.x + 19, box.isEmpty ? 0 : box.maxX + 7)
+        let before = min(tip.x - 19, box.isEmpty ? viewport.width : box.minX - 7) - size.width
+        var x = right
+        var y = tip.y + (up ? -11 : 11) - size.height / 2
+        if (left && before >= 4) || right + size.width > viewport.width - 4 {
+            x = before
+            if before < 4 {
+                x = tip.x - size.width / 2
+                let below = max(tip.y + 24, box.isEmpty ? 0 : box.maxY + 6)
+                y = below + size.height <= viewport.height - 4 ? below : min(tip.y - 24, box.isEmpty ? viewport.height : box.minY - 6) - size.height
+            }
+        }
+        if !box.isEmpty, size.width > 64, x > box.maxX || x + size.width < box.minX {
+            y = box.midY - size.height / 2
+        }
+        return CGSize(width: max(4, min(x, viewport.width - size.width - 4)), height: max(4, min(y, viewport.height - size.height - 4)))
+    }
+}
+
+struct CanvasPointer<Badge: View>: View {
+    @Environment(\.theme) private var theme
+    let target: CGRect
+    let viewport: CGSize
+    var pointing = false
+    var clicks = 0
+    var pressed = false
+    var verified = false
+    var color: Color?
+    var showArrow = true
+    @ContentBuilder var badge: Badge
+    @State private var released = 0
+
+    var body: some View {
+        let contact = clicks > 0 && released != clicks
+        let rest = pointing || (clicks > 0 && (!contact || theme.motion.reduced))
+        let place = PointerPlacement(target: target, viewport: viewport, pointing: rest)
+        let tint = color ?? theme.colors.accent
+        let edge = AppTheme.dark.colors.onAccent
+        let down = contact || pressed
+        ZStack(alignment: .topLeading) {
+            if !place.box.isEmpty {
+                FocusCorners().stroke(edge, lineWidth: 3.5)
+                    .overlay { FocusCorners().stroke(verified && !contact ? theme.colors.ready : tint, lineWidth: 2) }
+                    .frame(width: place.box.width, height: place.box.height)
+                    .offset(x: place.box.minX, y: place.box.minY)
+            }
+            if CGRect(origin: .zero, size: viewport).contains(place.tip) {
+                Circle().stroke(tint, lineWidth: 2)
+                    .frame(width: 26, height: 26)
+                    .scaleEffect(contact || theme.motion.reduced ? 1 : 1.24)
+                    .opacity(contact ? 1 : 0)
+                    .animation(contact ? nil : theme.motion.fade, value: contact)
+                    .offset(x: target.midX - 13, y: target.midY - 13)
+                if showArrow {
+                    ArrowShape().fill(down && color == nil ? theme.colors.accentStrong : tint)
+                        .overlay { ArrowShape().stroke(edge, style: StrokeStyle(lineWidth: 1.25, lineJoin: .round)) }
+                        .frame(width: 16, height: 21)
+                        .scaleEffect(down && !theme.motion.reduced ? 0.95 : 1, anchor: .topLeading)
+                        .scaleEffect(x: place.left ? -1 : 1, y: place.up ? -1 : 1, anchor: .topLeading)
+                        .shadow(color: theme.colors.shadow.opacity(0.28), radius: 1, x: 0.75, y: 1.5)
+                        .offset(x: place.tip.x, y: place.tip.y)
+                        .animation(contact ? nil : theme.motion.snappy, value: down)
+                }
+                badge.visualEffect { content, proxy in content.offset(place.badge(proxy.size)) }
+            }
+        }
+        .frame(width: viewport.width, height: viewport.height, alignment: .topLeading)
+        .accessibilityHidden(true).allowsHitTesting(false)
+        .task(id: clicks) {
+            guard clicks > 0 else { return }
+            try? await Task.sleep(for: .milliseconds(100))
+            if !Task.isCancelled { released = clicks }
+        }
     }
 }
 
@@ -160,30 +232,12 @@ struct AgentHighlightLayer: View {
                bottomRight.x > 0, bottomRight.y > 0, topLeft.x < geometry.size.width, topLeft.y < geometry.size.height
             {
                 let kind = AgentKind(agentName: shown.agent)
-                let rect = frame(from: topLeft, to: bottomRight, in: geometry.size)
-                let flipped = rect.maxY > geometry.size.height - 38 && rect.minY > 36
-                let rawTipX = rect.width < 44 ? rect.midX : rect.maxX - min(18, rect.width / 2)
-                let tipX = min(max(rawTipX, 14), max(14, geometry.size.width - 38))
-                let tipY = flipped
-                    ? max(32, rect.minY + 2)
-                    : min(max(rect.maxY - 2, 12), max(12, geometry.size.height - 34))
-                ZStack(alignment: .topLeading) {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .strokeBorder(kind.tint, lineWidth: 2.5)
-                        .background {
-                            RoundedRectangle(cornerRadius: 9.25, style: .continuous)
-                                .stroke(.white.opacity(0.96), lineWidth: 1.25)
-                                .padding(-0.75)
-                        }
-                        .frame(width: rect.width, height: rect.height)
-                        .offset(x: rect.minX, y: rect.minY)
-                    PointingFinger(color: kind.tint, flipped: flipped)
-                        .offset(x: tipX - 8, y: flipped ? tipY - 20.8 : tipY - 1.2)
+                let rect = CGRect(x: topLeft.x, y: topLeft.y, width: bottomRight.x - topLeft.x, height: bottomRight.y - topLeft.y)
+                CanvasPointer(target: rect, viewport: geometry.size, pointing: true) {
                     AgentMark(kind: kind, size: 18, activity: .awake)
-                        .offset(x: tipX + 8, y: flipped ? tipY - 27 : tipY + 12)
                 }
-                .animation(theme.motion.reduced ? nil : theme.motion.spring, value: shown)
-                .transition(theme.motion.reduced ? .opacity : .opacity.combined(with: .scale(scale: 0.97)))
+                .animation(theme.motion.snappy, value: shown)
+                .transition(.opacity)
             }
         }
         .allowsHitTesting(false)
@@ -198,51 +252,5 @@ struct AgentHighlightLayer: View {
             }
             withAnimation(theme.motion.fade) { shown = nil }
         }
-    }
-
-    private func frame(from topLeft: CGPoint, to bottomRight: CGPoint, in size: CGSize) -> CGRect {
-        let minX = max(2, topLeft.x - 4)
-        let minY = max(2, topLeft.y - 4)
-        let maxX = min(size.width - 2, max(minX + 12, bottomRight.x + 4))
-        let maxY = min(size.height - 2, max(minY + 12, bottomRight.y + 4))
-        return CGRect(x: minX, y: minY, width: max(12, maxX - minX), height: max(12, maxY - minY))
-    }
-}
-
-private struct PointingFinger: View {
-    let color: Color
-    let flipped: Bool
-
-    var body: some View {
-        PointingFingerShape()
-            .fill(color)
-            .overlay { PointingFingerShape().stroke(.white, style: StrokeStyle(lineWidth: 1.4, lineJoin: .round)) }
-            .frame(width: 20, height: 22)
-            .scaleEffect(x: 1, y: flipped ? -1 : 1)
-            .shadow(color: .black.opacity(0.35), radius: 1.5, x: 0.6, y: 1.2)
-    }
-}
-
-private struct PointingFingerShape: Shape {
-    func path(in rect: CGRect) -> Path {
-        let sx = rect.width / 20
-        let sy = rect.height / 22
-        let p = { (x: CGFloat, y: CGFloat) in CGPoint(x: rect.minX + x * sx, y: rect.minY + y * sy) }
-        var path = Path()
-        path.move(to: p(6.3, 10.5))
-        path.addLine(to: p(6.3, 2.7))
-        path.addCurve(to: p(9.7, 2.7), control1: p(6.3, 1.2), control2: p(9.7, 1.2))
-        path.addLine(to: p(9.7, 8.6))
-        path.addCurve(to: p(12.9, 8.7), control1: p(10.1, 7.3), control2: p(12.6, 7.3))
-        path.addCurve(to: p(15.9, 9.5), control1: p(13.3, 7.9), control2: p(15.6, 8.0))
-        path.addCurve(to: p(18.4, 11.1), control1: p(16.3, 8.9), control2: p(18.4, 9.3))
-        path.addLine(to: p(18.4, 14.2))
-        path.addCurve(to: p(11.4, 20.8), control1: p(18.4, 18.2), control2: p(15.4, 20.8))
-        path.addCurve(to: p(4.8, 17.2), control1: p(8.2, 20.8), control2: p(6.4, 19.4))
-        path.addLine(to: p(1.8, 13.4))
-        path.addCurve(to: p(3.9, 11.4), control1: p(0.9, 12.2), control2: p(2.4, 10.5))
-        path.addLine(to: p(6.3, 13.0))
-        path.closeSubpath()
-        return path
     }
 }

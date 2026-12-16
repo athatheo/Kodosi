@@ -467,6 +467,8 @@ pub(crate) enum HostRequest {
     Connected {
         connection_id: Uuid,
         user_id: String,
+        device_id: String,
+        lifetime: tokio_util::sync::CancellationToken,
     },
     Bootstrap {
         request_id: Uuid,

@@ -40,6 +40,7 @@ pub(super) struct Spawn<'a> {
 pub(super) struct Child {
     pub id: u64,
     pid: Option<u32>,
+    pub(super) identity: Option<kodosi_os::process::Identity>,
     input: Option<mpsc::Sender<String>>,
     end: CancellationToken,
 }
@@ -195,6 +196,7 @@ pub(super) fn spawn(
     Ok(Child {
         id,
         pid,
+        identity: pid.and_then(kodosi_os::process::Identity::of),
         input,
         end,
     })

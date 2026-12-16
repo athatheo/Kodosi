@@ -23,6 +23,8 @@ use crate::{
     terminal,
 };
 
+pub(crate) mod desktop;
+
 const VERSION: u32 = crate::protocol::VERSION;
 const STOP_WAIT: Duration = Duration::from_secs(12);
 const MAX_FRAME: usize = 8 * 1024 * 1024 + 64 * 1024;

@@ -49,6 +49,7 @@ public struct VideoStill: Sendable {
 public struct VideoSample {
     public let buffer: CMSampleBuffer
     public let region: CGRect?
+    public let drawn: (@Sendable () -> Void)?
 }
 
 public protocol VideoDisplay: Sendable {
@@ -83,6 +84,8 @@ final class VideoChannel<Message: Decodable & Sendable>: Sendable {
         var display: any VideoDisplay?
         var surface = 0
         var shown = false
+        var turn: UInt64?
+        var draw = 0
         var region: CGRect?
     }
 
@@ -92,7 +95,7 @@ final class VideoChannel<Message: Decodable & Sendable>: Sendable {
     @MainActor private var waiting: [UUID: AsyncStream<Void>.Continuation] = [:]
 
     @MainActor
-    func start(_ link: DocumentLink) async -> AsyncStream<Heard>? {
+    func start(_ link: DocumentLink, turn: @escaping @Sendable (Message) -> UInt64? = { _ in nil }) async -> AsyncStream<Heard>? {
         // A replacement view can start watching before the old view's
         // cancelled task has unwound. Keep one connection per feed.
         while !Task.isCancelled, stopping || state.withLock({ $0.playback != nil }) {
@@ -127,8 +130,21 @@ final class VideoChannel<Message: Decodable & Sendable>: Sendable {
                     display?.detail(update)
                 }
             },
-            message: { [weak playback] json in
+            message: { [weak self, weak playback] json in
                 guard let playback, let message = try? JSONDecoder().decode(Message.self, from: json) else { return }
+                // Mark the next sample on the receive lane, before it races the main actor.
+                if let turn = turn(message) {
+                    self?.state.withLock { state in
+                        guard state.playback === playback else { return }
+                        if state.turn != turn {
+                            state.turn = turn
+                            state.draw += 1
+                            state.shown = false
+                        }
+                        playback.teller.yield(.message(message))
+                    }
+                    return
+                }
                 playback.teller.yield(.message(message))
             },
             stale: { [weak self, weak playback] stale in
@@ -148,6 +164,7 @@ final class VideoChannel<Message: Decodable & Sendable>: Sendable {
             defer {
                 state.playback = nil
                 state.shown = false
+                state.turn = nil
             }
             return (state.playback, state.display)
         }
@@ -189,6 +206,7 @@ final class VideoChannel<Message: Decodable & Sendable>: Sendable {
         state.withLock { state in
             state.display = nil
             state.shown = false
+            state.draw += 1
         }
     }
 
@@ -197,13 +215,17 @@ final class VideoChannel<Message: Decodable & Sendable>: Sendable {
     }
 
     func rest() {
-        state.withLock { $0.shown = false }
+        state.withLock { state in
+            state.shown = false
+            state.draw += 1
+        }
     }
 
     private func rest(_ playback: Playback) {
         state.withLock { state in
             if state.playback === playback {
                 state.shown = false
+                state.draw += 1
             }
         }
     }
@@ -227,24 +249,34 @@ final class VideoChannel<Message: Decodable & Sendable>: Sendable {
 
     private func frame(_ frame: VideoFrame, on playback: Playback) -> Bool {
         playback.samples.withLock { samples in
-            let (display, surface) = state.withLock { state in
-                (state.playback === playback ? state.display : nil, state.surface)
+            let (display, surface, draw, needsDraw) = state.withLock { state in
+                (state.playback === playback ? state.display : nil, state.surface, state.draw, !state.shown && (state.turn ?? 0) > 0)
             }
             guard let display else { return true }
+            let region = frame.region
+            let drawn: (@Sendable () -> Void)? = if needsDraw {
+                { [weak self, weak playback] in
+                    guard let playback else { return }
+                    self?.showed(playback, surface: surface, draw: draw, region: region)
+                }
+            } else {
+                nil
+            }
             guard let sample = samples.sample(of: frame.bytes, codec: frame.codec),
-                  display.enqueue(VideoSample(buffer: sample, region: frame.region))
+                  display.enqueue(VideoSample(buffer: sample, region: region, drawn: drawn))
             else { return false }
-            let changed = state.withLock { state in
-                guard state.playback === playback, state.display != nil, state.surface == surface,
-                      !state.shown || frame.region != state.region else { return false }
-                state.shown = true
-                state.region = frame.region
-                return true
-            }
-            if changed {
-                playback.teller.yield(.shown(surface, frame.region))
-            }
+            if !needsDraw { showed(playback, surface: surface, draw: draw, region: region) }
             return true
+        }
+    }
+
+    private func showed(_ playback: Playback, surface: Int, draw: Int, region: CGRect?) {
+        state.withLock { state in
+            guard state.playback === playback, state.display != nil, state.surface == surface, state.draw == draw,
+                  !state.shown || region != state.region else { return }
+            state.shown = true
+            state.region = region
+            playback.teller.yield(.shown(surface, region))
         }
     }
 }

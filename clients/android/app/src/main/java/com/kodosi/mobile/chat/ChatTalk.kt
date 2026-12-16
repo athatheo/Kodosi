@@ -1,7 +1,6 @@
 package com.kodosi.mobile.chat
 
 import android.Manifest
-import android.app.LocaleManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.SystemClock
@@ -23,7 +22,6 @@ import com.kodosi.mobile.sessions.agentLabel
 import com.kodosi.mobile.ui.RuntimePermission
 import com.kodosi.mobile.ui.appPreferences
 import com.kodosi.mobile.ui.rememberRuntimePermission
-import java.util.Locale
 import kotlinx.coroutines.delay
 
 private const val TICK_MILLIS = 100L
@@ -79,11 +77,7 @@ internal class ChatTalk(
         note = null
         turn = TalkTurn(SystemClock.uptimeMillis())
         publish()
-        val locales = context.getSystemService(LocaleManager::class.java).systemLocales
-        hearing.start(
-            (0 until locales.size()).map { locales[it].stripExtensions() }
-                .ifEmpty { listOf(Locale.getDefault().stripExtensions()) }
-        )
+        hearing.start()
     }
 
     fun end() {
@@ -168,8 +162,6 @@ internal class ChatTalk(
         override fun stopped(note: TalkNote?) = finish(note, turn.takeUnsent())
     }
 }
-
-private fun Float.fullScaleDecibels(): Double = -60.0 + (this + 2.0) * 40.0 / 12.0
 
 @Composable
 private fun talkHints(session: RuntimeSession, folder: String?): List<String> = listOfNotNull(

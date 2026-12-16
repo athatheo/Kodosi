@@ -160,7 +160,9 @@ struct CanvasPanel: View {
                     Rectangle().fill(theme.colors.hairline.opacity(0.6)).frame(height: 0.5)
                 }
                 ZStack {
-                    if shelf {
+                    if deps.canvas.watchingWindow(session) {
+                        DesktopWatch(DesktopTools(session, store: deps.canvas), close: hide)
+                    } else if shelf {
                         CanvasShelf(session: session, store: deps.canvas) { key in
                             deps.canvas.pick(key, in: session.id)
                         } remove: { item in

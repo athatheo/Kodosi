@@ -134,6 +134,9 @@ impl Runtime {
         };
         let id = Uuid::now_v7();
         let canvas = CanvasHandle::spawn(id, &self.config.data_root, self.services.clone());
+        canvas
+            .desktop
+            .copilot(&self.launcher, self.dosi.desktop_decisions());
         let shown = self.dosi_shown.shown.clone();
         canvas.restore(
             shown.paths.into_iter().map(PathBuf::from).collect(),

@@ -133,6 +133,26 @@ marque comme privé reste sur l'ordinateur. Pendant que la personne devant l'ord
 souris ou son clavier, les entrées des spectateurs attendent un instant, et un écran verrouillé reste
 verrouillé : les spectateurs voient qu'il est verrouillé, pas ce qu'il affiche.
 
+### Fenêtres des applications
+
+Dans une session privée, le programme peut lister les fenêtres et en contrôler une à la fois sans
+demander d’autorisation pour chacune. Un autre ordinateur doit appartenir à votre compte et
+autoriser le partage. Les connexions entre appareils sont chiffrées. Regarder la fenêtre ne
+transmet aucune saisie. Cliquer ou écrire dedans met l’agent en pause et transmet la saisie.
+Le presse-papiers n’est pas partagé. Le contrôle cesse au verrouillage, au
+partage de la session, au redémarrage, après cinq minutes d’inactivité ou au bout d’une heure.
+Ce que le programme a lu peut rester dans l’historique du fournisseur.
+
+Si l’agent utilise un autre ordinateur, le contrôle à distance prend fin dès que quelqu’un
+clique ou écrit dans la fenêtre depuis cet ordinateur. Les personnes qui regardent ne peuvent
+pas reprendre le contrôle à sa place.
+
+Le **Contrôle en direct** démarre avec le micro coupé. La reconnaissance vocale et la recherche
+des noms exacts des commandes s’effectuent sur l’appareil. Sur un Mac compatible, Apple
+Intelligence peut interpréter d’autres formulations. Si vous choisissez Copilot Decisions,
+Copilot reçoit les phrases sans correspondance et les noms des commandes possibles, sans audio
+ni images. Ces requêtes sont décomptées du quota de votre compte.
+
 ### Transcriptions de réunions
 
 Un agent peut lancer un enregistrement dans sa propre session avec `kodosi meeting start`.

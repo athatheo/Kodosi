@@ -50,7 +50,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        library: [notes, screen, stream]
+        library: [notes, screen, stream, desktop]
     env:
       MANIFEST: libs/${{ matrix.library }}/Cargo.toml
     steps:
@@ -66,6 +66,13 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libpipewire-0.3-dev libclang-dev
+      - if: matrix.library == 'desktop'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libxi-dev libxtst-dev libwayland-dev
+          python3 scripts/dev/build-desktop-helper.py --prepare
+          cargo fmt --manifest-path libs/desktop/worker/Cargo.toml -p kodosi-desktop -- --check
+          cargo test --manifest-path libs/desktop/worker/Cargo.toml --locked -p kodosi-desktop
       - if: matrix.library == 'notes'
         run: |
           bun=$(python3 scripts/dev/bun.py)

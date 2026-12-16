@@ -71,9 +71,10 @@ version.workspace = true
 [features]
 default = ["host"]
 talk = ["dep:ptts", "dep:rustfft", "dep:tract-onnx", "dep:xn"]
-host = ["dep:clap", "dep:documents", "dep:documents-cli", "dep:fast_image_resize", "dep:httparse", "dep:image", "dep:kodosi-pty", "dep:libdeflater", "dep:rusqlite", "dep:screen", "dep:semver", "dep:serde_yaml", "dep:shared-browser", "dep:tar", "dep:tempfile", "pulldown-cmark/html", "shared-browser/host", "tokio/process", "tokio/signal"]
+host = ["desktop/client", "dep:clap", "dep:documents", "dep:documents-cli", "dep:fast_image_resize", "dep:httparse", "dep:image", "dep:kodosi-pty", "dep:libdeflater", "dep:rusqlite", "dep:screen", "dep:semver", "dep:serde_yaml", "dep:shared-browser", "dep:tar", "dep:tempfile", "pulldown-cmark/html", "shared-browser/host", "tokio/process", "tokio/signal"]
 
 [dependencies]
+desktop = { path = "../libs/desktop", features = ["schema"] }
 ghostty-vt = { path = "crates/ghostty-vt" }
 kodosi-os = { workspace = true }
 kodosi-pty = { path = "crates/kodosi-pty", optional = true }

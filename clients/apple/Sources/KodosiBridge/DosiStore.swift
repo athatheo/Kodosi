@@ -68,7 +68,8 @@ public final class DosiStore {
     }
 
     public var pending: Bool {
-        guard state == .working, snapshot?.remote == nil else { return false }
+        guard state == .working, snapshot?.remote == nil,
+              !canvases.contains(where: { $0.kind == .local && $0.canvas?.desktopRevision != nil }) else { return false }
         switch items.last?.body {
         case let .question(question)?: return !question.open
         case let body?: return !body.live

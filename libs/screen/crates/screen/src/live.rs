@@ -1,6 +1,9 @@
 use std::{
     collections::HashMap,
-    sync::{Arc, PoisonError},
+    sync::{
+        Arc, PoisonError,
+        atomic::{AtomicU64, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -15,10 +18,10 @@ use tokio::{
 };
 
 use crate::{
-    host::{Reading, Showing, Started, Writing, desktop_ended},
+    host::{Catalog, Reading, Showing, Started, Writing, desktop_ended},
     link::{
         self, Access, Away, FromHelper, MOST_CLIPBOARD, Message, Notice, Pointer, Shape, Source,
-        Sources, ToHelper, Window,
+        Sources, ToHelper, Window, WindowId,
     },
     wire::{State, ToScreen, Update},
 };
@@ -38,8 +41,14 @@ fn tokio_now() -> Instant {
     tokio::time::Instant::now().into_std()
 }
 
+pub(crate) struct WindowViewer {
+    pub binding: u64,
+    pub begin_input: Box<dyn Fn(u64) -> bool + Send + Sync>,
+}
+
 pub(crate) enum Event {
     Join {
+        window: Option<WindowViewer>,
         viewer: Viewer,
         seat: u64,
         open: oneshot::Sender<()>,
@@ -55,6 +64,16 @@ pub(crate) enum Event {
         seat: u64,
     },
     Show(Wanted),
+    Catalog(oneshot::Sender<(watch::Receiver<Catalog>, mpsc::Sender<Event>)>),
+    AbortBinding(u64),
+    Fence {
+        id: u64,
+        target: Option<WindowId>,
+        generation: u64,
+        writer: Option<String>,
+        operator: Option<String>,
+        reply: oneshot::Sender<bool>,
+    },
     Access(oneshot::Sender<Access>),
     Ask,
     /// Answers whether the helper ends, so that a new one reads a newer answer of macOS.
@@ -144,6 +163,7 @@ impl Mailbox {
 
 struct Seat {
     viewer: Viewer,
+    window: Option<WindowViewer>,
     number: u64,
     _open: oneshot::Sender<()>,
     mailbox: Arc<Mailbox>,
@@ -154,6 +174,18 @@ struct Seat {
     watching: bool,
     look: Option<Region>,
     has_sources: bool,
+    fresh_after: u32,
+    fresh: bool,
+    initial: Option<InitialGesture>,
+}
+
+// A tap can finish before the previous writer drains. Only finish that
+// gesture; a second action needs the new writer's first acknowledged frame.
+struct InitialGesture {
+    generation: u64,
+    at: Instant,
+    held: Pressed,
+    events: Vec<Input>,
 }
 
 impl Seat {
@@ -224,31 +256,61 @@ pub(crate) struct Live {
     idle_since: Option<Instant>,
     asked: Option<Instant>,
     access_waiters: Vec<oneshot::Sender<Access>>,
+    catalog: watch::Sender<Catalog>,
+    priority: mpsc::Sender<Event>,
+    handoffs: mpsc::Receiver<Event>,
+    authorized: Arc<AtomicU64>,
+    pinned: Option<(u64, WindowId)>,
+    operator: Option<String>,
+    writer: Option<(String, u64, u64)>,
+    fence: Option<Fence>,
+    serial: u64,
 }
 
-async fn write_commands(mut writer: Writing, mut commands: mpsc::Receiver<ToHelper>) {
-    let hovering =
-        |command: &ToHelper| matches!(command, ToHelper::Input { input } if input.hover());
+struct Fence {
+    writer: Option<(String, u64, u64)>,
+    ending: bool,
+    reply: oneshot::Sender<bool>,
+}
+
+async fn write_commands(
+    mut writer: Writing,
+    mut commands: mpsc::Receiver<ToHelper>,
+    authorized: Arc<AtomicU64>,
+) {
+    let hovering = |command: &ToHelper| matches!(command, ToHelper::Input { input } | ToHelper::WindowInput { input, .. } if input.hover());
+    let retired = |command: &ToHelper| matches!(command, ToHelper::WindowInput { serial, .. } if *serial != authorized.load(Ordering::Acquire));
     let mut pressed = false;
     while let Some(mut command) = commands.recv().await {
         // Only skip adjacent unsent hover positions. Preserve drag paths,
         // modifier transitions, wheel deltas and the last position before a click.
         while !pressed && hovering(&command) {
             let Ok(next) = commands.try_recv() else { break };
-            if !hovering(&next) && writer.write_all(&link::json(&command)).await.is_err() {
+            if !hovering(&next)
+                && !retired(&command)
+                && writer.write_all(&link::json(&command)).await.is_err()
+            {
                 return;
             }
             command = next;
         }
-        if let ToHelper::Input {
-            input: Input::Mouse { action, .. },
-        } = &command
-        {
-            match action {
+        if retired(&command) {
+            continue;
+        }
+        match &command {
+            ToHelper::Input {
+                input: Input::Mouse { action, .. },
+            }
+            | ToHelper::WindowInput {
+                input: Input::Mouse { action, .. },
+                ..
+            } => match action {
                 MouseAction::Press => pressed = true,
                 MouseAction::Release => pressed = false,
                 MouseAction::Move | MouseAction::Wheel => {}
-            }
+            },
+            ToHelper::Fence { .. } | ToHelper::Stop => pressed = false,
+            _ => {}
         }
         if writer.write_all(&link::json(&command)).await.is_err() {
             return;
@@ -265,7 +327,13 @@ impl Live {
         owners: watch::Receiver<Option<String>>,
     ) -> (Self, Reading) {
         let (helper, writing) = mpsc::channel(HELPER_MESSAGES);
-        tokio::spawn(write_commands(started.writer, writing));
+        let authorized = Arc::new(AtomicU64::new(0));
+        tokio::spawn(write_commands(
+            started.writer,
+            writing,
+            Arc::clone(&authorized),
+        ));
+        let (priority, handoffs) = mpsc::channel(4);
         let now = tokio_now();
         let live = Self {
             helper,
@@ -301,6 +369,20 @@ impl Live {
             idle_since: Some(now),
             asked: None,
             access_waiters: Vec::new(),
+            catalog: watch::channel(Catalog {
+                access: started.access,
+                away: started.away,
+                ..Catalog::default()
+            })
+            .0,
+            priority,
+            handoffs,
+            authorized,
+            pinned: None,
+            operator: None,
+            writer: None,
+            fence: None,
+            serial: 0,
         };
         (live, started.reader)
     }
@@ -319,7 +401,14 @@ impl Live {
         let mut owners = self.owners.clone();
         let mut owners_open = true;
         loop {
+            if let Ok(change) = self.handoffs.try_recv() {
+                if !self.handle(change) || !self.flush().await {
+                    break;
+                }
+                continue;
+            }
             let going = tokio::select! {
+                Some(change) = self.handoffs.recv() => self.handle(change),
                 event = events.recv() => event.is_some_and(|event| self.handle(event)),
                 message = hearing.recv() => message.is_some_and(|message| self.hear(message)),
                 _ = tick.tick() => self.tick(),
@@ -333,6 +422,7 @@ impl Live {
                 break;
             }
         }
+        self.authorized.store(0, Ordering::Release);
         self.seats.clear();
         self.release_inputs();
         self.say(ToHelper::Quit);
@@ -346,15 +436,23 @@ impl Live {
     fn handle(&mut self, event: Event) -> bool {
         match event {
             Event::Join {
+                window,
                 viewer,
                 seat,
                 open,
                 mailbox,
             } => {
+                if self.pinned.map(|(id, _)| id) != window.as_ref().map(|w| w.binding)
+                    || self.fence.as_ref().is_some_and(|f| f.ending)
+                {
+                    return true;
+                }
                 let replaced = self.seats.insert(
                     viewer.id.clone(),
                     Seat {
                         viewer,
+                        window,
+                        initial: None,
                         number: seat,
                         _open: open,
                         mailbox,
@@ -365,6 +463,8 @@ impl Live {
                         watching: false,
                         look: None,
                         has_sources: false,
+                        fresh_after: self.next_frame,
+                        fresh: false,
                     },
                 );
                 if let Some(replaced) = replaced {
@@ -397,9 +497,77 @@ impl Live {
                 }
             }
             Event::Show(wanted) => {
+                if self.pinned.is_some() {
+                    return true;
+                }
                 self.wanted = wanted;
                 self.chosen = false;
                 self.show(self.pick());
+            }
+            Event::Catalog(reply) => {
+                drop(reply.send((self.catalog.subscribe(), self.priority.clone())));
+            }
+            Event::AbortBinding(id) => return self.pinned.is_none_or(|(current, _)| current != id),
+            Event::Fence {
+                id,
+                target,
+                generation,
+                writer,
+                operator,
+                reply,
+            } => {
+                if self.fence.is_some() || !self.can_bind(id, target, generation) {
+                    let _ = reply.send(false);
+                    return true;
+                }
+                let writer = match writer {
+                    Some(viewer) => {
+                        let Some(seat) = self.seats.get(&viewer).filter(|s| s.watching) else {
+                            let _ = reply.send(false);
+                            return true;
+                        };
+                        Some((viewer, seat.number, generation))
+                    }
+                    None => None,
+                };
+                self.authorized.store(0, Ordering::Release);
+                self.release_inputs();
+                self.writer = None;
+                for (id, seat) in &mut self.seats {
+                    if !writer.as_ref().is_some_and(|(name, number, turn)| {
+                        name == id
+                            && seat.number == *number
+                            && seat.initial.as_ref().is_some_and(|g| g.generation == *turn)
+                    }) {
+                        seat.initial = None;
+                    }
+                }
+                self.copied = None;
+                if self.pinned.is_none() || target.is_none() {
+                    for viewer in self.seats.keys() {
+                        self.flow.leave(viewer);
+                    }
+                    self.seats.clear();
+                    self.operator = target.and(operator);
+                    self.changed_watchers();
+                    self.show(None);
+                }
+                if let Some(target) = target {
+                    self.pinned = Some((id, target));
+                    self.show(Some(Source::Window { id: target.id }));
+                }
+                self.serial = self.serial.wrapping_add(1);
+                self.say(ToHelper::Fence {
+                    serial: self.serial,
+                    target,
+                    writing: writer.is_some(),
+                });
+                self.fence = Some(Fence {
+                    writer,
+                    ending: target.is_none(),
+                    reply,
+                });
+                self.dirty = true;
             }
             Event::Access(reply) => {
                 if self.access_waiters.is_empty() && self.helper.try_send(ToHelper::Look).is_err() {
@@ -422,9 +590,43 @@ impl Live {
         true
     }
 
+    fn can_bind(&self, id: u64, target: Option<WindowId>, generation: u64) -> bool {
+        match (self.pinned, target) {
+            (Some((current, _)), None) => current == id,
+            (_, Some(target)) => {
+                self.available()
+                    && self.access.input
+                    && self.sources.windows.iter().any(|w| w.identity() == target)
+                    && match self.pinned {
+                        None => generation == 1,
+                        Some(bound) => bound == (id, target),
+                    }
+            }
+            _ => false,
+        }
+    }
+
+    fn interrupted(&mut self, physical: bool, obstructed: bool) {
+        self.authorized.store(0, Ordering::Release);
+        for seat in self.seats.values_mut() {
+            seat.initial = None;
+        }
+        self.release_inputs();
+        self.writer = None;
+        self.catalog.send_modify(|current| {
+            current.interruption = current.interruption.wrapping_add(1);
+            if physical {
+                current.physical = current.physical.wrapping_add(1);
+            }
+            current.obstructed = obstructed;
+        });
+        self.publish();
+    }
+
     // Ending the helper must not end a question of macOS that it just asked.
     fn renews(&self, now: Instant) -> bool {
         !self.access.screen
+            && self.pinned.is_none()
             && self.seats.is_empty()
             && self.flow.is_empty()
             && self
@@ -457,6 +659,9 @@ impl Live {
                 seat.command_key = command_key;
                 if start_video {
                     seat.mailbox.restart();
+                    seat.initial = None;
+                    seat.fresh_after = self.next_frame;
+                    seat.fresh = false;
                     seat.decoders = decoders;
                     seat.anchors = anchors;
                     seat.watching = true;
@@ -468,7 +673,9 @@ impl Live {
                 }
                 // Opening a second view should not interrupt a gesture. Its first
                 // deliberate action can still take over immediately.
-                if self.control.is_none() || (opened && self.pressed.idle()) {
+                if self.control.is_none()
+                    || (opened && self.pressed.idle() && self.writer.is_none())
+                {
                     self.take_control(viewer);
                 }
                 if start_video {
@@ -479,7 +686,6 @@ impl Live {
                     self.dirty = true;
                 }
             }
-            ToScreen::Ack { frame } => self.flow.ack(viewer, frame, now),
             ToScreen::Detail { tile } => {
                 if let Some(seat) = self.seats.get(viewer)
                     && seat
@@ -488,6 +694,31 @@ impl Live {
                         .received(tile, self.flow.detail_rate(viewer, now), now)
                 {
                     seat.mailbox.ready.notify_one();
+                }
+            }
+            ToScreen::Ack { frame } => {
+                self.flow.ack(viewer, frame, now);
+                if let Some(seat) = self.seats.get_mut(viewer)
+                    && frame.wrapping_sub(seat.fresh_after) > 0
+                    && frame.wrapping_sub(seat.fresh_after)
+                        <= self.next_frame.wrapping_sub(seat.fresh_after)
+                {
+                    seat.fresh = true;
+                    if let Some((id, number, turn)) = &self.writer
+                        && id == viewer
+                        && seat.number == *number
+                        && let Some(gesture) = seat.initial.take()
+                        && *turn == gesture.generation
+                        && now.duration_since(gesture.at) < Duration::from_secs(2)
+                        && self.available()
+                        && self.access.input
+                        && self.capture.is_some()
+                        && self.resizing.is_none()
+                    {
+                        for event in gesture.events {
+                            self.input(viewer, event, now);
+                        }
+                    }
                 }
             }
             ToScreen::Rate { bitrate } => {
@@ -515,20 +746,23 @@ impl Live {
                 }
             }
             ToScreen::Input { input } => {
-                if !self.access.input || !self.available() {
+                if self.pinned.is_some() || !self.access.input || !self.available() {
                     return;
                 }
                 self.input(viewer, input, now);
             }
+            ToScreen::WindowInput { input, generation } => {
+                self.window_input(viewer, generation, input, now);
+            }
             ToScreen::Show { source } => {
-                if self.sources.size(source).is_some() {
+                if self.pinned.is_none() && self.sources.size(source).is_some() {
                     self.raise_pace(now);
                     self.chosen = true;
                     self.show(Some(source));
                 }
             }
             ToScreen::Clipboard { text } => {
-                if self.available() && text.len() <= MOST_CLIPBOARD {
+                if self.pinned.is_none() && self.available() && text.len() <= MOST_CLIPBOARD {
                     self.say(ToHelper::Clipboard { text });
                 }
             }
@@ -537,7 +771,7 @@ impl Live {
                 region,
                 claim,
             } => {
-                if self.source != Some(source) {
+                if self.visible_source() != Some(source) {
                     return;
                 }
                 let look = region.and_then(|region| self.within(region));
@@ -548,13 +782,61 @@ impl Live {
                 // Remember a spectator's latest size for their next turn. A
                 // delayed layout update must never interrupt the active drag.
                 if self.control.as_deref() != Some(viewer) {
-                    if !claim || !self.available() {
+                    if self.pinned.is_some() || !claim || !self.available() {
                         return;
                     }
                     self.take_control(viewer);
                 }
                 self.raise_pace(now);
                 self.update_capture();
+            }
+        }
+    }
+
+    fn window_input(&mut self, viewer: &str, generation: u64, input: Input, now: Instant) {
+        if !self.available()
+            || !self.access.input
+            || self.capture.is_none()
+            || self.resizing.is_some()
+        {
+            return;
+        }
+        let Some(seat) = self.seats.get_mut(viewer).filter(|s| s.watching) else {
+            return;
+        };
+        if let Some(gesture) = &mut seat.initial {
+            if now.duration_since(gesture.at) >= Duration::from_secs(2) {
+                seat.initial = None;
+            } else if gesture.generation == generation
+                && !gesture.held.idle()
+                && gesture.held.accept(&input)
+            {
+                if gesture.events.len() == 128 {
+                    seat.initial = None;
+                } else {
+                    gesture.events.push(input);
+                }
+            }
+            return;
+        }
+        if !seat.fresh || self.fence.is_some() {
+            return;
+        }
+        if let Some((id, number, epoch)) = &self.writer {
+            if id == viewer && *epoch == generation && *number == seat.number {
+                self.input(viewer, input, now);
+            }
+        } else if input.takes_control()
+            && let Some(window) = &seat.window
+        {
+            let mut held = Pressed::default();
+            if held.accept(&input) && (window.begin_input)(generation) {
+                seat.initial = Some(InitialGesture {
+                    generation,
+                    at: now,
+                    held,
+                    events: vec![input],
+                });
             }
         }
     }
@@ -580,8 +862,31 @@ impl Live {
         if !self.pressed.accept(&input) {
             return;
         }
+        if self.pinned.is_some() && !input.hover() {
+            self.catalog.send_if_modified(|catalog| {
+                if catalog
+                    .last_input
+                    .is_some_and(|at| now.duration_since(at) < Duration::from_secs(1))
+                {
+                    return false;
+                }
+                catalog.last_input = Some(now);
+                true
+            });
+        }
         self.raise_pace(now);
-        self.say(ToHelper::Input { input });
+        self.send_input(input);
+    }
+
+    fn send_input(&mut self, input: Input) {
+        if self.pinned.is_some() {
+            self.say(ToHelper::WindowInput {
+                serial: self.serial,
+                input,
+            });
+        } else {
+            self.say(ToHelper::Input { input });
+        }
     }
 
     fn show(&mut self, source: Option<Source>) {
@@ -629,6 +934,15 @@ impl Live {
                 FromHelper::Sources { sources } => {
                     let before = self.capture;
                     self.sources = sources;
+                    self.catalog.send_modify(|catalog| {
+                        catalog.windows.clone_from(&self.sources.windows);
+                        catalog.listed = catalog.listed.wrapping_add(1);
+                    });
+                    if let Some((_, target)) = self.pinned
+                        && !self.sources.windows.iter().any(|w| w.identity() == target)
+                    {
+                        return false;
+                    }
                     for seat in self.seats.values_mut() {
                         seat.has_sources = false;
                     }
@@ -638,6 +952,10 @@ impl Live {
                     }
                 }
                 FromHelper::Access { access } => {
+                    self.catalog.send_modify(|catalog| catalog.access = access);
+                    if self.pinned.is_some() && (!access.screen || !access.input) {
+                        return false;
+                    }
                     let changed = access != self.access;
                     if self.access.input && !access.input {
                         self.release_inputs();
@@ -653,6 +971,10 @@ impl Live {
                     }
                 }
                 FromHelper::Away { away } => {
+                    self.catalog.send_modify(|catalog| catalog.away = away);
+                    if self.pinned.is_some() && away.is_some() {
+                        return false;
+                    }
                     self.away = away;
                     self.capture_failed_at = None;
                     self.update_capture();
@@ -679,13 +1001,67 @@ impl Live {
                     self.shapes.remember(shape.id, shape);
                 }
                 FromHelper::Copied { text, .. } => {
-                    if text.len() <= MOST_CLIPBOARD {
+                    if self.pinned.is_none() && text.len() <= MOST_CLIPBOARD {
                         self.copied = Some(text);
                         self.publish();
                     }
                 }
+                FromHelper::Interrupted | FromHelper::Obstructed => {
+                    if self.pinned.is_some() {
+                        let obstructed = matches!(said, FromHelper::Obstructed);
+                        self.interrupted(!obstructed, obstructed);
+                    }
+                }
+                FromHelper::Fenced { serial, accepted } => {
+                    if serial != self.serial {
+                        return false;
+                    }
+                    let Some(fence) = self.fence.take() else {
+                        return false;
+                    };
+                    if !accepted {
+                        let _ = fence.reply.send(false);
+                        return false;
+                    }
+                    if fence.ending {
+                        // A switch resolves the next window against this same live catalog.
+                        // The previous viewers were removed before the helper released input.
+                        self.pinned = None;
+                        self.chosen = false;
+                        self.capture_failed_at = None;
+                        self.show(self.pick());
+                        let _ = fence.reply.send(true);
+                        return true;
+                    }
+                    if let Some((ref name, number, _)) = fence.writer {
+                        let Some(seat) = self
+                            .seats
+                            .get_mut(name)
+                            .filter(|seat| seat.number == number && seat.watching)
+                        else {
+                            let _ = fence.reply.send(false);
+                            return false;
+                        };
+                        seat.fresh_after = self.next_frame;
+                        seat.fresh = false;
+                        self.take_control(name);
+                        self.update_capture();
+                    }
+                    self.writer = fence.writer;
+                    self.publish();
+                    if self.writer.is_some() {
+                        self.authorized.store(serial, Ordering::Release);
+                        self.flow.keyframe_asked(tokio_now());
+                        self.say(ToHelper::Keyframe);
+                    }
+                    let _ = fence.reply.send(true);
+                }
                 FromHelper::Stopped => {
-                    (self.calls.stopped)();
+                    if self.pinned.is_some() {
+                        self.catalog.send_modify(|catalog| catalog.stopped = true);
+                    } else {
+                        (self.calls.stopped)();
+                    }
                     return false;
                 }
                 FromHelper::Failed {
@@ -748,7 +1124,7 @@ impl Live {
         if self.dirty {
             self.publish();
         }
-        if self.flow.is_empty() {
+        if self.flow.is_empty() && self.pinned.is_none() && self.catalog.receiver_count() == 0 {
             let since = *self.idle_since.get_or_insert(now);
             return now.duration_since(since) < IDLE;
         }
@@ -758,8 +1134,9 @@ impl Live {
 
     fn release_inputs(&mut self) {
         let held = std::mem::take(&mut self.pressed);
-        self.pending
-            .extend(held.released().map(|input| ToHelper::Input { input }));
+        for input in held.released() {
+            self.send_input(input);
+        }
     }
 
     fn stop_video(&mut self) {
@@ -769,7 +1146,10 @@ impl Live {
         self.pointer = None;
         self.dirty = true;
         self.flow.stopped();
-        for seat in self.seats.values() {
+        for seat in self.seats.values_mut() {
+            seat.initial = None;
+            seat.fresh_after = self.next_frame;
+            seat.fresh = false;
             seat.mailbox.pictures.retire();
         }
     }
@@ -857,6 +1237,14 @@ impl Live {
     }
 
     fn changed_watchers(&mut self) {
+        if self.writer.as_ref().is_some_and(|(name, number, _)| {
+            !self
+                .seats
+                .get(name)
+                .is_some_and(|s| s.watching && s.number == *number)
+        }) {
+            self.interrupted(false, false);
+        }
         if self
             .control
             .as_ref()
@@ -870,12 +1258,19 @@ impl Live {
                 .min_by_key(|(_, seat)| seat.number)
                 .map(|(viewer, _)| viewer.clone());
         }
-        let mut names: Vec<String> = self
+        let mut watchers: Vec<_> = self
             .seats
             .values()
             .filter(|seat| seat.watching)
-            .map(|seat| seat.viewer.name.clone())
+            .map(|seat| (seat.viewer.id.clone(), seat.viewer.name.clone()))
             .collect();
+        watchers.sort();
+        let mut names: Vec<_> = watchers.iter().map(|(_, name)| name.clone()).collect();
+        names.extend(self.operator.iter().cloned());
+        if self.pinned.is_some() {
+            self.catalog
+                .send_modify(|catalog| catalog.watchers = watchers);
+        }
         names.sort();
         names.dedup();
         let notice = (!names.is_empty()).then(|| (self.calls.notice)(&names));
@@ -885,7 +1280,23 @@ impl Live {
     }
 
     fn pick(&self) -> Option<Source> {
+        if let Some((_, target)) = self.pinned {
+            return self
+                .sources
+                .windows
+                .iter()
+                .find(|w| w.identity() == target)
+                .map(|w| Source::Window { id: w.id });
+        }
         self.wanted_window().or_else(|| self.sources.main())
+    }
+
+    fn visible_source(&self) -> Option<Source> {
+        match (self.pinned, self.source) {
+            (Some(_), Some(Source::Window { .. })) => Some(Source::Window { id: 1 }),
+            (Some(_), _) => None,
+            (None, source) => source,
+        }
     }
 
     fn wanted_window(&self) -> Option<Source> {
@@ -905,6 +1316,9 @@ impl Live {
     }
 
     fn next_source(&self) -> Option<Source> {
+        if self.pinned.is_some() {
+            return self.pick();
+        }
         // A permission loss clears the list. Keep the selection private until the
         // helper lists sources again instead of replacing a window with the desktop.
         if !self.access.screen
@@ -957,7 +1371,10 @@ impl Live {
             Some(capture) => {
                 // A late callback from another display or before lock can
                 // outlive Stop. Resizing the same source keeps its encoder.
-                let restart = previous.is_none_or(|old| old.source != capture.source);
+                let restart = previous.is_none_or(|old| {
+                    old.source != capture.source
+                        || self.pinned.is_some() && old.size != capture.size
+                });
                 if restart {
                     self.generation = self.generation.wrapping_add(1);
                     if previous.is_some() {
@@ -1046,7 +1463,7 @@ impl Live {
         }
         let shown = self.source.and_then(|source| {
             let (width, height, _) = self.sources.size(source)?;
-            Some((source, (width, height)))
+            Some((self.visible_source()?, (width, height)))
         });
         let (width, height) = self
             .resizing
@@ -1059,10 +1476,32 @@ impl Live {
             .filter(|_| control.is_some_and(|control| self.seats.contains_key(control)));
         let shape = self.pointer.and_then(|at| self.shapes.get(at.shape));
         for (viewer, seat) in self.seats.iter_mut().filter(|(_, seat)| seat.watching) {
+            let generation = self
+                .writer
+                .as_ref()
+                .filter(|(id, number, _)| id == viewer && seat.number == *number)
+                .map(|(_, _, generation)| *generation);
+            let allowed = if self.pinned.is_some() {
+                generation.is_some()
+            } else {
+                control == Some(viewer.as_str())
+            };
             seat.mailbox.put(
                 State {
-                    sources: (!std::mem::replace(&mut seat.has_sources, true))
-                        .then(|| self.sources.clone()),
+                    sources: (!std::mem::replace(&mut seat.has_sources, true)).then(|| {
+                        if self.pinned.is_some() {
+                            Sources::default()
+                        } else {
+                            let mut public = self.sources.clone();
+                            for window in &mut public.windows {
+                                window.native = 0;
+                                window.pid = 0;
+                                window.x = 0.0;
+                                window.y = 0.0;
+                            }
+                            public
+                        }
+                    }),
                     source: shown.map(|(source, _)| source),
                     width,
                     height,
@@ -1070,7 +1509,8 @@ impl Live {
                     shapes: Vec::new(),
                     access: self.access,
                     away: self.away,
-                    control: control == Some(viewer.as_str()),
+                    control: allowed,
+                    generation,
                     copied: if control == Some(viewer.as_str()) {
                         copied.take()
                     } else {
@@ -1287,6 +1727,17 @@ mod tests {
             decoders: Vec<Decoder>,
             opened: bool,
         ) -> Arc<Mailbox> {
+            self.watch_source(id, size, decoders, opened, None).await
+        }
+
+        async fn watch_source(
+            &mut self,
+            id: &str,
+            size: Size,
+            decoders: Vec<Decoder>,
+            opened: bool,
+            binding: Option<u64>,
+        ) -> Arc<Mailbox> {
             let (open, _closed) = oneshot::channel();
             let viewer = Viewer {
                 id: id.to_owned(),
@@ -1298,6 +1749,10 @@ mod tests {
             self.viewers.push(Arc::clone(&mailbox));
             self.events
                 .send(Event::Join {
+                    window: binding.map(|binding| WindowViewer {
+                        binding,
+                        begin_input: Box::new(|generation| generation == 2),
+                    }),
                     viewer,
                     seat: 1,
                     open,
@@ -2069,6 +2524,10 @@ mod tests {
             }],
             windows: vec![crate::link::Window {
                 id: 32,
+                native: 32,
+                pid: 16,
+                x: 0.0,
+                y: 0.0,
                 app: "Editor".into(),
                 title: "Note".into(),
                 width: 700.0,
@@ -2273,7 +2732,7 @@ mod tests {
             send.try_send(command.clone()).unwrap();
         }
         drop(send);
-        write_commands(Box::new(writer), queue).await;
+        write_commands(Box::new(writer), queue, Arc::default()).await;
         for expected in &commands[1..] {
             let Some(Message::Said(actual)) = link::read::<ToHelper>(&mut helper).await.unwrap()
             else {
@@ -2370,6 +2829,301 @@ mod tests {
             delta_y: 0.,
             modifiers: 0,
         }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn switching_windows_reuses_the_catalog_but_not_the_first_viewer() {
+        let mut computer = Computer::start().await;
+        let (reply, listing) = oneshot::channel();
+        computer.events.send(Event::Catalog(reply)).await.unwrap();
+        let (mut catalog, priority) = listing.await.unwrap();
+        let window = |id| Window {
+            id,
+            pid: 52,
+            native: u64::from(id),
+            app: "Editor".into(),
+            title: "Untitled".into(),
+            x: 0.,
+            y: 0.,
+            width: 720.,
+            height: 480.,
+            scale: 1.,
+        };
+        let windows = vec![window(1), window(2)];
+        let first = windows[0].identity();
+        let second = windows[1].identity();
+        computer
+            .tell(FromHelper::Sources {
+                sources: Sources {
+                    windows,
+                    ..Sources::default()
+                },
+            })
+            .await;
+        catalog.wait_for(|c| c.windows.len() == 2).await.unwrap();
+        for (id, target) in [(7, Some(first)), (7, None), (8, Some(second))] {
+            let (reply, receipt) = oneshot::channel();
+            priority
+                .send(Event::Fence {
+                    id,
+                    target,
+                    generation: 1,
+                    operator: None,
+                    writer: None,
+                    reply,
+                })
+                .await
+                .unwrap();
+            let serial = computer
+                .next(|message| match message {
+                    ToHelper::Fence {
+                        serial,
+                        target: actual,
+                        ..
+                    } => {
+                        assert_eq!(actual, target);
+                        Some(serial)
+                    }
+                    ToHelper::Quit | ToHelper::Capture { .. } => {
+                        panic!("changed source before the new viewer joined")
+                    }
+                    _ => None,
+                })
+                .await;
+            let size = view(720, 480, 1.);
+            if target.is_none() {
+                computer
+                    .watch_source("late", size, vec![HEVC], true, Some(id))
+                    .await;
+                assert!(!computer.renews().await);
+                assert!(catalog.borrow().watchers.is_empty());
+            }
+            computer
+                .tell(FromHelper::Fenced {
+                    serial,
+                    accepted: true,
+                })
+                .await;
+            assert!(receipt.await.unwrap());
+            if let Some(window) = target {
+                computer
+                    .watch_source("phone", size, vec![HEVC], true, Some(id))
+                    .await;
+                let captured = computer
+                    .next(|message| match message {
+                        ToHelper::Capture { source, .. } => Some(source),
+                        _ => None,
+                    })
+                    .await;
+                assert_eq!(captured, Source::Window { id: window.id });
+            }
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_private_window_needs_a_fenced_writer_and_a_fresh_picture_and_never_falls_back() {
+        let mut computer = Computer::start().await;
+        let mut window = Window {
+            id: 33,
+            pid: 52,
+            native: 0x1_0000_0021,
+            app: "Editor".into(),
+            title: "Untitled".into(),
+            x: 100.,
+            y: 160.,
+            width: 720.,
+            height: 480.,
+            scale: 1.,
+        };
+        let sources = |window| FromHelper::Sources {
+            sources: Sources {
+                displays: vec![Display {
+                    id: 1,
+                    width: 1920.,
+                    height: 1080.,
+                    scale: 1.,
+                }],
+                windows: vec![window],
+            },
+        };
+        let (reply, listing) = oneshot::channel();
+        computer.events.send(Event::Catalog(reply)).await.unwrap();
+        let (mut catalog, priority) = listing.await.unwrap();
+        computer.tell(sources(window.clone())).await;
+        catalog.wait_for(|c| !c.windows.is_empty()).await.unwrap();
+        let target = window.identity();
+        let press = mouse(MouseAction::Press, MouseButton::Left, 15.);
+        let release = mouse(MouseAction::Release, MouseButton::Left, 15.);
+        let gesture = |input| ToScreen::WindowInput {
+            generation: 2,
+            input,
+        };
+        let mut before = 0;
+        for generation in 1..=2 {
+            let writing = generation == 2;
+            let (reply, accepted) = oneshot::channel();
+            priority
+                .send(Event::Fence {
+                    id: 7,
+                    target: Some(target),
+                    generation,
+                    operator: None,
+                    writer: writing.then(|| "phone".to_owned()),
+                    reply,
+                })
+                .await
+                .unwrap();
+            let serial = computer
+                .next(|command| match command {
+                    ToHelper::Fence {
+                        serial,
+                        target: actual,
+                        writing: hands,
+                    } => {
+                        assert_eq!(actual, Some(target));
+                        assert_eq!(hands, writing);
+                        Some(serial)
+                    }
+                    ToHelper::Clipboard { .. }
+                    | ToHelper::Input { .. }
+                    | ToHelper::WindowInput { .. } => panic!("watching gave access"),
+                    _ => None,
+                })
+                .await;
+            if writing {
+                computer.say("phone", gesture(release.clone())).await;
+            }
+            computer
+                .tell(FromHelper::Fenced {
+                    serial,
+                    accepted: true,
+                })
+                .await;
+            assert!(accepted.await.unwrap());
+            if !writing {
+                let size = view(720, 480, 1.);
+                computer
+                    .watch_source("phone", size, vec![HEVC], true, Some(7))
+                    .await;
+                computer
+                    .watch_source("tablet", size, vec![HEVC], true, Some(7))
+                    .await;
+                catalog.wait_for(|c| c.watchers.len() == 2).await.unwrap();
+                let capture = computer
+                    .next(|command| match command {
+                        ToHelper::Capture {
+                            generation, source, ..
+                        } => {
+                            assert_eq!(source, Source::Window { id: target.id });
+                            Some(generation)
+                        }
+                        _ => None,
+                    })
+                    .await;
+                computer.key(capture, b"before").await;
+                before = computer.picture(0).await.id;
+                computer.say("phone", ToScreen::Ack { frame: before }).await;
+                computer
+                    .say(
+                        "phone",
+                        ToScreen::Clipboard {
+                            text: "private".into(),
+                        },
+                    )
+                    .await;
+                computer
+                    .say(
+                        "phone",
+                        ToScreen::Input {
+                            input: Input::Text {
+                                text: "not permitted".into(),
+                            },
+                        },
+                    )
+                    .await;
+                computer
+                    .say(
+                        "phone",
+                        ToScreen::Show {
+                            source: Source::Display { id: 1 },
+                        },
+                    )
+                    .await;
+                computer
+                    .say(
+                        "phone",
+                        gesture(mouse(MouseAction::Move, MouseButton::None, 10.)),
+                    )
+                    .await;
+                computer.say("phone", gesture(press.clone())).await;
+                assert!(!computer.renews().await);
+                continue;
+            }
+            for (index, expected) in [Some(2), None].into_iter().enumerate() {
+                let Some(Update::State(state)) = computer.viewers[index].take() else {
+                    panic!("the new generation must be visible before its first picture");
+                };
+                assert_eq!(state.generation, expected);
+                assert_eq!(state.control, expected.is_some());
+                assert!(
+                    state
+                        .sources
+                        .is_none_or(|s| s.windows.is_empty() && s.displays.is_empty())
+                );
+            }
+            let send = |generation, text: &str| ToScreen::WindowInput {
+                generation,
+                input: Input::Text { text: text.into() },
+            };
+            computer.say("phone", ToScreen::Ack { frame: before }).await;
+            computer.say("phone", send(2, "before presentation")).await;
+            assert!(!computer.renews().await);
+            assert!(catalog.borrow().last_input.is_none());
+            computer.key(1, b"after").await;
+            let frame = computer.picture(0).await.id;
+            computer.say("phone", ToScreen::Ack { frame }).await;
+            computer.say("phone", ToScreen::Ack { frame }).await;
+            computer.say("tablet", send(2, "spectator")).await;
+            computer.say("phone", send(1, "old")).await;
+            computer.say("phone", send(2, "permitted")).await;
+            for expected in [
+                press.clone(),
+                release.clone(),
+                Input::Text {
+                    text: "permitted".into(),
+                },
+            ] {
+                let (sent, input) = computer
+                    .next(|command| match command {
+                        ToHelper::WindowInput { serial, input } => Some((serial, input)),
+                        ToHelper::Input { .. } | ToHelper::Clipboard { .. } => {
+                            panic!("unscoped access")
+                        }
+                        _ => None,
+                    })
+                    .await;
+                assert_eq!(sent, serial);
+                assert_eq!(input, expected);
+            }
+            computer.leave("phone").await;
+            catalog.wait_for(|c| c.interruption > 0).await.unwrap();
+            catalog.wait_for(|c| c.watchers.len() == 1).await.unwrap();
+            assert_eq!(catalog.borrow().physical, 0);
+            computer.tell(FromHelper::Interrupted).await;
+            catalog.wait_for(|c| c.physical == 1).await.unwrap();
+        }
+        window.pid += 1;
+        computer.tell(sources(window)).await;
+        computer
+            .next(|command| match command {
+                ToHelper::Capture {
+                    source: Source::Display { .. },
+                    ..
+                } => panic!("switched to the desktop"),
+                ToHelper::Quit => Some(()),
+                _ => None,
+            })
+            .await;
     }
 
     #[tokio::test(start_paused = true)]

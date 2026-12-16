@@ -85,6 +85,10 @@ impl ScreenHost {
         self.0.watchable.subscribe()
     }
 
+    pub(crate) fn can_watch(&self) -> bool {
+        *self.0.watchable.borrow()
+    }
+
     pub(crate) async fn shares_a_display(&self) -> bool {
         self.available().await && !self.0.virtual_screen.load(Ordering::Relaxed)
     }
@@ -133,6 +137,10 @@ impl ScreenHost {
 
     pub(crate) async fn watch(&self, viewer: Viewer) -> Result<PipeEnds, Text> {
         self.screens().await?.watch(viewer).await
+    }
+
+    pub(crate) async fn windows(&self) -> Option<::screen::Listing> {
+        self.0.screens.as_ref()?.windows().await
     }
 
     pub(crate) async fn show(&self, shown: ScreenShown) -> Result<(), Text> {

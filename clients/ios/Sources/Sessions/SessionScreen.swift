@@ -110,6 +110,9 @@ private struct SessionScreenContent: View {
                 .padding(.horizontal, chatting ? 0 : compact ? 6 : 10)
                 .padding(.top, header ? 6 : 2)
                 .padding(.bottom, session == nil || chatting ? 10 : 0)
+            if let session, session.hasDesktopRun {
+                DesktopStrip(DesktopTools(session, store: model.sessions.canvas)).padding(.horizontal, 8)
+            }
             if let session, !chatting {
                 TerminalControls(
                     controller: controller, session: session, input: input, compact: compact, composing: $composing,
@@ -199,6 +202,9 @@ private struct SessionScreenContent: View {
         }
         .onChange(of: session?.canvas?.open) { _, _ in followCanvas() }
         .onChange(of: session?.canvas?.change) { _, _ in followCanvas() }
+        .onChange(of: session.map { model.sessions.canvas.watchingWindow($0) } ?? false) { _, watching in
+            if watching { canvasOpen = true }
+        }
         .onChange(of: canvasOpen) { _, open in
             if open {
                 arrival = nil

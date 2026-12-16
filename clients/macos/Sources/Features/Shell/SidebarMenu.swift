@@ -84,6 +84,12 @@ private struct SidebarMenuList: View {
                 deps.workbench.showMachines()
             }
             .closesFlyout($usage)
+            if let session = deps.workbench.selectedSessionId.flatMap(deps.session) ?? deps.dosiCanvas,
+               session.kind == .local, session.hasPrivateDesktop, !deps.canvas.watchingWindow(session)
+            {
+                TakeoverKey(DesktopTools(session, store: deps.canvas), inMenu: true)
+                    .closesFlyout($usage)
+            }
             if deps.notes.notebook != nil {
                 PanelMenuRow(Text("Notes"), icon: .symbol(.notes), identifier: "sidebar.notes") {
                     deps.openNotes()

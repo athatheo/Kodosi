@@ -78,13 +78,26 @@ pub(super) fn follow(capture: Option<(Source, u64)>, input: bool) {
             shell.pointer.borrow_mut().follow(capture);
             // Without Accessibility, macOS asks for Input Monitoring when a tap hears keys.
             let mut hand = shell.hand.borrow_mut();
-            if capture.is_none() || !input {
+            if !input {
                 *hand = None;
-            } else if hand.is_none() {
+            } else if hand.as_ref().is_none_or(|tap| !tap.matches_target()) {
                 *hand = Tap::new();
             }
         });
     });
+}
+
+pub(super) async fn listening() -> bool {
+    let (reply, ready) = tokio::sync::oneshot::channel();
+    DispatchQueue::main().exec_async(move || {
+        with(|shell| {
+            let _ = reply.send(shell.hand.borrow().as_ref().is_some_and(Tap::enabled));
+        });
+    });
+    matches!(
+        tokio::time::timeout(std::time::Duration::from_secs(1), ready).await,
+        Ok(Ok(true))
+    )
 }
 
 pub(super) fn resume_after_timeout() {
@@ -93,6 +106,10 @@ pub(super) fn resume_after_timeout() {
             tap.resume();
         }
     });
+}
+
+pub(super) fn physical(action: session::Physical) {
+    with(|shell| drop(shell.stop.ivars().send(Event::Physical(action))));
 }
 
 pub(super) fn pointing(look: impl FnOnce(&mut Pointing)) {

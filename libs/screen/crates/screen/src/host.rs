@@ -20,8 +20,8 @@ use tokio::{
 };
 
 use crate::{
-    link::{self, Access, Away, FromHelper, Message, Notice, VERSION},
-    live::{Calls, Event, Live, Mailbox, Wanted},
+    link::{self, Access, Away, FromHelper, Message, Notice, VERSION, Window, WindowId},
+    live::{Calls, Event, Live, Mailbox, Wanted, WindowViewer},
     wire::ToScreen,
 };
 
@@ -68,6 +68,112 @@ pub struct Screens {
     shared: Arc<Shared>,
 }
 
+#[derive(Clone, Default)]
+pub struct Catalog {
+    pub windows: Vec<Window>,
+    pub watchers: Vec<(String, String)>,
+    pub access: Access,
+    pub away: Option<Away>,
+    pub interruption: u64,
+    pub physical: u64,
+    pub obstructed: bool,
+    pub stopped: bool,
+    pub last_input: Option<std::time::Instant>,
+    pub(crate) listed: u64,
+}
+
+#[derive(Clone)]
+pub struct Listing {
+    events: mpsc::Sender<Event>,
+    priority: mpsc::Sender<Event>,
+    pub current: watch::Receiver<Catalog>,
+    #[cfg(target_os = "linux")]
+    pub login: Option<Arc<crate::WindowLogin>>,
+}
+
+impl Listing {
+    pub fn bind(&self, target: WindowId) -> Binding {
+        Binding {
+            listing: self.clone(),
+            target,
+            id: SEATS.fetch_add(1, Ordering::Relaxed),
+            operator: None,
+        }
+    }
+}
+
+#[derive(Clone)]
+pub struct Binding {
+    pub listing: Listing,
+    pub target: WindowId,
+    id: u64,
+    operator: Option<String>,
+}
+
+impl Binding {
+    /// Keep the host's stop notice visible even when no one is watching video.
+    pub fn operated_from(mut self, name: String) -> Self {
+        self.operator = Some(name);
+        self
+    }
+
+    pub async fn watch(
+        &self,
+        viewer: Viewer,
+        begin_input: impl Fn(u64) -> bool + Send + Sync + 'static,
+    ) -> Result<Pipe, Error> {
+        let window = WindowViewer {
+            binding: self.id,
+            begin_input: Box::new(begin_input),
+        };
+        Screens::join(self.listing.events.clone(), viewer, Some(window)).await
+    }
+
+    pub async fn fence(&self, generation: u64, writer: Option<String>) -> Result<(), Error> {
+        self.change(Some(self.target), generation, writer).await
+    }
+
+    pub async fn end(&self) -> Result<(), Error> {
+        let result = self.change(None, 0, None).await;
+        if result.is_err() {
+            // A late timeout belongs only to this binding, never a newer helper or the login.
+            drop(self.listing.priority.try_send(Event::AbortBinding(self.id)));
+        }
+        result
+    }
+
+    async fn change(
+        &self,
+        target: Option<WindowId>,
+        generation: u64,
+        writer: Option<String>,
+    ) -> Result<(), Error> {
+        let (reply, wait) = oneshot::channel();
+        let change = Event::Fence {
+            id: self.id,
+            target,
+            generation,
+            writer,
+            operator: self.operator.clone(),
+            reply,
+        };
+        tokio::time::timeout(Duration::from_secs(3), async {
+            self.listing
+                .priority
+                .send(change)
+                .await
+                .map_err(|_| Error::Stopped)?;
+            if wait.await == Ok(true) {
+                Ok(())
+            } else {
+                Err(Error::Stopped)
+            }
+        })
+        .await
+        .unwrap_or(Err(Error::Stopped))
+    }
+}
+
 struct Shared {
     settings: Settings,
     live: Mutex<Running>,
@@ -84,6 +190,8 @@ enum Start {
 struct Running {
     linked: Option<Linked>,
     kept: Option<(Kept, Option<String>)>,
+    #[cfg(target_os = "linux")]
+    login: Option<Arc<crate::WindowLogin>>,
 }
 
 struct Linked {
@@ -104,12 +212,63 @@ impl Screens {
 
     pub async fn watch(&self, viewer: Viewer) -> Result<Pipe, Error> {
         let events = self.live(Start::Desktop).await?;
+        Self::join(events, viewer, None).await
+    }
+
+    pub async fn windows(&self) -> Result<Listing, Error> {
+        #[cfg(target_os = "macos")]
+        self.access().await?;
+        let events = self.live(Start::Helper).await?;
+        let (reply, response) = oneshot::channel();
+        events
+            .send(Event::Catalog(reply))
+            .await
+            .map_err(|_| Error::Stopped)?;
+        let (mut current, priority) = response.await.map_err(|_| Error::Stopped)?;
+        if current.borrow().access.screen && current.borrow().away.is_none() {
+            drop(
+                tokio::time::timeout(
+                    Duration::from_secs(3),
+                    current.wait_for(|catalog| {
+                        catalog.listed != 0 || !catalog.access.screen || catalog.away.is_some()
+                    }),
+                )
+                .await,
+            );
+        }
+        #[cfg(target_os = "linux")]
+        let login = {
+            let running = self.shared.live.lock().await;
+            if !running
+                .linked
+                .as_ref()
+                .is_some_and(|l| l.events.same_channel(&events))
+            {
+                return Err(Error::Stopped);
+            }
+            running.login.clone()
+        };
+        Ok(Listing {
+            events,
+            priority,
+            current,
+            #[cfg(target_os = "linux")]
+            login,
+        })
+    }
+
+    async fn join(
+        events: mpsc::Sender<Event>,
+        viewer: Viewer,
+        window: Option<WindowViewer>,
+    ) -> Result<Pipe, Error> {
         let (open, closed) = oneshot::channel();
         let mailbox = Arc::new(Mailbox::default());
         let seat = SEATS.fetch_add(1, Ordering::Relaxed);
         let id = viewer.id.clone();
         events
             .send(Event::Join {
+                window,
                 viewer,
                 seat,
                 open,
@@ -319,6 +478,7 @@ impl Running {
         {
             Some(crate::Screen::Display(desktop)) => {
                 self.kept = None;
+                self.login = desktop.window_login().map(Arc::new);
                 desktop.enter_helper(helper);
                 Ok(None)
             }
@@ -334,6 +494,7 @@ impl Running {
                         ));
                     }
                 };
+                self.login = kept.desktop().window_login().map(Arc::new);
                 kept.desktop().enter_helper(helper);
                 helper.arg("--virtual");
                 let showing = kept.show();
@@ -465,14 +626,19 @@ impl Pipe {
 
     pub async fn receive(&mut self) -> Option<Bytes> {
         loop {
+            if self.closed.is_terminated()
+                || matches!(
+                    self.closed.try_recv(),
+                    Err(oneshot::error::TryRecvError::Closed)
+                )
+            {
+                return None;
+            }
             if let Some(state) = self.mailbox.take() {
                 return Some(viewer::json(&state));
             }
             if let Some(message) = self.mailbox.pictures.take() {
                 return Some(message);
-            }
-            if self.closed.is_terminated() {
-                return None;
             }
             tokio::select! {
                 () = self.mailbox.ready.notified() => {}

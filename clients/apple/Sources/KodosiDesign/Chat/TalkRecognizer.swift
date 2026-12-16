@@ -36,8 +36,8 @@ public final class TalkRecognizer {
     }
 
     @concurrent
-    public static func prepare(languages: [String], names: [String]) async throws -> TalkRecognizer {
-        let transcription = try await transcription(languages: languages, names: names)
+    public static func prepare(languages: [String], names: [String], shortForm: Bool = false) async throws -> TalkRecognizer {
+        let transcription = try await transcription(languages: languages, names: names, shortForm: shortForm)
         guard await AssetInventory.status(forModules: [transcription.module]) != .unsupported else {
             throw Failure.unsupported
         }
@@ -113,8 +113,8 @@ public final class TalkRecognizer {
     }
 
     @concurrent
-    private static func transcription(languages: [String], names: [String]) async throws -> Transcription {
-        switch await Transcriber.chosen(among: languages) {
+    private static func transcription(languages: [String], names: [String], shortForm: Bool) async throws -> Transcription {
+        switch await Transcriber.chosen(among: languages, shortForm: shortForm) {
         case let .speech(locale)?:
             let transcriber = SpeechTranscriber(locale: locale, preset: .progressiveTranscription)
             let read: @Sendable (@escaping @MainActor (TalkResult) -> Void) async throws -> Void = { emit in
@@ -127,7 +127,7 @@ public final class TalkRecognizer {
             }
             return Transcription(module: transcriber, read: read, hints: nil)
         case let .dictation(locale)?:
-            let transcriber = DictationTranscriber(locale: locale, preset: .progressiveLongDictation)
+            let transcriber = DictationTranscriber(locale: locale, preset: shortForm ? .progressiveShortDictation : .progressiveLongDictation)
             let read: @Sendable (@escaping @MainActor (TalkResult) -> Void) async throws -> Void = { emit in
                 var lastEnd = 0.0
                 for try await result in transcriber.results {
@@ -155,9 +155,14 @@ private enum Transcriber {
     case speech(Locale)
     case dictation(Locale)
 
-    static func chosen(among languages: [String]) async -> Self? {
+    static func chosen(among languages: [String], shortForm: Bool = false) async -> Self? {
         for identifier in languages {
             let language = Locale(identifier: identifier)
+            // On short repeated commands fast transcription can finalize just
+            // the punctuation. Short dictation finalizes the words themselves.
+            if shortForm, let locale = await DictationTranscriber.supportedLocale(equivalentTo: language) {
+                return .dictation(locale)
+            }
             if SpeechTranscriber.isAvailable, let locale = await SpeechTranscriber.supportedLocale(equivalentTo: language) {
                 return .speech(locale)
             }

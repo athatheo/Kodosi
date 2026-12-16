@@ -181,6 +181,9 @@ internal abstract class StreamInput(context: Context, private val feed: VideoFee
         modifiers: Int = 0
     ): Boolean {
         if (!interactive) return false
+        if (feed is ScreenFeed && feed.run != null && action == "move" && button == "none" && !feed.control.value) {
+            return false
+        }
         if (action == "press" && pressed != null) return false
         if (action == "release" && pressed != button) return false
         if (action == "move" && button != (pressed ?: "none")) return false
@@ -195,6 +198,10 @@ internal abstract class StreamInput(context: Context, private val feed: VideoFee
         if (action == "press") pressed = button
         if (action == "release") pressed = null
         if (pressed != null) lastPoint = point
+        if (feed is ScreenFeed && feed.run != null && action != "wheel") {
+            feed.aiming.value = point
+            if (action == "press") feed.windowClicks.value++
+        }
         val fit = placement.fit(w, h)
         feed.input(
             fields(

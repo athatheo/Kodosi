@@ -157,7 +157,70 @@ pub struct Desktop {
     variables: Vec<(&'static str, OsString)>,
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WindowLogin {
+    display: u32,
+    server: (i32, u32),
+    authority: Option<PathBuf>,
+    runtime: Option<PathBuf>,
+    bus: Option<OsString>,
+    pub desktop: Option<String>,
+}
+
+impl WindowLogin {
+    pub fn enter(&self, command: &mut Command) -> bool {
+        let Some(peer) = x_server(Path::new(X11_SOCKETS), self.display) else {
+            return false;
+        };
+        if (peer.pid.as_raw_pid(), peer.uid.as_raw()) != self.server {
+            return false;
+        }
+        for name in VARIABLES {
+            command.env_remove(name);
+        }
+        command
+            .env("DISPLAY", format!(":{}", self.display))
+            .env("XDG_SESSION_TYPE", "x11");
+        if let Some(path) = &self.authority {
+            command.env("XAUTHORITY", path);
+        }
+        if let Some(path) = &self.runtime {
+            command.env("XDG_RUNTIME_DIR", path);
+        }
+        if let Some(address) = &self.bus {
+            command.env("DBUS_SESSION_BUS_ADDRESS", address);
+        }
+        if let Some(desktop) = &self.desktop {
+            command.env("XDG_CURRENT_DESKTOP", desktop);
+        }
+        true
+    }
+}
+
 impl Desktop {
+    pub(crate) fn window_login(&self) -> Option<WindowLogin> {
+        let peer = self.x11?;
+        let variable = |key| {
+            self.variables
+                .iter()
+                .find(|(name, _)| *name == key)
+                .map(|(_, v)| v.clone())
+        };
+        Some(WindowLogin {
+            display: local_display(variable("DISPLAY")?.to_str()?)?,
+            server: (peer.pid.as_raw_pid(), peer.uid.as_raw()),
+            authority: variable("XAUTHORITY").map(PathBuf::from).or_else(|| {
+                std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".Xauthority"))
+            }),
+            runtime: variable("XDG_RUNTIME_DIR").map(PathBuf::from),
+            bus: variable("DBUS_SESSION_BUS_ADDRESS"),
+            desktop: variable("XDG_CURRENT_DESKTOP")
+                .and_then(|name| name.into_string().ok())
+                .filter(|name| !name.trim().is_empty()),
+        })
+    }
+
     fn find() -> Option<Self> {
         let places = Places::computer();
         let own = VARIABLES

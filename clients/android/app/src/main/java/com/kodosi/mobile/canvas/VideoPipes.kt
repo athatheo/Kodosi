@@ -21,6 +21,8 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+internal const val WINDOW_PIPE = "desktop-window"
+
 class VideoPipes(
     private val commands: CommandSink,
     thread: Executor = Executors.newSingleThreadExecutor { Thread(it, "Kodosi video") },
@@ -162,17 +164,31 @@ class VideoPipes(
     fun screen(session: String): ScreenFeed =
         kept.getOrPut(session to SCREEN) { ScreenFeed(this, session, work, VideoCodec.decodable) } as ScreenFeed
 
+    internal fun window(session: String, run: String): ScreenFeed {
+        val key = session to WINDOW_PIPE
+        val current = kept[key] as? ScreenFeed
+        if (current != null && current.run == run) return current
+        current?.let(::drop)
+        return ScreenFeed(this, session, work, VideoCodec.decodable, run).also { kept[key] = it }
+    }
+
     fun browser(session: String): BrowserFeed =
         kept.getOrPut(session to BROWSER) { BrowserFeed(this, session, work, VideoCodec.decodable) } as BrowserFeed
 
     fun keep(sessions: List<RuntimeSession>) {
-        val held = sessions.flatMap { session ->
-            listOfNotNull(
-                (session.id to SCREEN).takeIf { session.canvas?.screen != null },
-                (session.id to BROWSER).takeIf { session.canvas?.browser != null }
-            )
-        }.toSet()
-        kept.entries.removeAll { (part, feed) -> (part !in held).also { gone -> if (gone) drop(feed) } }
+        if (kept.isEmpty()) return
+        val byId = sessions.associateBy { it.id }
+        kept.entries.removeAll { (key, feed) ->
+            val session = byId[key.first]
+            val gone = when (key.second) {
+                SCREEN -> session?.canvas?.screen == null
+                WINDOW_PIPE -> session?.hasDesktopRun != true
+                BROWSER -> session?.canvas?.browser == null
+                else -> true
+            }
+            if (gone) drop(feed)
+            gone
+        }
     }
 
     fun trim() = kept.values.forEach(VideoFeed::freeStill)

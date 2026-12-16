@@ -9,6 +9,9 @@ use super::{channel::Channel, link::Pipe, wire::Frame, *};
 use super::{link::Caller, wire::Refuse};
 use crate::{identity::pins::VerifiedIdentity, text::Text};
 
+#[cfg(feature = "host")]
+mod window;
+
 const ANSWER_WAIT: Duration = Duration::from_secs(25);
 const CALLER_IDLE: Duration = Duration::from_mins(1);
 const WAITING_ASKS: usize = 16;
@@ -25,7 +28,11 @@ pub(crate) struct Ask {
 }
 
 #[derive(Default)]
-pub(crate) struct Lines(std::sync::Mutex<BTreeMap<String, mpsc::Sender<Ask>>>);
+pub(crate) struct Lines {
+    regular: std::sync::Mutex<BTreeMap<String, mpsc::Sender<Ask>>>,
+    #[cfg(feature = "host")]
+    windows: std::sync::OnceLock<crate::desktop::Listener>,
+}
 
 #[cfg(feature = "host")]
 pub(crate) type Answering =
@@ -61,7 +68,12 @@ fn line(
     credentials: &Credentials,
     device: &str,
 ) -> Result<mpsc::Sender<Ask>> {
-    let mut lines = network.inner.calls.0.lock().map_err(|_| Error::Closed)?;
+    let mut lines = network
+        .inner
+        .calls
+        .regular
+        .lock()
+        .map_err(|_| Error::Closed)?;
     if let Some(line) = lines.get(device).filter(|line| !line.is_closed()) {
         return Ok(line.clone());
     }
@@ -216,7 +228,7 @@ async fn take_call(network: BackendClient, caller: Caller, answering: Answering)
             channel.close().await;
             return Ok(());
         }
-        let ended = serve(&mut channel, &answering, &credentials).await;
+        let ended = serve(&mut channel, &answering, &credentials, &network, device).await;
         if ended.is_ok() {
             channel.close().await;
         }
@@ -272,13 +284,22 @@ async fn serve(
     channel: &mut Channel<Pipe>,
     answering: &Answering,
     credentials: &Credentials,
+    network: &BackendClient,
+    device: String,
 ) -> Result<()> {
     let mut answers = FuturesUnordered::new();
+    let mut first = true;
     loop {
         tokio::select! {
             () = credentials.cancel.cancelled() => return Err(Error::Stale),
             frame = channel.receive(), if answers.len() < AT_ONCE => match frame? {
-                Some((Frame::Request(request), _)) => answers.push(answering(request)),
+                Some((Frame::Request(request), _)) => {
+                    first = false;
+                    answers.push(answering(request));
+                }
+                Some((Frame::PipeOpen {pipe, key, name}, _)) if first => {
+                    return window::accept(network, credentials, device, channel, pipe, &key, &name).await;
+                }
                 Some(_) => return Err(invalid("The other device sent a frame that a call does not use.")),
                 None => return Ok(()),
             },

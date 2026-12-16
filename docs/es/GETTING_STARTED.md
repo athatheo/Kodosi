@@ -403,6 +403,23 @@ Si solo quieres la transcripción, desactiva **Escribir notas al final** antes d
   notificación en un escritorio X11 sin bandeja, indica qué dispositivos están mirando, con un botón
   que deja de compartir hasta que alguien frente al ordenador lo vuelva a activar.
 
+### Usar una aplicación nativa
+
+Pide al agente de una sesión privada que use una aplicación. Busca el ordenador y la ventana
+por su cuenta. Si quieres usar otro ordenador, indica su nombre en la petición. En otro
+dispositivo, **Ver** muestra la ventana. Haz clic o escribe en ella para pausar al agente.
+Con **Reanudar**, el agente ve los cambios y continúa. **Dejar de controlar** deja la aplicación abierta.
+
+Para dirigir tú mismo a Kodosi en un Mac compatible, pon la aplicación en primer plano y elige
+**Menú** > **Control en vivo**. No hace falta que haya un agente en ejecución. Escribe
+«Where is Dark Mode?» en la barra. Cuando el puntero señale el interruptor, escribe «Turn it on».
+Para hablar, usa el micrófono o ⌘D. Una instrucción nueva sustituye a la pendiente.
+«Stop» deja la barra abierta.
+
+En el terminal de la sesión, `kodosi desktop use "Editor"` selecciona una ventana y lee sus
+controles. Si hay varias coincidencias, usa `kodosi desktop windows --find "Editor"` y después
+`kodosi desktop use @REF` con la referencia correcta. `kodosi skill desktop` muestra los comandos.
+
 ## 5. Pregúntale a Dosi
 
 Dosi es tu agente para coordinar a tus otros agentes. Haz clic en la cara de Dosi, en la parte

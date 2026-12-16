@@ -4,7 +4,6 @@ import Kodosi 1.0
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
-import QtQuick.Shapes
 import QtQuick.Templates as T
 import Kodosi.Models 1.0 as Models
 
@@ -823,16 +822,9 @@ Item {
                 readonly property string highlightKey: current ? JSON.stringify(current) : ""
                 property var shown: null
                 property var dismissedAt: null
-                property real boxX: 0
-                property real boxY: 0
-                property real boxW: 0
-                property real boxH: 0
-                property real tipX: 0
-                property real tipY: 0
-                property bool flipped: false
+                property rect box: Qt.rect(0, 0, 0, 0)
                 property bool animateBox: false
                 readonly property string kind: Models.DesktopSettings.agentNamed(shown ? shown.agent : "")
-                readonly property color tint: Identity.kindTint(kind)
 
                 function dismiss(): void {
                     if (shown)
@@ -848,23 +840,7 @@ Item {
                     if (topLeft === undefined || topLeft === null || bottomRight === undefined || bottomRight === null)
                         return false;
                     animateBox = glide && shown !== null && !KodosiTheme.reduceMotion;
-                    const left = Math.max(2, topLeft.x - 4);
-                    const top = Math.max(2, topLeft.y - 4);
-                    const right = Math.min(width - 2, Math.max(left + 12, bottomRight.x + 4));
-                    const bottom = Math.min(height - 2, Math.max(top + 12, bottomRight.y + 4));
-                    const nextW = Math.max(12, right - left);
-                    const nextH = Math.max(12, bottom - top);
-                    const flip = bottom > height - 38 && top > 36;
-                    const rawTipX = nextW < 44 ? left + nextW / 2 : right - Math.min(18, nextW / 2);
-                    boxX = left;
-                    boxY = top;
-                    boxW = nextW;
-                    boxH = nextH;
-                    flipped = flip;
-                    tipX = Math.min(Math.max(rawTipX, 14), Math.max(14, width - 38));
-                    tipY = flip
-                        ? Math.max(32, top + 2)
-                        : Math.min(Math.max(bottom - 2, 12), Math.max(12, height - 34));
+                    box = Qt.rect(topLeft.x, topLeft.y, bottomRight.x - topLeft.x, bottomRight.y - topLeft.y);
                     return true;
                 }
 
@@ -903,59 +879,18 @@ Item {
                 }
 
                 Behavior on opacity { NumberAnimation { duration: KodosiTheme.motionFade } }
-                Behavior on boxX { enabled: highlight.animateBox; NumberAnimation { duration: KodosiTheme.motionSpring; easing.type: Easing.OutCubic } }
-                Behavior on boxY { enabled: highlight.animateBox; NumberAnimation { duration: KodosiTheme.motionSpring; easing.type: Easing.OutCubic } }
-                Behavior on boxW { enabled: highlight.animateBox; NumberAnimation { duration: KodosiTheme.motionSpring; easing.type: Easing.OutCubic } }
-                Behavior on boxH { enabled: highlight.animateBox; NumberAnimation { duration: KodosiTheme.motionSpring; easing.type: Easing.OutCubic } }
-                Behavior on tipX { enabled: highlight.animateBox; NumberAnimation { duration: KodosiTheme.motionSpring; easing.type: Easing.OutCubic } }
-                Behavior on tipY { enabled: highlight.animateBox; NumberAnimation { duration: KodosiTheme.motionSpring; easing.type: Easing.OutCubic } }
-
-                Rectangle {
-                    x: highlight.boxX - 0.75
-                    y: highlight.boxY - 0.75
-                    width: highlight.boxW + 1.5
-                    height: highlight.boxH + 1.5
-                    radius: 9.25
-                    color: "transparent"
-                    border.width: 1.25
-                    border.color: KodosiTheme.alpha(KodosiTheme.onTint, 0.96)
+                Behavior on box {
+                    enabled: highlight.animateBox
+                    PropertyAnimation { duration: KodosiTheme.motionSnappy; easing.type: Easing.OutCubic }
                 }
-                Rectangle {
-                    x: highlight.boxX
-                    y: highlight.boxY
-                    width: highlight.boxW
-                    height: highlight.boxH
-                    radius: 8
-                    color: "transparent"
-                    border.width: 2.5
-                    border.color: highlight.tint
-                }
-                Shape {
-                    x: highlight.tipX - 8
-                    y: highlight.flipped ? highlight.tipY - 20.8 : highlight.tipY - 1.2
-                    width: 20
-                    height: 22
-                    preferredRendererType: Shape.CurveRenderer
-                    transform: Scale {
-                        yScale: highlight.flipped ? -1 : 1
-                        origin.y: 11
+                CanvasPointer {
+                    targetRect: highlight.box
+                    pointing: true
+                    badge: AgentMark {
+                        kind: highlight.kind
+                        size: 18
+                        working: false
                     }
-
-                    ShapePath {
-                        fillColor: highlight.tint
-                        strokeColor: KodosiTheme.onTint
-                        strokeWidth: 1.4
-                        joinStyle: ShapePath.RoundJoin
-
-                        PathSvg { path: "M 6.3 10.5 L 6.3 2.7 C 6.3 1.2 9.7 1.2 9.7 2.7 L 9.7 8.6 C 10.1 7.3 12.6 7.3 12.9 8.7 C 13.3 7.9 15.6 8.0 15.9 9.5 C 16.3 8.9 18.4 9.3 18.4 11.1 L 18.4 14.2 C 18.4 18.2 15.4 20.8 11.4 20.8 C 8.2 20.8 6.4 19.4 4.8 17.2 L 1.8 13.4 C 0.9 12.2 2.4 10.5 3.9 11.4 L 6.3 13.0 Z" }
-                    }
-                }
-                AgentMark {
-                    x: highlight.tipX + 8
-                    y: highlight.flipped ? highlight.tipY - 27 : highlight.tipY + 12
-                    kind: highlight.kind
-                    size: 18
-                    working: false
                 }
             }
             Item {
@@ -969,7 +904,6 @@ Item {
                 property real atX: 0
                 property real atY: 0
                 readonly property string kind: Models.DesktopSettings.agentNamed(shown ? shown.agent : "")
-                readonly property color tint: Identity.kindTint(kind)
 
                 function place(): void {
                     if (!doing || !doing.point || highlighted)
@@ -981,8 +915,8 @@ Item {
                     atX = at.x;
                     atY = at.y;
                     shown = doing;
-                    if (doing.kind === "click" && !KodosiTheme.reduceMotion)
-                        ring.restart();
+                    if (doing.kind === "click")
+                        arrow.click();
                 }
 
                 anchors.fill: parent
@@ -1005,59 +939,13 @@ Item {
                             pointer.shown = null;
                     }
                 }
-                Item {
-                    x: pointer.atX
-                    y: pointer.atY
-
-                    Behavior on x { id: glide; NumberAnimation { duration: KodosiTheme.motionSpring; easing.type: Easing.OutCubic } }
-                    Behavior on y { enabled: glide.enabled; NumberAnimation { duration: KodosiTheme.motionSpring; easing.type: Easing.OutCubic } }
-
-                    Rectangle {
-                        id: ringShape
-
-                        x: -17
-                        y: -17
-                        width: 34
-                        height: 34
-                        radius: 17
-                        color: "transparent"
-                        border.width: 2
-                        border.color: pointer.tint
-                        opacity: 0
-                        scale: 0.3
-
-                        SequentialAnimation {
-                            id: ring
-
-                            PauseAnimation { duration: 240 }
-                            ParallelAnimation {
-                                NumberAnimation { target: ringShape; property: "scale"; from: 0.3; to: 1.25; duration: 420; easing.type: Easing.OutCubic }
-                                SequentialAnimation {
-                                    NumberAnimation { target: ringShape; property: "opacity"; from: 0; to: 0.9; duration: 40 }
-                                    NumberAnimation { target: ringShape; property: "opacity"; to: 0; duration: 380; easing.type: Easing.OutCubic }
-                                }
-                            }
-                        }
-                    }
-                    Shape {
-                        width: 15
-                        height: 21
-                        scale: pointer.shown && root.browser.doing && root.browser.doing.kind === "click" ? 0.86 : 1
-                        transformOrigin: Item.TopLeft
-                        preferredRendererType: Shape.CurveRenderer
-
-                        ShapePath {
-                            fillColor: pointer.tint
-                            strokeColor: KodosiTheme.onTint
-                            strokeWidth: 1.4
-                            joinStyle: ShapePath.RoundJoin
-
-                            PathSvg { path: "M 0 0 L 0 17 L 4.3 13.2 L 7.4 20 L 10.4 18.7 L 7.4 12.1 L 13 12.1 Z" }
-                        }
-                    }
-                    AgentMark {
-                        x: 13
-                        y: 17
+                Behavior on atX { id: glide; NumberAnimation { duration: KodosiTheme.motionSnappy; easing.type: Easing.OutCubic } }
+                Behavior on atY { enabled: glide.enabled; NumberAnimation { duration: KodosiTheme.motionSnappy; easing.type: Easing.OutCubic } }
+                CanvasPointer {
+                    id: arrow
+                    targetRect: Qt.rect(pointer.atX, pointer.atY, 0, 0)
+                    pressed: !!pointer.shown && root.browser.doing?.kind === "click"
+                    badge: AgentMark {
                         kind: pointer.kind
                         size: 18
                         working: root.browser.doing !== undefined && root.browser.doing !== null
@@ -1067,27 +955,30 @@ Item {
             Repeater {
                 model: video.pointers.length
 
-                Rectangle {
+                CanvasPointer {
+                    id: person
                     required property int index
                     readonly property var peer: video.pointers[index]
                     readonly property var at: peer && video.width && video.height && root.parts.width && root.parts.height
                         ? video.viewPoint(peer.x, peer.y) : null
 
-                    x: at ? at.x : 0
-                    y: at ? at.y : 0
+                    targetRect: Qt.rect(at?.x ?? 0, at?.y ?? 0, 0, 0)
                     visible: !!at
-                    width: name.implicitWidth + 10
-                    height: name.implicitHeight + 2
-                    radius: height / 2
-                    color: peer ? Identity.personTint(peer.person) : "transparent"
-
-                    PlainLabel {
-                        id: name
-
-                        anchors.centerIn: parent
-                        text: parent.peer ? parent.peer.name : ""
-                        color: KodosiTheme.onTint
-                        font.pixelSize: KodosiTheme.fontCaption
+                    tint: peer ? Identity.personTint(peer.person) : "transparent"
+                    badge: Rectangle {
+                        width: Math.min(name.implicitWidth + 10, Math.max(0, person.width - 8))
+                        height: name.implicitHeight + 2
+                        radius: height / 2
+                        color: person.tint
+                        PlainLabel {
+                            id: name
+                            anchors.centerIn: parent
+                            width: Math.max(0, parent.width - 10)
+                            text: person.peer ? person.peer.name : ""
+                            color: KodosiTheme.onTint
+                            font.pixelSize: KodosiTheme.fontCaption
+                            elide: Text.ElideRight
+                        }
                     }
                 }
             }

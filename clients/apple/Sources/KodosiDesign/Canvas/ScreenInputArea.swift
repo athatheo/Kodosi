@@ -9,7 +9,7 @@ struct ScreenInputArea {
 
 extension ScreenFeed {
     func paste(_ text: String?) {
-        guard canControl else { return }
+        guard canControl, !window else { return }
         if let text {
             sendClipboard(text)
         }
@@ -137,6 +137,7 @@ extension ScreenFeed {
         }
 
         @objc func paste(_: Any?) {
+            guard !feed.window else { return }
             feed.paste(NSPasteboard.general.string(forType: .string))
         }
 
@@ -212,10 +213,11 @@ extension ScreenFeed {
 
     final class ScreenTouchView: TouchInputView {
         override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
-            action == #selector(paste(_:)) ? UIPasteboard.general.hasStrings : super.canPerformAction(action, withSender: sender)
+            action == #selector(paste(_:)) ? (target as? ScreenFeed)?.window == false && UIPasteboard.general.hasStrings : super.canPerformAction(action, withSender: sender)
         }
 
         override func paste(_: Any?) {
+            guard (target as? ScreenFeed)?.window == false else { return }
             (target as? ScreenFeed)?.paste(UIPasteboard.general.string)
         }
     }

@@ -60,6 +60,10 @@ impl Screens {
             .map_err(|problem| Text::plain(problem.to_string()))
     }
 
+    pub(super) async fn windows(&self) -> Option<screen::Listing> {
+        self.0.windows().await.ok()
+    }
+
     pub(super) async fn show(self, shown: ScreenShown) {
         self.0
             .show(match shown {

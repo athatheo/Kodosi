@@ -57,6 +57,10 @@ impl Hand {
         self.lock().moved.is_some_and(|at| at.elapsed() < FIRST)
     }
 
+    pub(super) fn touched(&self) {
+        self.lock().moved = Some(Instant::now());
+    }
+
     fn lock(&self) -> MutexGuard<'_, Seen> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }

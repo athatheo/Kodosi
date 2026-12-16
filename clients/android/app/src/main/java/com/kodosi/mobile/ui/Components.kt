@@ -388,7 +388,7 @@ fun AgentMark(
 }
 
 @Composable
-private fun WorkingLight(colors: KodosiColors, size: Dp, modifier: Modifier) {
+internal fun WorkingLight(colors: KodosiColors, size: Dp, modifier: Modifier) {
     val moving = signsMove()
     val sign = rememberSignNode()
     if (moving) SignSteps { sign.turn(360f * it) } else SideEffect { sign.turn(0f) }

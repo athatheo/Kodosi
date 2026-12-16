@@ -1,15 +1,21 @@
-use screen::link::{Display, Sources};
+use screen::link::{Display, Sources, Window, WindowId};
+use stream::viewer::Input;
 use windows::Win32::{
-    Foundation::RECT,
+    Foundation::{HWND, LPARAM, POINT, RECT},
     Graphics::{
         Dxgi::{CreateDXGIFactory1, DXGI_OUTPUT_DESC, IDXGIAdapter1, IDXGIFactory1, IDXGIOutput},
         Gdi::{GetMonitorInfoW, HMONITOR, MONITORINFO},
     },
     UI::{
-        HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI},
-        WindowsAndMessaging::MONITORINFOF_PRIMARY,
+        HiDpi::{GetDpiForMonitor, GetDpiForWindow, MDT_EFFECTIVE_DPI},
+        WindowsAndMessaging::{
+            EnumWindows, GA_ROOT, GetAncestor, GetClassNameW, GetForegroundWindow, GetWindowTextW,
+            GetWindowThreadProcessId, IsIconic, IsWindowVisible, MONITORINFOF_PRIMARY,
+            WindowFromPoint,
+        },
     },
 };
+use windows::core::BOOL;
 
 const POINT_DPI: f64 = 96.0;
 
@@ -45,7 +51,7 @@ pub(super) fn screens() -> Vec<Screen> {
     screens
 }
 
-pub(super) fn sources(screens: &[Screen]) -> Sources {
+pub(super) fn sources(screens: &[Screen], previous: &[Window], next: &mut u32) -> Sources {
     Sources {
         displays: screens
             .iter()
@@ -56,8 +62,142 @@ pub(super) fn sources(screens: &[Screen]) -> Sources {
                 scale: screen.scale,
             })
             .collect(),
-        windows: Vec::new(),
+        windows: windows(previous, next),
     }
+}
+
+fn windows(previous: &[Window], next: &mut u32) -> Vec<Window> {
+    unsafe extern "system" fn collect(handle: HWND, context: LPARAM) -> BOOL {
+        // SAFETY: EnumWindows calls synchronously on this thread with our Vec pointer.
+        let output = unsafe { &mut *(context.0 as *mut Vec<Window>) };
+        if let Some(window) = describe_window(handle) {
+            output.push(window);
+        }
+        BOOL::from(output.len() < 512)
+    }
+    let mut found: Vec<Window> = Vec::new();
+    // SAFETY: found lives until all callbacks have returned.
+    drop(unsafe { EnumWindows(Some(collect), LPARAM((&raw mut found) as isize)) });
+    for window in &mut found {
+        window.id = previous
+            .iter()
+            .find(|old| old.native == window.native && old.pid == window.pid)
+            .map_or_else(
+                || {
+                    *next = next.saturating_add(1);
+                    *next
+                },
+                |old| old.id,
+            );
+    }
+    found.sort_unstable_by_key(|w| w.id);
+    found
+}
+
+pub(super) fn handle(target: WindowId) -> Option<HWND> {
+    let handle = HWND(usize::try_from(target.native).ok()? as *mut _);
+    let mut pid = 0;
+    // SAFETY: the OS validates the handle and writes only to pid.
+    unsafe { GetWindowThreadProcessId(handle, Some(&raw mut pid)) };
+    (pid != 0 && pid == target.pid).then_some(handle)
+}
+
+fn bounds(handle: HWND) -> Option<RECT> {
+    use windows::Win32::Graphics::Dwm::{
+        DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute,
+    };
+    let mut rect = RECT::default();
+    let mut cloaked = 0u32;
+    // SAFETY: these queries cannot retain the local output buffers.
+    unsafe {
+        if !IsWindowVisible(handle).as_bool() || IsIconic(handle).as_bool() {
+            return None;
+        }
+        DwmGetWindowAttribute(handle, DWMWA_CLOAKED, (&raw mut cloaked).cast(), 4).ok()?;
+        if cloaked != 0 {
+            return None;
+        }
+        DwmGetWindowAttribute(
+            handle,
+            DWMWA_EXTENDED_FRAME_BOUNDS,
+            (&raw mut rect).cast(),
+            u32::try_from(size_of::<RECT>()).ok()?,
+        )
+        .ok()?;
+    }
+    (rect.right - rect.left >= 64 && rect.bottom - rect.top >= 64).then_some(rect)
+}
+
+fn describe_window(handle: HWND) -> Option<Window> {
+    let rect = bounds(handle)?;
+    let mut title = [0u16; 512];
+    let mut class = [0u16; 128];
+    let mut pid = 0;
+    // SAFETY: the destination slices live throughout each call.
+    let (n, m, dpi) = unsafe {
+        GetWindowThreadProcessId(handle, Some(&raw mut pid));
+        (
+            GetWindowTextW(handle, &mut title),
+            GetClassNameW(handle, &mut class),
+            GetDpiForWindow(handle),
+        )
+    };
+    if n <= 0 || m <= 0 || pid == 0 || pid == std::process::id() || dpi == 0 {
+        return None;
+    }
+    let scale = f64::from(dpi) / POINT_DPI;
+    Some(Window {
+        id: 0,
+        native: u64::try_from(handle.0 as usize).ok()?,
+        pid,
+        title: String::from_utf16_lossy(&title[..usize::try_from(n).ok()?]),
+        app: String::from_utf16_lossy(&class[..usize::try_from(m).ok()?]),
+        x: f64::from(rect.left),
+        y: f64::from(rect.top),
+        width: f64::from(rect.right - rect.left) / scale,
+        height: f64::from(rect.bottom - rect.top) / scale,
+        scale,
+    })
+}
+
+pub(super) fn active(target: WindowId) -> bool {
+    // SAFETY: GetForegroundWindow returns a borrowed handle for comparison only.
+    handle(target).is_some_and(|window| unsafe { GetForegroundWindow() } == window)
+}
+
+pub(super) fn window_input(target: WindowId, input: &Input) -> Option<Screen> {
+    let window = handle(target)?;
+    let rect = bounds(window)?;
+    let screen = Screen {
+        id: target.id,
+        device: String::new(),
+        bounds: rect,
+        // SAFETY: GetDpiForWindow returns zero if the handle has expired.
+        scale: f64::from(unsafe { GetDpiForWindow(window) }) / POINT_DPI,
+        primary: false,
+    };
+    if screen.scale <= 0.0 {
+        return None;
+    }
+    if let Input::Mouse { x, y, .. } = input {
+        let (across, down) = (x * screen.scale, y * screen.scale);
+        if !(0.0..f64::from(rect.right - rect.left)).contains(&across)
+            || !(0.0..f64::from(rect.bottom - rect.top)).contains(&down)
+        {
+            return None;
+        }
+        let at = POINT {
+            x: rect.left + across as i32,
+            y: rect.top + down as i32,
+        };
+        // SAFETY: a hit test returns a borrowed handle, compared before dispatch.
+        if unsafe { GetAncestor(WindowFromPoint(at), GA_ROOT) } != window {
+            return None;
+        }
+    } else if !active(target) {
+        return None;
+    }
+    Some(screen)
 }
 
 pub(super) fn outputs() -> Vec<(IDXGIAdapter1, IDXGIOutput)> {

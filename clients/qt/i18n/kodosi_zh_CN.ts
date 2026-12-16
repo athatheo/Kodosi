@@ -935,6 +935,10 @@
         <translation>显示整个屏幕</translation>
     </message>
     <message>
+        <source>Follow agent</source>
+        <translation>跟随 Agent</translation>
+    </message>
+    <message>
         <source>%1 does not allow control. Allow it in Kodosi&apos;s settings there.</source>
         <translation>%1 不允许控制。请在那里的 Kodosi 设置中允许。</translation>
     </message>
@@ -5359,6 +5363,89 @@
     </message>
 </context>
 <context>
+    <name>WindowControl</name>
+    <message>
+        <source>You</source>
+        <translation>你</translation>
+    </message>
+    <message>
+        <source>Another device</source>
+        <translation>其他设备</translation>
+    </message>
+    <message>
+        <source>Paused</source>
+        <translation>已暂停</translation>
+    </message>
+    <message>
+        <source>%1 · Verified</source>
+        <translation>%1 · 已验证</translation>
+    </message>
+    <message>
+        <source>Watch</source>
+        <translation>观看</translation>
+    </message>
+    <message>
+        <source>Resume</source>
+        <translation>继续</translation>
+    </message>
+    <message>
+        <source>Stop control</source>
+        <translation>停止控制</translation>
+    </message>
+    <message>
+        <source>Bring the window to the front and close any open menus.</source>
+        <translation>将窗口置于前台并关闭打开的菜单。</translation>
+    </message>
+    <message>
+        <source>%1 · Already set</source>
+        <translation>%1 · 已设置</translation>
+    </message>
+    <message>
+        <source>%1 · Window read</source>
+        <translation>%1 · 已读取窗口</translation>
+    </message>
+    <message>
+        <source>%1 · Input sent</source>
+        <translation>%1 · 已发送输入</translation>
+    </message>
+    <message>
+        <source>%1 · Not confirmed</source>
+        <translation>%1 · 未确认</translation>
+    </message>
+    <message>
+        <source>%1 · Reading</source>
+        <translation>%1 · 正在读取</translation>
+    </message>
+    <message>
+        <source>%1 · Checking…</source>
+        <translation>%1 · 正在检查…</translation>
+    </message>
+    <message>
+        <source>%1 · Typing</source>
+        <translation>%1 · 正在输入</translation>
+    </message>
+    <message>
+        <source>%1 · Pointing</source>
+        <translation>%1 · 正在指示</translation>
+    </message>
+    <message>
+        <source>%1 · Clicking</source>
+        <translation>%1 · 正在点击</translation>
+    </message>
+    <message>
+        <source>%1 · Dragging</source>
+        <translation>%1 · 正在拖动</translation>
+    </message>
+    <message>
+        <source>%1 · Scrolling</source>
+        <translation>%1 · 正在滚动</translation>
+    </message>
+    <message>
+        <source>%1 · Working</source>
+        <translation>%1 · 工作中</translation>
+    </message>
+</context>
+<context>
     <name>WindowControls</name>
     <message>
         <source>Minimize</source>
@@ -5768,6 +5855,10 @@
     <message>
         <source>Open Kodosi</source>
         <translation>打开 Kodosi</translation>
+    </message>
+    <message>
+        <source>Stop control</source>
+        <translation>停止控制</translation>
     </message>
     <message>
         <source>Quit Kodosi</source>

@@ -49,7 +49,9 @@ struct KodosiDesktopApp: App {
         .defaultLaunchBehavior(.suppressed)
         // The menu's own Notes item opens this window, and only while a notebook is open.
         .commandsRemoved()
-        MenuBarExtra(isInserted: .constant(appDelegate.dependencies.settings.keepRunning || appDelegate.dependencies.listener.busy)) {
+        MenuBarExtra(isInserted: .constant(appDelegate.dependencies.settings.keepRunning
+                || appDelegate.dependencies.listener.busy || appDelegate.dependencies.controlledSession != nil))
+        {
             MenuBarMenu(dependencies: appDelegate.dependencies)
         } label: {
             if appDelegate.dependencies.listener.busy {
@@ -69,6 +71,13 @@ private struct MenuBarMarkView: View {
     }
 }
 
+extension AppDependencies {
+    var controlledSession: RuntimeSession? {
+        let active = { (session: RuntimeSession) in session.kind == .local && session.hasDesktopRun }
+        return sessions.first(where: active) ?? dosi.canvases.first(where: active)
+    }
+}
+
 private struct MenuBarMenu: View {
     let dependencies: AppDependencies
 
@@ -77,6 +86,18 @@ private struct MenuBarMenu: View {
         if dependencies.listener.busy {
             Button("Stop listening") { dependencies.listener.stop() }
                 .disabled(dependencies.listener.phase == .stopping)
+        }
+        if let session = dependencies.controlledSession {
+            let control = dependencies.canvas.desktop(session)
+            Divider()
+            Text(verbatim: session.name)
+            if let computer = control.state?.computer {
+                Text(verbatim: computer.name)
+            }
+            if control.state?.canResume == true, control.state?.phase != .live {
+                Button("Resume") { control.resume() }.disabled(control.changing)
+            }
+            Button("Stop control") { control.stop() }
         }
         if dependencies.notes.notebook != nil {
             Button("Notes") { dependencies.openNotes() }

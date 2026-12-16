@@ -495,7 +495,7 @@ void StreamVideo::componentComplete()
 
 void StreamVideo::keep()
 {
-    if (!std::exchange(m_tookUp, false) || !m_canvas)
+    if (!std::exchange(m_tookUp, false) || !m_canvas || windowOnly())
         return;
     KeptFeeds::of(*m_canvas).keep(m_sessionId, m_key, { .still = m_frame, .region = m_region, .view = kept() });
 }
@@ -515,6 +515,12 @@ void StreamVideo::takeUp()
         update();
     }
     restate();
+}
+
+void StreamVideo::setWindowOnly(bool enabled)
+{
+    if (enabled && !isComponentComplete() && m_key == QStringLiteral("screen"))
+        m_key = QStringLiteral("desktop-window");
 }
 
 void StreamVideo::setActive(bool active)
@@ -621,6 +627,21 @@ void StreamVideo::received(quint64 generation, const QByteArray& message)
     if (!m_stream->tookState(generation, message.size()))
         return;
     auto state = QJsonDocument::fromJson(message).object();
+    if (windowOnly() && state.contains(QStringLiteral("control"))) {
+        const auto writer = state.value(QStringLiteral("generation")).toInteger();
+        if (writer != m_generation) {
+            m_generation = writer;
+            m_fresh = false;
+            if (writer != m_authorized)
+                m_holding = false;
+            if (writer > 0) {
+                QTimer::singleShot(400, this, [this, writer] {
+                    if (writer == m_generation && !m_fresh)
+                        post({ { QStringLiteral("type"), QStringLiteral("keyframe") } });
+                });
+            }
+        }
+    }
     if (m_key == QStringLiteral("browser")) {
         if (m_layer || m_layerDeadline.isActive())
             layerState(state);
@@ -638,6 +659,8 @@ void StreamVideo::listen(std::shared_ptr<BrowserSound> sound)
 
 void StreamVideo::stopWatching()
 {
+    m_fresh = false;
+    m_generation = 0;
     stopLayer();
     if (std::exchange(m_watching, false))
         emit watchEnded();
@@ -709,6 +732,7 @@ void StreamVideo::showPicture()
         m_frame = std::move(picture.frame);
         m_region = picture.region;
         m_live = true;
+        m_fresh = true;
         update();
         if (moved)
             this->moved();
@@ -845,13 +869,21 @@ QJsonObject StreamVideo::sizeMessage() const
 
 void StreamVideo::input(const QJsonObject& event)
 {
+    if (windowOnly() && !takesInput())
+        return;
     const auto kind = event.value(QStringLiteral("kind")).toString();
     const auto action = event.value(QStringLiteral("action")).toString();
+    if (windowOnly() && !m_generation && kind == QStringLiteral("mouse") && action == QStringLiteral("move") && !m_holding)
+        return;
     if (!takesInput() && !(kind == QStringLiteral("key") && action == QStringLiteral("up"))
         && !(m_holding && kind == QStringLiteral("mouse") && action == QStringLiteral("release")))
         return;
     const bool motion = kind == QStringLiteral("mouse") && (action == QStringLiteral("move") || action == QStringLiteral("wheel"));
-    post({ { QStringLiteral("type"), QStringLiteral("input") }, { QStringLiteral("input"), event } }, motion);
+    if (windowOnly())
+        post({ { QStringLiteral("type"), QStringLiteral("windowInput") }, { QStringLiteral("input"), event },
+                 { QStringLiteral("generation"), m_authorized } }, motion);
+    else
+        post({ { QStringLiteral("type"), QStringLiteral("input") }, { QStringLiteral("input"), event } }, motion);
     if (kind == QStringLiteral("cancelInput")) {
         m_holding = false;
     } else if (kind == QStringLiteral("mouse")) {

@@ -122,7 +122,10 @@ impl Kept {
 }
 
 fn shows_video(key: &str) -> bool {
-    key == crate::canvas::BROWSER_PIPE || key == crate::canvas::SCREEN_PIPE
+    matches!(
+        key,
+        crate::canvas::BROWSER_PIPE | crate::canvas::SCREEN_PIPE | crate::desktop::WINDOW_PIPE
+    )
 }
 
 fn retry_wait(failures: u32) -> Duration {
@@ -530,7 +533,10 @@ impl Runtime {
             .and_then(|()| self.canvas_target(kept.session))
             .map(|target| {
                 let attempt = Uuid::now_v7();
-                let name = if kept.key == crate::canvas::SCREEN_PIPE {
+                let name = if matches!(
+                    kept.key.as_str(),
+                    crate::canvas::SCREEN_PIPE | crate::desktop::WINDOW_PIPE
+                ) {
                     crate::network::host_label()
                 } else {
                     self.person.clone().unwrap_or_else(|| "Someone".to_owned())

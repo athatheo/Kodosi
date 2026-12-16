@@ -35,6 +35,15 @@ quint64 number(const QVariant& value)
     return value.toULongLong();
 }
 
+quint64 windowRevision(const SessionCatalogModel::Session& session)
+{
+    if (!session.isOwner || !session.projectId.isEmpty() || !session.sharedWith.isEmpty()
+        || session.status != QStringLiteral("running") || session.stalled
+        || (session.kind != QStringLiteral("local") && session.connectionState != QStringLiteral("connected")))
+        return 0;
+    return number(session.canvas.value(QStringLiteral("desktopRevision")));
+}
+
 qint64 now()
 {
     return QDateTime::currentMSecsSinceEpoch();
@@ -140,6 +149,7 @@ void CanvasModel::observe()
 {
     QSet<QString> ids;
     bool moved = false;
+    bool retired = false;
     for (const auto& id : m_sessions.canvasOwners()) {
         ids.insert(id);
         const auto entries = shown(id);
@@ -153,7 +163,22 @@ void CanvasModel::observe()
             m_opened.insert(id, m_started);
             m_noticed.insert(id, m_started);
         }
-        const auto canvas = m_sessions.session(id).value_or(SessionCatalogModel::Session {}).canvas;
+        const auto session = m_sessions.session(id).value_or(SessionCatalogModel::Session {});
+        const auto& canvas = session.canvas;
+        const auto revision = windowRevision(session);
+        if (const auto old = m_desktops.constFind(id);
+            old != m_desktops.cend() && (!revision || old->incarnation != session.incarnationId)) {
+            m_desktops.erase(old);
+            retired = true;
+        }
+        if (revision) {
+            auto& desktop = m_desktops[id];
+            if (revision != desktop.revision) {
+                desktop.incarnation = session.incarnationId;
+                desktop.revision = revision;
+                readDesktop(id, desktop);
+            }
+        }
         if (canvas.value(browserItem).toMap().value(QStringLiteral("state")).toString() != QStringLiteral("asleep"))
             m_woken.remove(id);
         const auto sequence = number(canvas.value(QStringLiteral("sequence")));
@@ -175,6 +200,16 @@ void CanvasModel::observe()
     }
     const auto gone = [&ids](const QString& id) { return !ids.contains(id); };
     m_firstSeen.removeIf([&](const auto& entry) { return gone(entry.key()); });
+    if (m_desktops.removeIf([&](const auto& entry) { return gone(entry.key()); }) || retired) {
+        m_requests.removeIf([&](const auto& entry) {
+            const auto& request = entry.value();
+            if (request.asked != Asked::Desktop && request.asked != Asked::DesktopRead)
+                return false;
+            const auto desktop = m_desktops.constFind(request.sessionId);
+            return desktop == m_desktops.cend() || desktop->incarnation != request.key;
+        });
+        emit desktopChanged();
+    }
     m_opened.removeIf([&](const auto& entry) { return gone(entry.key()); });
     m_noticed.removeIf([&](const auto& entry) { return gone(entry.key()); });
     m_marks.removeIf([&](const auto& entry) { return gone(entry.key()); });
@@ -401,6 +436,55 @@ void CanvasModel::openScreen(const QString& sessionId)
     expect(sessionId, screenItem);
     if (const auto error = ask(Asked::Act, sessionId, { { QStringLiteral("type"), QStringLiteral("showScreen") } });
         !error.isEmpty())
+        emit problem(error);
+}
+
+QVariantMap CanvasModel::desktopWindows() const
+{
+    QVariantMap result;
+    for (auto it = m_desktops.cbegin(); it != m_desktops.cend(); ++it) {
+        if (!it->state.isEmpty())
+            result.insert(it.key(), it->state);
+    }
+    return result;
+}
+
+QString CanvasModel::controlledSession() const
+{
+    for (auto it = m_desktops.cbegin(); it != m_desktops.cend(); ++it) {
+        if (hostsSession(it.key()) && !it->state.value(QStringLiteral("run")).toString().isEmpty())
+            return it.key();
+    }
+    return {};
+}
+
+void CanvasModel::readDesktop(const QString& id, Desktop& desktop)
+{
+    if (desktop.reading || desktop.revision <= number(desktop.state.value(QStringLiteral("revision"))))
+        return;
+    const auto error = ask(Asked::DesktopRead, id,
+        { { QStringLiteral("type"), QStringLiteral("desktop") },
+            { QStringLiteral("intent"), QJsonObject { { QStringLiteral("do"), QStringLiteral("state") } } } },
+        desktop.incarnation);
+    if (error.isEmpty())
+        desktop.reading = desktop.revision;
+    else
+        emit problem(error);
+}
+
+void CanvasModel::desktopIntent(const QString& sessionId, const QVariantMap& intent)
+{
+    const auto session = m_sessions.session(sessionId);
+    const auto desktop = m_desktops.constFind(sessionId);
+    if (!session || !windowRevision(*session) || desktop == m_desktops.cend()
+        || desktop->incarnation != session->incarnationId
+        || desktop->state.value(QStringLiteral("run")) != intent.value(QStringLiteral("run")))
+        return;
+    const auto error = ask(Asked::Desktop, sessionId,
+        { { QStringLiteral("type"), QStringLiteral("desktop") },
+            { QStringLiteral("intent"), QJsonObject::fromVariantMap(intent) } },
+        session->incarnationId);
+    if (!error.isEmpty())
         emit problem(error);
 }
 
@@ -1142,6 +1226,25 @@ void CanvasModel::apply(const QJsonObject& event)
     const auto message = event.value(QStringLiteral("message")).toString();
     const auto answer = event.value(QStringLiteral("answer")).toObject();
     switch (request.asked) {
+    case Asked::Desktop:
+    case Asked::DesktopRead: {
+        auto desktop = m_desktops.find(request.sessionId);
+        if (desktop == m_desktops.end() || desktop->incarnation != request.key)
+            return;
+        const auto read = request.asked == Asked::DesktopRead ? std::exchange(desktop->reading, 0) : 0;
+        const auto state = answer.value(QStringLiteral("state")).toObject().toVariantMap();
+        const auto revision = number(state.value(QStringLiteral("revision")));
+        if (!failed && revision >= desktop->revision && revision >= number(desktop->state.value(QStringLiteral("revision")))
+            && state != desktop->state) {
+            desktop->state = state;
+            emit desktopChanged();
+        } else if (read && read != desktop->revision) {
+            readDesktop(request.sessionId, *desktop);
+        } else if (failed) {
+            emit problem(message);
+        }
+        return;
+    }
     case Asked::Read:
         if (failed)
             endReading(storedId(request.sessionId, request.key), message);
@@ -1195,6 +1298,8 @@ void CanvasModel::abandonPending(const QString& message)
 
 void CanvasModel::reset()
 {
+    m_desktops.clear();
+    emit desktopChanged();
     m_marks.clear();
     m_firstSeen.clear();
     m_opened.clear();

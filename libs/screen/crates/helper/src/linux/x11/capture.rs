@@ -19,7 +19,7 @@ use rustix::{
     fs::MemfdFlags,
     mm::{MapFlags, ProtFlags},
 };
-use screen::link::{Pointer, Shape};
+use screen::link::{Pointer, Shape, Source, WindowId};
 use stream::Region;
 use stream_encode::{Crop, Picture};
 use tokio::sync::{mpsc, oneshot};
@@ -40,7 +40,7 @@ use x11rb::{
     rust_connection::RustConnection,
 };
 
-use super::{Monitor, Server, problem, session::Event};
+use super::{Monitor, Server, problem, session::Event, window};
 use crate::{
     common::png,
     linux::{
@@ -56,6 +56,7 @@ const POINTER_EVERY: Duration = Duration::from_millis(16);
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct Wanted {
     pub(super) monitor: Monitor,
+    pub(super) window: Option<WindowId>,
     pub(super) region: Option<Region>,
     pub(super) width: u32,
     pub(super) height: u32,
@@ -78,7 +79,7 @@ impl Shared {
 }
 
 pub(super) struct Capture {
-    pub(super) display: u32,
+    pub(super) source: Source,
     shared: Arc<Shared>,
     thread: Option<JoinHandle<()>>,
 }
@@ -86,7 +87,7 @@ pub(super) struct Capture {
 impl Capture {
     pub(super) async fn start(
         server: Server,
-        display: u32,
+        source: Source,
         wanted: Wanted,
         frames: Arc<Frames>,
         say: mpsc::Sender<Bytes>,
@@ -103,7 +104,7 @@ impl Capture {
         let thread = std::thread::Builder::new()
             .name("kodosi-screen-capture".to_owned())
             .spawn(move || {
-                match Screen::open(server, &events)
+                match Screen::open(server, &events, wanted)
                     .and_then(|screen| Taking::new(screen, wanted, taking))
                 {
                     Ok(taking) => {
@@ -122,7 +123,7 @@ impl Capture {
             .await
             .unwrap_or_else(|_| Err("the capture did not start".to_owned()))?;
         Ok(Self {
-            display,
+            source,
             shared,
             thread: Some(thread),
         })
@@ -135,6 +136,12 @@ impl Capture {
             .lock()
             .unwrap_or_else(PoisonError::into_inner) = wanted;
         self.redraw();
+    }
+
+    pub(super) fn accepts(&self, wanted: Wanted) -> bool {
+        let current = self.shared.wanted();
+        current.window == wanted.window
+            && (wanted.window.is_none() || current.monitor == wanted.monitor)
     }
 
     pub(super) fn redraw(&self) {
@@ -222,7 +229,7 @@ impl Capturable {
 
 struct Screen {
     x: RustConnection,
-    root: Window,
+    drawable: xproto::Drawable,
     depth: u8,
     damage: damage::Damage,
     region: xfixes::Region,
@@ -230,7 +237,11 @@ struct Screen {
 }
 
 impl Screen {
-    fn open(server: Server, events: &mpsc::UnboundedSender<Event>) -> Result<Self, String> {
+    fn open(
+        server: Server,
+        events: &mpsc::UnboundedSender<Event>,
+        wanted: Wanted,
+    ) -> Result<Self, String> {
         let (x, screen) = server
             .connect()
             .map_err(|unreached| unreached.report(events))?;
@@ -239,13 +250,26 @@ impl Screen {
             depth,
             shared_pixmaps,
         } = Capturable::of(&x, screen)?;
+        let (drawable, depth, watched) = if let Some(target) = wanted.window {
+            let (pixmap, depth) = window::pixmap(&x, target, wanted.monitor)
+                .ok_or("the X server cannot isolate that window")?;
+            (
+                pixmap,
+                depth,
+                Window::try_from(target.native).map_err(problem)?,
+            )
+        } else {
+            x.xfixes_select_cursor_input(root, xfixes::CursorNotifyMask::DISPLAY_CURSOR)
+                .map_err(problem)?;
+            (root, depth, root)
+        };
         let damage = x.generate_id().map_err(problem)?;
-        x.damage_create(damage, root, damage::ReportLevel::NON_EMPTY)
+        x.damage_create(damage, watched, damage::ReportLevel::NON_EMPTY)
+            .map_err(problem)?
+            .check()
             .map_err(problem)?;
         let region = x.generate_id().map_err(problem)?;
         x.xfixes_create_region(region, &[]).map_err(problem)?;
-        x.xfixes_select_cursor_input(root, xfixes::CursorNotifyMask::DISPLAY_CURSOR)
-            .map_err(problem)?;
         drop(x.force_screen_saver(ScreenSaver::RESET));
         if x.screensaver_query_version(1, 1)
             .ok()
@@ -257,7 +281,7 @@ impl Screen {
         x.flush().map_err(problem)?;
         Ok(Self {
             x,
-            root,
+            drawable,
             depth,
             damage,
             region,
@@ -344,7 +368,7 @@ impl Copied {
             let pixmap = x.generate_id().map_err(problem)?;
             x.shm_create_pixmap(
                 pixmap,
-                screen.root,
+                screen.drawable,
                 monitor.width,
                 monitor.height,
                 screen.depth,
@@ -396,7 +420,7 @@ impl Copied {
         if let Some((pixmap, drawing)) = self.pixmap {
             for part in &parts {
                 x.copy_area(
-                    screen.root,
+                    screen.drawable,
                     pixmap,
                     drawing,
                     part.x,
@@ -428,7 +452,7 @@ impl Copied {
         )
         .map_err(|error| error.to_string())?;
         x.shm_get_image(
-            screen.root,
+            screen.drawable,
             self.monitor.x,
             top,
             self.monitor.width,
@@ -508,7 +532,9 @@ impl Taking {
         events: &mpsc::UnboundedSender<Event>,
         mut pointing: Pointing,
     ) {
-        pointing.learn(&self.screen.x);
+        if self.wanted.window.is_none() {
+            pointing.learn(&self.screen.x);
+        }
         let failed = loop {
             if self.shared.stopping() {
                 break None;
@@ -533,7 +559,9 @@ impl Taking {
             if let Some(error) = refused {
                 break Some(problem(error));
             }
-            pointing.look(&self.screen.x, self.screen.root, self.wanted.monitor);
+            if self.wanted.window.is_none() {
+                pointing.look(&self.screen.x, self.screen.drawable, self.wanted.monitor);
+            }
             let due = self.due();
             if (self.damaged || self.waiting) && due.is_zero() {
                 if self.damaged

@@ -12,7 +12,8 @@ data class Canvas(
     val screen: CanvasScreen? = null,
     val open: CanvasOpen? = null,
     val change: CanvasOpen? = null,
-    val home: String = ""
+    val home: String = "",
+    val desktopRevision: Long? = null
 ) {
     val latestNotice: CanvasOpen? get() = listOfNotNull(open, change).maxByOrNull { it.at }
 

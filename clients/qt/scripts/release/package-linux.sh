@@ -105,6 +105,7 @@ depend = libxcomposite
 depend = libxdamage
 depend = libxext
 depend = libxfixes
+depend = libxi
 depend = libxkbfile
 depend = libxrandr
 depend = libxtst

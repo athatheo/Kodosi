@@ -35,7 +35,10 @@ if [[ $feed != https://* || -z $key ]]; then
     echo "Refusing a Kodosi artifact without the update feed and its public key" >&2
     exit 1
 fi
-for program in MacOS/Kodosi MacOS/agent-browser Helpers/kodosi-screen; do
+test -s "$resources/DesktopNotices/rust/rust-dependency-licenses.json"
+test -s "$resources/DesktopNotices/LICENSE.md"
+test "$(/usr/bin/shasum -a 256 "$app/Contents/Helpers/kodosi-desktop" | cut -d ' ' -f 1)" = "$(cat "$resources/kodosi-desktop.sha256")"
+for program in MacOS/Kodosi MacOS/agent-browser Helpers/kodosi-screen Helpers/kodosi-desktop; do
     if LC_ALL=C grep -q -F "$HOME/" "$app/Contents/$program"; then
         echo "Refusing a Kodosi artifact whose $program names the home folder of the build, $HOME" >&2
         exit 1

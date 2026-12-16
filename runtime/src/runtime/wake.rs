@@ -389,6 +389,8 @@ impl Runtime {
         self.cached_events
             .insert("devices.hosts".to_owned(), event.clone());
         let before = self.wakes.hosts.send_replace(hosts);
+        #[cfg(feature = "host")]
+        self.desktop_computers();
         for device in before
             .online
             .symmetric_difference(&self.wakes.hosts.borrow().online)
@@ -402,6 +404,8 @@ impl Runtime {
     }
 
     pub(super) fn devices_listed(&mut self) {
+        #[cfg(feature = "host")]
+        self.desktop_computers();
         if self
             .cached_events
             .get("devices.list")
@@ -427,6 +431,13 @@ impl Runtime {
         }
         self.ask_wakes();
         self.publish_power();
+    }
+
+    #[cfg(feature = "host")]
+    fn desktop_computers(&self) {
+        let online = self.wakes.hosts.borrow();
+        let labels = self.device_labels();
+        self.services.desktop.computers(&labels, &online.online);
     }
 
     pub(super) fn ask_wakes(&mut self) {

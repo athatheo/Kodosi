@@ -129,6 +129,25 @@ marca como privado se queda en el ordenador. Mientras la persona en el ordenador
 teclado, la entrada de los espectadores espera un momento, y una pantalla bloqueada sigue bloqueada:
 los espectadores ven que está bloqueada, no lo que muestra.
 
+### Ventanas de aplicaciones
+
+En una sesión privada, el programa puede listar ventanas y controlar una a la vez sin pedir
+permiso para cada una. Otro ordenador debe pertenecer a tu cuenta y permitir el uso compartido.
+Las conexiones entre dispositivos están cifradas. Ver la ventana no envía ninguna entrada.
+Al hacer clic o escribir en ella, el agente se pausa y se envía la entrada. El portapapeles
+no se comparte. El control termina al bloquear, compartir la sesión o reiniciar,
+tras cinco minutos de inactividad o al cabo de una hora como máximo. Lo que el programa ya
+leyó puede permanecer en el historial del proveedor.
+
+Si el agente usa otro ordenador y alguien hace clic o escribe en la ventana desde ese mismo
+ordenador, el control remoto termina. Quien esté viendo la ventana no puede reanudarlo en su nombre.
+
+**Control en vivo** se inicia con el micrófono apagado. El reconocimiento de voz y la coincidencia
+exacta de nombres de controles se realizan en el dispositivo. En un Mac compatible, Apple
+Intelligence puede interpretar otras frases. Si eliges Copilot Decisions, Copilot recibe las
+frases sin coincidencia y los nombres de los controles candidatos, pero no audio ni imágenes.
+Las solicitudes consumen la cuota de tu cuenta.
+
 ### Transcripciones de reuniones
 
 Un agente puede iniciar una grabación en su propia sesión con `kodosi meeting start`. Con la

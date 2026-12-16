@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use stream::{Codec, Encoded, Format, FrameKind, Pace, Region, viewer::Input};
 use tokio::io::{AsyncRead, AsyncReadExt as _};
 
-pub const VERSION: u32 = 11;
+pub const VERSION: u32 = 12;
 const MOST_MESSAGE: usize = 16 * 1024 * 1024;
 pub const MOST_CLIPBOARD: usize = 1024 * 1024;
 const JSON: u8 = 0;
@@ -51,6 +51,15 @@ pub enum ToHelper {
         pace: Pace,
     },
     Input {
+        input: Input,
+    },
+    Fence {
+        serial: u64,
+        target: Option<WindowId>,
+        writing: bool,
+    },
+    WindowInput {
+        serial: u64,
         input: Input,
     },
     Notice {
@@ -107,6 +116,12 @@ pub enum FromHelper {
         text: String,
     },
     Stopped,
+    Fenced {
+        serial: u64,
+        accepted: bool,
+    },
+    Interrupted,
+    Obstructed,
     Failed {
         generation: Option<u64>,
         problem: String,
@@ -172,11 +187,33 @@ pub struct Display {
 #[serde(rename_all = "camelCase")]
 pub struct Window {
     pub id: u32,
+    pub native: u64,
+    pub pid: u32,
+    pub x: f64,
+    pub y: f64,
     pub app: String,
     pub title: String,
     pub width: f64,
     pub height: f64,
     pub scale: f64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WindowId {
+    pub id: u32,
+    pub native: u64,
+    pub pid: u32,
+}
+
+impl Window {
+    pub fn identity(&self) -> WindowId {
+        WindowId {
+            id: self.id,
+            native: self.native,
+            pid: self.pid,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

@@ -10,6 +10,7 @@ public struct Canvas: Decodable, Equatable, Sendable {
     public let items: [CanvasItem]
     public let browser: CanvasBrowser?
     public let screen: CanvasScreen?
+    public let desktopRevision: UInt64?
     public let open: CanvasOpen?
     public let change: CanvasOpen?
     public let home: String
@@ -19,12 +20,13 @@ public struct Canvas: Decodable, Equatable, Sendable {
         items = try container.decodeIfPresent([CanvasItem].self, forKey: .items) ?? []
         browser = try container.decodeIfPresent(CanvasBrowser.self, forKey: .browser)
         screen = try container.decodeIfPresent(CanvasScreen.self, forKey: .screen)
+        desktopRevision = try container.decodeIfPresent(UInt64.self, forKey: .desktopRevision)
         open = try container.decodeIfPresent(CanvasOpen.self, forKey: .open)
         change = try container.decodeIfPresent(CanvasOpen.self, forKey: .change)
         home = try container.decodeIfPresent(String.self, forKey: .home) ?? ""
     }
 
-    private enum CodingKeys: String, CodingKey { case items, browser, screen, open, change, home }
+    private enum CodingKeys: String, CodingKey { case items, browser, screen, desktopRevision, open, change, home }
 
     public var shown: [CanvasShown] {
         items.map(CanvasShown.item) + (browser.map { [CanvasShown.browser($0)] } ?? []) + (screen == nil ? [] : [.screen])

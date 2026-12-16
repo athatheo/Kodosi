@@ -2,6 +2,7 @@ import AVFAudio
 import CoreGraphics
 import Foundation
 @testable import KodosiBridge
+import Synchronization
 import Testing
 
 struct ScreenDisplay: VideoDisplay {
@@ -115,6 +116,42 @@ struct VideoChannelTests {
             }
         }
         #expect(received == ["ready", "shown 3"])
+    }
+
+    @Test func `a delayed draw from an earlier writer cannot open the new input gate`() async throws {
+        final class Display: VideoDisplay {
+            let pending = Mutex<[@Sendable () -> Void]>([])
+            func enqueue(_ sample: VideoSample) -> Bool {
+                if let drawn = sample.drawn { pending.withLock { $0.append(drawn) } }
+                return true
+            }
+
+            func detail(_: Data) {}
+
+            func stop() {}
+        }
+        let display = Display()
+        let events = try #require(await channel.start(link, turn: { UInt64($0) }))
+        channel.show(on: 1, display)
+        link.message(Data(#""2""#.utf8))
+        #expect(try frame(x: 1))
+        link.message(Data(#""4""#.utf8))
+        #expect(try frame(x: 2))
+        let pending = display.pending.withLock { $0 }
+        try #require(pending.count == 2)
+        pending[0]()
+        link.message(Data(#""waiting""#.utf8))
+        pending[1]()
+        channel.stop()
+        var received: [String] = []
+        for await event in events {
+            switch event {
+            case let .shown(_, region): received.append("drawn \(Int(region?.minX ?? 0))")
+            case let .message(value): received.append(value)
+            default: Issue.record("Unexpected event")
+            }
+        }
+        #expect(received == ["2", "4", "waiting", "drawn 2"])
     }
 
     @Test func `switching back before the old watch exits starts a new watch`() async throws {

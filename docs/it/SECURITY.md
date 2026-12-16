@@ -128,6 +128,26 @@ gestore di password marca come privato resta sul computer. Mentre la persona al 
 tastiera, l'input di chi guarda attende un istante, e uno schermo bloccato resta bloccato: chi guarda
 vede che è bloccato, non cosa mostra.
 
+### Finestre delle app
+
+In una sessione privata il programma può elencare le finestre e controllarne una alla volta
+senza chiedere il permesso per ognuna. Un altro computer deve appartenere al tuo account e
+consentire la condivisione. Le connessioni tra dispositivi sono cifrate. Guardare non invia
+comandi. Un clic o la digitazione nella finestra mette in pausa l’agente e trasmette l’input.
+Gli appunti non vengono condivisi. Il controllo termina al blocco, alla condivisione
+della sessione, al riavvio, dopo cinque minuti di inattività o al massimo dopo un’ora.
+Quanto già letto dal programma può rimanere nella cronologia del fornitore.
+
+Se l’agente usa un altro computer, il controllo remoto termina quando qualcuno fa clic o
+scrive nella finestra direttamente da quel computer. Chi guarda non può riprendere il
+controllo per conto di quella persona.
+
+**Controllo in tempo reale** si avvia con il microfono spento. Il riconoscimento vocale e la
+ricerca dei nomi esatti dei controlli avvengono sul dispositivo. Su un Mac compatibile, Apple
+Intelligence può interpretare altre frasi. Se scegli Copilot Decisions, Copilot riceve le frasi
+senza corrispondenza e i nomi dei possibili controlli, ma non audio o immagini. Le richieste
+consumano la quota del tuo account.
+
 ### Trascrizioni delle riunioni
 
 Un agente può avviare una registrazione nella propria sessione con `kodosi meeting start`. Con

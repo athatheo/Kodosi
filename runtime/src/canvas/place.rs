@@ -62,8 +62,7 @@ impl Place {
 
     pub(crate) fn close(&self, forget: bool) -> impl Future<Output = ()> + use<> {
         self.closed.cancel();
-        let canvas = self.canvas.clone();
-        async move { canvas.end(forget).await }
+        self.canvas.end(forget)
     }
 }
 
@@ -140,8 +139,13 @@ impl Actor {
             HostRequest::Connected {
                 connection_id,
                 user_id,
+                device_id,
+                lifetime,
             } => {
-                if self.viewers.connect(connection_id, user_id) {
+                if self
+                    .viewers
+                    .connect(connection_id, user_id, device_id, lifetime)
+                {
                     self.publish();
                 }
             }

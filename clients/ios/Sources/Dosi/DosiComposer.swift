@@ -32,6 +32,9 @@ struct DosiComposer: View {
         let chooses = computer.map { model.dosiComputers.count > 1 || model.dosiAway($0) } ?? true
         VStack(alignment: .leading, spacing: 8) {
             DosiQueue(dosi)
+            if let session = model.dosiCanvas, session.hasDesktopRun {
+                DesktopStrip(DesktopTools(session, store: model.sessions.canvas))
+            }
             if !connected || chooses {
                 ZStack(alignment: .leading) {
                     if !connected {
@@ -98,7 +101,7 @@ struct DosiComposer: View {
             DosiInput(String(localized: "Ask Dosi"), text: $dosi.draft, focused: focused, enabled: connected, submit: send)
             ChatAttachKey(dosi.attachments, enabled: connected && !dosi.sending, identifier: "dosi.attach")
                 .id(ObjectIdentifier(dosi.attachments))
-            if model.dosiTalk.available, computer != nil {
+            if model.dosiTalk.available, computer != nil, !model.talkingToWindow {
                 TalkKey(enabled: model.dosiTalkComputer != nil, identifier: "dosi.talk", action: model.talkWithDosi)
                     .frame(width: 34, height: 34)
                     .transition(AnyTransition.pop)

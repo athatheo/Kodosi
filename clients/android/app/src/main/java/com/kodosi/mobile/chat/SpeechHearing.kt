@@ -1,5 +1,6 @@
 package com.kodosi.mobile.chat
 
+import android.app.LocaleManager
 import android.content.Context
 import android.content.Intent
 import android.media.AudioFormat
@@ -27,6 +28,8 @@ private const val UNSTABLE_TEXT = "android.speech.extra.UNSTABLE_TEXT"
 
 internal enum class TalkNote { MICROPHONE, UNAVAILABLE, FAILED }
 
+internal fun Float.fullScaleDecibels(): Double = -60.0 + (this + 2.0) * 40.0 / 12.0
+
 internal class SpeechHearing(
     private val context: Context,
     private val hears: Hears,
@@ -35,6 +38,8 @@ internal class SpeechHearing(
 ) {
     interface Hears {
         fun listening(listens: Boolean)
+
+        fun began() = Unit
 
         fun level(rmsdB: Float)
 
@@ -68,7 +73,13 @@ internal class SpeechHearing(
 
     private var modelCheckedAt: Long? = null
 
-    fun start(wanted: List<Locale>) {
+    private fun languages(): List<Locale> {
+        val locales = context.getSystemService(LocaleManager::class.java).systemLocales
+        return (0 until locales.size()).map { locales[it].stripExtensions() }
+            .ifEmpty { listOf(Locale.getDefault().stripExtensions()) }
+    }
+
+    fun start(wanted: List<Locale> = languages()) {
         val starting = newRecognizer()
         listens = false
         heard = false
@@ -311,7 +322,9 @@ internal class SpeechHearing(
             if (current) failed(error)
         }
 
-        override fun onBeginningOfSpeech() = Unit
+        override fun onBeginningOfSpeech() {
+            if (current && listens) hears.began()
+        }
 
         override fun onBufferReceived(buffer: ByteArray?) = Unit
 

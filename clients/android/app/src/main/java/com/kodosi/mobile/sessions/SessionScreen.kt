@@ -82,6 +82,7 @@ import com.kodosi.mobile.R
 import com.kodosi.mobile.SentFiles
 import com.kodosi.mobile.account.ComputerPower
 import com.kodosi.mobile.canvas.CanvasNotice
+import com.kodosi.mobile.canvas.WindowControls
 import com.kodosi.mobile.chat.SessionChatView
 import com.kodosi.mobile.machines.computerSymbol
 import com.kodosi.mobile.runtime.RuntimeFailure
@@ -264,7 +265,9 @@ fun SessionScreen(
                         model.sessions.pick(if (shown) SessionFace.CHAT else SessionFace.TERMINAL, sessionId)
                     }
                 }
-                if (session?.canvas != null) ActionIcon(AppSymbol.CANVAS, R.string.canvas, { canvas(null) })
+                if (!session?.canvas?.partChanges().isNullOrEmpty()) {
+                    ActionIcon(AppSymbol.CANVAS, R.string.canvas, { canvas(null) })
+                }
                 SessionActions(
                     model,
                     session,
@@ -354,6 +357,7 @@ fun SessionScreen(
                     )
                 }
             }
+            if (session != null) WindowControls(model, session)
             if (composing) {
                 MessageComposer(
                     draft,

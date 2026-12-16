@@ -10,9 +10,9 @@ mod live;
 mod wire;
 
 #[cfg(all(target_os = "linux", feature = "host"))]
-pub use desktop::{Desktop, Screen};
+pub use desktop::{Desktop, Screen, WindowLogin};
 #[cfg(feature = "host")]
-pub use host::{Error, Pipe, Screens, Settings};
+pub use host::{Binding, Catalog, Error, Listing, Pipe, Screens, Settings};
 pub use link::Notice;
 #[cfg(feature = "host")]
 pub use live::Wanted;

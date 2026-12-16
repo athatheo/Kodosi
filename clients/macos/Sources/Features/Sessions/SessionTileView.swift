@@ -21,6 +21,7 @@ struct SessionTileView: View, Equatable {
     @Environment(\.theme) private var theme
     @Environment(\.terminalAlone) private var alone
     @Environment(\.terminalJoined) private var joinsCanvas
+    @Environment(\.canvasPlace) private var canvasPlace
     @Environment(\.terminalTileVisible) private var tileVisible
     @Environment(\.terminalStageVisible) private var stageVisible
     @Environment(\.terminalInteractionEnabled) private var interactionEnabled
@@ -73,6 +74,9 @@ struct SessionTileView: View, Equatable {
             }
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { inTitleBar = $0 < Metrics.titleBarHeight }
             terminal.frame(maxWidth: .infinity, maxHeight: .infinity).padding(Self.terminalInsets)
+            if session.hasDesktopRun {
+                DesktopStrip(DesktopTools(session, store: deps.canvas)).padding(.horizontal, 5)
+            }
         }
         .sessionTile(radius: radius, selected: lit && !projectEmbedded && !alone, shown: !joinsCanvas,
                      fill: showsChat ? theme.colors.chat : nil)
@@ -88,6 +92,13 @@ struct SessionTileView: View, Equatable {
         .onHover { inside in withAnimation(theme.motion.hover) { hover.inside = inside } }
         .onChange(of: isSelected) { _, selected in
             withAnimation(theme.motion.snappy) { lit = selected }
+        }
+        .onChange(of: deps.canvas.watchingWindow(session)) { _, watching in
+            if watching {
+                canvasPlace.show(session, nil)
+            } else if canvasPlace.open == session.id, !deps.canvas.showsSomething(session) {
+                canvasPlace.hide()
+            }
         }
         .onChange(of: deps.workbench.closeRequest) { _, id in
             guard id == session.id,

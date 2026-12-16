@@ -135,7 +135,7 @@ targets:
         basedOnDependencyAnalysis: false
         script: |
           "$PROJECT_DIR/scripts/build/install-views.sh" "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
-      - name: Install Kodosi Screen
+      - name: Install Kodosi Screen and desktop control
         basedOnDependencyAnalysis: false
         script: |
           "$PROJECT_DIR/scripts/build/install-screen-helper.sh" "$CONFIGURATION" "$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH" "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"

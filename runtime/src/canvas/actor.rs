@@ -40,6 +40,7 @@ pub(crate) struct CanvasServices {
     pub(crate) browsers: Arc<BrowserHost>,
     pub(crate) agent_browser: PathBuf,
     pub(crate) screen: ScreenHost,
+    pub(crate) desktop: crate::desktop::Desktop,
 }
 
 impl CanvasServices {
@@ -48,15 +49,20 @@ impl CanvasServices {
         isolated: bool,
         screen_owner: watch::Receiver<Option<String>>,
     ) -> Self {
+        let screen = ScreenHost::new(data_root, screen_owner);
         Self {
             documents: DocumentHost::new(data_root),
             browsers: BrowserHost::new(data_root, isolated),
             agent_browser: browser::agent_browser(),
-            screen: ScreenHost::new(data_root, screen_owner),
+            desktop: crate::desktop::Desktop::new(data_root, screen.clone()),
+            screen,
         }
     }
 
     pub(crate) async fn close(&self) {
+        if let Some(stopped) = self.desktop.revoke() {
+            stopped.cancelled().await;
+        }
         self.documents.close().await;
         self.browsers.close().await;
         self.screen.close().await;
@@ -137,7 +143,7 @@ pub(crate) struct CanvasHandle {
     page: watch::Receiver<Option<String>>,
     screen_kept: watch::Receiver<bool>,
     folder: watch::Sender<PathBuf>,
-    shared: watch::Sender<bool>,
+    pub(crate) desktop: crate::desktop::Session,
     documents: DocumentHost,
     screen: ScreenHost,
 }
@@ -149,7 +155,7 @@ impl CanvasHandle {
         let (last_page, page) = watch::channel(None);
         let (kept, screen_kept) = watch::channel(false);
         let (folder, current_folder) = watch::channel(PathBuf::new());
-        let (shared, sharing) = watch::channel(false);
+        let desktop = services.desktop.session();
         let actor = Actor {
             id,
             data_root: data_root.to_owned(),
@@ -161,7 +167,9 @@ impl CanvasHandle {
             files: Files::default(),
             folder: current_folder,
             own_jobs: jobs.downgrade(),
-            sharing,
+            sharing: desktop.sharing(),
+            desktop: desktop.clone(),
+            desktop_revision: desktop.subscribe(),
             documents: services.documents.clone(),
             browsers: services.browsers,
             agent_browser: services.agent_browser,
@@ -185,18 +193,14 @@ impl CanvasHandle {
             page,
             screen_kept,
             folder,
-            shared,
+            desktop,
             documents: services.documents,
             screen: services.screen,
         }
     }
 
     pub(crate) fn set_shared(&self, shared: bool) {
-        self.shared.send_if_modified(|current| {
-            let changed = *current != shared;
-            *current = shared;
-            changed
-        });
+        self.desktop.set_shared(shared);
     }
 
     pub(crate) fn moved_to(&self, folder: PathBuf) {
@@ -260,6 +264,12 @@ impl CanvasHandle {
         name: String,
         local: bool,
     ) -> Result<PipeEnds, Text> {
+        if key == crate::desktop::WINDOW_PIPE && local {
+            return self
+                .desktop
+                .watch(crate::desktop::Viewer::Local, person, name)
+                .await;
+        }
         if key == SCREEN_PIPE {
             if local {
                 return Err(text!(
@@ -398,6 +408,12 @@ impl CanvasHandle {
     }
 
     pub(crate) async fn request(&self, request: CanvasRequest) -> Result<CanvasAnswer, Text> {
+        if let CanvasRequest::Desktop { intent } = request {
+            return Ok(self
+                .desktop
+                .owner(crate::desktop::Viewer::Local, intent)
+                .await);
+        }
         self.ask(|reply| Job::Request { request, reply }).await
     }
 
@@ -428,10 +444,14 @@ impl CanvasHandle {
         }));
     }
 
-    pub(crate) async fn end(&self, remove: bool) {
-        let (reply, done) = oneshot::channel();
-        if self.jobs.send(Job::End { remove, reply }).await.is_ok() {
-            drop(done.await);
+    pub(crate) fn end(&self, remove: bool) -> impl Future<Output = ()> + use<> {
+        self.desktop.close();
+        let jobs = self.jobs.clone();
+        async move {
+            let (reply, done) = oneshot::channel();
+            if jobs.send(Job::End { remove, reply }).await.is_ok() {
+                drop(done.await);
+            }
         }
     }
 
@@ -459,6 +479,8 @@ struct Actor {
     folder: watch::Receiver<PathBuf>,
     own_jobs: mpsc::WeakSender<Job>,
     sharing: watch::Receiver<bool>,
+    desktop: crate::desktop::Session,
+    desktop_revision: watch::Receiver<Option<u64>>,
     documents: DocumentHost,
     browsers: Arc<BrowserHost>,
     agent_browser: PathBuf,
@@ -487,10 +509,17 @@ impl Actor {
                     }
                     Some(job) => self.handle(job).await,
                     None => {
+                        self.desktop.close();
                         self.end(false).await;
                         return;
                     }
                 },
+                Ok(()) = self.desktop_revision.changed() => {
+                    let revision = *self.desktop_revision.borrow_and_update();
+                    self.published.send_if_modified(|canvas| {
+                        std::mem::replace(&mut canvas.desktop_revision, revision) != revision
+                    });
+                }
                 changed = self.sharing.changed() => {
                     if changed.is_ok() && let Some(browser) = self.existing() {
                         tokio::spawn(async move { browser.change_profile().await });
@@ -546,6 +575,7 @@ impl Actor {
         };
         let canvas = Canvas {
             sequence: self.stamp.now(),
+            desktop_revision: *self.desktop_revision.borrow(),
             items: self.files.items(),
             browser: self
                 .browser
@@ -804,6 +834,7 @@ impl Actor {
 
     async fn request(&mut self, request: CanvasRequest, reply: Reply) {
         match request {
+            CanvasRequest::Desktop { .. } => drop(reply.send(Err(busy()))),
             CanvasRequest::Read {
                 key,
                 revision,

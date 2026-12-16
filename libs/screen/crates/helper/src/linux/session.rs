@@ -236,6 +236,15 @@ impl Session {
             }
             ToHelper::Pace { pace } => self.with_frames(|f| f.configure(|s| s.pace = pace)),
             ToHelper::Input { input } => self.play(input),
+            ToHelper::Fence { serial, target, .. } => {
+                self.stop().await;
+                self.tell(FromHelper::Fenced {
+                    serial,
+                    accepted: target.is_none(),
+                })
+                .await;
+            }
+            ToHelper::WindowInput { .. } => return false,
             ToHelper::Notice { notice } => self.notice(notice).await,
             ToHelper::Clipboard { text } => {
                 if !self.watched || self.away.is_some() || !self.access.screen {

@@ -99,8 +99,13 @@ extension AppModel {
     }
 
     func talkWithDosi() {
-        guard inFront, dosiTalk.available, let computer = dosiTalkComputer else { return }
+        guard inFront, dosiTalk.available, !talkingToWindow, let computer = dosiTalkComputer else { return }
         let names = ["Dosi", "Kodosi"] + sessions.entries.filter { !$0.hidden }.map(\.name) + projects.entries.map(\.name)
         dosiTalk.begin(with: computer, names: names)
+    }
+
+    var talkingToWindow: Bool {
+        guard let session = dosiCanvas, session.hasDesktopRun else { return false }
+        return sessions.canvas.desktop(session).usingMicrophone
     }
 }
