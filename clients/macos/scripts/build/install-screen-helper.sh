@@ -33,4 +33,3 @@ if [[ ${CODE_SIGNING_ALLOWED:-YES} == YES && -n ${EXPANDED_CODE_SIGN_IDENTITY:-}
     /usr/bin/codesign --force --sign "$EXPANDED_CODE_SIGN_IDENTITY" --options runtime "$timestamp" "$program"
     /usr/bin/codesign --force --sign "$EXPANDED_CODE_SIGN_IDENTITY" --options runtime "$timestamp" "$desktop"
 fi
-/usr/bin/shasum -a 256 "$desktop" | cut -d ' ' -f 1 > "$3/kodosi-desktop.sha256"

@@ -356,6 +356,16 @@ impl Rate {
         }
     }
 
+    // A picture without a change was not sent. The last one is as sharp as before.
+    #[cfg(target_os = "macos")]
+    pub(crate) fn skipped(&mut self, choice: Choice, sharp: bool, now: Instant) {
+        self.coded(choice, 0, now);
+        if sharp {
+            self.coded.fill(0.0);
+            self.coded[usize::from(SHARP)] = 1.0;
+        }
+    }
+
     fn carried(&self, time: Duration) -> f64 {
         self.speed * time.as_secs_f64()
     }

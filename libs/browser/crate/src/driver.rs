@@ -86,14 +86,7 @@ impl Listener {
             let mut started: VecDeque<AbortHandle> = VecDeque::new();
             loop {
                 tokio::select! {
-                    accepted = tcp.accept() => {
-                        let stream = match accepted {
-                            Ok((stream, _)) => stream,
-                            Err(problem) => {
-                                tracing::warn!(%problem, "the driver port of a window closed");
-                                break;
-                            }
-                        };
+                    stream = accept(&tcp) => {
                         if started.len() == MOST_DRIVERS
                             && let Some(oldest) = started.pop_front()
                         {
@@ -109,6 +102,19 @@ impl Listener {
             }
         });
         driver
+    }
+}
+
+async fn accept(tcp: &TcpListener) -> TcpStream {
+    loop {
+        match tcp.accept().await {
+            Ok((stream, _)) => return stream,
+            // Too many open files, for example. The next connection can work again.
+            Err(problem) => {
+                tracing::warn!(%problem, "the driver port of a window took no connection");
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+        }
     }
 }
 

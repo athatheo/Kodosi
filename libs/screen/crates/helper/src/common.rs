@@ -5,7 +5,6 @@ use std::{
 
 use bytes::Bytes;
 use screen::link::{self, Message, ToHelper};
-use stream::viewer::{Input, KeyAction, MouseAction};
 use stream_encode::{Encoder, Output, Settings};
 use tokio::{io::AsyncWriteExt as _, sync::mpsc};
 
@@ -202,19 +201,6 @@ impl Frames {
         }
         current.settings = next;
     }
-}
-
-pub(crate) const fn lets_go(input: &Input) -> bool {
-    matches!(
-        input,
-        Input::Mouse {
-            action: MouseAction::Release,
-            ..
-        } | Input::Key {
-            action: KeyAction::Up,
-            ..
-        }
-    )
 }
 
 pub(crate) fn is_modifier(code: &str) -> bool {

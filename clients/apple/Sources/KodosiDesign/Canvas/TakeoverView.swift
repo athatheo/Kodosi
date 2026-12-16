@@ -67,6 +67,7 @@ public struct TakeoverKey: View {
         .disabled(control.changing)
         .onHover { hovered = $0 }
         .onChange(of: control.takeover != nil) { _, active in if active, inMenu { close() } }
+        .onDisappear { if inMenu { control.failure = nil } }
         .accessibilityHidden(!control.canStartTakeover || !control.decisions && !Takeover.appleAvailable)
         .accessibilityLabel(title).accessibilityIdentifier("desktop.takeover")
         .kodosiPopover(isPresented: Binding(

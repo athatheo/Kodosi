@@ -57,7 +57,12 @@ impl Screens {
             .watch(viewer)
             .await
             .map(pipe::carry)
-            .map_err(|problem| Text::plain(problem.to_string()))
+            .map_err(|problem| match problem {
+                screen::Error::Occupied => text!(
+                    "Kodosi is controlling one window on this computer. The whole screen comes back when control ends."
+                ),
+                problem => Text::plain(problem.to_string()),
+            })
     }
 
     pub(super) async fn windows(&self) -> Option<screen::Listing> {

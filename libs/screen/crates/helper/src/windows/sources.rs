@@ -9,9 +9,11 @@ use windows::Win32::{
     UI::{
         HiDpi::{GetDpiForMonitor, GetDpiForWindow, MDT_EFFECTIVE_DPI},
         WindowsAndMessaging::{
-            EnumWindows, GA_ROOT, GetAncestor, GetClassNameW, GetForegroundWindow, GetWindowTextW,
-            GetWindowThreadProcessId, IsIconic, IsWindowVisible, MONITORINFOF_PRIMARY,
-            WindowFromPoint,
+            EnumWindows, GA_ROOT, GWL_EXSTYLE, GetAncestor, GetClassNameW, GetForegroundWindow,
+            GetWindowLongPtrW, GetWindowTextW, GetWindowThreadProcessId, HWND_NOTOPMOST,
+            HWND_TOPMOST, IsIconic, IsWindowVisible, MONITORINFOF_PRIMARY, SWP_ASYNCWINDOWPOS,
+            SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetForegroundWindow, SetWindowPos,
+            WS_EX_TOPMOST, WindowFromPoint,
         },
     },
 };
@@ -163,6 +165,23 @@ fn describe_window(handle: HWND) -> Option<Window> {
 pub(super) fn active(target: WindowId) -> bool {
     // SAFETY: GetForegroundWindow returns a borrowed handle for comparison only.
     handle(target).is_some_and(|window| unsafe { GetForegroundWindow() } == window)
+}
+
+/// Puts the window on top of the others. Windows can refuse it the keyboard, because this
+/// program is in the background. The press that follows then gives it the keyboard.
+pub(super) fn raise(target: WindowId) -> Option<()> {
+    let window = handle(target)?;
+    // A program that hangs must not hold this one.
+    let keep = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS;
+    // SAFETY: the OS validates the handle, and these calls take no pointers of ours.
+    unsafe {
+        if GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_TOPMOST.0 as isize == 0 {
+            SetWindowPos(window, Some(HWND_TOPMOST), 0, 0, 0, 0, keep).ok()?;
+            SetWindowPos(window, Some(HWND_NOTOPMOST), 0, 0, 0, 0, keep).ok()?;
+        }
+        let _ = SetForegroundWindow(window);
+    }
+    Some(())
 }
 
 pub(super) fn window_input(target: WindowId, input: &Input) -> Option<Screen> {

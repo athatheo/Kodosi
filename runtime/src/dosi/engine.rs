@@ -2065,18 +2065,19 @@ fn read_edited_file(
     let Ok(file) = std::fs::File::open(path) else {
         return LocalFileEdit::Unchanged;
     };
-    let mut text = String::new();
-    match file
-        .take(u64::try_from(max_bytes + 1).unwrap_or(u64::MAX))
-        .read_to_string(&mut text)
-    {
-        Ok(_) => {}
-        Err(error) if error.kind() == std::io::ErrorKind::InvalidData => {
-            return LocalFileEdit::Invalid;
-        }
-        Err(_) => return LocalFileEdit::Unchanged,
+    let mut bytes = Vec::new();
+    let most = u64::try_from(max_bytes + 1).unwrap_or(u64::MAX);
+    if file.take(most).read_to_end(&mut bytes).is_err() {
+        return LocalFileEdit::Unchanged;
     }
-    if text.len() > max_bytes || max_lines.is_some_and(|max| memory_lines(&text) > max) {
+    // Compare the size first. The cut can fall inside a character of a file that is too large.
+    if bytes.len() > max_bytes {
+        return LocalFileEdit::TooLarge;
+    }
+    let Ok(text) = String::from_utf8(bytes) else {
+        return LocalFileEdit::Invalid;
+    };
+    if max_lines.is_some_and(|max| memory_lines(&text) > max) {
         return LocalFileEdit::TooLarge;
     }
     if text.contains('\0') {

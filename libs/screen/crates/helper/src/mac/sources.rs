@@ -185,18 +185,6 @@ pub(super) fn front_window() -> Option<u32> {
         .map(|w| w.id)
 }
 
-pub(super) fn uncovered(id: u32, at: CGPoint) -> bool {
-    let Some(windows) = CGWindowListCopyWindowInfo(
-        CGWindowListOption::OptionOnScreenOnly | CGWindowListOption::ExcludeDesktopElements,
-        0,
-    ) else {
-        return false;
-    };
-    placed(&windows)
-        .find(|window| window.layer >= 0 && contains(window.bounds, at))
-        .is_some_and(|window| window.id == id)
-}
-
 pub(super) fn focused(id: u32) -> bool {
     let Some(windows) = CGWindowListCopyWindowInfo(
         CGWindowListOption::OptionOnScreenOnly | CGWindowListOption::ExcludeDesktopElements,

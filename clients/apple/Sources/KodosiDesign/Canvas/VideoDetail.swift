@@ -32,7 +32,7 @@ struct VideoDetail {
             return false
         }
         guard let current, current[6 ..< 10] == update[6 ..< 10],
-              batch.changes.count < 128, waiting + update.count <= 1024 * 1024 else { return false }
+              batch.changes.count < 256, waiting + update.count <= 4 * 1024 * 1024 else { return false }
         let start: Int
         switch update[1] {
         case 0:
@@ -72,7 +72,7 @@ struct VideoDetail {
         }
         var area = 0
         for offset in stride(from: 10, to: packet.count, by: 8) {
-            guard batch.changes.count < 256, let rect = Self.rectangle(packet, at: offset, png: nil) else {
+            guard batch.changes.count < 512, let rect = Self.rectangle(packet, at: offset, png: nil) else {
                 clear()
                 return
             }

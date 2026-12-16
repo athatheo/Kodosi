@@ -96,6 +96,9 @@ pub(super) struct Converter {
     staging: Option<Pool>,
 }
 
+// SAFETY: Metal's other objects are thread-safe, and one thread uses a converter and its mask at a time.
+unsafe impl Send for Converter {}
+
 struct Pool {
     raw: CFRetained<CVPixelBufferPool>,
     width: usize,

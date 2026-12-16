@@ -21,7 +21,7 @@ use super::{
     raise,
     sources::{self, Content},
 };
-use crate::common::{Frames, lets_go, read, write};
+use crate::common::{Frames, read, write};
 
 pub(super) const MESSAGES: usize = 64;
 const LOOK_EVERY: Duration = Duration::from_secs(2);
@@ -405,12 +405,17 @@ impl Session {
             }
             Event::Physical(action) => {
                 let Some(window) = self.bound else { return };
-                let focused = match action {
-                    Physical::Key => sources::front_window(),
-                    Physical::Pointer(at) => sources::front_window_at(at),
+                let touched = match action {
+                    Physical::Key => sources::front_window() == Some(window.id),
+                    // A menu of the app lies over its window, and an overlay that lets
+                    // clicks through can too. The person at the computer comes first.
+                    Physical::Pointer(at) => {
+                        sources::front_window_at(at) == Some(window.id)
+                            || app::window_under(at).await == Some(window.id)
+                    }
                     Physical::Stop => unreachable!(),
                 };
-                if focused == Some(window.id) {
+                if touched {
                     self.interrupt(FromHelper::Interrupted).await;
                 }
             }
@@ -513,11 +518,12 @@ impl Session {
         let safe = match input {
             Input::Mouse { x, y, .. } => {
                 let point = CGPoint::new(bounds.origin.x + x, bounds.origin.y + y);
-                sources::contains(bounds, point) && sources::uncovered(target.id, point)
+                sources::contains(bounds, point)
+                    && app::window_under(point).await == Some(target.id)
             }
             Input::Key { .. } | Input::Text { .. } => sources::focused(target.id),
         };
-        if safe && (!hand::busy() || lets_go(input)) {
+        if safe && (!hand::busy() || input.releases()) {
             self.hands.play(input, bounds);
         } else if !hover {
             self.interrupt(FromHelper::Obstructed).await;
@@ -528,7 +534,7 @@ impl Session {
         let Some(source) = self.active().map(|capture| capture.source) else {
             return;
         };
-        if hand::busy() && !lets_go(input) {
+        if hand::busy() && !input.releases() {
             return;
         }
         let Some(bounds) = sources::bounds(source).filter(|_| self.access.input) else {

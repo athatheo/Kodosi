@@ -91,19 +91,29 @@ async fn carry<T: Transport>(
 ) -> Result<()> {
     let mut pending = Bytes::new();
     let mut reading = Vec::new();
+    // A whole message that waits for a slow reader. Reading stops meanwhile,
+    // so the other computer drops pictures instead of losing this link.
+    let mut held = None;
     let mut writing = false;
     let mut ping = tokio::time::interval(Duration::from_secs(2));
     ping.set_missed_tick_behavior(MissedTickBehavior::Skip);
     let mut expires = Instant::now() + SILENCE;
     loop {
+        let waits = held.is_some();
         tokio::select! {
             biased;
-            () = tokio::time::sleep_until(expires) => return Err(Error::Timeout),
+            () = tokio::time::sleep_until(expires), if !waits => return Err(Error::Timeout),
             () = ends.sender.closed() => return Ok(()),
+            room = ends.sender.reserve(), if waits => {
+                let (Ok(room), Some(message)) = (room, held.take()) else { return Ok(()) };
+                room.send(message);
+                expires = Instant::now() + SILENCE;
+            }
             frame = async {
-                if writing { channel.flush_or_receive().await }
+                if waits { channel.flush().await.map(|()| None) }
+                else if writing { channel.flush_or_receive().await }
                 else { channel.receive().await?.map(|(f,_)| Some(f)).ok_or(Error::Closed) }
-            } => {
+            }, if !waits || writing => {
                 let Some(frame) = frame? else {
                     writing = false;
                     continue;
@@ -115,7 +125,7 @@ async fn carry<T: Transport>(
                         && reading.len() + part.len() <= MAX_PACKET => {
                         reading.extend_from_slice(&part);
                         if !more {
-                            ends.sender.try_send(std::mem::take(&mut reading)).map_err(|_| Error::Busy)?;
+                            held = Some(std::mem::take(&mut reading));
                         }
                     }
                     _ => return Err(Error::Closed),
@@ -180,6 +190,37 @@ mod tests {
         one.await.unwrap().unwrap();
         assert!(second.receiver.recv().await.is_none());
         let _closed = two.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_slow_reader_holds_the_other_computer_back_and_loses_nothing() {
+        let (mut a, mut b) = pair(
+            &DeviceKeys::generate().unwrap(),
+            &DeviceKeys::generate().unwrap(),
+        )
+        .await;
+        let (source, left) = ends();
+        let (mut watcher, right) = ends();
+        let id = Uuid::now_v7();
+        let links = [
+            tokio::spawn(async move { carry(&mut a, id, left).await }),
+            tokio::spawn(async move { carry(&mut b, id, right).await }),
+        ];
+        let frames = tokio::spawn(async move {
+            for number in 0..40_u8 {
+                source.sender.send(vec![number; 2000]).await.unwrap();
+            }
+            source
+        });
+        while watcher.receiver.len() < watcher.receiver.max_capacity() {
+            tokio::task::yield_now().await;
+        }
+        for number in 0..40_u8 {
+            assert_eq!(watcher.receiver.recv().await.unwrap(), [number; 2000]);
+            tokio::task::yield_now().await;
+        }
+        assert!(links.iter().all(|link| !link.is_finished()));
+        drop(frames.await.unwrap());
     }
 
     #[tokio::test(start_paused = true)]

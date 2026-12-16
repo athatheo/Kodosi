@@ -244,6 +244,9 @@ falls back to a display. ScreenCaptureKit, Windows Graphics Capture and X11 Comp
 window surfaces. A Wayland portal stream without a matching native identity is not a target.
 The first press reserves a writer generation. The viewer's seat holds the gesture until the
 helper acknowledges the change and the viewer presents a fresh frame. Hover never requests input.
+The helper plays real input through the system, so it first asks the system which window is under
+the point, or has the keyboard. A press brings a covered window to the front. If that fails, the
+control pauses and nothing is played.
 
 ### Takeover
 

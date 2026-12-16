@@ -136,6 +136,8 @@ consentire la condivisione. Le connessioni tra dispositivi sono cifrate. Guardar
 comandi. Un clic o la digitazione nella finestra mette in pausa l’agente e trasmette l’input.
 Gli appunti non vengono condivisi. Il controllo termina al blocco, alla condivisione
 della sessione, al riavvio, dopo cinque minuti di inattività o al massimo dopo un’ora.
+Termina anche se la finestra si chiude, viene ridotta a icona o lascia la scrivania visibile.
+Su Mac termina anche premendo due volte Esc in qualsiasi app.
 Quanto già letto dal programma può rimanere nella cronologia del fornitore.
 
 Se l’agente usa un altro computer, il controllo remoto termina quando qualcuno fa clic o

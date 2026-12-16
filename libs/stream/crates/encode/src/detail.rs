@@ -121,7 +121,7 @@ impl Layer {
     pub(crate) fn invalidate(&self) {
         if let Some(worker) = &self.worker {
             let mut state = worker.shared.lock();
-            state.published = false;
+            state.shown = None;
             state.reset = true;
             #[cfg(target_os = "macos")]
             {
@@ -129,6 +129,7 @@ impl Layer {
                 state.rounding = None;
             }
             state.stamp = STAMPS.fetch_add(1, Ordering::Relaxed);
+            state.since = state.stamp;
         }
     }
 
@@ -232,7 +233,7 @@ impl Layer {
     ) -> bool {
         self.worker.as_ref().is_some_and(|worker| {
             let state = worker.shared.lock();
-            state.published
+            state.shown == Some(state.stamp)
                 && !state.reset
                 && state.size.map(usize::from) == [size.0, size.1]
                 && state.region == region
@@ -324,19 +325,27 @@ pub(crate) fn emit(ticket: Option<&Ticket>, output: &dyn Output, mut frame: Enco
     let now = Instant::now();
     state.codec = frame.codec;
     frame.detail = state.describe(stamp, frame.kind, now);
+    let described = frame.detail.is_some();
+    // No tile may overtake the picture that clears its blocks.
+    state.shown = None;
     state.charge(frame.payload_len(), now);
     drop(state);
     let accepted = output.frame(frame);
     let mut state = shared.lock();
-    state.published = accepted && stamp == state.stamp;
+    state.shown = (accepted && described).then_some(stamp);
     state.reset |= !accepted;
     shared.ready.notify_one();
     accepted
 }
 
+fn precedes(earlier: u32, later: u32) -> bool {
+    later.wrapping_sub(earlier) < u32::MAX / 2
+}
+
 #[derive(Default, Clone, Copy)]
 struct Block {
-    clear: bool,
+    // The capture whose picture still has to clear the tile that viewers show.
+    clear: Option<u32>,
     due: Option<Instant>,
     moving: bool,
     edit: bool,
@@ -345,9 +354,9 @@ struct Block {
 }
 
 impl Block {
-    fn change(&mut self, now: Instant, due: Instant) {
+    fn change(&mut self, stamp: u32, now: Instant, due: Instant) {
         *self = Self {
-            clear: self.clear || self.due.is_none(),
+            clear: (self.clear.is_some() || self.due.is_none()).then_some(stamp),
             due: Some(due),
             moving: self.due.is_some_and(|at| at > now),
             edit: due - now == EDIT,
@@ -356,7 +365,7 @@ impl Block {
     }
 
     fn ready_at(&self, quiet: Option<Instant>) -> Option<Instant> {
-        let due = self.due?;
+        let due = self.due.filter(|_| self.clear.is_none())?;
         // Do not encode a shower of tiny tiles in a video. When movement
         // stops, all its blocks can be restored together at normal speed.
         Some(
@@ -390,6 +399,10 @@ impl Rect {
 
 struct State {
     stamp: u32,
+    // The first capture with the present size and region.
+    since: u32,
+    // The last picture that left the encoder. A tile shows up on top of it.
+    shown: Option<u32>,
     size: [u16; 2],
     region: Option<Region>,
     pixels: Arc<Vec<u8>>,
@@ -398,7 +411,6 @@ struct State {
     #[cfg(target_os = "macos")]
     rounding: Option<Rounding>,
     blocks: Vec<Block>,
-    published: bool,
     reset: bool,
     codec: Codec,
     bitrate: u32,
@@ -414,6 +426,8 @@ impl State {
     fn new(bitrate: u32) -> Self {
         Self {
             stamp: 0,
+            since: 0,
+            shown: None,
             size: [0, 0],
             region: None,
             pixels: Arc::default(),
@@ -422,7 +436,6 @@ impl State {
             #[cfg(target_os = "macos")]
             rounding: None,
             blocks: Vec::new(),
-            published: false,
             reset: true,
             codec: Codec::H264,
             bitrate,
@@ -440,9 +453,11 @@ impl State {
     }
 
     fn begin(&mut self, size: [u16; 2], region: Option<Region>) {
-        self.published = false;
         self.stamp = STAMPS.fetch_add(1, Ordering::Relaxed);
-        self.reset |= self.size != size || self.region != region;
+        if self.size != size || self.region != region {
+            self.since = self.stamp;
+            self.reset = true;
+        }
         self.size = size;
         self.region = region;
         if self.reset {
@@ -498,7 +513,7 @@ impl State {
                 }
                 *shifts = 0;
             }
-            block.change(now, due);
+            block.change(self.stamp, now, due);
             changes += 1;
         }
         self.moved(changes, now);
@@ -528,7 +543,7 @@ impl State {
                         old.get(row * a + x * 4..row * a + end)
                             != new.get(row * b + x * 4..row * b + end)
                     }) {
-                        self.blocks[i].change(now, now);
+                        self.blocks[i].due = Some(now);
                     }
                 }
                 Some(())
@@ -603,7 +618,7 @@ impl State {
             for (x, (a, b)) in old.chunks(BLOCK * 4).zip(new.chunks(BLOCK * 4)).enumerate() {
                 let cell = &mut self.blocks[offset + x];
                 if cell.due != Some(due) && a != b {
-                    cell.change(now, due);
+                    cell.change(self.stamp, now, due);
                     changes += 1;
                 }
             }
@@ -671,20 +686,17 @@ impl State {
 
     fn describe(&mut self, stamp: u32, kind: FrameKind, now: Instant) -> Option<Update> {
         let columns = self.columns();
-        let latest = stamp == self.stamp;
         let mut areas: Vec<Rect> = Vec::new();
         if !self.reset && kind == FrameKind::Delta {
             for (y, row) in self.blocks.chunks_mut(columns).enumerate() {
                 let mut x = 0;
-                while let Some(start) = row[x..].iter().position(|b| b.clear) {
+                while let Some(start) = row[x..].iter().position(|b| b.clear.is_some()) {
                     x += start;
-                    let width = row[x..].iter().take_while(|b| b.clear).count();
+                    let width = row[x..].iter().take_while(|b| b.clear.is_some()).count();
                     // Capture can run ahead of an asynchronous encoder. Clear
-                    // the union of edits now and again with the newest frame.
-                    if latest {
-                        for b in &mut row[x..x + width] {
-                            b.clear = false;
-                        }
+                    // the union of edits now and again with their own picture.
+                    for b in &mut row[x..x + width] {
+                        b.clear = b.clear.filter(|&edit| !precedes(edit, stamp));
                     }
                     if let Some(area) = areas
                         .iter_mut()
@@ -716,12 +728,11 @@ impl State {
             {
                 self.rounding = None;
             }
-            if !latest {
+            if !precedes(self.since, stamp) {
                 self.reset = true;
                 return None;
             }
             self.blocks.fill(Block {
-                clear: false,
                 due: Some(now + SETTLE),
                 ..Block::default()
             });
@@ -744,7 +755,7 @@ impl State {
     }
 
     fn next(&mut self, now: Instant) -> Result<Rect, Option<Instant>> {
-        if !self.published || self.spent >= MAX_REFRESH {
+        if self.reset || self.shown.is_none() || self.spent >= MAX_REFRESH {
             return Err(None);
         }
         let quiet = self.last_motion.map(|at| at + SETTLE);
@@ -1037,11 +1048,16 @@ fn work(shared: &Shared, output: &dyn Output) {
             }
         };
         let size = state.size;
-        // Limit a burst to about one video frame of wire time. Compression
-        // runs without the capture lock and never blocks a new submission.
-        let budget = (state.bitrate as usize / 400).clamp(2048, 32_768);
+        // Limit a burst to about one video frame of wire time, and to a part
+        // of one beside motion. Compression runs without the capture lock and
+        // never blocks a new submission.
+        let moving = state
+            .last_motion
+            .is_some_and(|at| now.saturating_duration_since(at) < SETTLE);
+        let share = if moving { 1600 } else { 400 };
+        let budget = (state.bitrate as usize / share).clamp(2048, 32_768);
         let Some(mut pixels) = state.copy(area) else {
-            state.published = false;
+            state.shown = None;
             state.reset = true;
             continue;
         };
@@ -1070,9 +1086,18 @@ fn work(shared: &Shared, output: &dyn Output) {
             data = png(&pixels, rect[2], rect[3]);
         }
         state = shared.lock();
-        if state.stop || !state.published || state.size != size {
-            continue;
+        while state.shown.is_none() && !state.reset && !state.stop {
+            state = shared
+                .ready
+                .wait(state)
+                .unwrap_or_else(PoisonError::into_inner);
         }
+        let Some(stamp) = state
+            .shown
+            .filter(|_| !state.reset && !state.stop && state.size == size)
+        else {
+            continue;
+        };
         let columns = state.columns();
         let rows = || {
             (area.y..area.y + area.height).map(|y| {
@@ -1090,7 +1115,7 @@ fn work(shared: &Shared, output: &dyn Output) {
         }
         let tile = data
             .filter(|bytes| bytes.len() + state.spent <= MAX_REFRESH)
-            .and_then(|png| Update::tile(state.stamp, size, rect, &png));
+            .and_then(|png| Update::tile(stamp, size, rect, &png));
         // While output is unlocked, a capture must invalidate this tile even
         // if the callback has not yet reported whether it accepted it.
         for row in rows() {

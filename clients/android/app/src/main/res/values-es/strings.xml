@@ -431,6 +431,7 @@
     <string name="control_watch">Ver</string>
     <string name="control_other">Otro dispositivo</string>
     <string name="control_paused">En pausa</string>
+    <string name="control_covered">Algo tapa la ventana. Vuelve a intentarlo.</string>
     <string name="screen_choose">Mostrar otra pantalla o ventana</string>
     <string name="screen_trackpad">Trackpad</string>
     <string name="screen_trackpad_hint">Desliza para mover, toca para hacer clic y mantén pulsado para arrastrar. Desplázate con dos dedos.</string>

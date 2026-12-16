@@ -123,6 +123,8 @@ a prompt for each window. Another computer must belong to your account and allow
 Device connections are encrypted. Watching alone sends no input. Clicking or typing in the
 window pauses the agent and sends that input. The clipboard isn't shared.
 Control ends on lock, sharing the session, restart, five idle minutes or one hour in total.
+It also ends when the window closes, is minimized or leaves the visible desktop. On a Mac,
+pressing Escape twice in any app ends it.
 Stopping cannot erase what a program has read. Tool results may remain in provider history.
 
 If the agent is using another computer, clicking or typing in the window at that computer

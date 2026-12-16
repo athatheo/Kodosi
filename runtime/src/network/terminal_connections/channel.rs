@@ -282,7 +282,7 @@ impl<T: Transport> Channel<T> {
         Ok(())
     }
 
-    async fn flush(&mut self) -> Result<()> {
+    pub(super) async fn flush(&mut self) -> Result<()> {
         loop {
             if self.pending_wire.is_none() {
                 if !self.tls.wants_write() {

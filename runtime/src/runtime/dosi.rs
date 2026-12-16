@@ -504,10 +504,14 @@ impl Runtime {
         self.on_screen()
     }
 
+    /// Only while `watch_dosi` can ask: a time that passes unused would keep the loop busy.
     pub(super) fn dosi_due(&self) -> Option<Instant> {
-        self.dosi_watch
-            .next
-            .filter(|_| !self.dosi_watch.asking && self.dosi.watched().is_some())
+        self.dosi_watch.next.filter(|_| {
+            !self.dosi_watch.asking
+                && self.jobs.len() < MAX_JOBS
+                && self.shows_dosi()
+                && self.dosi.watched().is_some()
+        })
     }
 
     fn dosi_write(&self, record: DosiRecord) {

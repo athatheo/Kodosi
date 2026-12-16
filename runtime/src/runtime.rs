@@ -658,6 +658,7 @@ impl Local {
         }
     }
 
+    /// The shared browser uses the owner's own sign-ins only while nobody else sees the session.
     fn tell_canvas_who_shares(&self) {
         let shared = !self.entry.shared_with.is_empty() || self.entry.project_id.is_some();
         self.terminal.canvas.set_shared(shared);
@@ -2134,6 +2135,10 @@ impl Runtime {
             self.order.sort(self.scope.user.as_deref(), &mut entries);
         }
         #[cfg(feature = "host")]
+        for local in self.local.values() {
+            local.tell_canvas_who_shares();
+        }
+        #[cfg(feature = "host")]
         self.share_marks();
         #[cfg(feature = "host")]
         self.follow_agents(&entries);
@@ -3501,7 +3506,6 @@ impl Runtime {
                     sharing.people
                 };
                 local.set_project(id, sharing.project, &mut self.mentions);
-                local.tell_canvas_who_shares();
             }
         }
     }
@@ -3904,7 +3908,6 @@ impl Runtime {
             local.entry.shared_with.clear();
             local.entry.project_id = None;
             local.entry.project_name = None;
-            local.tell_canvas_who_shares();
             local.entry.owner_user_id.clone_from(&self.scope.user);
             local.entry.host_device_id = None;
         }
@@ -4191,7 +4194,6 @@ impl Runtime {
                 );
             }
             local.project_sequence = sequence;
-            local.tell_canvas_who_shares();
             self.publish_catalog();
         }
     }
@@ -4224,7 +4226,6 @@ impl Runtime {
                     .entry
                     .shared_with
                     .retain(|user| remote.shared_with.contains(user));
-                local.tell_canvas_who_shares();
                 self.rename_here(remote.id, &remote.name);
             }
         }

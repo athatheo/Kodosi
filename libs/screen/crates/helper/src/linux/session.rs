@@ -20,7 +20,7 @@ use super::{
     notice::Tray,
     portal::{Desktop, Grant, Portal, Problem, Shared},
 };
-use crate::common::{Frames, lets_go, read, write};
+use crate::common::{Frames, read, write};
 
 pub(super) const MESSAGES: usize = 64;
 pub(super) const LOOK_EVERY: Duration = Duration::from_secs(2);
@@ -367,7 +367,7 @@ impl Session {
     }
 
     fn play(&mut self, input: Input) {
-        if self.hand.busy() && !lets_go(&input) {
+        if self.hand.busy() && !input.releases() {
             return;
         }
         let (Some(id), Some(linked)) = (self.capture, self.linked()) else {

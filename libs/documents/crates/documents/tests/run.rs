@@ -374,6 +374,32 @@ async fn close_preserves_an_unreadable_external_write_and_the_local_journal() ->
     Ok(())
 }
 
+#[tokio::test(start_paused = true)]
+async fn a_repaired_file_with_the_same_length_and_timestamp_recovers_the_pending_edit() -> TestResult
+{
+    use std::io::Write as _;
+
+    let rig = rig()?;
+    let mut ana = joined(&rig.documents, &rig.file, "ana").await?;
+    change(&ana, 1, 0, "a1", "from ana").await?;
+    assert!(matches!(message(&mut ana).await?, ToClient::Changed(_)));
+    let repaired = br#"{"b1":"from disk"}"#;
+    std::fs::write(&rig.file, vec![b'?'; repaired.len()])?;
+    assert!(matches!(
+        message(&mut ana).await?,
+        ToClient::Saved { waits: true, .. }
+    ));
+    let mut file = std::fs::OpenOptions::new().write(true).open(&rig.file)?;
+    let modified = file.metadata()?.modified()?;
+    file.write_all(repaired)?;
+    file.set_modified(modified)?;
+    drop(file);
+    rig.documents.close().await;
+    assert_eq!(file_value(&rig.file, "a1")?.as_deref(), Some("from ana"));
+    assert_eq!(file_value(&rig.file, "b1")?.as_deref(), Some("from disk"));
+    Ok(())
+}
+
 #[tokio::test]
 async fn a_write_of_another_program_merges_in() -> TestResult {
     let rig = rig()?;

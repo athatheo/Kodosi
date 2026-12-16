@@ -119,7 +119,10 @@ impl Input {
             Self::Original(original, region, changed) => objc2::rc::autoreleasepool(|_| {
                 let surface = original.surface().ok_or("no capture surface")?;
                 let previous = gate.detail().reference();
-                let reference = previous.as_ref().and_then(Original::surface);
+                let reference = previous
+                    .as_ref()
+                    .and_then(Original::surface)
+                    .filter(|surface| even_size(surface) == (width, height));
                 let converter = converter_for(converter)?;
                 let tracking = converter.tracking();
                 let (picture, mask) =
@@ -136,7 +139,7 @@ impl Input {
                 {
                     return Ok(None);
                 }
-                let ticket = if tracking && (previous.is_none() || mask.is_some()) {
+                let ticket = if tracking && (reference.is_none() || mask.is_some()) {
                     layer.captured(original, (width, height), region, changed, mask)
                 } else {
                     layer.capture(Picture::Surface(&surface), region, changed)
@@ -521,6 +524,7 @@ struct Submission {
     held: Vec<u64>,
     format: Format,
     choice: Option<Choice>,
+    sharp: bool,
 }
 
 fn next(gate: &Gate, last: Option<&Buffer>, shape: Option<Shape>) -> Option<Submission> {
@@ -575,6 +579,7 @@ fn plan(
         slot.repair
     };
     let pixels = rate::pixels(width, height);
+    let sharp = slot.rate.sharp();
     let choice = match making {
         _ if stills => None,
         Making::New => Some(
@@ -612,6 +617,7 @@ fn plan(
         held: std::mem::take(&mut slot.held),
         format: slot.format,
         choice,
+        sharp,
     })
 }
 
@@ -623,13 +629,15 @@ fn work(gate: &Arc<Gate>) {
     let mut submitted: usize = 0;
     while let Some(submission) = next(gate, last.as_ref(), session.as_ref().map(Session::shape)) {
         if let Some(input) = submission.picture {
-            let can_skip = submission.repair == Repair::None && submission.held.is_empty();
+            // Until the video is sharp, each repaint of the same picture improves it.
+            let can_skip =
+                submission.sharp && submission.repair == Repair::None && submission.held.is_empty();
             match input.prepare(&mut converter, gate, can_skip) {
                 Ok(Some(buffer)) => last = Some(buffer),
                 Ok(None) => {
                     gate.change(|slot| {
                         if let Some(choice) = submission.choice {
-                            slot.rate.coded(choice, 0, Instant::now());
+                            slot.rate.skipped(choice, submission.sharp, Instant::now());
                         }
                         slot.repair = slot.repair.max(submission.repair);
                         slot.held.extend(submission.held);

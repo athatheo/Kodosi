@@ -249,6 +249,8 @@
         }
 
         private func reconcileAim() {
+            // A window can report no pointer. The next tap must land where the arrow stopped.
+            if (target as? ScreenFeed)?.window == true { return }
             if dragging {
                 reconcile?.invalidate()
                 reconcile = nil

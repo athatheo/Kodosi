@@ -203,6 +203,11 @@ impl CanvasHandle {
         self.desktop.set_shared(shared);
     }
 
+    #[cfg(test)]
+    pub(crate) fn is_shared(&self) -> bool {
+        *self.desktop.sharing().borrow()
+    }
+
     pub(crate) fn moved_to(&self, folder: PathBuf) {
         self.folder.send_replace(folder);
     }

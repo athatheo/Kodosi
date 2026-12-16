@@ -425,6 +425,7 @@
     <string name="control_watch">Zusehen</string>
     <string name="control_other">Anderes Gerät</string>
     <string name="control_paused">Pausiert</string>
+    <string name="control_covered">Etwas verdeckt das Fenster. Versuche es erneut.</string>
     <string name="screen_choose">Ein anderes Display oder Fenster zeigen</string>
     <string name="screen_trackpad">Trackpad</string>
     <string name="screen_trackpad_hint">Zum Bewegen streichen, zum Klicken tippen und zum Ziehen gedrückt halten. Mit zwei Fingern scrollen.</string>

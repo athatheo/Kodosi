@@ -10,6 +10,8 @@ public sealed partial class ConnectionLease(DatabaseConnection database, Connect
     private const long Key = 0x4B4F444F5349;
     internal static readonly TimeSpan HolderSilence = TimeSpan.FromSeconds(30);
     internal static readonly TimeSpan ProbeInterval = TimeSpan.FromSeconds(5);
+    // The database keeps the lease for HolderSilence, so a late answer is no reason to stop every terminal.
+    private static readonly TimeSpan ProbeWait = TimeSpan.FromSeconds(15);
     private enum Attempt { Held, Other, Unreachable }
     private readonly CancellationTokenSource stopping = new();
     private readonly Lock stopSync = new();
@@ -81,8 +83,8 @@ public sealed partial class ConnectionLease(DatabaseConnection database, Connect
         try
         {
             using var probe = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            probe.CancelAfter(TimeSpan.FromSeconds(3));
-            await using var command = new NpgsqlCommand("SELECT 1", connection) { CommandTimeout = 3 };
+            probe.CancelAfter(ProbeWait);
+            await using var command = new NpgsqlCommand("SELECT 1", connection) { CommandTimeout = (int)ProbeWait.TotalSeconds };
             await command.ExecuteScalarAsync(probe.Token);
             return true;
         }
@@ -102,7 +104,7 @@ public sealed partial class ConnectionLease(DatabaseConnection database, Connect
                 var check = HeldAsync(ct);
                 try
                 {
-                    if (await check.WaitAsync(TimeSpan.FromSeconds(4), clock)) continue;
+                    if (await check.WaitAsync(ProbeWait + TimeSpan.FromSeconds(1), clock)) continue;
                 }
                 catch (TimeoutException) { }
 

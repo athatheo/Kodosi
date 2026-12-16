@@ -487,6 +487,7 @@
 "pnpm 10 could remove other script approvals. Update pnpm and try again.": "pnpm 10 可能会撤销对其他脚本的授权。请更新 pnpm，然后重试。",
 "Install {tool} on this computer first.": "请先在这台电脑上安装 {tool}。",
 "Installing {agent} took too long.": "安装 {agent} 用时过长。",
+"Kodosi is controlling one window on this computer. The whole screen comes back when control ends.": "Kodosi 正在控制这台电脑上的一个窗口。控制结束后，整个屏幕会重新显示。",
 "This computer did not allow changing {agent}.": "这台电脑不允许更改 {agent}。",
 "Updating {agent} took too long.": "更新 {agent} 用时过长。",
 "{agent} could not be installed.": "无法安装 {agent}。",

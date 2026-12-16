@@ -1,9 +1,9 @@
 use std::{
-    cell::Cell,
     collections::HashMap,
     os::fd::{AsFd as _, OwnedFd},
     sync::{Arc, mpsc as orders},
     thread::JoinHandle,
+    time::{Duration, Instant},
 };
 
 use rustix::event::{EventfdFlags, PollFd, PollFlags};
@@ -50,6 +50,7 @@ const WHEEL_UP: u8 = 4;
 const WHEEL_DOWN: u8 = 5;
 const WHEEL_LEFT: u8 = 6;
 const WHEEL_RIGHT: u8 = 7;
+const ACTIVATING: Duration = Duration::from_millis(300);
 // An ordinary owner screen has no run. Run fence serials start at one.
 pub(super) const SCREEN_WRITER: u64 = 0;
 const LEVELS: [Level; 4] = [
@@ -336,6 +337,11 @@ impl Keyboard {
     }
 }
 
+fn pixel(x: f64, y: f64) -> (i16, i16) {
+    let whole = |at: f64| at.round().clamp(f64::from(i16::MIN), f64::from(i16::MAX)) as i16;
+    (whole(x), whole(y))
+}
+
 fn clipboard_window(x: &RustConnection, root: Window) -> Result<Window, String> {
     let window = x.generate_id().map_err(problem)?;
     x.create_window(
@@ -359,7 +365,6 @@ struct Directed {
     target: WindowId,
     bounds: Monitor,
     writer: Option<u64>,
-    state: Cell<u16>,
     interrupted: bool,
 }
 
@@ -449,19 +454,17 @@ impl Desked {
         })
     }
 
+    fn read_events(&mut self) -> Option<bool> {
+        let mut read = false;
+        while let Some(event) = self.x.poll_for_event().ok()? {
+            self.happened(&event);
+            read = true;
+        }
+        Some(read)
+    }
+
     fn run(&mut self, taken: &orders::Receiver<Order>, wake: &OwnedFd) {
-        loop {
-            let mut busy = false;
-            loop {
-                match self.x.poll_for_event() {
-                    Ok(Some(happened)) => {
-                        busy = true;
-                        self.happened(&happened);
-                    }
-                    Ok(None) => break,
-                    Err(_) => return,
-                }
-            }
+        while let Some(mut busy) = self.read_events() {
             loop {
                 match taken.try_recv() {
                     Ok(order) => {
@@ -577,27 +580,52 @@ impl Desked {
             target,
             bounds,
             writer,
-            state: Cell::new(0),
             interrupted: false,
         });
         Some(())
     }
 
     fn window_input(&mut self, input: &Input) -> Option<()> {
-        let directed = self.directed.as_mut()?;
-        let bounds = self.windows.as_ref()?.current(&self.x, directed.target)?;
-        if let Input::Mouse { x, y, .. } = input {
-            if !(0.0..f64::from(bounds.width)).contains(&x.round())
-                || !(0.0..f64::from(bounds.height)).contains(&y.round())
-            {
-                return None;
-            }
-        } else if !window::focused(&self.x, directed.target) {
+        let target = self.directed.as_ref()?.target;
+        if self.hand.busy() && !input.releases() {
             return None;
         }
-        directed.bounds = bounds;
+        let mut reached = self.reach(target, input);
+        if reached.is_none() && input.takes_control() {
+            self.windows.as_ref()?.activate(&self.x, target)?;
+            let asked = Instant::now();
+            while reached.is_none() && asked.elapsed() < ACTIVATING {
+                std::thread::sleep(Duration::from_millis(10));
+                reached = self.reach(target, input);
+                // Waiting for focus can queue a local press or revoke this window.
+                self.read_events()?;
+                if self.hand.busy() || self.directed.as_ref()?.writer.is_none() {
+                    return None;
+                }
+            }
+        }
+        let bounds = reached?;
+        self.directed.as_mut()?.bounds = bounds;
         self.play(input, bounds.origin());
         Some(())
+    }
+
+    // Some apps ignore events that another program sends them (XSendEvent): a terminal always,
+    // GTK while another window covers it. So the X server makes real input, which goes to
+    // whatever is on top, or has the focus.
+    fn reach(&self, target: WindowId, input: &Input) -> Option<Monitor> {
+        let windows = self.windows.as_ref()?;
+        let bounds = windows.current(&self.x, target)?;
+        let reached = if let Input::Mouse { x, y, .. } = input {
+            let (x, y) = (x.round(), y.round());
+            let origin = bounds.origin();
+            (0.0..f64::from(bounds.width)).contains(&x)
+                && (0.0..f64::from(bounds.height)).contains(&y)
+                && windows.under(&self.x, target, pixel(origin.0 + x, origin.1 + y))
+        } else {
+            window::focused(&self.x, target)
+        };
+        reached.then_some(bounds)
     }
 
     fn interrupt(&mut self, reason: Event) {
@@ -617,21 +645,24 @@ impl Desked {
     }
 
     fn lost(&mut self, window: Window) {
-        if self.windows.as_mut().is_some_and(|w| w.forget(window)) {
-            if let Some(directed) = self
-                .directed
-                .as_mut()
-                .filter(|d| d.target.native == u64::from(window))
-            {
-                self.held.clear();
-                self.pressed.clear();
-                directed.writer = None;
-                directed.interrupted = true;
-                drop(self.events.send(Event::Lost));
-            } else {
-                drop(self.events.send(Event::Changed));
-            }
+        if !self.windows.as_mut().is_some_and(|w| w.forget(window)) {
+            return;
         }
+        let writer = self
+            .directed
+            .as_ref()
+            .filter(|d| d.target.native == u64::from(window))
+            .map(|d| d.writer);
+        if writer.is_some() {
+            self.let_go();
+            let _ = self.fence(None, None);
+        }
+        // A run ends with its window. A shared screen goes on with the whole display.
+        let goes_on = writer.is_none_or(|writer| writer == Some(SCREEN_WRITER));
+        drop(
+            self.events
+                .send(if goes_on { Event::Changed } else { Event::Lost }),
+        );
     }
 
     fn happened(&mut self, happened: &Happened) {
@@ -649,11 +680,22 @@ impl Desked {
             Happened::XinputRawKeyPress(_)
             | Happened::XinputRawButtonPress(_)
             | Happened::XinputRawMotion(_) => {
+                let device = match happened {
+                    Happened::XinputRawKeyPress(event) => event.sourceid,
+                    Happened::XinputRawButtonPress(event) | Happened::XinputRawMotion(event) => {
+                        event.sourceid
+                    }
+                    _ => return,
+                };
                 if let Some(d) = &self.directed
                     && !d.interrupted
                     && (d.writer == Some(SCREEN_WRITER)
                         || !matches!(happened, Happened::XinputRawMotion(_)))
+                    && !window::injected(&self.x, device)
                 {
+                    if d.writer != Some(SCREEN_WRITER) {
+                        self.hand.touched();
+                    }
                     let inside = if matches!(happened, Happened::XinputRawKeyPress(_)) {
                         window::focused(&self.x, d.target)
                     } else {
@@ -807,15 +849,7 @@ impl Desked {
     }
 
     fn point(&mut self, x: f64, y: f64) {
-        let at = (
-            x.round().clamp(f64::from(i16::MIN), f64::from(i16::MAX)) as i16,
-            y.round().clamp(f64::from(i16::MIN), f64::from(i16::MAX)) as i16,
-        );
-        if self.directed.is_some() {
-            self.at = Some(at);
-            self.send(xproto::MOTION_NOTIFY_EVENT, 0, 0, false);
-            return;
-        }
+        let at = pixel(x, y);
         if self.at == Some(at) && self.hand.showed((f64::from(at.0), f64::from(at.1))) {
             return;
         }
@@ -852,10 +886,6 @@ impl Desked {
         } else {
             xproto::BUTTON_RELEASE_EVENT
         };
-        if self.directed.is_some() {
-            self.send(kind, button, 1 << (7 + button), down);
-            return;
-        }
         drop(
             self.x
                 .xtest_fake_input(kind, button, CURRENT_TIME, self.root, 0, 0, 0),
@@ -937,60 +967,10 @@ impl Desked {
         } else {
             xproto::KEY_RELEASE_EVENT
         };
-        if self.directed.is_some() {
-            let mask = [
-                (Keysym::Shift_L, 1),
-                (Keysym::Shift_R, 1),
-                (Keysym::Control_L, 4),
-                (Keysym::Control_R, 4),
-                (Keysym::Alt_L, 8),
-                (Keysym::Alt_R, 8),
-                (Keysym::Super_L, 64),
-                (Keysym::Super_R, 64),
-                (Keysym::ISO_Level3_Shift, 128),
-            ]
-            .into_iter()
-            .find(|(sym, _)| self.keyboard.key(*sym) == Some(key))
-            .map_or(0, |(_, mask)| mask);
-            self.send(kind, key, mask, down);
-            return;
-        }
         drop(
             self.x
                 .xtest_fake_input(kind, key, CURRENT_TIME, self.root, 0, 0, 0),
         );
-    }
-
-    // Core key, button and motion events have the same layout. Send only to the
-    // selected client, never through XTest or a propagating event on a parent.
-    fn send(&self, kind: u8, detail: u8, change: u16, down: bool) {
-        let Some(d) = &self.directed else { return };
-        let (root_x, root_y) = self.at.unwrap_or((d.bounds.x, d.bounds.y));
-        let state = d.state.get();
-        let event = xproto::KeyPressEvent {
-            response_type: kind,
-            detail,
-            sequence: 0,
-            time: CURRENT_TIME,
-            root: self.root,
-            event: d.target.native as Window,
-            child: NONE,
-            root_x,
-            root_y,
-            event_x: root_x.saturating_sub(d.bounds.x),
-            event_y: root_y.saturating_sub(d.bounds.y),
-            state: state.into(),
-            same_screen: true,
-        };
-        drop(
-            self.x
-                .send_event(false, event.event, EventMask::NO_EVENT, event),
-        );
-        d.state.set(if down {
-            state | change
-        } else {
-            state & !change
-        });
     }
 
     fn type_text(&mut self, text: &str) {
@@ -1003,9 +983,6 @@ impl Desked {
                 character => Keysym::from_char(character),
             };
             let stroke = self.keyboard.find(keysym).or_else(|| {
-                if self.directed.is_some() {
-                    return None;
-                }
                 let spare = self.keyboard.lend(&self.x, keysym)?;
                 Some((spare, LEVELS[0]))
             });

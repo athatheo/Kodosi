@@ -138,6 +138,8 @@ gehören und die Freigabe erlauben. Geräteverbindungen sind verschlüsselt. Bei
 werden keine Eingaben gesendet. Klicks und Tastatureingaben im Fenster pausieren den Agenten
 und werden übertragen. Die Zwischenablage wird nicht geteilt. Die Steuerung endet beim Sperren,
 Teilen der Session oder Neustart, nach fünf Minuten Inaktivität oder spätestens nach einer Stunde.
+Sie endet auch, wenn das Fenster geschlossen oder minimiert wird oder den sichtbaren Schreibtisch
+verlässt. Auf dem Mac beendet sie auch zweimaliges Drücken der Escape-Taste in einer beliebigen App.
 Bereits gelesene Inhalte können im Verlauf beim Anbieter bleiben.
 
 Arbeitet der Agent auf einem anderen Computer, endet die Fernsteuerung, sobald jemand dort

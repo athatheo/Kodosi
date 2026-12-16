@@ -2454,7 +2454,6 @@ impl Runtime {
                         ),
                     },
                 );
-                self.local[&id].tell_canvas_who_shares();
                 match unfinished {
                     Some(super::restore::Unfinished::Continue) => {
                         match self.local[&id].terminal.await_resume() {
@@ -2705,7 +2704,6 @@ impl Runtime {
                     tracing::warn!(%id, %error, "the terminal is private now: the server refused its project or people");
                     local.set_project(id, None, &mut self.mentions);
                     local.entry.shared_with.clear();
-                    local.tell_canvas_who_shares();
                     self.publish_catalog();
                 }
             }
@@ -2723,12 +2721,10 @@ impl Runtime {
                 Command::ShareSession { user_ids, .. } => {
                     local.entry.shared_with.clone_from(user_ids);
                     local.wanted = None;
-                    local.tell_canvas_who_shares();
                 }
                 Command::AttachSession { project_id, .. } => {
                     local.set_project(id, project_id.clone(), &mut self.mentions);
                     local.wanted = None;
-                    local.tell_canvas_who_shares();
                 }
                 _ => {}
             }

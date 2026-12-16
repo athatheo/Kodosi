@@ -136,8 +136,10 @@ permiso para cada una. Otro ordenador debe pertenecer a tu cuenta y permitir el 
 Las conexiones entre dispositivos están cifradas. Ver la ventana no envía ninguna entrada.
 Al hacer clic o escribir en ella, el agente se pausa y se envía la entrada. El portapapeles
 no se comparte. El control termina al bloquear, compartir la sesión o reiniciar,
-tras cinco minutos de inactividad o al cabo de una hora como máximo. Lo que el programa ya
-leyó puede permanecer en el historial del proveedor.
+tras cinco minutos de inactividad o al cabo de una hora como máximo. También termina si la
+ventana se cierra, se minimiza o sale del escritorio visible. En un Mac, termina también al
+pulsar Escape dos veces en cualquier aplicación. Lo que el programa ya leyó puede permanecer
+en el historial del proveedor.
 
 Si el agente usa otro ordenador y alguien hace clic o escribe en la ventana desde ese mismo
 ordenador, el control remoto termina. Quien esté viendo la ventana no puede reanudarlo en su nombre.

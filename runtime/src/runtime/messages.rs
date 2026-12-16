@@ -122,8 +122,8 @@ impl Mentions {
         for check in checks {
             match answers.get(&(check.mention.project_id, check.author.clone())) {
                 Some(Some(true)) => self.keep(check.terminal, check.mention),
-                Some(None) => self.wait_for_check(check),
-                _ => {}
+                Some(Some(false)) => {}
+                Some(None) | None => self.wait_for_check(check),
             }
         }
     }

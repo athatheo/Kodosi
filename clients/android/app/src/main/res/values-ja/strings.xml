@@ -419,6 +419,7 @@
     <string name="control_watch">表示</string>
     <string name="control_other">別のデバイス</string>
     <string name="control_paused">一時停止中</string>
+    <string name="control_covered">ウインドウの上に何かが重なっています。もう一度お試しください。</string>
     <string name="screen_choose">別のディスプレイやウインドウを表示</string>
     <string name="screen_trackpad">トラックパッド</string>
     <string name="screen_trackpad_hint">指を滑らせて移動、タップでクリック、長押しでドラッグ。2本指でスクロールできます。</string>

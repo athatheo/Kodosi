@@ -141,6 +141,8 @@ autoriser le partage. Les connexions entre appareils sont chiffrées. Regarder l
 transmet aucune saisie. Cliquer ou écrire dedans met l’agent en pause et transmet la saisie.
 Le presse-papiers n’est pas partagé. Le contrôle cesse au verrouillage, au
 partage de la session, au redémarrage, après cinq minutes d’inactivité ou au bout d’une heure.
+Il cesse aussi si la fenêtre se ferme, est réduite ou quitte le bureau visible. Sur Mac, deux
+appuis sur Échap dans n’importe quelle app y mettent fin.
 Ce que le programme a lu peut rester dans l’historique du fournisseur.
 
 Si l’agent utilise un autre ordinateur, le contrôle à distance prend fin dès que quelqu’un

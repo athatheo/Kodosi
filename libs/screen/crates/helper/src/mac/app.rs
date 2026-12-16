@@ -10,10 +10,12 @@ use objc2::{
 use objc2_app_kit::{
     NSApplication, NSApplicationActivationPolicy,
     NSApplicationDidChangeScreenParametersNotification, NSImage, NSMenu, NSMenuItem, NSStatusBar,
-    NSStatusItem, NSVariableStatusItemLength, NSWorkspace, NSWorkspaceScreensDidSleepNotification,
-    NSWorkspaceScreensDidWakeNotification, NSWorkspaceSessionDidBecomeActiveNotification,
-    NSWorkspaceSessionDidResignActiveNotification,
+    NSStatusItem, NSVariableStatusItemLength, NSWindow, NSWorkspace,
+    NSWorkspaceScreensDidSleepNotification, NSWorkspaceScreensDidWakeNotification,
+    NSWorkspaceSessionDidBecomeActiveNotification, NSWorkspaceSessionDidResignActiveNotification,
 };
+use objc2_core_foundation::CGPoint;
+use objc2_core_graphics::{CGDisplayBounds, CGMainDisplayID};
 use objc2_foundation::{
     NSDistributedNotificationCenter, NSNotificationCenter, NSString, ns_string,
 };
@@ -87,17 +89,32 @@ pub(super) fn follow(capture: Option<(Source, u64)>, input: bool) {
     });
 }
 
+async fn ask<T: Send + 'static>(look: impl FnOnce(&Shell) -> T + Send + 'static) -> Option<T> {
+    let (reply, answer) = tokio::sync::oneshot::channel();
+    DispatchQueue::main().exec_async(move || with(|shell| drop(reply.send(look(shell)))));
+    tokio::time::timeout(std::time::Duration::from_secs(1), answer)
+        .await
+        .ok()?
+        .ok()
+}
+
 pub(super) async fn listening() -> bool {
-    let (reply, ready) = tokio::sync::oneshot::channel();
-    DispatchQueue::main().exec_async(move || {
-        with(|shell| {
-            let _ = reply.send(shell.hand.borrow().as_ref().is_some_and(Tap::enabled));
-        });
+    ask(|shell| shell.hand.borrow().as_ref().is_some_and(Tap::enabled)).await == Some(true)
+}
+
+/// The window that a click at this point reaches. The list of windows cannot say it: the
+/// Dock keeps a window over the whole screen that lets clicks through, and so do overlays.
+pub(super) async fn window_under(at: CGPoint) -> Option<u32> {
+    let window = ask(move |shell| {
+        // AppKit measures up from the bottom of the main display.
+        let height = CGDisplayBounds(CGMainDisplayID()).size.height;
+        NSWindow::windowNumberAtPoint_belowWindowWithWindowNumber(
+            CGPoint::new(at.x, height - at.y),
+            0,
+            shell.main,
+        )
     });
-    matches!(
-        tokio::time::timeout(std::time::Duration::from_secs(1), ready).await,
-        Ok(Ok(true))
-    )
+    u32::try_from(window.await?).ok()
 }
 
 pub(super) fn resume_after_timeout() {

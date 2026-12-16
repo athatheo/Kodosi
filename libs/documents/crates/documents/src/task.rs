@@ -9,7 +9,7 @@ use std::{
     time::Duration,
 };
 
-use document::{ClosedReason, Effect, Hash, Input, PipeId, Viewer};
+use document::{ClosedReason, Effect, Hash, Input, PipeId, Rev, Viewer};
 use sha2::{Digest as _, Sha256};
 use tokio::{
     sync::{mpsc, oneshot},
@@ -93,6 +93,7 @@ pub(crate) fn start(
         folder,
         disk,
         stamp,
+        refused: None,
         pipes: HashMap::new(),
         first_unsaved: unsaved,
         last_unsaved: unsaved,
@@ -171,6 +172,7 @@ struct Task {
     folder: PathBuf,
     disk: Vec<u8>,
     stamp: Option<Stamp>,
+    refused: Option<(Stamp, Rev, Hash)>,
     pipes: HashMap<PipeId, Outgoing>,
     first_unsaved: Option<Instant>,
     last_unsaved: Option<Instant>,
@@ -509,6 +511,12 @@ impl Task {
     // Transient outside writes can be retried. A journal failure must stop
     // this writer before it reports the imported changes to anyone.
     fn refresh(&mut self) -> io::Result<Option<Stamp>> {
+        let refused = self
+            .refused
+            .filter(|(_, rev, _)| *rev == self.document.rev());
+        if refused.is_some_and(|(stamp, ..)| stamp.current(&self.path)) {
+            return Ok(None);
+        }
         let (file, stamp) = match disk::read_file(&self.path) {
             Ok(found) => found,
             Err(problem) => {
@@ -517,17 +525,24 @@ impl Task {
             }
         };
         if file != self.disk {
+            let digest = hash_of(&file);
+            if refused.is_some_and(|(_, _, prior)| prior == digest) {
+                self.refused = Some((stamp, self.document.rev(), digest));
+                return Ok(None);
+            }
             let effects = self.document.step(Input::FileChanged {
                 file: file.clone(),
                 writer: OUTSIDE.to_owned(),
             });
             if !effects.contains(&Effect::FileTaken) {
+                self.refused = Some((stamp, self.document.rev(), digest));
                 return Ok(None);
             }
             // A first edit from another program must journal the old base.
             self.run_effects(effects)?;
             self.disk = file;
         }
+        self.refused = None;
         self.stamp = Some(stamp);
         Ok(Some(stamp))
     }

@@ -419,6 +419,7 @@
     <string name="control_watch">보기</string>
     <string name="control_other">다른 기기</string>
     <string name="control_paused">일시 정지됨</string>
+    <string name="control_covered">창을 가리는 것이 있습니다. 다시 시도하세요.</string>
     <string name="screen_choose">다른 디스플레이나 윈도우 보기</string>
     <string name="screen_trackpad">트랙패드</string>
     <string name="screen_trackpad_hint">밀어서 이동하고 탭하여 클릭하세요. 길게 눌러 드래그하고 두 손가락으로 스크롤하세요.</string>

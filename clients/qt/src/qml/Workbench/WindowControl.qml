@@ -34,7 +34,7 @@ Item {
         if (control.phase === "human" || control.phase === "live")
             return control.mine ? qsTr("You") : control.driver || qsTr("Another device");
         if (control.phase === "paused")
-            return qsTr("Paused");
+            return control.result === "obstructed" ? qsTr("Something covers the window. Try again.") : qsTr("Paused");
         const actor = session.dosi ? "Dosi" : Models.DesktopSettings.agentLabel(session.program || "");
         switch (control.result) {
         case "verified": return qsTr("%1 · Verified").arg(actor);
@@ -92,6 +92,8 @@ Item {
                 text: root.caption()
                 color: KodosiTheme.inkMuted
                 font.pixelSize: KodosiTheme.fontCaption
+                wrapMode: Text.Wrap
+                maximumLineCount: 2
                 elide: Text.ElideRight
             }
         }
@@ -131,13 +133,6 @@ Item {
             elide: Text.ElideRight
             color: KodosiTheme.inkMuted
             font.pixelSize: KodosiTheme.fontCaption
-        }
-        PlainLabel {
-            visible: root.control.result === "obstructed"
-            Layout.fillWidth: true
-            wrapMode: Text.Wrap
-            text: qsTr("Bring the window to the front and close any open menus.")
-            color: KodosiTheme.caution
         }
     }
     KDialog {

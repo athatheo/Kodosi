@@ -212,7 +212,9 @@ private struct WindowPointer: View {
         if phase == .agent || phase == .live, let marker = feed.windowMark {
             DesktopPointer(session: tools.session, marker: marker,
                            frame: placement.viewRect(marker.frame(in: placement.source), in: size), directed: phase == .live)
-        } else if phase == .human, let point = feed.aiming ?? feed.pointer.map({ CGPoint(x: $0.x, y: $0.y) }) {
+        }
+        let pointer = phase == .human ? feed.pointer.map { CGPoint(x: $0.x, y: $0.y) } : nil
+        if let point = phase == .human || feed.trackpad ? feed.aiming ?? pointer : nil {
             let at = placement.viewPoint(point, in: size)
             CanvasPointer(target: CGRect(origin: at, size: .zero), viewport: size,
                           clicks: feed.windowClicks, showArrow: showArrow) { EmptyView() }

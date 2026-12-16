@@ -14,7 +14,7 @@ use super::{
     desk::{Desk, SCREEN_WRITER},
 };
 use crate::{
-    common::{Frames, lets_go, read, write},
+    common::{Frames, read, write},
     linux::{
         Told,
         away::Watch,
@@ -395,7 +395,7 @@ impl Session {
     }
 
     async fn play(&self, input: Input) {
-        if !self.access.input || (self.hand.busy() && !lets_go(&input)) {
+        if !self.access.input || (self.hand.busy() && !input.releases()) {
             return;
         }
         let (Some(capture), Some(desk)) = (&self.capture, &self.desk) else {

@@ -36,7 +36,7 @@ internal class VideoDetail(private val redraw: () -> Unit) {
 
             TILE, CLIPPED -> {
                 if (!marked || update.size <= 18 || update.sizeOfFrame() != size) return
-                if (pending.size >= MAX_PENDING || waiting + update.size > MAX_BYTES) return
+                if (pending.size >= MAX_TILES || waiting + update.size > MAX_BYTES) return
                 pending.addLast(update)
                 waiting += update.size
                 schedule()
@@ -181,7 +181,8 @@ internal class VideoDetail(private val redraw: () -> Unit) {
         const val CLIPPED: Byte = 3
         const val HEADER = 10
         const val MAX_PIXELS = 4096 * 2304
-        const val MAX_PENDING = 256
+        const val MAX_TILES = 256
+        const val MAX_PENDING = 512
         const val MAX_BYTES = 4 * 1024 * 1024
         val worker = Dispatchers.Default.asExecutor()
     }

@@ -728,6 +728,7 @@ impl Room {
                 return Err(text!("The text is empty or too long."));
             }
             self.chat.queue_prompt(text, by).ok_or_else(full)?;
+            self.resume = None;
             if let Some(agent) = &mut self.agent {
                 agent.retry();
             }

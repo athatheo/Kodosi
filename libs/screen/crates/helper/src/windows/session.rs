@@ -15,10 +15,11 @@ use super::{
     power::{self, Power},
     sources::{self, Screen},
 };
-use crate::common::{Frames, lets_go, read, write};
+use crate::common::{Frames, read, write};
 
 pub(super) const MESSAGES: usize = 64;
 const LOOK_EVERY: Duration = Duration::from_secs(2);
+const RAISING: Duration = Duration::from_millis(300);
 
 pub(super) enum Event {
     Stopped,
@@ -55,6 +56,25 @@ pub(super) fn serve(
     });
     // A thread blocked reading the host's link would otherwise keep the helper from exiting.
     runtime.shutdown_timeout(Duration::ZERO);
+}
+
+// Where the window is, if this input reaches it. A press brings it in front of the others first.
+async fn reach(target: WindowId, input: &Input) -> Option<Screen> {
+    let reached = sources::window_input(target, input);
+    if reached.is_some() || !input.takes_control() {
+        return reached;
+    }
+    sources::raise(target)?;
+    let raised = async {
+        loop {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            if let Some(screen) = sources::window_input(target, input) {
+                return screen;
+            }
+        }
+    };
+    let screen = tokio::time::timeout(RAISING, raised).await.ok()?;
+    (power::session_away().is_none() && !hand::busy()).then_some(screen)
 }
 
 struct Session {
@@ -200,7 +220,7 @@ impl Session {
             ToHelper::Pace { pace } => self.with_frames(|f| f.configure(|s| s.pace = pace)),
             ToHelper::Input { input } => {
                 if self.bound.is_none() {
-                    self.play(&input);
+                    self.play(&input).await;
                 }
             }
             ToHelper::Fence {
@@ -245,8 +265,8 @@ impl Session {
                         .as_ref()
                         .is_some_and(|capture| capture.source == (Source::Window { id: target.id }))
                         && power::session_away().is_none()
-                        && (!hand::busy() || lets_go(&input))
-                        && let Some(screen) = sources::window_input(target, &input)
+                        && (!hand::busy() || input.releases())
+                        && let Some(screen) = reach(target, &input).await
                     {
                         self.hands.play(&input, &screen);
                     } else if !input.hover() {
@@ -456,21 +476,21 @@ impl Session {
         self.tell(reason).await;
     }
 
-    fn play(&mut self, input: &Input) {
+    async fn play(&mut self, input: &Input) {
         let Some(source) = self.capture.as_ref().map(|capture| capture.source) else {
             return;
         };
-        if hand::busy() && !lets_go(input) {
+        if hand::busy() && !input.releases() {
             return;
         }
         if let Source::Window { id } = source {
-            if let Some(screen) = self
-                .sources
-                .windows
-                .iter()
-                .find(|w| w.id == id)
-                .and_then(|w| sources::window_input(w.identity(), input))
-            {
+            let windows = &self.sources.windows;
+            let target = windows.iter().find(|w| w.id == id).map(|w| w.identity());
+            let screen = match target {
+                Some(target) => reach(target, input).await,
+                None => None,
+            };
+            if let Some(screen) = screen {
                 self.hands.play(input, &screen);
             } else {
                 self.hands.let_go();

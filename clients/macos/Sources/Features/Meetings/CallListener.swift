@@ -337,6 +337,8 @@ final class CallListener {
             unsent.append((side, words, until))
             do {
                 try sendWords(to: call.call)
+            } catch RuntimeError.rejected(Int32(KODOSI_FFI_BUSY)) {
+                // These words go with the next ones, or when the recording ends.
             } catch {
                 stop()
             }

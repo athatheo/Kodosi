@@ -180,7 +180,18 @@ impl Hands {
 
     fn text(&self, text: &str) {
         let units: Vec<u16> = text.encode_utf16().collect();
-        for chunk in units.chunks(TEXT_CHUNK) {
+        let mut rest = &units[..];
+        while !rest.is_empty() {
+            let mut end = rest.len().min(TEXT_CHUNK);
+            // The two halves of an emoji belong to one key press.
+            if rest
+                .get(end)
+                .is_some_and(|unit| (0xdc00..0xe000).contains(unit))
+            {
+                end -= 1;
+            }
+            let (chunk, later) = rest.split_at(end);
+            rest = later;
             for down in [true, false] {
                 let Some(event) = CGEvent::new_keyboard_event(self.source.as_deref(), 0, down)
                 else {

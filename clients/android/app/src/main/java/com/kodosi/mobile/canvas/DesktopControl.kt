@@ -183,7 +183,10 @@ internal class DesktopControl(
         val attempt = ++launch
         request(fields("do" to "liveStart", "run" to source.run, "generation" to source.generation)) { next ->
             val grant = LiveTurn(requireNotNull(current.run), current.generation + 1, current.computer?.device)
-            if (!grant.owns(next) || !grant.owns(state.value)) return@request
+            if (!grant.owns(next) || !grant.owns(state.value)) {
+                failure.value = canvas.unavailable
+                return@request
+            }
             if (attempt != launch || !watching.value || state.value?.watchable != true) return@request stop()
             takeover.value = grant
         }

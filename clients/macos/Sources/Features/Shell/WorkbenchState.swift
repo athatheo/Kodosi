@@ -481,6 +481,8 @@ extension WorkbenchState {
     }
 
     func showCanvas(_ id: String) {
+        // The tile of the other session gets its Watch, Resume and Stop back.
+        if let canvasSessionId, canvasSessionId != id { canvas.stopWatching(canvasSessionId) }
         step(["type": "canvas", "id": id, "showsCanvas": session(id).map(canvas.showsSomething) == true])
     }
 

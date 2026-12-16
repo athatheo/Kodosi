@@ -332,8 +332,17 @@ fn publish_new(file: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let mut staged = staging.tempfile_in(file.parent().unwrap_or_else(|| Path::new(".")))?;
     staged.write_all(bytes)?;
     staged.as_file().sync_data()?;
-    staged.persist_noclobber(file)?;
-    Ok(())
+    let Err(refused) = staged.persist_noclobber(file) else {
+        return Ok(());
+    };
+    if refused.error.kind() == std::io::ErrorKind::AlreadyExists {
+        return Err(refused.error);
+    }
+    // exFAT and some network disks cannot rename a file and keep an existing one.
+    let mut made = std::fs::File::create_new(file)?;
+    made.write_all(bytes)
+        .and_then(|()| made.sync_data())
+        .inspect_err(|_| drop(std::fs::remove_file(file)))
 }
 
 fn read_text(path: &Path) -> Result<String, Failed> {

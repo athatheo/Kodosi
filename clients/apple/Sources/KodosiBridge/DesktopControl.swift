@@ -91,6 +91,8 @@ public final class DesktopControl {
     package private(set) var decisions = false
     @ObservationIgnored private var checkingDecisions: Task<Bool?, Never>?
     public package(set) var failure: String?
+    /// A Takeover that does not start ends its run at once. Its reason must outlive the run.
+    @ObservationIgnored private var refused = false
     @ObservationIgnored private let commands: CommandSink
     private var available = false
     @ObservationIgnored private var provider: (String?, Int?, Bool?)
@@ -129,7 +131,8 @@ public final class DesktopControl {
         changing = false
         if !keepingProvider { clearDecisions() }
         endTakeover()
-        failure = nil
+        if !refused || !keepingProvider { failure = nil }
+        refused = false
         state = nil
         hide()
     }
@@ -222,7 +225,14 @@ public final class DesktopControl {
             endTakeover()
             feed.authorize(nil)
             guard let run = state?.run else { return }
-            _ = try? await ask(["do": .string("stop"), "run": .string(run)])
+            // Another computer can be slow to answer. It also stops when this one goes away.
+            let stopping = Task { _ = try? await ask(["do": .string("stop"), "run": .string(run)]) }
+            let limit = Task {
+                try? await Task.sleep(for: .seconds(2))
+                stopping.cancel()
+            }
+            await stopping.value
+            limit.cancel()
         }
     #endif
 
@@ -273,6 +283,7 @@ public final class DesktopControl {
         issue(intent) { [weak self] granted in
             guard let self, available, commands.account == account else { return }
             guard let run = granted.run, granted.phase == .live, granted.mine else {
+                refused = true
                 failure = switch granted.result {
                 case "recording_required", "accessibility_required", "permission_required":
                     String(localized: "Allow Screen Recording and Accessibility for Kodosi in System Settings.", bundle: .module)
@@ -338,6 +349,7 @@ public final class DesktopControl {
         let change = change
         changing = true
         failure = nil
+        refused = false
         Task {
             defer {
                 if change == self.change { changing = false }

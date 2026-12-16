@@ -388,8 +388,12 @@ public final class CanvasStore {
     }
 
     public func closeCanvas(_ session: String) {
-        desktops[session]?.hide()
+        stopWatching(session)
         shut.insert(session)
+    }
+
+    public func stopWatching(_ session: String) {
+        desktops[session]?.hide()
     }
 
     public func isShut(_ session: String) -> Bool {

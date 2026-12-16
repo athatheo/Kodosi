@@ -232,7 +232,8 @@ internal abstract class StreamInput(context: Context, private val feed: VideoFee
 
     private fun reconcileAim() {
         removeCallbacks(reconcile)
-        if (!dragging) postDelayed(reconcile, 180L)
+        // A window can report no pointer. The next tap must land where the arrow stopped.
+        if (!dragging && (feed as? ScreenFeed)?.run == null) postDelayed(reconcile, 180L)
     }
 
     private fun rightClick(x: Float, y: Float) {

@@ -42,6 +42,8 @@ pub struct Settings {
 pub enum Error {
     Helper(String),
     Stopped,
+    /// One window is under control, so nobody can watch the whole screen.
+    Occupied,
     Malformed,
 }
 
@@ -50,6 +52,7 @@ impl fmt::Display for Error {
         match self {
             Self::Helper(problem) => write!(formatter, "the screen helper failed: {problem}"),
             Self::Stopped => formatter.write_str("the screen stopped"),
+            Self::Occupied => formatter.write_str("one window of the screen is under control"),
             Self::Malformed => formatter.write_str("a message that does not read"),
         }
     }
@@ -262,7 +265,7 @@ impl Screens {
         viewer: Viewer,
         window: Option<WindowViewer>,
     ) -> Result<Pipe, Error> {
-        let (open, closed) = oneshot::channel();
+        let (seated, closed) = oneshot::channel();
         let mailbox = Arc::new(Mailbox::default());
         let seat = SEATS.fetch_add(1, Ordering::Relaxed);
         let id = viewer.id.clone();
@@ -271,11 +274,18 @@ impl Screens {
                 window,
                 viewer,
                 seat,
-                open,
+                seated,
                 mailbox: Arc::clone(&mailbox),
             })
             .await
             .map_err(|_| Error::Stopped)?;
+        let closed = closed.await.map_err(|_| {
+            if events.is_closed() {
+                Error::Stopped
+            } else {
+                Error::Occupied
+            }
+        })?;
         Ok(Pipe {
             viewer: id,
             seat,

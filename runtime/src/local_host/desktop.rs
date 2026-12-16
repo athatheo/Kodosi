@@ -75,52 +75,11 @@ pub(super) async fn serve(root: &Path, mut pipe: ipc::Stream) -> io::Result<()> 
             .join("Helpers");
     }
     let helper = folder.join(format!("kodosi-desktop{}", std::env::consts::EXE_SUFFIX));
-    let digest = if cfg!(target_os = "macos") {
-        folder
-            .parent()
-            .ok_or(io::ErrorKind::NotFound)?
-            .join("Resources/kodosi-desktop.sha256")
-    } else {
-        helper.with_extension("sha256")
-    };
     let metadata = tokio::fs::symlink_metadata(&helper).await?;
     if !metadata.is_file()
         || metadata.len() > 256 * 1024 * 1024
-        || tokio::fs::metadata(&digest).await?.len() > 66
+        || !verified_worker(&helper).await?
     {
-        return Err(io::ErrorKind::PermissionDenied.into());
-    }
-    let checksum = async {
-        let expected = tokio::fs::read_to_string(digest).await?;
-        let mut file = tokio::fs::File::open(&helper).await?;
-        let mut hash = aws_lc_rs::digest::Context::new(&aws_lc_rs::digest::SHA256);
-        let mut buffer = vec![0; 128 * 1024];
-        loop {
-            let n = file.read(&mut buffer).await?;
-            if n == 0 {
-                break;
-            }
-            hash.update(&buffer[..n]);
-        }
-        Ok::<_, io::Error>(crate::hex::hex(hash.finish().as_ref()) == expected.trim())
-    };
-    let signature = async {
-        #[cfg(target_os = "macos")]
-        return Ok::<_, io::Error>(
-            Command::new("/usr/bin/codesign")
-                .args(["--verify", "--strict"])
-                .arg(&helper)
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status()
-                .await?
-                .success(),
-        );
-        #[cfg(not(target_os = "macos"))]
-        Ok::<_, io::Error>(true)
-    };
-    let (matched, signed) = tokio::try_join!(checksum, signature)?;
-    if !matched || !signed {
         return Err(io::ErrorKind::PermissionDenied.into());
     }
     let mut first = [0; 4];
@@ -192,4 +151,46 @@ pub(super) async fn serve(root: &Path, mut pipe: ipc::Stream) -> io::Result<()> 
         child.kill().await?;
     }
     Ok(())
+}
+
+#[cfg(target_os = "macos")]
+async fn verified_worker(helper: &Path) -> io::Result<bool> {
+    let Some(bundle) = helper
+        .ancestors()
+        .find(|path| path.extension().is_some_and(|ext| ext == "app"))
+    else {
+        return Ok(false);
+    };
+    // Export signs the helper again. The bundle seal binds its signature to the
+    // worker path and rejects even a different program signed by the same team.
+    let status = Command::new("/usr/bin/codesign")
+        .args(["--verify", "--strict", "--deep"])
+        .arg(bundle)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .kill_on_drop(true)
+        .status()
+        .await?;
+    Ok(status.success())
+}
+
+#[cfg(not(target_os = "macos"))]
+async fn verified_worker(helper: &Path) -> io::Result<bool> {
+    let digest = helper.with_extension("sha256");
+    if tokio::fs::metadata(&digest).await?.len() > 66 {
+        return Ok(false);
+    }
+    let expected = tokio::fs::read_to_string(digest).await?;
+    let mut file = tokio::fs::File::open(helper).await?;
+    let mut hash = aws_lc_rs::digest::Context::new(&aws_lc_rs::digest::SHA256);
+    let mut buffer = vec![0; 128 * 1024];
+    loop {
+        let n = file.read(&mut buffer).await?;
+        if n == 0 {
+            break;
+        }
+        hash.update(&buffer[..n]);
+    }
+    Ok(crate::hex::hex(hash.finish().as_ref()) == expected.trim())
 }

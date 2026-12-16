@@ -416,7 +416,9 @@ class XlsxEditor implements Editor, Pictures {
   private placeWaits = false;
   private editing: EditedCell | null = null;
   private datesChanged = false;
-  private held: Ordered[] = [];
+  // Changes that wait for the open cell, in the order of the document. The
+  // answer to this person's own change waits with them.
+  private held: (Ordered | "answer")[] = [];
   private links: SheetLink[] = [];
   private canEdit = false;
   private pressed: Pick<MouseEvent, "metaKey" | "ctrlKey"> = { metaKey: false, ctrlKey: false };
@@ -461,6 +463,7 @@ class XlsxEditor implements Editor, Pictures {
 
   load(raw: unknown, person: Person, sent: Sent): void {
     const snapshot = raw as Snapshot;
+    if (this.held.includes("answer")) this.outbox.answered();
     const dropped = this.outbox.loaded(sent);
     if (dropped) this.outbox.clear();
     const fitting = new SheetFitting(snapshot.sheets.map(({ id }) => id));
@@ -544,7 +547,10 @@ class XlsxEditor implements Editor, Pictures {
     });
     made.univerAPI.addEvent(made.univerAPI.Event.SheetEditEnded, () => {
       this.editing = null;
-      for (const ordered of this.held.splice(0)) this.showOrdered(ordered);
+      for (const ordered of this.held.splice(0)) {
+        if (ordered === "answer") this.answered();
+        else this.showOrdered(ordered);
+      }
       this.sendPlace();
       this.client.pull();
     });
@@ -1109,12 +1115,17 @@ class XlsxEditor implements Editor, Pictures {
   apply(changed: Changed, own: boolean): void {
     const change = changed.body as Change | { kind: "dateSystem" };
     if (own) {
-      this.outbox.answered();
-      if (this.placeWaits) this.sendPlace();
+      if (this.held.length > 0) this.held.push("answer");
+      else this.answered();
     } else if (change.kind === "dateSystem") {
       this.datesChanged = true;
     } else this.receive({ rev: changed.rev, change });
     this.rev = changed.rev;
+  }
+
+  private answered(): void {
+    this.outbox.answered();
+    if (this.placeWaits) this.sendPlace();
   }
 
   private receive(ordered: Ordered): void {

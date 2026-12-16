@@ -518,17 +518,7 @@ fn copilot_source(route: InstallRoute, home: &Path, installed: Option<&str>) -> 
 }
 
 fn copilot_prerelease(home: &Path, installed: Option<&str>) -> bool {
-    let config = home.join(".copilot").join("config.json");
-    let channel = std::fs::read_to_string(config)
-        .ok()
-        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
-        .and_then(|value| {
-            value
-                .get("autoUpdatesChannel")
-                .and_then(serde_json::Value::as_str)
-                .map(str::to_owned)
-        });
-    match channel.as_deref() {
+    match update_channel(home, ".copilot").as_deref() {
         Some("stable") => false,
         Some("prerelease") => true,
         _ => installed
@@ -575,21 +565,17 @@ fn newest_copilot_prerelease(atom: &str, installed: Option<&str>) -> Option<Stri
 }
 
 fn claude_channel(home: &Path) -> &'static str {
-    let settings = home.join(".claude").join("settings.json");
-    let text = std::fs::read_to_string(settings).ok();
-    let value: Option<serde_json::Value> = text
-        .as_deref()
-        .and_then(|text| serde_json::from_str(text).ok());
-    if value
-        .as_ref()
-        .and_then(|value| value.get("autoUpdatesChannel"))
-        .and_then(serde_json::Value::as_str)
-        == Some("stable")
-    {
-        "stable"
-    } else {
-        "latest"
+    match update_channel(home, ".claude").as_deref() {
+        Some("stable") => "stable",
+        _ => "latest",
     }
+}
+
+/// Claude Code and Copilot CLI keep the person's choice under the same name in their settings.
+fn update_channel(home: &Path, folder: &str) -> Option<String> {
+    let text = std::fs::read_to_string(home.join(folder).join("settings.json")).ok()?;
+    let settings: serde_json::Value = serde_json::from_str(&text).ok()?;
+    Some(settings.get("autoUpdatesChannel")?.as_str()?.to_owned())
 }
 
 fn antigravity_platform() -> Option<&'static str> {
@@ -1456,7 +1442,7 @@ fi
             let program = base.join(relative).join("copilot");
             for (channel, expected) in [("prerelease", "prerelease"), ("stable", "latest")] {
                 std::fs::write(
-                    config.join("config.json"),
+                    config.join("settings.json"),
                     format!(r#"{{"autoUpdatesChannel":"{channel}"}}"#),
                 )
                 .unwrap();
@@ -1504,14 +1490,14 @@ fi
         let copilot_dir = home.path().join(".copilot");
         std::fs::create_dir_all(&copilot_dir).unwrap();
         std::fs::write(
-            copilot_dir.join("config.json"),
+            copilot_dir.join("settings.json"),
             r#"{"autoUpdatesChannel":"stable"}"#,
         )
         .unwrap();
         assert!(!copilot_prerelease(home.path(), Some("1.0.125-5")));
 
         std::fs::write(
-            copilot_dir.join("config.json"),
+            copilot_dir.join("settings.json"),
             r#"{"autoUpdatesChannel":"prerelease"}"#,
         )
         .unwrap();

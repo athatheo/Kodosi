@@ -209,7 +209,8 @@ public final class ScreenFeed {
     }
 
     public func send(_ input: ViewerInput) {
-        guard canControl || !window && input.isRelease else { return }
+        // The picture can stop in the middle of a drag. The button must still come up.
+        guard canControl || input.isRelease && (!window || authorized != nil) else { return }
         if window, !control, input.isPlainMove { return }
         if window, case let .mouse(event, x, y, _, _, _, _, _) = input, event != .mouseWheel {
             aiming = CGPoint(x: x, y: y)

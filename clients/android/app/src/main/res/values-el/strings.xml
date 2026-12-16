@@ -425,6 +425,7 @@
     <string name="control_watch">Παρακολούθηση</string>
     <string name="control_other">Άλλη συσκευή</string>
     <string name="control_paused">Σε παύση</string>
+    <string name="control_covered">Κάτι καλύπτει το παράθυρο. Δοκιμάστε ξανά.</string>
     <string name="screen_choose">Εμφάνιση άλλης οθόνης ή παραθύρου</string>
     <string name="screen_trackpad">Επιφάνεια αφής</string>
     <string name="screen_trackpad_hint">Σύρετε για μετακίνηση, αγγίξτε για κλικ και κρατήστε πατημένο για σύρσιμο. Κύλιση με δύο δάχτυλα.</string>

@@ -5414,8 +5414,8 @@
         <translation>Steuerung beenden</translation>
     </message>
     <message>
-        <source>Bring the window to the front and close any open menus.</source>
-        <translation>Hole das Fenster nach vorn und schließe offene Menüs.</translation>
+        <source>Something covers the window. Try again.</source>
+        <translation>Etwas verdeckt das Fenster. Versuche es erneut.</translation>
     </message>
     <message>
         <source>%1 · Already set</source>

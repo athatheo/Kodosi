@@ -5393,8 +5393,8 @@
         <translation>제어 중지</translation>
     </message>
     <message>
-        <source>Bring the window to the front and close any open menus.</source>
-        <translation>창을 앞으로 가져오고 열린 메뉴를 닫으세요.</translation>
+        <source>Something covers the window. Try again.</source>
+        <translation>창을 가리는 것이 있습니다. 다시 시도하세요.</translation>
     </message>
     <message>
         <source>%1 · Already set</source>

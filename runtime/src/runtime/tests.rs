@@ -2446,6 +2446,44 @@ proptest::proptest! {
 }
 
 #[cfg(all(unix, feature = "host"))]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_browser_uses_the_owners_sign_ins_only_while_the_session_is_private() {
+    let (mut runtime, storage) = registry_fixture();
+    let (id, terminal, project) = shared_agent(&mut runtime, storage.path()).await;
+    let incarnation = terminal.incarnation_id;
+    let generation = runtime.network.generation();
+    let scope = runtime.scope.clone();
+    for project_id in [None, Some(project)] {
+        let joins = project_id.is_some();
+        let command = Command::AttachSession {
+            request_id: Uuid::now_v7().to_string(),
+            session_id: id.to_string(),
+            expected_runtime_incarnation_id: incarnation.to_string(),
+            project_id: project_id.clone(),
+        };
+        // The notice of the change arrives while its command still runs.
+        runtime.administering.insert(id);
+        runtime.sharing_changed(&json!({
+            "sessionId": id, "incarnationId": incarnation, "sharedWith": [],
+            "projectId": project_id, "projectSequence": 1
+        }));
+        let reply = BackendReply {
+            generation,
+            user_id: runtime.network.identity().map(|identity| identity.user_id),
+            events: Vec::new(),
+            answered_later: false,
+        };
+        runtime.network_completed(&scope, &command, true, generation, Ok(reply));
+        assert_eq!(runtime.local[&id].entry.project_id, project_id);
+        assert_eq!(terminal.canvas.is_shared(), joins);
+    }
+    let refused = Err(Error::Invalid("gone".to_owned()));
+    runtime.published(id, incarnation, true, refused, true);
+    assert!(!terminal.canvas.is_shared());
+    terminal.close().await.unwrap();
+}
+
+#[cfg(all(unix, feature = "host"))]
 fn stand_in_canvas() -> crate::canvas::CanvasHandle {
     let folder = std::env::temp_dir();
     let services = crate::canvas::CanvasServices::new(&folder, true, watch::channel(None).1);
@@ -2529,6 +2567,11 @@ async fn a_working_agent_gets_the_project_message_that_names_its_terminal_unless
     assert!(
         runtime.mentions.waiting.is_empty(),
         "without the signed records, the agent gets nothing"
+    );
+    assert_eq!(
+        std::mem::take(&mut runtime.mentions.unchecked).len(),
+        1,
+        "a check that could not start comes again"
     );
 
     let approve = async |runtime: &mut Runtime| {

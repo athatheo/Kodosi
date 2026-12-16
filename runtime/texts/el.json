@@ -487,6 +487,7 @@
 "pnpm 10 could remove other script approvals. Update pnpm and try again.": "Το pnpm 10 μπορεί να καταργήσει τις εγκρίσεις άλλων σεναρίων. Ενημέρωσε το pnpm και δοκίμασε ξανά.",
 "Install {tool} on this computer first.": "Εγκαταστήστε πρώτα το {tool} σε αυτόν τον υπολογιστή.",
 "Installing {agent} took too long.": "Η εγκατάσταση του {agent} διήρκεσε υπερβολικά πολύ.",
+"Kodosi is controlling one window on this computer. The whole screen comes back when control ends.": "Το Kodosi ελέγχει ένα παράθυρο σε αυτόν τον υπολογιστή. Ολόκληρη η οθόνη θα εμφανιστεί ξανά όταν τελειώσει ο έλεγχος.",
 "This computer did not allow changing {agent}.": "Αυτός ο υπολογιστής δεν επέτρεψε την αλλαγή του {agent}.",
 "Updating {agent} took too long.": "Η ενημέρωση του {agent} διήρκεσε υπερβολικά πολύ.",
 "{agent} could not be installed.": "Δεν ήταν δυνατή η εγκατάσταση του {agent}.",

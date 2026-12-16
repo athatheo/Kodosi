@@ -108,11 +108,13 @@ private fun WindowActions(
                     state.driver ?: stringResource(R.string.control_other)
                 }
 
-                "paused" -> stringResource(R.string.control_paused)
+                "paused" -> stringResource(
+                    if (state.result == "obstructed") R.string.control_covered else R.string.control_paused
+                )
 
                 else -> stringResource(activity(state) ?: R.string.checking_wake)
             }
-            Text(label, style = KodosiType.footnote, color = KodosiTheme.colors.inkMuted, maxLines = 1)
+            Text(label, style = KodosiType.footnote, color = KodosiTheme.colors.inkMuted, maxLines = 2)
         }
         if (feed == null) {
             if (state.mayWatch) {

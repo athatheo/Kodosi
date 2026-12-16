@@ -150,7 +150,7 @@ public:
         bool waking = false;
         {
             std::lock_guard lock(m_showing);
-            if (!m_pictured || m_size != size || m_shown.patches.size() >= 64)
+            if (!m_pictured || m_size != size || m_shown.patches.size() >= 256)
                 return;
             waking = m_shown.empty();
             m_shown.patches.append({ area, std::move(pixels), std::move(clip) });
@@ -265,7 +265,7 @@ private:
             // Frames can coalesce before the GUI wakes. Keep every intervening
             // clear in order, but only the last decoded video picture.
             if (size != m_size || m_damage.size() < 10 || m_damage[1] != 1 || detailSize(m_damage) != size
-                || m_shown.patches.size() + (m_damage.size() - 10) / 8 > 256) {
+                || m_shown.patches.size() + (m_damage.size() - 10) / 8 > 512) {
                 m_shown.reset = true;
                 m_shown.patches.clear();
             } else {
@@ -869,14 +869,14 @@ QJsonObject StreamVideo::sizeMessage() const
 
 void StreamVideo::input(const QJsonObject& event)
 {
-    if (windowOnly() && !takesInput())
-        return;
     const auto kind = event.value(QStringLiteral("kind")).toString();
     const auto action = event.value(QStringLiteral("action")).toString();
-    if (windowOnly() && !m_generation && kind == QStringLiteral("mouse") && action == QStringLiteral("move") && !m_holding)
+    const bool releases = (kind == QStringLiteral("key") && action == QStringLiteral("up"))
+        || (m_holding && kind == QStringLiteral("mouse") && action == QStringLiteral("release"));
+    // The picture can stop in the middle of a drag. The button must still come up.
+    if (!takesInput() && !(releases && (!windowOnly() || m_authorized > 0)))
         return;
-    if (!takesInput() && !(kind == QStringLiteral("key") && action == QStringLiteral("up"))
-        && !(m_holding && kind == QStringLiteral("mouse") && action == QStringLiteral("release")))
+    if (windowOnly() && !m_generation && kind == QStringLiteral("mouse") && action == QStringLiteral("move") && !m_holding)
         return;
     const bool motion = kind == QStringLiteral("mouse") && (action == QStringLiteral("move") || action == QStringLiteral("wheel"));
     if (windowOnly())

@@ -51,7 +51,8 @@ pub(crate) enum Event {
         window: Option<WindowViewer>,
         viewer: Viewer,
         seat: u64,
-        open: oneshot::Sender<()>,
+        /// Gets what closes with the seat. A viewer without a seat gets nothing.
+        seated: oneshot::Sender<oneshot::Receiver<()>>,
         mailbox: Arc<Mailbox>,
     },
     Message {
@@ -439,12 +440,16 @@ impl Live {
                 window,
                 viewer,
                 seat,
-                open,
+                seated,
                 mailbox,
             } => {
                 if self.pinned.map(|(id, _)| id) != window.as_ref().map(|w| w.binding)
                     || self.fence.as_ref().is_some_and(|f| f.ending)
                 {
+                    return true;
+                }
+                let (open, closed) = oneshot::channel();
+                if seated.send(closed).is_err() {
                     return true;
                 }
                 let replaced = self.seats.insert(
@@ -793,13 +798,21 @@ impl Live {
         }
     }
 
-    fn window_input(&mut self, viewer: &str, generation: u64, input: Input, now: Instant) {
+    fn window_input(&mut self, viewer: &str, generation: u64, mut input: Input, now: Instant) {
         if !self.available()
             || !self.access.input
             || self.capture.is_none()
             || self.resizing.is_some()
         {
             return;
+        }
+        // A drag can leave the picture. A position at its far edge rounds to a point
+        // outside the window, and the helper takes that for another window on top.
+        if let Input::Mouse { x, y, .. } = &mut input
+            && let Some((width, height, _)) = self.source.and_then(|at| self.sources.size(at))
+        {
+            *x = x.clamp(0.0, (width - 1.0).max(0.0));
+            *y = y.clamp(0.0, (height - 1.0).max(0.0));
         }
         let Some(seat) = self.seats.get_mut(viewer).filter(|s| s.watching) else {
             return;
@@ -819,7 +832,7 @@ impl Live {
             }
             return;
         }
-        if !seat.fresh || self.fence.is_some() {
+        if !seat.fresh && !input.releases() || self.fence.is_some() {
             return;
         }
         if let Some((id, number, epoch)) = &self.writer {
@@ -1648,6 +1661,7 @@ mod tests {
         events: mpsc::Sender<Event>,
         owner: watch::Sender<Option<String>>,
         viewers: Vec<Arc<Mailbox>>,
+        seated: bool,
     }
 
     impl Computer {
@@ -1711,6 +1725,7 @@ mod tests {
                 events,
                 owner: owners,
                 viewers: Vec::new(),
+                seated: false,
             }
         }
 
@@ -1738,7 +1753,7 @@ mod tests {
             opened: bool,
             binding: Option<u64>,
         ) -> Arc<Mailbox> {
-            let (open, _closed) = oneshot::channel();
+            let (seated, seat) = oneshot::channel();
             let viewer = Viewer {
                 id: id.to_owned(),
                 person: "ana".to_owned(),
@@ -1755,11 +1770,12 @@ mod tests {
                     }),
                     viewer,
                     seat: 1,
-                    open,
+                    seated,
                     mailbox: Arc::clone(&mailbox),
                 })
                 .await
                 .unwrap();
+            self.seated = seat.await.is_ok();
             self.say(
                 id,
                 ToScreen::Watch {
@@ -2895,6 +2911,7 @@ mod tests {
                 computer
                     .watch_source("late", size, vec![HEVC], true, Some(id))
                     .await;
+                assert!(!computer.seated);
                 assert!(!computer.renews().await);
                 assert!(catalog.borrow().watchers.is_empty());
             }
@@ -2906,9 +2923,12 @@ mod tests {
                 .await;
             assert!(receipt.await.unwrap());
             if let Some(window) = target {
+                computer.watch("desk", size, vec![HEVC], false).await;
+                assert!(!computer.seated);
                 computer
                     .watch_source("phone", size, vec![HEVC], true, Some(id))
                     .await;
+                assert!(computer.seated);
                 let captured = computer
                     .next(|message| match message {
                         ToHelper::Capture { source, .. } => Some(source),
@@ -3086,12 +3106,21 @@ mod tests {
             computer.say("tablet", send(2, "spectator")).await;
             computer.say("phone", send(1, "old")).await;
             computer.say("phone", send(2, "permitted")).await;
+            let mut edge = press.clone();
+            if let Input::Mouse { x, y, .. } = &mut edge {
+                (*x, *y) = (720_f64.next_down(), 480_f64.next_down());
+            }
+            computer.say("phone", gesture(edge.clone())).await;
+            if let Input::Mouse { x, y, .. } = &mut edge {
+                (*x, *y) = (719., 479.);
+            }
             for expected in [
                 press.clone(),
                 release.clone(),
                 Input::Text {
                     text: "permitted".into(),
                 },
+                edge,
             ] {
                 let (sent, input) = computer
                     .next(|command| match command {

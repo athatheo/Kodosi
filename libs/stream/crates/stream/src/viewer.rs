@@ -369,6 +369,20 @@ impl Input {
         )
     }
 
+    /// Ends something that is held. It must arrive even when other input has to wait.
+    pub const fn releases(&self) -> bool {
+        matches!(
+            self,
+            Self::Mouse {
+                action: MouseAction::Release,
+                ..
+            } | Self::Key {
+                action: KeyAction::Up,
+                ..
+            }
+        )
+    }
+
     pub fn hover(&self) -> bool {
         matches!(
             self,

@@ -558,8 +558,11 @@ data class UsageLimit(
     val resetsAtMs: Long? = null
 ) {
     companion object {
-        fun nearest(limits: List<UsageLimit>): UsageLimit? =
-            limits.maxWithOrNull(compareBy<UsageLimit> { it.level }.thenBy { it.used })
+        fun nearest(limits: List<UsageLimit>): UsageLimit? {
+            val now = System.currentTimeMillis()
+            return limits.filter { it.resetsAtMs == null || it.resetsAtMs > now }
+                .maxWithOrNull(compareBy<UsageLimit> { it.level }.thenBy { it.used })
+        }
     }
 }
 

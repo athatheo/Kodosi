@@ -204,6 +204,9 @@ fun ScreenView(
             ) {
                 ScreenPointer(feed, placement, area)
             }
+            if (desktop != null && desktop.phase != "human" && trackpad && controls && placement != null) {
+                ScreenPointer(feed, placement, area, aimOnly = true)
+            }
             KodosiTheme(dark = true) {
                 val fading = fade<Float>()
                 AnimatedContent(
@@ -325,11 +328,11 @@ private fun ScreenSources(feed: ScreenFeed, modifier: Modifier) {
 }
 
 @Composable
-private fun ScreenPointer(feed: ScreenFeed, placement: Placement, area: IntSize) {
+private fun ScreenPointer(feed: ScreenFeed, placement: Placement, area: IntSize, aimOnly: Boolean = false) {
     val pointer by feed.pointer.collectAsStateWithLifecycle()
     val aiming by feed.aiming.collectAsStateWithLifecycle()
     if (feed.run != null) {
-        val position = aiming ?: pointer?.let { Offset(it.x, it.y) } ?: return
+        val position = aiming ?: pointer?.takeUnless { aimOnly }?.let { Offset(it.x, it.y) } ?: return
         val spot = placement.viewPoint(position, area.width.toFloat(), area.height.toFloat())
         val clicks by feed.windowClicks.collectAsStateWithLifecycle()
         CanvasPointer(Rect(spot, Size.Zero), area, clicks = clicks)

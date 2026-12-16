@@ -487,6 +487,7 @@
 "pnpm 10 could remove other script approvals. Update pnpm and try again.": "pnpm 10 risque de supprimer les autorisations d’autres scripts. Mettez à jour pnpm et réessayez.",
 "Install {tool} on this computer first.": "Installez d'abord {tool} sur cet ordinateur.",
 "Installing {agent} took too long.": "L'installation de {agent} a pris trop de temps.",
+"Kodosi is controlling one window on this computer. The whole screen comes back when control ends.": "Kodosi contrôle une fenêtre de cet ordinateur. L'écran entier réapparaîtra à la fin du contrôle.",
 "This computer did not allow changing {agent}.": "Cet ordinateur n'a pas autorisé la modification de {agent}.",
 "Updating {agent} took too long.": "La mise à jour de {agent} a pris trop de temps.",
 "{agent} could not be installed.": "Impossible d'installer {agent}.",

@@ -82,7 +82,7 @@ private struct DesktopActions: View {
                     Text(verbatim: [state.computer?.name, state.window ?? tools.session.name].compactMap(\.self).joined(separator: " · "))
                         .appTextStyle(.subhead).truncationMode(.middle)
                 }
-                caption.appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
+                caption.appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted).lineLimit(2)
             }
             .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
             if !presented, state.watchable, [.agent, .human, .paused, .live].contains(state.phase) {
@@ -108,7 +108,9 @@ private struct DesktopActions: View {
             if state.mine { return Text("You", bundle: .module) }
             if let driver = state.driver { return Text(verbatim: driver) }
             return Text("Another device", bundle: .module)
-        case .paused: return Text("Paused", bundle: .module)
+        case .paused:
+            if state.result == "obstructed" { return Text("Something covers the window. Try again.", bundle: .module) }
+            return Text("Paused", bundle: .module)
         case .agent:
             switch state.result {
             case "verified": return Text("Verified", bundle: .module)

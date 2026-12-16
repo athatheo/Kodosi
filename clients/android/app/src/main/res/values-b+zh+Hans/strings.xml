@@ -419,6 +419,7 @@
     <string name="control_watch">观看</string>
     <string name="control_other">其他设备</string>
     <string name="control_paused">已暂停</string>
+    <string name="control_covered">有东西挡住了窗口，请重试。</string>
     <string name="screen_choose">显示其他显示器或窗口</string>
     <string name="screen_trackpad">触控板</string>
     <string name="screen_trackpad_hint">滑动以移动指针，轻点以单击，长按以拖动。双指滑动以滚动。</string>

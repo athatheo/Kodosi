@@ -5393,8 +5393,8 @@
         <translation>操作を終了</translation>
     </message>
     <message>
-        <source>Bring the window to the front and close any open menus.</source>
-        <translation>ウインドウを手前に表示し、開いているメニューを閉じてください。</translation>
+        <source>Something covers the window. Try again.</source>
+        <translation>ウインドウの上に何かが重なっています。もう一度お試しください。</translation>
     </message>
     <message>
         <source>%1 · Already set</source>

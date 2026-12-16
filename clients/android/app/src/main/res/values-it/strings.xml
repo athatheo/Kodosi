@@ -431,6 +431,7 @@
     <string name="control_watch">Guarda</string>
     <string name="control_other">Altro dispositivo</string>
     <string name="control_paused">In pausa</string>
+    <string name="control_covered">Qualcosa copre la finestra. Riprova.</string>
     <string name="screen_choose">Mostra un altro monitor o un’altra finestra</string>
     <string name="screen_trackpad">Trackpad</string>
     <string name="screen_trackpad_hint">Scorri per spostare il puntatore, tocca per fare clic e tieni premuto per trascinare. Scorri la pagina con due dita.</string>

@@ -397,9 +397,9 @@ public struct CanvasBrowserView: View {
                     }
                 }
                 .focused($editing)
-                #if os(iOS)
-                    .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.go)
-                #endif
+            #if os(iOS)
+                .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.go)
+            #endif
                 .onSubmit { open(suggestions.indices.contains(choice) ? suggestions[choice] : nil) }
                 .onKeyPress(.downArrow) { move(1, in: suggestions) }
                 .onKeyPress(.upArrow) { move(-1, in: suggestions) }

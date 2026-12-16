@@ -137,10 +137,14 @@ unsafe extern "C-unwind" fn heard(
     // SAFETY: the event is valid during the call.
     let event_ref = unsafe { event.as_ref() };
     if CGEvent::integer_value_field(Some(event_ref), CGEventField::EventSourceUserData) != MARK {
-        LOCAL.store(now().max(1), Ordering::Relaxed);
         let field = |key| CGEvent::integer_value_field(Some(event_ref), key);
         let pid = TARGET.load(Ordering::Acquire);
-        if pid != 0 && field(CGEventField::EventSourceUnixProcessID) == 0 {
+        // While an agent works in a window, its own clicks come from a program too.
+        let by_hand = field(CGEventField::EventSourceUnixProcessID) == 0;
+        if pid == 0 || by_hand {
+            LOCAL.store(now().max(1), Ordering::Relaxed);
+        }
+        if pid != 0 && by_hand {
             let recipient = field(CGEventField::EventTargetUnixProcessID);
             let direct = recipient <= 0 || recipient == i64::from(pid);
             match kind {

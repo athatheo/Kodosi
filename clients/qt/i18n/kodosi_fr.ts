@@ -5414,8 +5414,8 @@
         <translation>Arrêter le contrôle</translation>
     </message>
     <message>
-        <source>Bring the window to the front and close any open menus.</source>
-        <translation>Placez la fenêtre au premier plan et fermez les menus ouverts.</translation>
+        <source>Something covers the window. Try again.</source>
+        <translation>Quelque chose recouvre la fenêtre. Réessayez.</translation>
     </message>
     <message>
         <source>%1 · Already set</source>

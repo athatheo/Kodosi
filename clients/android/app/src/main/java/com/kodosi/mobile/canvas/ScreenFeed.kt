@@ -150,7 +150,7 @@ class ScreenFeed(
     internal var authorization: Long? = null
 
     override val writer: Long?
-        get() = authorization?.takeIf { live.value && (generation.value == null || generation.value == it) }
+        get() = authorization?.takeIf { generation.value == null || generation.value == it }
     data class Source(val kind: String, val id: Long)
 
     data class Display(val id: Long)
@@ -288,7 +288,7 @@ class ScreenFeed(
     }
 
     override val takesInput: Boolean
-        get() = (run == null || writer != null) && liveOrUnstarted && away.value == null &&
+        get() = (run == null || (writer != null && live.value)) && liveOrUnstarted && away.value == null &&
             access.value?.screen != false && access.value?.input != false
 
     override fun watched() = sendLook()

@@ -2,15 +2,15 @@ use std::collections::HashMap;
 
 use screen::link::{Window as Source, WindowId};
 use x11rb::{
-    NONE,
+    CURRENT_TIME, NONE,
     connection::Connection as _,
     protocol::{
         composite::{ConnectionExt as _, Redirect},
         res::{ClientIdMask, ClientIdSpec, ConnectionExt as _},
         xinput::{self, ConnectionExt as _, XIEventMask},
         xproto::{
-            Atom, AtomEnum, ChangeWindowAttributesAux, ConnectionExt as _, EventMask, MapState,
-            Pixmap, Window, WindowClass,
+            Atom, AtomEnum, ChangeWindowAttributesAux, ClientMessageEvent, ConnectionExt as _,
+            EventMask, MapState, Pixmap, Window, WindowClass,
         },
     },
     rust_connection::RustConnection,
@@ -71,6 +71,7 @@ pub(super) fn pixmap(x: &RustConnection, target: WindowId, size: Monitor) -> Opt
 
 pub(super) struct Catalog {
     root: Window,
+    active: Atom,
     stacking: Atom,
     pid: Atom,
     title: Atom,
@@ -85,6 +86,7 @@ impl Catalog {
         let atom = |name: &[u8]| Some(x.intern_atom(false, name).ok()?.reply().ok()?.atom);
         Some(Self {
             root,
+            active: atom(b"_NET_ACTIVE_WINDOW")?,
             stacking: atom(b"_NET_CLIENT_LIST_STACKING")?,
             pid: atom(b"_NET_WM_PID")?,
             title: atom(b"_NET_WM_NAME")?,
@@ -219,8 +221,38 @@ impl Catalog {
         self.bounds(x, window, target.pid)
     }
 
+    /// Asks the window manager to bring the window to the front and give it the keyboard.
+    pub(super) fn activate(&self, x: &RustConnection, target: WindowId) -> Option<()> {
+        // The window manager holds back an app that asks, but not a pager.
+        const PAGER: u32 = 2;
+        let window = Window::try_from(target.native).ok()?;
+        let ask = ClientMessageEvent::new(32, window, self.active, [PAGER, CURRENT_TIME, 0, 0, 0]);
+        let mask = EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY;
+        x.send_event(false, self.root, mask, ask).ok()?.check().ok()
+    }
+
+    /// Whether input at this point of the screen reaches the window, and no other on top of it.
+    pub(super) fn under(&self, x: &RustConnection, target: WindowId, at: (i16, i16)) -> bool {
+        let mut window = self.root;
+        for _ in 0..32 {
+            let Some(found) = x
+                .translate_coordinates(self.root, window, at.0, at.1)
+                .ok()
+                .and_then(|asked| asked.reply().ok())
+            else {
+                return false;
+            };
+            if found.child == NONE || u64::from(found.child) == target.native {
+                return found.child != NONE;
+            }
+            window = found.child;
+        }
+        false
+    }
+
     pub(super) fn listen(&self, x: &RustConnection, motion: bool) -> Option<()> {
-        x.xinput_xi_query_version(2, 0).ok()?.reply().ok()?;
+        // Raw events name the device that they come from since version 2.1.
+        x.xinput_xi_query_version(2, 2).ok()?.reply().ok()?;
         let presses = XIEventMask::RAW_KEY_PRESS | XIEventMask::RAW_BUTTON_PRESS;
         let events = if motion {
             presses | XIEventMask::RAW_MOTION
@@ -244,6 +276,20 @@ impl Catalog {
             .check()
             .ok()
     }
+}
+
+/// Whether a program made this input and not a hand. This helper and the agent's driver use
+/// the XTEST devices, and the driver can also plug in a pointer of its own.
+pub(super) fn injected(x: &RustConnection, device: u16) -> bool {
+    x.xinput_xi_query_device(device)
+        .ok()
+        .and_then(|asked| asked.reply().ok())
+        .is_some_and(|reply| {
+            reply.infos.iter().any(|info| {
+                info.name.windows(5).any(|part| part == b"XTEST")
+                    || info.name.ends_with(b" uinput pointer")
+            })
+        })
 }
 
 pub(super) fn focused(x: &RustConnection, target: WindowId) -> bool {

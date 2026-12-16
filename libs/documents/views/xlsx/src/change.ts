@@ -229,7 +229,23 @@ export function moveChange(
     return left > 0 ? moved : null;
   }
   if (change.kind === "freeze") return { ...change, ...moveFrozen(change, kind, at, count) };
+  if (change.kind === "merges") {
+    const moved = (merges: Merge[] = []) =>
+      merges.map((merge) => moveMerge(merge, kind, at, count)).filter((merge) => merge !== null);
+    const add = moved(change.add);
+    const remove = moved(change.remove);
+    return add.length + remove.length > 0 ? { ...change, add, remove } : null;
+  }
   return change;
+}
+
+// The document drops a merge when its first or last line goes away.
+function moveMerge(merge: Merge, kind: Line, at: number, count: number): Merge | null {
+  const [top, left, bottom, right] = merge;
+  const first = moveLine(kind === "rows" ? top : left, at, count);
+  const last = moveLine(kind === "rows" ? bottom : right, at, count);
+  if (first === null || last === null) return null;
+  return kind === "rows" ? [first, left, last, right] : [top, first, bottom, last];
 }
 
 export class SheetFitting {

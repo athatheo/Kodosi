@@ -487,6 +487,7 @@
 "pnpm 10 could remove other script approvals. Update pnpm and try again.": "pnpm 10에서 다른 스크립트의 승인이 취소될 수 있습니다. pnpm을 업데이트한 후 다시 시도하세요.",
 "Install {tool} on this computer first.": "먼저 이 컴퓨터에 {tool}을(를) 설치하세요.",
 "Installing {agent} took too long.": "{agent} 설치에 시간이 너무 오래 걸렸습니다.",
+"Kodosi is controlling one window on this computer. The whole screen comes back when control ends.": "Kodosi가 이 컴퓨터의 창 하나를 제어하고 있어요. 제어가 끝나면 전체 화면이 다시 표시돼요.",
 "This computer did not allow changing {agent}.": "이 컴퓨터에서 {agent} 변경이 허용되지 않았습니다.",
 "Updating {agent} took too long.": "{agent} 업데이트에 시간이 너무 오래 걸렸습니다.",
 "{agent} could not be installed.": "{agent}을(를) 설치하지 못했습니다.",

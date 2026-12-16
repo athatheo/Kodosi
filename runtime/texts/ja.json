@@ -487,6 +487,7 @@
 "pnpm 10 could remove other script approvals. Update pnpm and try again.": "pnpm 10 では、ほかのスクリプトの承認が取り消されるおそれがあります。pnpm を更新してから、もう一度お試しください。",
 "Install {tool} on this computer first.": "先にこのコンピューターに {tool} をインストールしてください。",
 "Installing {agent} took too long.": "{agent} のインストールに時間がかかりすぎました。",
+"Kodosi is controlling one window on this computer. The whole screen comes back when control ends.": "Kodosiがこのコンピュータのウインドウを1つ操作しています。操作が終わると、画面全体がまた表示されます。",
 "This computer did not allow changing {agent}.": "このコンピューターは {agent} の変更を許可しませんでした。",
 "Updating {agent} took too long.": "{agent} のアップデートに時間がかかりすぎました。",
 "{agent} could not be installed.": "{agent} をインストールできませんでした。",

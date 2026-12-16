@@ -5414,8 +5414,8 @@
         <translation>Dejar de controlar</translation>
     </message>
     <message>
-        <source>Bring the window to the front and close any open menus.</source>
-        <translation>Trae la ventana al frente y cierra los menús abiertos.</translation>
+        <source>Something covers the window. Try again.</source>
+        <translation>Algo tapa la ventana. Vuelve a intentarlo.</translation>
     </message>
     <message>
         <source>%1 · Already set</source>

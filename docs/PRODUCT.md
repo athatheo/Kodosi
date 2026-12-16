@@ -85,7 +85,8 @@ and uses the app. No other agent or model is involved. **Watch** shows the windo
 device. **Follow agent** changes only your view. Click or type in the window to interrupt.
 **Resume** lets the agent see what changed. **Stop control** leaves the app and terminal open.
 If someone clicks or types in the window directly at the remote computer, control ends.
-A viewer cannot resume it for them.
+A viewer cannot resume it for them. Until control ends, other devices cannot watch that
+computer's whole screen.
 
 **Takeover** lets you direct the pointer yourself with short spoken or typed instructions.
 On a supported Mac, choose **Menu** > **Takeover** to work in the front app without asking an
