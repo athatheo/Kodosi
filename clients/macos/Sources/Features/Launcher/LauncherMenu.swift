@@ -34,18 +34,12 @@ enum LauncherMenu: String, Equatable {
         }
     }
 
-    func rows(_ plan: LaunchPlan, recents: [String], directory: String?, loading: Bool) -> [PickerRow] {
-        switch self {
-        case .computer, .project, .modes:
-            []
-        case .folder:
-            Self.folders(recents, current: directory)
-        case .account:
-            plan.info.map { Self.accounts($0, current: plan.account?.name ?? "", usage: { plan.usage(of: $0) }, loadsUsage: { plan.loadsUsage(of: $0) }) }
-                ?? []
-        case .model:
-            Self.models(plan.models?.models, agent: plan.info?.kind.label ?? "", loading: loading, current: plan.modelId)
-        }
+    static func accounts(_ plan: LaunchPlan) -> [PickerRow] {
+        plan.info.map { accounts($0, current: plan.account?.name ?? "", usage: { plan.usage(of: $0) }, loadsUsage: { plan.loadsUsage(of: $0) }) } ?? []
+    }
+
+    static func models(_ plan: LaunchPlan, loading: Bool) -> [PickerRow] {
+        models(plan.models?.models, agent: plan.info?.kind.label ?? "", loading: loading, current: plan.modelId)
     }
 
     static func projects(
@@ -135,22 +129,22 @@ enum LauncherMenu: String, Equatable {
         return rows
     }
 
-    static func folders(_ recents: [String], current: String?) -> [PickerRow] {
-        recents.map { PickerRow(id: $0, title: folderName($0), subtitle: tilde($0), icon: .folder, current: $0 == current) }
-            + [PickerRow(id: choose, kind: .action, title: String(localized: "Choose a folder…"), icon: .slot(.folder))]
+    static func folders(_ recents: [String], places: FolderList?, current: String?) -> [PickerRow] {
+        recents.map { path in
+            PickerRow(
+                id: path, title: places?.name(of: path) ?? HostPath.folderName(path),
+                subtitle: places?.shown(path) ?? tilde(path), icon: .folder, current: path == current,
+            )
+        }
     }
 }
 
-func recentFolders(_ deps: AppDependencies, chosen: String?, saved: [String]) -> [String] {
+func recentFolders(_ deps: AppDependencies, chosen: String?, saved: [String]?) -> [String] {
     let home = deps.storageBootstrap.defaultWorkingDirectory?.path
     var seen = Set([home].compactMap(\.self))
-    let local: [String?] = deps.sessions.filter { $0.kind == .local }.map(\.localDirectory)
-    let candidates: [String?] = [chosen, deps.settings.lastWorkingDir] + saved + local
-    return Array(candidates.compactMap(\.self).filter { seen.insert($0).inserted }.prefix(7)) + [home].compactMap(\.self)
-}
-
-func folderName(_ path: String) -> String {
-    tilde(path) == "~" ? "~" : HostPath.folderName(path)
+    let recent = saved ?? deps.sessions.filter { $0.kind == .local }.compactMap(\.localDirectory)
+    let candidates = [chosen, deps.settings.lastWorkingDir].compactMap(\.self) + recent
+    return candidates.filter { seen.insert($0).inserted } + [home].compactMap(\.self)
 }
 
 func tilde(_ path: String) -> String {

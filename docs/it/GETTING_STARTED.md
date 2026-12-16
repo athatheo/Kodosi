@@ -502,8 +502,11 @@ il nuovo dispositivo. Dopo l'approvazione, le sessioni di tutti i tuoi computer 
 ### Avviare sessioni da remoto
 
 Per avviare una sessione su un altro computer, seleziona quel computer sul lato destro della barra
-del launcher. Il menu delle cartelle mostra quindi le cartelle recenti di quella macchina, mentre
-**Scegli una cartella…** permette di sfogliare la sua directory home. Su iPhone e iPad tocca `+` in
+del launcher.
+Ogni computer ricorda fino a 48 cartelle recenti. Cerca per nome o percorso oppure
+usa **Scegli una cartella…** per esplorare le cartelle a partire dalla cartella Inizio.
+La freccia verso l’alto apre la cartella superiore. Il pulsante in basso seleziona la cartella aperta.
+Su iPhone e iPad tocca `+` in
 **Sessioni** oppure accanto a uno specifico computer. Sul computer di destinazione deve essere
 aperto Kodosi, oppure deve essere in esecuzione `kodosi host` in un terminale.
 

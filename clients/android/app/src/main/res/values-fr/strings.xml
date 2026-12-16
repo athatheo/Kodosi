@@ -308,7 +308,10 @@
     <string name="computer">Ordinateur</string>
     <string name="browse_folders">Parcourir les dossiers</string>
     <string name="recent_folders">Dossiers récents</string>
-    <string name="use_folder">Utiliser ce dossier</string>
+    <string name="find_folder">Rechercher un dossier</string>
+    <string name="no_subfolders">Aucun sous-dossier</string>
+    <string name="use_folder">Utiliser %1$s</string>
+    <string name="home_folder">Dossier personnel</string>
     <string name="parent_folder">Dossier parent</string>
     <string name="model">Modèle</string>
     <string name="effort">Raisonnement</string>

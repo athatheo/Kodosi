@@ -97,18 +97,6 @@
         <translation>로그인이 따로 있는 다른 구독</translation>
     </message>
     <message>
-        <source>Choose a folder…</source>
-        <translation>폴더 선택…</translation>
-    </message>
-    <message>
-        <source>Use %1</source>
-        <translation>%1 사용</translation>
-    </message>
-    <message>
-        <source>Asking %1 for its folders</source>
-        <translation>%1에서 폴더를 가져오는 중</translation>
-    </message>
-    <message>
         <source>Waking %1…</source>
         <translation>%1 깨우는 중…</translation>
     </message>
@@ -3124,6 +3112,33 @@
     </message>
 </context>
 <context>
+    <name>LauncherFolders</name>
+    <message>
+        <source>Home</source>
+        <translation>홈</translation>
+    </message>
+    <message>
+        <source>Recent folders</source>
+        <translation>최근 폴더</translation>
+    </message>
+    <message>
+        <source>Parent folder</source>
+        <translation>상위 폴더</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>취소</translation>
+    </message>
+    <message>
+        <source>Use %1</source>
+        <translation>%1 사용</translation>
+    </message>
+    <message>
+        <source>Choose a folder…</source>
+        <translation>폴더 선택…</translation>
+    </message>
+</context>
+<context>
     <name>Link</name>
     <message>
         <source>The link is not a complete address.</source>
@@ -3576,6 +3591,10 @@
     <message>
         <source>Nothing matches</source>
         <translation>일치하는 항목 없음</translation>
+    </message>
+    <message>
+        <source>No subfolders</source>
+        <translation>하위 폴더 없음</translation>
     </message>
 </context>
 <context>
@@ -5536,6 +5555,10 @@
     <message>
         <source>%1: %2% used</source>
         <translation>%1: %2% 사용</translation>
+    </message>
+    <message>
+        <source>Could not open the folder.</source>
+        <translation>폴더를 열 수 없습니다.</translation>
     </message>
     <message>
         <source>Default</source>

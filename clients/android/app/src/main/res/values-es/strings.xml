@@ -308,7 +308,10 @@
     <string name="computer">Ordenador</string>
     <string name="browse_folders">Explorar carpetas</string>
     <string name="recent_folders">Carpetas recientes</string>
-    <string name="use_folder">Usar esta carpeta</string>
+    <string name="find_folder">Buscar una carpeta</string>
+    <string name="no_subfolders">No hay subcarpetas</string>
+    <string name="use_folder">Usar %1$s</string>
+    <string name="home_folder">Carpeta personal</string>
     <string name="parent_folder">Carpeta superior</string>
     <string name="model">Modelo</string>
     <string name="effort">Razonamiento</string>

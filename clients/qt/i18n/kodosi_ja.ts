@@ -97,18 +97,6 @@
         <translation>別のサブスクリプション（個別にサインイン）</translation>
     </message>
     <message>
-        <source>Choose a folder…</source>
-        <translation>フォルダを選択…</translation>
-    </message>
-    <message>
-        <source>Use %1</source>
-        <translation>%1 を使用</translation>
-    </message>
-    <message>
-        <source>Asking %1 for its folders</source>
-        <translation>%1 のフォルダを取得中</translation>
-    </message>
-    <message>
         <source>Waking %1…</source>
         <translation>%1 のスリープを解除中…</translation>
     </message>
@@ -3124,6 +3112,33 @@
     </message>
 </context>
 <context>
+    <name>LauncherFolders</name>
+    <message>
+        <source>Home</source>
+        <translation>ホーム</translation>
+    </message>
+    <message>
+        <source>Recent folders</source>
+        <translation>最近使ったフォルダ</translation>
+    </message>
+    <message>
+        <source>Parent folder</source>
+        <translation>親フォルダ</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>キャンセル</translation>
+    </message>
+    <message>
+        <source>Use %1</source>
+        <translation>%1 を使用</translation>
+    </message>
+    <message>
+        <source>Choose a folder…</source>
+        <translation>フォルダを選択…</translation>
+    </message>
+</context>
+<context>
     <name>Link</name>
     <message>
         <source>The link is not a complete address.</source>
@@ -3576,6 +3591,10 @@
     <message>
         <source>Nothing matches</source>
         <translation>一致するものがありません</translation>
+    </message>
+    <message>
+        <source>No subfolders</source>
+        <translation>サブフォルダなし</translation>
     </message>
 </context>
 <context>
@@ -5536,6 +5555,10 @@
     <message>
         <source>%1: %2% used</source>
         <translation>%1：%2% 使用</translation>
+    </message>
+    <message>
+        <source>Could not open the folder.</source>
+        <translation>フォルダを開けませんでした。</translation>
     </message>
     <message>
         <source>Default</source>

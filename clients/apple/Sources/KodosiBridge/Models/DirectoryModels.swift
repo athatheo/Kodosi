@@ -116,7 +116,7 @@ public struct FolderList: Decodable, Equatable, Sendable {
     }
 
     public func name(of folder: String) -> String {
-        shown(folder) == "~" ? "~" : HostPath.folderName(folder)
+        folder == home ? String(localized: "Home", bundle: .module) : HostPath.folderName(folder)
     }
 }
 

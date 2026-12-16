@@ -626,6 +626,7 @@ async fn start_loop(
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn another_device_gets_answers_only_to_the_choices_of_a_new_terminal() {
     let runtime = TestRuntime::new().await;
+    runtime.create().await;
     let caller = runtime.handle.command_client(Origin::Device);
     let asked = Uuid::now_v7().to_string();
     let answer = caller
@@ -634,6 +635,13 @@ async fn another_device_gets_answers_only_to_the_choices_of_a_new_terminal() {
     assert_eq!(answer["type"], "folders.result", "{answer}");
     assert_eq!(answer["requestId"], asked.as_str());
     assert!(answer["folders"]["folders"].is_array());
+    let home = &answer["folders"]["home"];
+    assert_eq!(answer["folders"]["recent"], json!([home]));
+    let opened = caller
+        .answer_call(json!({"type":"folders.list","requestId":Uuid::now_v7(),"path":home}))
+        .await;
+    assert_eq!(&opened["folders"]["path"], home);
+    assert_eq!(opened["folders"]["recent"], json!([]));
     for (request, refused) in [
         (
             json!({"type":"session.list","requestId":asked}),

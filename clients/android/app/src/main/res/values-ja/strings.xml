@@ -308,7 +308,10 @@
     <string name="computer">コンピュータ</string>
     <string name="browse_folders">フォルダーを参照</string>
     <string name="recent_folders">最近使ったフォルダ</string>
-    <string name="use_folder">このフォルダーを使う</string>
+    <string name="find_folder">フォルダを検索</string>
+    <string name="no_subfolders">サブフォルダなし</string>
+    <string name="use_folder">%1$s を使用</string>
+    <string name="home_folder">ホーム</string>
     <string name="parent_folder">親フォルダ</string>
     <string name="model">モデル</string>
     <string name="effort">推論レベル</string>

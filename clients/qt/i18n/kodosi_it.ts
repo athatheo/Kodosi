@@ -97,18 +97,6 @@
         <translation>Un altro abbonamento con il suo accesso</translation>
     </message>
     <message>
-        <source>Choose a folder…</source>
-        <translation>Scegli una cartella…</translation>
-    </message>
-    <message>
-        <source>Use %1</source>
-        <translation>Usa %1</translation>
-    </message>
-    <message>
-        <source>Asking %1 for its folders</source>
-        <translation>Recupero delle cartelle di %1</translation>
-    </message>
-    <message>
         <source>Waking %1…</source>
         <translation>Riattivazione di %1…</translation>
     </message>
@@ -3137,6 +3125,33 @@
     </message>
 </context>
 <context>
+    <name>LauncherFolders</name>
+    <message>
+        <source>Home</source>
+        <translation>Cartella Inizio</translation>
+    </message>
+    <message>
+        <source>Recent folders</source>
+        <translation>Cartelle recenti</translation>
+    </message>
+    <message>
+        <source>Parent folder</source>
+        <translation>Cartella superiore</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annulla</translation>
+    </message>
+    <message>
+        <source>Use %1</source>
+        <translation>Usa %1</translation>
+    </message>
+    <message>
+        <source>Choose a folder…</source>
+        <translation>Scegli una cartella…</translation>
+    </message>
+</context>
+<context>
     <name>Link</name>
     <message>
         <source>The link is not a complete address.</source>
@@ -3590,6 +3605,10 @@
     <message>
         <source>Nothing matches</source>
         <translation>Nessun risultato</translation>
+    </message>
+    <message>
+        <source>No subfolders</source>
+        <translation>Nessuna sottocartella</translation>
     </message>
 </context>
 <context>
@@ -5561,6 +5580,10 @@
     <message>
         <source>%1: %2% used</source>
         <translation>%1: %2% usato</translation>
+    </message>
+    <message>
+        <source>Could not open the folder.</source>
+        <translation>Impossibile aprire la cartella.</translation>
     </message>
     <message>
         <source>Default</source>

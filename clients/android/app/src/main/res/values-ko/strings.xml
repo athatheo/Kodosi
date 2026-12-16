@@ -308,7 +308,10 @@
     <string name="computer">컴퓨터</string>
     <string name="browse_folders">폴더 찾아보기</string>
     <string name="recent_folders">최근 폴더</string>
-    <string name="use_folder">이 폴더 사용</string>
+    <string name="find_folder">폴더 찾기</string>
+    <string name="no_subfolders">하위 폴더 없음</string>
+    <string name="use_folder">%1$s 사용</string>
+    <string name="home_folder">홈</string>
     <string name="parent_folder">상위 폴더</string>
     <string name="model">모델</string>
     <string name="effort">추론 수준</string>

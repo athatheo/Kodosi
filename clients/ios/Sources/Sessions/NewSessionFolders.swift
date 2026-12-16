@@ -9,12 +9,14 @@ struct FolderRoute: Hashable {
 
 struct FolderPage: View {
     @Environment(\.theme) private var theme
+    @Environment(\.dynamicTypeSize) private var typeSize
     let computer: String
     let path: String?
     let current: String?
     let open: (String) -> Void
     let pick: (String, LauncherState) -> Void
     @State private var browser: FolderBrowser
+    @State private var search = ""
 
     init(
         launcher: LauncherState, computer: String, path: String?, current: String?, open: @escaping (String) -> Void,
@@ -29,100 +31,171 @@ struct FolderPage: View {
     }
 
     var body: some View {
-        let listing = browser.listing
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                if path == nil, let places = browser.launcher.places, !places.recent.isEmpty {
-                    group(title: String(localized: "Recent folders")) {
-                        ForEach(places.recent, id: \.self) { folder in
-                            Button { pick(folder, browser.launcher) } label: {
-                                SheetRow(title: places.name(of: folder), subtitle: places.shown(folder), monoSubtitle: true) {
-                                    IconTile(symbol: .folder, tint: TileTint.teal, size: 28)
-                                } trailing: {
-                                    if folder == current {
-                                        Image(icon: .check).font(.system(size: 12, weight: .bold))
-                                            .foregroundStyle(theme.colors.accentStrong)
-                                    }
-                                }
-                            }
-                            .buttonStyle(ListRowButtonStyle())
-                            .accessibilityAddTraits(folder == current ? .isSelected : [])
-                            .accessibilityIdentifier("terminals.new.recent.\(AccessibilityIdentifier.token(folder))")
-                        }
-                    }
-                }
-                ZStack(alignment: .topLeading) {
-                    if let listing {
-                        group(title: listing.shown(listing.path)) {
-                            Button { pick(listing.path, browser.launcher) } label: {
-                                SheetRow(title: String(localized: "Use \(listing.name(of: listing.path))"), titleColor: theme.colors.accentStrong) {
-                                    IconTile(symbol: .check, tint: theme.colors.accent, size: 28)
-                                }
-                            }
-                            .buttonStyle(ListRowButtonStyle())
-                            .accessibilityIdentifier("terminals.new.folder.use")
-                            if let parent = listing.parent {
-                                Button { open(parent) } label: {
-                                    SheetRow(title: listing.name(of: parent), subtitle: String(localized: "Parent folder")) {
-                                        IconTile(symbol: .arrowUp, tint: TileTint.graphite, size: 28)
-                                    }
-                                }
-                                .buttonStyle(ListRowButtonStyle())
-                                .accessibilityIdentifier("terminals.new.folder.up")
-                            }
-                            ForEach(listing.folders, id: \.self) { name in
-                                Button { open(listing.child(name)) } label: {
-                                    SheetRow(title: name) {
-                                        IconTile(symbol: .folder, tint: TileTint.teal, size: 28)
-                                    } trailing: {
-                                        Disclosure()
-                                    }
-                                }
-                                .buttonStyle(ListRowButtonStyle())
-                                .accessibilityIdentifier("terminals.new.folder.\(AccessibilityIdentifier.token(name))")
-                            }
-                        }
-                        .transition(.opacity)
-                    } else if let failure = browser.failure {
-                        failureNote(failure)
-                    } else {
-                        HStack(spacing: 10) {
-                            Spinner(size: 16)
-                            Text("Asking \(computer) for its folders").appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
-                        }
-                        .padding(.leading, 4)
-                        .transition(.opacity)
-                    }
-                }
-                if listing != nil, let failure = browser.failure {
-                    failureNote(failure)
+        VStack(spacing: 0) {
+            if let listing = browser.listing {
+                location(listing)
+            }
+            if let failure = browser.failure {
+                ErrorNote(message: failure)
+                    .padding(.horizontal, 20)
+                    .accessibilityIdentifier("terminals.new.folder.failure")
+            }
+            if let listing = browser.listing {
+                contents(listing).id(listing.path)
+            } else if path == nil, let places = browser.launcher.places, !places.recent.isEmpty {
+                recents(places)
+            } else if browser.loading {
+                Spinner(size: 20)
+                    .accessibilityLabel(Text("Asking \(computer) for its folders"))
+                    .frame(maxHeight: .infinity)
+            } else if browser.failure != nil {
+                Button("Try again") { Task { await load() } }.buttonStyle(.kodosi(.secondary))
+                    .padding()
+            }
+        }
+        .frame(maxWidth: 560)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(theme.colors.surface)
+        .navigationTitle(browser.listing == nil && path == nil ? String(localized: "Recent folders") : computer)
+        .navigationBarTitleDisplayMode(.inline)
+        .task { await load() }
+    }
+
+    private func load() async {
+        await browser.open(path, startWithRecents: path == nil)
+    }
+
+    private func location(_ listing: FolderList) -> some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(spacing: 12))
+        return layout {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(verbatim: listing.name(of: listing.path))
+                    .appTextStyle(.headline)
+                if listing.shown(listing.path) != listing.name(of: listing.path) {
+                    Text(verbatim: listing.shown(listing.path))
+                        .appTextStyle(.monoCaption).foregroundStyle(theme.colors.inkMuted)
                 }
             }
-            .padding(20)
-            .frame(maxWidth: 560, alignment: .leading)
-            .frame(maxWidth: .infinity)
-            .animation(theme.motion.fade, value: listing)
-            .animation(theme.motion.fade, value: browser.failure)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if let parent = listing.parent {
+                Button { navigate(parent) } label: {
+                    HStack(spacing: 5) {
+                        Image(icon: .arrowUp)
+                        Text(verbatim: listing.path == listing.home ? parent : listing.name(of: parent))
+                    }
+                }
+                .buttonStyle(.kodosi(.secondary))
+                .disabled(browser.loading)
+                .frame(maxWidth: typeSize.isAccessibilitySize ? nil : 145, alignment: .trailing)
+                .accessibilityLabel(Text("Parent folder"))
+                .accessibilityValue(Text(verbatim: listing.shown(parent)))
+                .accessibilityIdentifier("terminals.new.folder.up")
+            }
         }
-        .background(theme.colors.surface)
-        .navigationTitle(listing.map { $0.name(of: $0.path) } ?? "")
-        .navigationBarTitleDisplayMode(.inline)
-        .task { await browser.open(path) }
+        .lineLimit(1)
+        .truncationMode(.middle)
+        .padding(.horizontal, 20)
+        .padding(.top, 12)
     }
 
-    private func failureNote(_ failure: String) -> some View {
-        ErrorNote(message: failure)
-            .accessibilityIdentifier("terminals.new.folder.failure")
-            .transition(.opacity)
+    private func recents(_ places: FolderList) -> some View {
+        let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        let matches = query.isEmpty ? places.recent : places.recent.filter {
+            places.name(of: $0).localizedCaseInsensitiveContains(query)
+                || places.shown($0).localizedCaseInsensitiveContains(query)
+                || $0.localizedCaseInsensitiveContains(query)
+        }
+        return choices(matches, count: places.recent.count) { folder in
+            Button { pick(folder, browser.launcher) } label: {
+                SheetRow(title: places.name(of: folder), subtitle: places.shown(folder), monoSubtitle: true) {
+                    IconTile(symbol: .folder, tint: TileTint.teal, size: 28)
+                } trailing: {
+                    if folder == current {
+                        Image(icon: .check).font(.system(size: 12, weight: .bold)).foregroundStyle(theme.colors.accentStrong)
+                    }
+                }
+            }
+            .buttonStyle(ListRowButtonStyle())
+            .accessibilityAddTraits(folder == current ? .isSelected : [])
+            .accessibilityIdentifier("terminals.new.recent.\(AccessibilityIdentifier.token(folder))")
+        }
+        .safeAreaInset(edge: .bottom) {
+            Button { open(places.home) } label: {
+                Text("Choose a folder…").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.kodosi(.secondary))
+            .padding(.horizontal, 20).padding(.vertical, 12)
+            .background(theme.colors.surface)
+            .accessibilityIdentifier("terminals.new.folder.choose")
+        }
     }
 
-    private func group(title: String, @ContentBuilder rows: @escaping () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(verbatim: title).appTextStyle(.subhead).foregroundStyle(theme.colors.inkMuted)
-                .lineLimit(2).truncationMode(.middle)
-                .padding(.leading, 4)
-                .accessibilityAddTraits(.isHeader)
-            ListGroup(content: rows)
+    private func contents(_ listing: FolderList) -> some View {
+        let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        let matches = query.isEmpty ? listing.folders : listing.folders.filter { $0.localizedCaseInsensitiveContains(query) }
+        return ScrollViewReader { proxy in
+            choices(matches, count: listing.folders.count) { name in
+                Button { navigate(listing.child(name)) } label: {
+                    SheetRow(title: name) {
+                        Image(icon: .folder).foregroundStyle(theme.colors.inkMuted)
+                    } trailing: {
+                        Disclosure()
+                    }
+                }
+                .buttonStyle(ListRowButtonStyle())
+                .id(name)
+                .accessibilityIdentifier("terminals.new.folder.\(AccessibilityIdentifier.token(name))")
+            }
+            .onAppear {
+                if let previous = browser.previousChild { proxy.scrollTo(previous) }
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            Button { pick(listing.path, browser.launcher) } label: {
+                HStack(spacing: 8) {
+                    if browser.loading {
+                        Spinner(size: 16)
+                    } else {
+                        Image(icon: .check)
+                    }
+                    Text("Use \(listing.name(of: listing.path))").truncationMode(.middle)
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.kodosi(.primary, size: .large))
+            .disabled(browser.loading)
+            .padding(.horizontal, 20).padding(.vertical, 12)
+            .background(theme.colors.surface)
+            .accessibilityIdentifier("terminals.new.folder.use")
+        }
+    }
+
+    private func navigate(_ path: String) {
+        guard !browser.loading else { return }
+        search = ""
+        Task { await browser.open(path) }
+    }
+
+    @ContentBuilder private func choices(_ paths: [String], count: Int, @ContentBuilder row: @escaping (String) -> some View) -> some View {
+        let list = ScrollView {
+            if paths.isEmpty {
+                Text(count == 0 ? String(localized: "No subfolders") : String(localized: "Nothing matches."))
+                    .appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
+                    .padding(20)
+            } else {
+                ListGroup { ForEach(paths, id: \.self, content: row) }
+                    .padding(20)
+            }
+        }
+        .scrollDismissesKeyboard(.interactively)
+        if count > 7 || !search.isEmpty {
+            list.pageSearch($search, prompt: Text("Find a folder"))
+        } else {
+            list
         }
     }
 }

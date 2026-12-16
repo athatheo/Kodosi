@@ -44,7 +44,7 @@ mod host {
     use std::{
         collections::HashMap,
         io,
-        path::{Component, Path, PathBuf},
+        path::{Path, PathBuf},
         sync::{Arc, PoisonError, RwLock},
     };
 
@@ -446,9 +446,15 @@ mod host {
 
     /// Chromium mirrors caches for profiles under the OS config folder into the OS cache folder
     /// (`~/Library/Caches` on macOS, `$XDG_CACHE_HOME` / `~/.cache` on Linux).
+    #[cfg(unix)]
     pub fn profile_cache(path: &Path) -> Option<PathBuf> {
-        let (config, cache) = os_cache_roots()?;
-        profile_cache_in(path, &config, &cache)
+        let dirs = directories::BaseDirs::new()?;
+        profile_cache_in(path, dirs.config_dir(), dirs.cache_dir())
+    }
+
+    #[cfg(not(unix))]
+    pub fn profile_cache(_path: &Path) -> Option<PathBuf> {
+        None
     }
 
     pub async fn remove_profile_dir(path: &Path) -> io::Result<()> {
@@ -470,7 +476,10 @@ mod host {
         }
     }
 
+    #[cfg(any(unix, test))]
     fn profile_cache_in(path: &Path, config: &Path, cache: &Path) -> Option<PathBuf> {
+        use std::path::Component;
+
         if config == cache {
             return None;
         }
@@ -487,35 +496,6 @@ mod host {
         }
         let candidate = cache.join(relative);
         (candidate != path).then_some(candidate)
-    }
-
-    #[cfg(target_os = "macos")]
-    fn os_cache_roots() -> Option<(PathBuf, PathBuf)> {
-        let home = std::env::home_dir().filter(|home| !home.as_os_str().is_empty())?;
-        Some((
-            home.join("Library/Application Support"),
-            home.join("Library/Caches"),
-        ))
-    }
-
-    #[cfg(all(unix, not(target_os = "macos")))]
-    fn os_cache_roots() -> Option<(PathBuf, PathBuf)> {
-        let home = std::env::home_dir().filter(|home| !home.as_os_str().is_empty())?;
-        let xdg = |key: &str, fallback: &str| {
-            std::env::var_os(key)
-                .map(PathBuf::from)
-                .filter(|dir| dir.is_absolute())
-                .unwrap_or_else(|| home.join(fallback))
-        };
-        Some((
-            xdg("XDG_CONFIG_HOME", ".config"),
-            xdg("XDG_CACHE_HOME", ".cache"),
-        ))
-    }
-
-    #[cfg(not(unix))]
-    fn os_cache_roots() -> Option<(PathBuf, PathBuf)> {
-        None
     }
 
     #[cfg(test)]

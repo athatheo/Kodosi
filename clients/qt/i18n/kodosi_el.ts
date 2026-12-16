@@ -97,18 +97,6 @@
         <translation>Άλλη συνδρομή με δική της σύνδεση</translation>
     </message>
     <message>
-        <source>Choose a folder…</source>
-        <translation>Επιλογή φακέλου…</translation>
-    </message>
-    <message>
-        <source>Use %1</source>
-        <translation>Χρήση %1</translation>
-    </message>
-    <message>
-        <source>Asking %1 for its folders</source>
-        <translation>Λήψη φακέλων από %1</translation>
-    </message>
-    <message>
         <source>Waking %1…</source>
         <translation>Αφύπνιση %1…</translation>
     </message>
@@ -3137,6 +3125,33 @@
     </message>
 </context>
 <context>
+    <name>LauncherFolders</name>
+    <message>
+        <source>Home</source>
+        <translation>Προσωπικός φάκελος</translation>
+    </message>
+    <message>
+        <source>Recent folders</source>
+        <translation>Πρόσφατοι φάκελοι</translation>
+    </message>
+    <message>
+        <source>Parent folder</source>
+        <translation>Γονικός φάκελος</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Ακύρωση</translation>
+    </message>
+    <message>
+        <source>Use %1</source>
+        <translation>Χρήση %1</translation>
+    </message>
+    <message>
+        <source>Choose a folder…</source>
+        <translation>Επιλογή φακέλου…</translation>
+    </message>
+</context>
+<context>
     <name>Link</name>
     <message>
         <source>The link is not a complete address.</source>
@@ -3590,6 +3605,10 @@
     <message>
         <source>Nothing matches</source>
         <translation>Δεν βρέθηκε τίποτα</translation>
+    </message>
+    <message>
+        <source>No subfolders</source>
+        <translation>Δεν υπάρχουν υποφάκελοι</translation>
     </message>
 </context>
 <context>
@@ -5561,6 +5580,10 @@
     <message>
         <source>%1: %2% used</source>
         <translation>%1: %2% σε χρήση</translation>
+    </message>
+    <message>
+        <source>Could not open the folder.</source>
+        <translation>Δεν ήταν δυνατό το άνοιγμα του φακέλου.</translation>
     </message>
     <message>
         <source>Default</source>

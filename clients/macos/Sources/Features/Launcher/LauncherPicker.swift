@@ -247,8 +247,10 @@ struct PickerList: View {
     let rows: [PickerRow]
     let identifier: String
     var width: CGFloat = 300
+    var subfolders = false
+    var initialHighlight: String?
     let pick: (String) -> Void
-    let close: () -> Void
+    var close: (() -> Void)?
     @State private var highlighted: String?
     @State private var filter = ""
     @State private var caret: TextSelection?
@@ -266,7 +268,7 @@ struct PickerList: View {
     }
 
     private var filters: Bool {
-        typed || rows.count > Self.visibleRows
+        typed || !filter.isEmpty || rows.count > Self.visibleRows
     }
 
     private var matches: [PickerRow] {
@@ -293,7 +295,7 @@ struct PickerList: View {
                                 .id(row.id)
                         }
                         if matches.isEmpty {
-                            Text("Nothing matches")
+                            Text(rows.isEmpty && subfolders ? String(localized: "No subfolders") : String(localized: "Nothing matches"))
                                 .appTextStyle(.footnote).foregroundStyle(theme.colors.inkFaint)
                                 .frame(maxWidth: .infinity, minHeight: rowHeight)
                         }
@@ -328,7 +330,7 @@ struct PickerList: View {
             filter = ""
             return .handled
         }
-        .takesPopoverEscape(!filter.isEmpty)
+        .takesPopoverEscape(focus != nil && !filter.isEmpty)
         .onKeyPress(phases: .down, action: startFilter)
         .onChange(of: filter) { _, _ in
             highlighted = self.matches.first { $0.kind != .note }?.id
@@ -336,7 +338,7 @@ struct PickerList: View {
         .onChange(of: focus) { _, focus in
             switch focus {
             case nil:
-                close()
+                close?()
             case .filter:
                 Task { caret = TextSelection(insertionPoint: filter.endIndex) }
             case .list:
@@ -345,7 +347,7 @@ struct PickerList: View {
         }
         .onAppear {
             focus = filters ? .filter : .list
-            highlighted = (rows.first(where: \.current) ?? rows.first { $0.kind != .note })?.id
+            highlighted = (rows.first { $0.id == initialHighlight } ?? rows.first(where: \.current) ?? rows.first { $0.kind != .note })?.id
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(identifier)
@@ -383,7 +385,11 @@ struct PickerList: View {
     private func item(_ row: PickerRow) -> some View {
         let lit = row.id == highlighted && row.kind != .note
         return HStack(spacing: 10) {
-            PickerIcon(icon: row.icon, usage: row.usage, loadsUsage: row.loadsUsage)
+            if subfolders {
+                Image(icon: .folder).font(scaled: 15).foregroundStyle(theme.colors.inkMuted)
+            } else {
+                PickerIcon(icon: row.icon, usage: row.usage, loadsUsage: row.loadsUsage)
+            }
             VStack(alignment: .leading, spacing: 1) {
                 Text(verbatim: row.title)
                     .appTextStyle(.body).fontWeight(.medium)
@@ -407,7 +413,9 @@ struct PickerList: View {
                     .lineLimit(1).truncationMode(.middle)
                     .frame(maxWidth: 130, alignment: .trailing)
             }
-            if row.current {
+            if subfolders {
+                Disclosure()
+            } else if row.current {
                 Image(icon: .check)
                     .font(scaled: 11, weight: .bold)
                     .foregroundStyle(theme.colors.accentStrong)

@@ -308,7 +308,10 @@
     <string name="computer">Computer</string>
     <string name="browse_folders">Ordner durchsuchen</string>
     <string name="recent_folders">Zuletzt verwendete Ordner</string>
-    <string name="use_folder">Diesen Ordner verwenden</string>
+    <string name="find_folder">Ordner suchen</string>
+    <string name="no_subfolders">Keine Unterordner</string>
+    <string name="use_folder">%1$s verwenden</string>
+    <string name="home_folder">Persönlicher Ordner</string>
     <string name="parent_folder">Übergeordneter Ordner</string>
     <string name="model">Modell</string>
     <string name="effort">Denkaufwand</string>

@@ -23,7 +23,6 @@ ColumnLayout {
     })
     property bool adding: false
     readonly property font commandFont: Qt.font({ family: "monospace", pixelSize: KodosiTheme.fontBody, weight: Font.Medium })
-    readonly property string home: Models.DesktopSettings.homeDirectory
     readonly property var computers: Models.Devices.computers
     readonly property var asleep: Models.Devices.asleep
     readonly property bool picksComputer: computers.length > 0 || asleep.length > 0
@@ -63,7 +62,6 @@ ColumnLayout {
     readonly property string directory: computer.length > 0 ? Models.DesktopState.launcherRemoteFolders[computer] || (places.recent || [])[0] || ""
         : folder || Models.DesktopSettings.effectiveWorkingDirectory
     readonly property string agentLabel: info ? Models.DesktopSettings.agentLabel(info.agent) : ""
-    readonly property string folderTitle: folderName(directory)
     readonly property string modelTitle: model ? model.label : modelId
     readonly property int effortLevel: efforts.findIndex(entry => entry.id === effortId)
     readonly property string contextLabel: (contexts.find(entry => entry.id === contextId) || {}).label || ""
@@ -81,38 +79,6 @@ ColumnLayout {
     signal resumeRequested
     signal started
 
-    function normalizeSlash(path: string): string {
-        return path ? path.replace(/\\/g, "/").replace(/\/+$/, "") : ""
-    }
-    function pathKey(path: string): string {
-        const clean = normalizeSlash(path)
-        return Qt.platform.os === "windows" ? clean.toLowerCase() : clean
-    }
-    function tilde(path: string): string {
-        const cleanPath = normalizeSlash(path)
-        const cleanHome = normalizeSlash(home)
-        if (!cleanHome)
-            return path
-        const pathComparable = pathKey(cleanPath)
-        const homeComparable = pathKey(cleanHome)
-        return pathComparable === homeComparable ? "~"
-            : pathComparable.startsWith(homeComparable + "/") ? "~" + cleanPath.slice(cleanHome.length) : path
-    }
-    function shown(path: string): string {
-        if (computer.length === 0)
-            return tilde(path)
-        const base = places.home || ""
-        const separator = base.indexOf("\\") >= 0 ? "\\" : "/"
-        const prefix = base.endsWith(separator) ? base : base + separator
-        return !path || path === base ? "~" : base.length > 0 && path.startsWith(prefix) ? "~" + separator + path.slice(prefix.length) : path
-    }
-    function child(listing: var, name: string): string {
-        const separator = (listing.home || "").indexOf("\\") >= 0 ? "\\" : "/"
-        return listing.path.endsWith(separator) ? listing.path + name : listing.path + separator + name
-    }
-    function folderName(path: string): string {
-        return shown(path) === "~" ? "~" : Models.Sessions.folderName(path)
-    }
     function focusPrompt(): void {
         promptInput.forceActiveFocus()
     }
@@ -172,44 +138,6 @@ ColumnLayout {
     function effortLevels(): var {
         return efforts.map(entry => ({ id: entry.id, label: Models.DesktopSettings.effortLabel(entry.id) }))
     }
-    function folderRows(): var {
-        if (computer.length > 0)
-            return remoteRows()
-        const seen = []
-        const seenKeys = []
-        const cleanHome = pathKey(home)
-        const local = Models.Sessions.sessions.filter(session => session.kind === "local").map(session => session.workingDirectory || "")
-        for (const path of [folder, Models.DesktopSettings.effectiveWorkingDirectory].concat(places.recent || []).concat(local)) {
-            const key = pathKey(path)
-            if (path && key !== cleanHome && seenKeys.indexOf(key) < 0 && seen.length < 7) {
-                seen.push(path)
-                seenKeys.push(key)
-            }
-        }
-        if (home)
-            seen.push(home)
-        const cleanDirectory = pathKey(directory)
-        return seen.map(path => ({ id: path, kind: "choice", icon: "folder", subtitle: tilde(path), current: pathKey(path) === cleanDirectory,
-            title: tilde(path) === "~" ? "~" : Models.Sessions.folderName(path) }))
-            .concat([{ id: "menu.choose", kind: "action", title: qsTr("Choose a folder…"), icon: "slot", glyph: "folder" }])
-    }
-    function remoteRows(): var {
-        const listing = launcher.listing
-        if (listing.path) {
-            const rows = [{ id: "menu.use", kind: "action", title: qsTr("Use %1").arg(folderName(listing.path)), icon: "slot", glyph: "check" }]
-            if (launcher.folderError.length > 0)
-                rows.push({ id: "menu.failure", kind: "note", title: launcher.folderError })
-            if (listing.parent)
-                rows.push({ id: "menu.up", kind: "choice", title: folderName(listing.parent), icon: "slot", glyph: "arrow-up" })
-            return rows.concat(listing.folders.map(name => ({ id: "folder:" + name, kind: "choice", title: name, icon: "folder" })))
-        }
-        const rows = (places.recent || []).map(path => ({ id: path, kind: "choice", icon: "folder", subtitle: shown(path),
-            current: path === directory, title: folderName(path) }))
-        if (!places.home)
-            rows.push({ id: "menu.asking", kind: "note", working: launcher.folderError.length === 0,
-                title: launcher.folderError.length > 0 ? launcher.folderError : qsTr("Asking %1 for its folders").arg(computerName) })
-        return rows.concat([{ id: "menu.choose", kind: "action", title: qsTr("Choose a folder…"), icon: "slot", glyph: "folder" }])
-    }
     function computerRows(): var {
         return [{ id: "menu.here", kind: "choice", icon: "device", glyph: Models.Devices.computerIcons[""], title: qsTr("This computer"),
             current: computer.length === 0 }]
@@ -255,28 +183,11 @@ ColumnLayout {
             Models.DesktopSettings.lastComputer = id === "menu.here" ? "" : id
         } else if (kind === "project") {
             projectId = id
-        } else if (kind === "folder" && computer.length > 0) {
-            const listing = launcher.listing
-            if (id === "menu.choose") {
-                launcher.listFolders(places.home || "", true)
-                return
-            }
-            if (id === "menu.up") {
-                launcher.listFolders(listing.parent, true)
-                return
-            }
-            if (id.startsWith("folder:")) {
-                launcher.listFolders(child(listing, id.slice(7)), true)
-                return
-            }
-            Models.DesktopState.setLauncherRemoteFolder(computer, id === "menu.use" ? listing.path : id)
         } else if (kind === "folder") {
-            if (id === "menu.choose") {
-                closeMenu()
-                Models.DesktopFiles.requestDirectory("launcher", directory)
-                return
-            }
-            Models.DesktopState.launcherFolder = id
+            if (computer.length > 0)
+                Models.DesktopState.setLauncherRemoteFolder(computer, id)
+            else
+                Models.DesktopState.launcherFolder = id
         } else if (kind === "account") {
             if (id === "menu.add") {
                 adding = true
@@ -348,10 +259,6 @@ ColumnLayout {
         }
         function onAccountAdded(agent: string, name: string) {
             root.closeMenu()
-        }
-        function onFoldersChanged() {
-            if (folderPopover.visible)
-                folderList.reset()
         }
     }
     Connections {
@@ -745,13 +652,13 @@ ColumnLayout {
                     PickerKey {
                         id: folderKey
 
-                        title: root.folderTitle
+                        title: folderPicker.folderName(root.directory)
                         open: root.menuKind === "folder"
                         objectName: "launcher.folder"
                         Accessible.id: objectName
                         Accessible.name: qsTr("Folder")
                         ToolTip.visible: hovered && !open
-                        ToolTip.text: root.shown(root.directory)
+                        ToolTip.text: folderPicker.shown(root.directory)
                         ToolTip.delay: Tip.delay
                         glyph: KIcon { width: KodosiTheme.scaled(13); height: KodosiTheme.scaled(13); name: "folder"; solid: true; color: KodosiTheme.tileTeal }
                         onClicked: root.toggleMenu("folder")
@@ -1008,20 +915,24 @@ ColumnLayout {
 
         parent: folderKey
         onOpened: {
-            folderList.reset()
+            folderPicker.reset()
             root.askFolders()
         }
         onClosed: {
             if (root.menuKind === "folder")
                 root.closeMenu()
         }
-        contentItem: PickerList {
-            id: folderList
-            rows: root.folderRows()
-            listWidth: root.computer.length > 0 ? 320 : 300
-            objectName: "launcher.list.folder"
-            Accessible.id: objectName
-            onPicked: id => root.pick("folder", id)
+        contentItem: LauncherFolders {
+            id: folderPicker
+            launcher: root.launcher
+            computer: root.computer
+            computerName: root.computerName
+            directory: root.directory
+            onPicked: path => root.pick("folder", path)
+            onChooseLocal: {
+                root.closeMenu()
+                Models.DesktopFiles.requestDirectory("launcher", root.directory)
+            }
             onClosed: root.closeMenu()
         }
     }

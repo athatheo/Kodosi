@@ -525,8 +525,11 @@ nouvel appareil. Une fois approuvé, les sessions de tous vos ordinateurs appara
 ### Lancer des sessions à distance
 
 Pour lancer une session sur un autre ordinateur, sélectionnez cet ordinateur à droite de la barre du
-lanceur. Le menu des dossiers liste alors les dossiers récents de cette machine, et **Choisir un
-dossier…** permet de parcourir son dossier personnel. Sur iPhone et iPad, touchez `+` dans
+lanceur.
+Chaque ordinateur mémorise jusqu’à 48 dossiers récents. Recherchez un dossier par
+nom ou par chemin, ou utilisez **Choisir un dossier…** pour partir de votre dossier personnel.
+La flèche vers le haut ouvre le dossier parent. Le bouton du bas sélectionne le dossier ouvert.
+Sur iPhone et iPad, touchez `+` dans
 **Sessions** ou à côté d'un ordinateur précis. Kodosi doit être ouvert sur l'ordinateur cible (ou
 `kodosi host` doit y tourner dans un terminal).
 

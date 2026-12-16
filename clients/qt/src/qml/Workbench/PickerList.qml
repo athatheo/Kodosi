@@ -9,9 +9,11 @@ FocusScope {
 
     property var rows: []
     property real listWidth: 300
-    property string filter: ""
+    property alias filter: field.text
     property string highlighted: ""
     property bool hovering: false
+    property bool subfolders: false
+    property string initialHighlight: ""
     readonly property int visibleRows: 7
     readonly property real rowHeight: rows.some(row => !!row.subtitle) ? 44 : 32
     readonly property bool filters: rows.length > visibleRows || filter.length > 0
@@ -29,9 +31,21 @@ FocusScope {
     function reset(): void {
         filter = ""
         hovering = false
-        const current = rows.find(row => row.current) || rows.find(row => row.kind !== "note")
+        const current = (initialHighlight ? rows.find(row => row.id === initialHighlight) : null)
+            || rows.find(row => row.current) || rows.find(row => row.kind !== "note")
         highlighted = current ? current.id : ""
-        forceActiveFocus()
+        sync()
+        if (list.currentIndex >= 0)
+            list.positionViewAtIndex(list.currentIndex, ListView.Contain)
+        if (filters)
+            field.forceActiveFocus()
+        else
+            forceActiveFocus()
+    }
+    function highlightFirst(): void {
+        const first = matches.find(row => row.kind !== "note")
+        hovering = false
+        highlighted = first ? first.id : ""
     }
     function move(step: int): void {
         const choices = matches.filter(row => row.kind !== "note")
@@ -52,16 +66,16 @@ FocusScope {
     }
 
     implicitWidth: listWidth
-    implicitHeight: (filters ? 36 : 0) + Math.min(Math.max(matches.length, 1), visibleRows) * (rowHeight + 2) + 10
+    implicitHeight: (filters ? 36 : 0) + list.height + 10
     Accessible.role: Accessible.List
 
-    onFilterChanged: {
-        const first = matches.find(row => row.kind !== "note")
-        hovering = false
-        highlighted = first ? first.id : ""
-    }
     onHighlightedChanged: sync()
-    onMatchesChanged: sync()
+    onFilterChanged: highlightFirst()
+    onMatchesChanged: {
+        if (!matches.some(row => row.id === highlighted && row.kind !== "note"))
+            highlightFirst()
+        Qt.callLater(sync)
+    }
 
     Keys.onUpPressed: move(-1)
     Keys.onDownPressed: move(1)
@@ -74,45 +88,37 @@ FocusScope {
             closed()
     }
     Keys.onPressed: event => {
-        if (event.key === Qt.Key_Backspace && filter.length > 0) {
-            filter = filter.slice(0, -1)
-            event.accepted = true
-        } else if (event.text.length === 1 && event.text >= " " && event.text !== "\u007f"
+        if (!field.activeFocus && event.text.length > 0 && event.text >= " " && event.text !== "\u007f"
                 && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))
                 && (event.text !== " " || filter.length > 0)) {
-            filter += event.text
+            field.insert(field.length, event.text)
+            field.forceActiveFocus()
             event.accepted = true
         }
     }
 
-    Well {
+    KTextField {
+        id: field
         visible: root.filters
         x: 8
         y: 8
         width: root.width - 16
         height: 28
-        radius: KodosiTheme.radiusSm
+        compact: true
+        leftPadding: 29
+        placeholderText: qsTr("Type to find")
+        Accessible.name: placeholderText
+        Keys.onDownPressed: root.move(1)
+        Keys.onUpPressed: root.move(-1)
+        onAccepted: root.pick()
 
-        Row {
+        KIcon {
             x: 10
             anchors.verticalCenter: parent.verticalCenter
-            spacing: 7
-
-            KIcon { anchors.verticalCenter: parent.verticalCenter; width: KodosiTheme.scaled(12); height: KodosiTheme.scaled(12); name: "search"; color: KodosiTheme.inkFaint }
-            PlainLabel {
-                anchors.verticalCenter: parent.verticalCenter
-                text: root.filter.length > 0 ? root.filter : qsTr("Type to find")
-                color: root.filter.length > 0 ? KodosiTheme.ink : KodosiTheme.inkFaint
-                font.pixelSize: KodosiTheme.fontFootnote
-            }
-            Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                visible: root.filter.length > 0
-                width: 2
-                height: 14
-                radius: 1
-                color: KodosiTheme.accent
-            }
+            width: KodosiTheme.scaled(12)
+            height: width
+            name: "search"
+            color: KodosiTheme.inkFaint
         }
     }
     ListView {
@@ -121,10 +127,11 @@ FocusScope {
         x: 6
         y: (root.filters ? 36 : 0) + 5
         width: root.width - 12
-        height: Math.min(Math.max(root.matches.length, 1), root.visibleRows) * (root.rowHeight + 2)
+        height: Math.min(Math.max(root.subfolders ? root.rows.length : root.matches.length, 1), root.visibleRows) * (root.rowHeight + 2)
         spacing: 2
         clip: true
         interactive: root.matches.length > root.visibleRows
+        layer.enabled: interactive && GraphicsInfo.api === GraphicsInfo.Software
         boundsBehavior: Flickable.StopAtBounds
         model: root.matches
         currentIndex: -1
@@ -140,7 +147,7 @@ FocusScope {
             height: root.rowHeight
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
-            text: qsTr("Nothing matches")
+            text: root.subfolders && root.rows.length === 0 ? qsTr("No subfolders") : qsTr("Nothing matches")
             color: KodosiTheme.inkFaint
             font.pixelSize: KodosiTheme.fontFootnote
         }
@@ -168,6 +175,14 @@ FocusScope {
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 10
 
+                KIcon {
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: root.subfolders
+                    width: KodosiTheme.scaled(16)
+                    height: width
+                    name: "folder"
+                    color: KodosiTheme.inkMuted
+                }
                 IconTile {
                     anchors.verticalCenter: parent.verticalCenter
                     visible: row.modelData.icon === "folder"
@@ -202,7 +217,7 @@ FocusScope {
                 }
                 Column {
                     anchors.verticalCenter: parent.verticalCenter
-                    width: list.width - 20 - (row.modelData.icon ? 36 : 0) - (row.modelData.current ? 22 : 0) - (detail.visible ? detail.width + 8 : 0)
+                    width: list.width - 20 - (root.subfolders ? KodosiTheme.scaled(16) + 10 : row.modelData.icon ? 36 : 0) - (check.visible ? 22 : 0) - (detail.visible ? detail.width + 8 : 0)
                         - (percent.visible ? percent.width + 8 : 0)
                     spacing: 1
 
@@ -260,11 +275,11 @@ FocusScope {
                 anchors.right: parent.right
                 anchors.rightMargin: 10
                 anchors.verticalCenter: parent.verticalCenter
-                visible: row.modelData.current === true
+                visible: row.modelData.current === true || root.subfolders
                 width: KodosiTheme.scaled(13)
                 height: KodosiTheme.scaled(13)
-                name: "check"
-                color: KodosiTheme.accentStrong
+                name: root.subfolders ? "chevron-right" : "check"
+                color: root.subfolders ? KodosiTheme.inkFaint : KodosiTheme.accentStrong
             }
             MouseArea {
                 anchors.fill: parent

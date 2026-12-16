@@ -39,6 +39,7 @@ host = [
   "dep:aes-gcm",
   "dep:base64",
   "dep:cbc",
+  "dep:directories",
   "dep:futures-util",
   "dep:getrandom",
   "dep:pbkdf2",
@@ -72,6 +73,7 @@ tracing = { version = "0.1.45", optional = true }
 [target.'cfg(unix)'.dependencies]
 aes = { version = "0.9.4", optional = true }
 cbc = { version = "0.2.1", features = ["alloc"], optional = true }
+directories = { version = "6.0.0", default-features = false, optional = true }
 pbkdf2 = { version = "0.13.0", optional = true }
 sha1 = { version = "0.11.0", optional = true }
 

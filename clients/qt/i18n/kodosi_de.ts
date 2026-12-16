@@ -97,18 +97,6 @@
         <translation>Ein weiteres Abo mit eigener Anmeldung</translation>
     </message>
     <message>
-        <source>Choose a folder…</source>
-        <translation>Ordner auswählen…</translation>
-    </message>
-    <message>
-        <source>Use %1</source>
-        <translation>%1 verwenden</translation>
-    </message>
-    <message>
-        <source>Asking %1 for its folders</source>
-        <translation>Ordner von %1 werden abgefragt</translation>
-    </message>
-    <message>
         <source>Waking %1…</source>
         <translation>%1 wird aufgeweckt…</translation>
     </message>
@@ -3137,6 +3125,33 @@
     </message>
 </context>
 <context>
+    <name>LauncherFolders</name>
+    <message>
+        <source>Home</source>
+        <translation>Persönlicher Ordner</translation>
+    </message>
+    <message>
+        <source>Recent folders</source>
+        <translation>Zuletzt verwendete Ordner</translation>
+    </message>
+    <message>
+        <source>Parent folder</source>
+        <translation>Übergeordneter Ordner</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Abbrechen</translation>
+    </message>
+    <message>
+        <source>Use %1</source>
+        <translation>%1 verwenden</translation>
+    </message>
+    <message>
+        <source>Choose a folder…</source>
+        <translation>Ordner auswählen…</translation>
+    </message>
+</context>
+<context>
     <name>Link</name>
     <message>
         <source>The link is not a complete address.</source>
@@ -3590,6 +3605,10 @@
     <message>
         <source>Nothing matches</source>
         <translation>Keine Treffer</translation>
+    </message>
+    <message>
+        <source>No subfolders</source>
+        <translation>Keine Unterordner</translation>
     </message>
 </context>
 <context>
@@ -5561,6 +5580,10 @@
     <message>
         <source>%1: %2% used</source>
         <translation>%1: %2 % genutzt</translation>
+    </message>
+    <message>
+        <source>Could not open the folder.</source>
+        <translation>Der Ordner konnte nicht geöffnet werden.</translation>
     </message>
     <message>
         <source>Default</source>

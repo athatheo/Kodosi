@@ -97,18 +97,6 @@
         <translation>Otra suscripción con su propio acceso</translation>
     </message>
     <message>
-        <source>Choose a folder…</source>
-        <translation>Elegir una carpeta…</translation>
-    </message>
-    <message>
-        <source>Use %1</source>
-        <translation>Usar %1</translation>
-    </message>
-    <message>
-        <source>Asking %1 for its folders</source>
-        <translation>Obteniendo las carpetas de %1</translation>
-    </message>
-    <message>
         <source>Waking %1…</source>
         <translation>Reactivando %1…</translation>
     </message>
@@ -3137,6 +3125,33 @@
     </message>
 </context>
 <context>
+    <name>LauncherFolders</name>
+    <message>
+        <source>Home</source>
+        <translation>Carpeta personal</translation>
+    </message>
+    <message>
+        <source>Recent folders</source>
+        <translation>Carpetas recientes</translation>
+    </message>
+    <message>
+        <source>Parent folder</source>
+        <translation>Carpeta superior</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancelar</translation>
+    </message>
+    <message>
+        <source>Use %1</source>
+        <translation>Usar %1</translation>
+    </message>
+    <message>
+        <source>Choose a folder…</source>
+        <translation>Elegir una carpeta…</translation>
+    </message>
+</context>
+<context>
     <name>Link</name>
     <message>
         <source>The link is not a complete address.</source>
@@ -3590,6 +3605,10 @@
     <message>
         <source>Nothing matches</source>
         <translation>No hay coincidencias</translation>
+    </message>
+    <message>
+        <source>No subfolders</source>
+        <translation>No hay subcarpetas</translation>
     </message>
 </context>
 <context>
@@ -5561,6 +5580,10 @@
     <message>
         <source>%1: %2% used</source>
         <translation>%1: %2 % usado</translation>
+    </message>
+    <message>
+        <source>Could not open the folder.</source>
+        <translation>No se pudo abrir la carpeta.</translation>
     </message>
     <message>
         <source>Default</source>

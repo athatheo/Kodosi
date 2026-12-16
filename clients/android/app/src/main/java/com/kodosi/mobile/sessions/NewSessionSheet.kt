@@ -3,6 +3,7 @@ package com.kodosi.mobile.sessions
 import android.icu.text.MeasureFormat
 import android.icu.util.Measure
 import android.icu.util.MeasureUnit
+import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
@@ -30,7 +31,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -126,6 +126,8 @@ data class NewSessionRequest(
     val chatOnly: Boolean = false
 )
 
+private enum class FolderPage { RECENTS, BROWSE }
+
 private enum class LaunchStep { OFFLINE, NO_COMPUTER, FOLDERS, PROGRAMS }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -153,7 +155,13 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
     var folder by rememberSaveable(chosen?.deviceId) {
         mutableStateOf(request.folder ?: chosen?.deviceId?.let(model.preferences::launchFolder))
     }
-    var browsing by remember(chosen?.deviceId) { mutableStateOf(false) }
+    var folderPage by remember(chosen?.deviceId) { mutableStateOf<FolderPage?>(null) }
+    val browsing = folderPage != null
+    val hasRecents = !state?.folders?.recent.isNullOrEmpty()
+    val showRecents = folderPage == FolderPage.RECENTS && hasRecents
+    fun back() {
+        folderPage = if (!showRecents && hasRecents) FolderPage.RECENTS else null
+    }
     var busy by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<String?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
@@ -182,6 +190,7 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
         sheetGesturesEnabled = !busy,
         properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !busy, shouldDismissOnClickOutside = !busy)
     ) {
+        BackHandler(enabled = browsing, onBack = ::back)
         val short = compactIme()
         Column(Modifier.fillMaxWidth().imePadding().fillMaxHeight(0.94f)) {
             if (!short || browsing) {
@@ -201,11 +210,17 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            if (folders) ActionIcon(AppSymbol.BACK, R.string.back, { browsing = false })
+                            if (folders) ActionIcon(AppSymbol.BACK, R.string.back, ::back)
                             Text(
-                                stringResource(if (folders) R.string.folder else R.string.new_session),
+                                when {
+                                    !folders -> stringResource(R.string.new_session)
+                                    showRecents -> stringResource(R.string.recent_folders)
+                                    else -> chosen?.label ?: stringResource(R.string.folder)
+                                },
                                 style = KodosiType.title,
-                                color = colors.ink
+                                color = colors.ink,
+                                maxLines = 1,
+                                overflow = TextOverflow.MiddleEllipsis
                             )
                         }
                     }
@@ -253,9 +268,26 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
                             }
                         }
 
-                    shown == LaunchStep.FOLDERS -> FolderChoices(launcher, model, folder, Modifier.fillMaxSize()) {
-                        folder = it
-                        browsing = false
+                    shown == LaunchStep.FOLDERS -> {
+                        val places = state.folders
+                        if (places != null) {
+                            FolderChoices(
+                                places = places,
+                                recent = showRecents,
+                                selected = folder,
+                                browse = { folderPage = FolderPage.BROWSE },
+                                open = launcher::folders
+                            ) {
+                                folder = it
+                                folderPage = null
+                            }
+                        } else if (failure != null) {
+                            ErrorNote(failure.orEmpty(), Modifier.padding(20.dp)) {
+                                KodosiTextButton({ attempt++ }) { Text(stringResource(R.string.try_again)) }
+                            }
+                        } else {
+                            ProgressCaption(stringResource(R.string.loading), Modifier.padding(20.dp))
+                        }
                     }
 
                     else -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Bottom) {
@@ -324,7 +356,13 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
                                             wakeGate.run { model.account.wakeComputer(sleeper) }
                                         }
                                     }
-                                    ListButton(onClick = { browsing = true }, enabled = !busy) {
+                                    ListButton(onClick = {
+                                        folderPage = if (state.folders?.recent?.isEmpty() == true) {
+                                            FolderPage.BROWSE
+                                        } else {
+                                            FolderPage.RECENTS
+                                        }
+                                    }, enabled = !busy) {
                                         ListLine(
                                             stringResource(R.string.folder),
                                             subtitle = folder?.let { state.folders?.shown(it) ?: it } ?: "~",
@@ -732,87 +770,6 @@ private fun minuteWindow(minutes: Int, width: MeasureFormat.FormatWidth): String
 private const val WAKE = "wake:"
 private const val DAY_HOURS = 24
 private const val WEEK_HOURS = 7 * DAY_HOURS
-
-@Composable
-private fun FolderChoices(
-    launcher: Launcher,
-    model: AppModel,
-    initial: String?,
-    modifier: Modifier,
-    choose: (String) -> Unit
-) {
-    val state by launcher.state.collectAsStateWithLifecycle()
-    val folders = state.folders
-    val scope = rememberCoroutineScope()
-    var loading by remember { mutableStateOf(true) }
-    LaunchedEffect(launcher) {
-        try {
-            model.runAction { launcher.folders(initial) }
-        } finally {
-            loading = false
-        }
-    }
-    val load: (String) -> Unit = { path ->
-        loading = true
-        scope.launch {
-            try {
-                model.runAction { launcher.folders(path) }
-            } finally {
-                loading = false
-            }
-        }
-    }
-    Column(modifier.fillMaxWidth()) {
-        LazyColumn(Modifier.weight(1f).padding(horizontal = 20.dp)) {
-            item {
-                Text(
-                    folders?.let { it.shown(it.path) }.orEmpty(),
-                    style = KodosiType.mono,
-                    color = KodosiTheme.colors.inkMuted,
-                    modifier = Modifier.padding(vertical = 12.dp),
-                    overflow = TextOverflow.MiddleEllipsis,
-                    maxLines = 2
-                )
-            }
-            if (loading) {
-                item { ProgressCaption(stringResource(R.string.loading)) }
-            } else {
-                if (!folders?.recent.isNullOrEmpty()) {
-                    item {
-                        MenuPicker(
-                            stringResource(R.string.recent_folders),
-                            stringResource(R.string.browse_folders),
-                            folders.recent.map { it to folders.shown(it) },
-                            leading = { AppIcon(AppSymbol.FOLDER) },
-                            choose = load
-                        )
-                    }
-                }
-                folders?.parent?.let { parent ->
-                    item {
-                        ListButton(onClick = { load(parent) }) {
-                            ListLine(stringResource(R.string.parent_folder), leading = { AppIcon(AppSymbol.ARROW_UP) })
-                        }
-                    }
-                }
-                items(folders?.folders.orEmpty(), key = { it }) { child ->
-                    ListButton(onClick = { folders?.let { load(it.child(child)) } }) {
-                        ListLine(child, leading = { AppIcon(AppSymbol.FOLDER, tint = TileTint.teal) }) {
-                            AppIcon(AppSymbol.FORWARD, Modifier.size(10.dp))
-                        }
-                    }
-                }
-            }
-        }
-        KodosiButton(
-            stringResource(R.string.use_folder),
-            { folders?.let { choose(it.path) } },
-            enabled = !loading && folders != null,
-            size = ButtonSize.LARGE,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)
-        )
-    }
-}
 
 @StringRes
 private fun openingDetail(ownChat: Boolean, chat: Boolean): Int = when {

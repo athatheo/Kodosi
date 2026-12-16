@@ -168,7 +168,6 @@ struct LauncherModelMenu: View {
     @Environment(\.theme) private var theme
     let plan: LaunchPlan
     let fast: Bool
-    let directory: String?
     let loading: Bool
     let pick: (String) -> Void
     let choose: ((inout AgentPick) -> Void) -> Void
@@ -177,7 +176,7 @@ struct LauncherModelMenu: View {
     var body: some View {
         VStack(spacing: 0) {
             PickerList(
-                rows: LauncherMenu.model.rows(plan, recents: [], directory: directory, loading: loading),
+                rows: LauncherMenu.models(plan, loading: loading),
                 identifier: "launcher.list.model", width: 310, pick: pick, close: close,
             )
             if !plan.efforts.isEmpty {

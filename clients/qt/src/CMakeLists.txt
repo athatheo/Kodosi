@@ -506,6 +506,7 @@ qt_add_qml_module(kodosi-ui
         qml/Workbench/EffortMeter.qml
         qml/Workbench/HistoryView.qml
         qml/Workbench/LauncherDropdown.qml
+        qml/Workbench/LauncherFolders.qml
         qml/Workbench/LauncherPrompt.qml
         qml/Workbench/LauncherSheet.qml
         qml/Workbench/LinkDialog.qml

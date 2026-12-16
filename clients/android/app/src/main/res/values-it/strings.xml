@@ -308,7 +308,10 @@
     <string name="computer">Computer</string>
     <string name="browse_folders">Sfoglia cartelle</string>
     <string name="recent_folders">Cartelle recenti</string>
-    <string name="use_folder">Usa questa cartella</string>
+    <string name="find_folder">Cerca una cartella</string>
+    <string name="no_subfolders">Nessuna sottocartella</string>
+    <string name="use_folder">Usa %1$s</string>
+    <string name="home_folder">Cartella Inizio</string>
     <string name="parent_folder">Cartella superiore</string>
     <string name="model">Modello</string>
     <string name="effort">Ragionamento</string>

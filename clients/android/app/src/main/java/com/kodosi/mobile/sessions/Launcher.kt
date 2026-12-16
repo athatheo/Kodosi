@@ -308,7 +308,9 @@ class Launcher(private val commands: CommandSink, val computer: String) {
     suspend fun folders(path: String? = null): FolderList {
         val fields = fields("computer" to computer)
         val reply = commands.request("folders.list", if (path == null) fields else fields + fields("path" to path))
-        return reply.value<FolderList>("folders").also { folders -> state.update { it.copy(folders = folders) } }
+        val folders = reply.value<FolderList>("folders")
+        if (path == null) state.update { it.copy(folders = folders) }
+        return folders
     }
 
     suspend fun usage() {

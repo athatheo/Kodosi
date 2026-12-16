@@ -1,13 +1,18 @@
 use std::{
+    io::{BufReader, Read as _},
     path::{Path, PathBuf},
     time::Duration,
 };
 
-use crate::{Error, Result, protocol::FolderList};
+use crate::{
+    Error, Result,
+    protocol::{FolderList, directory_input},
+};
 
 const SHOWN: usize = 500;
 const READ: usize = 20_000;
-const RECENT: usize = 8;
+const RECENT: usize = 48;
+const MAX_RECENT_BYTES: u64 = 512 * 1024;
 const WAIT: Duration = Duration::from_secs(5);
 const FILE: &str = "folders.json";
 
@@ -19,16 +24,22 @@ pub(crate) struct Recent {
 impl Recent {
     pub(crate) fn load(data_root: &Path) -> Self {
         let file = data_root.join(FILE);
-        let folders = std::fs::read(&file)
+        let saved = std::fs::File::open(&file)
             .ok()
-            .filter(|bytes| bytes.len() <= 64 * 1024)
-            .and_then(|bytes| serde_json::from_slice::<Vec<String>>(&bytes).ok())
+            .and_then(|input| {
+                let reader = BufReader::new(input.take(MAX_RECENT_BYTES));
+                serde_json::from_reader::<_, Vec<String>>(reader).ok()
+            })
             .unwrap_or_default();
+        let mut folders = Vec::new();
+        append_unique(&mut folders, saved);
         Self { file, folders }
     }
 
     pub(crate) fn remember(&mut self, folder: &str) {
-        if self.folders.first().is_some_and(|first| first == folder) {
+        if self.folders.first().is_some_and(|first| first == folder)
+            || directory_input(folder).is_err()
+        {
             return;
         }
         self.folders.retain(|known| known != folder);
@@ -43,14 +54,20 @@ impl Recent {
     }
 
     pub(crate) fn with(&self, running: impl IntoIterator<Item = String>) -> Vec<String> {
-        let mut recent = Vec::new();
-        for folder in running.into_iter().chain(self.folders.iter().cloned()) {
-            if !recent.contains(&folder) {
-                recent.push(folder);
-            }
-        }
-        recent.truncate(RECENT);
+        let mut recent = self.folders.clone();
+        append_unique(&mut recent, running);
         recent
+    }
+}
+
+fn append_unique(recent: &mut Vec<String>, folders: impl IntoIterator<Item = String>) {
+    for folder in folders {
+        if recent.len() == RECENT {
+            break;
+        }
+        if !recent.contains(&folder) && directory_input(&folder).is_ok() {
+            recent.push(folder);
+        }
     }
 }
 
@@ -144,4 +161,28 @@ fn text(path: &Path) -> Result<String> {
     path.to_str()
         .map(str::to_owned)
         .ok_or_else(|| Error::Refused(text!("The folder name is not text that Kodosi can show.")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reopening_keeps_long_recent_paths_in_selection_order_even_with_running_sessions() {
+        let root = tempfile::tempdir().unwrap();
+        let mut history = Recent::load(root.path());
+        let nested = "long name/".repeat(300);
+        let mut folders: Vec<_> = (0..RECENT).map(|id| format!("/{nested}{id}")).collect();
+        for path in &folders {
+            history.remember(path);
+        }
+        history.remember(&folders[0]);
+        folders[1..].reverse();
+
+        let reopened = Recent::load(root.path());
+        assert_eq!(
+            reopened.with([folders[1].clone(), "/other".into()]),
+            folders
+        );
+    }
 }

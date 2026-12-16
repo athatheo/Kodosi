@@ -57,6 +57,10 @@ Button {
             color: root.foreground
         }
         ShimmerText {
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            Layout.maximumWidth: implicitWidth
+            elide: Text.ElideMiddle
             text: root.text
             visible: root.text.length > 0
             active: root.working

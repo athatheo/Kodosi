@@ -97,18 +97,6 @@
         <translation>另一个订阅，单独登录</translation>
     </message>
     <message>
-        <source>Choose a folder…</source>
-        <translation>选择文件夹…</translation>
-    </message>
-    <message>
-        <source>Use %1</source>
-        <translation>使用 %1</translation>
-    </message>
-    <message>
-        <source>Asking %1 for its folders</source>
-        <translation>正在获取 %1 的文件夹</translation>
-    </message>
-    <message>
         <source>Waking %1…</source>
         <translation>正在唤醒 %1…</translation>
     </message>
@@ -3124,6 +3112,33 @@
     </message>
 </context>
 <context>
+    <name>LauncherFolders</name>
+    <message>
+        <source>Home</source>
+        <translation>主文件夹</translation>
+    </message>
+    <message>
+        <source>Recent folders</source>
+        <translation>最近使用的文件夹</translation>
+    </message>
+    <message>
+        <source>Parent folder</source>
+        <translation>上级文件夹</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>Use %1</source>
+        <translation>使用 %1</translation>
+    </message>
+    <message>
+        <source>Choose a folder…</source>
+        <translation>选择文件夹…</translation>
+    </message>
+</context>
+<context>
     <name>Link</name>
     <message>
         <source>The link is not a complete address.</source>
@@ -3576,6 +3591,10 @@
     <message>
         <source>Nothing matches</source>
         <translation>没有匹配项</translation>
+    </message>
+    <message>
+        <source>No subfolders</source>
+        <translation>没有子文件夹</translation>
     </message>
 </context>
 <context>
@@ -5536,6 +5555,10 @@
     <message>
         <source>%1: %2% used</source>
         <translation>%1：已用 %2%</translation>
+    </message>
+    <message>
+        <source>Could not open the folder.</source>
+        <translation>无法打开文件夹。</translation>
     </message>
     <message>
         <source>Default</source>

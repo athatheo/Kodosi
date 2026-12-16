@@ -316,7 +316,10 @@
     <string name="computer">Computer</string>
     <string name="browse_folders">Browse folders</string>
     <string name="recent_folders">Recent folders</string>
-    <string name="use_folder">Use this folder</string>
+    <string name="find_folder">Find a folder</string>
+    <string name="no_subfolders">No subfolders</string>
+    <string name="use_folder">Use %1$s</string>
+    <string name="home_folder">Home</string>
     <string name="parent_folder">Parent folder</string>
     <string name="model">Model</string>
     <string name="effort">Effort</string>

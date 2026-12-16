@@ -519,8 +519,11 @@ jedem Gerät.
 ### Sessions auf anderen Computern starten
 
 Um eine Session auf einem anderen Computer zu starten, wähle diesen rechts in der Leiste des
-Launchers aus. Das Ordnermenü listet dann die zuletzt genutzten Ordner dieses Rechners auf, und
-über **Ordner auswählen…** durchsuchst du sein Home-Verzeichnis. Auf dem iPhone und iPad tippst du
+Launchers aus.
+Jeder Computer merkt sich bis zu 48 zuletzt verwendete Ordner. Suche nach Name oder Pfad
+oder öffne mit **Ordner auswählen…** deinen persönlichen Ordner. Der Pfeil nach oben führt zum
+übergeordneten Ordner. Die Taste unten wählt den geöffneten Ordner aus.
+Auf dem iPhone und iPad tippst du
 auf `+` unter **Sessions** oder neben einem bestimmten Computer. Auf dem Zielcomputer muss Kodosi
 geöffnet sein (oder `kodosi host` in einem Terminal laufen).
 

@@ -99,7 +99,7 @@ struct AgentDefaults: View {
             ) {
                 VStack(spacing: 0) {
                     PickerList(
-                        rows: LauncherMenu.model.rows(plan, recents: [], directory: nil, loading: loading),
+                        rows: LauncherMenu.models(plan, loading: loading),
                         identifier: "settings.agents.list.model", width: 310, pick: pick, close: closeMenu,
                     )
                     if !plan.efforts.isEmpty {

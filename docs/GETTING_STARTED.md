@@ -454,8 +454,10 @@ computers' sessions show up everywhere.
 ### Starting sessions remotely
 
 To launch a session on another computer, pick that computer on the right side of the launcher bar.
-The folder menu then lists recent folders on that machine, and **Choose a folder…** browses its
-home directory. On iPhone and iPad, tap `+` in **Sessions** or next to a specific computer. The
+Each computer remembers up to 48 recent folders. Search by name or path, or use
+**Choose a folder…** to browse from the home folder. The up arrow goes to the parent folder.
+The button at the bottom selects the folder currently open.
+On iPhone and iPad, tap `+` in **Sessions** or next to a specific computer. The
 target computer needs Kodosi open (or `kodosi host` running in a terminal).
 
 When two of your devices can reach each other directly, session and browser traffic flows peer to

@@ -501,8 +501,11 @@ partes.
 ### Empezar sesiones de forma remota
 
 Para empezar una sesión en otro ordenador, selecciónalo en el lado derecho de la barra del
-lanzador. El menú de carpetas mostrará entonces las carpetas recientes de esa máquina, y **Elegir
-una carpeta…** permite explorar su directorio personal. En el iPhone y el iPad, toca `+` en
+lanzador.
+Cada ordenador recuerda hasta 48 carpetas recientes. Busca por nombre o ruta, o usa
+**Elegir una carpeta…** para explorar desde tu carpeta personal. La flecha hacia arriba abre la
+carpeta superior. El botón de abajo selecciona la carpeta abierta.
+En el iPhone y el iPad, toca `+` en
 **Sesiones** o junto a un ordenador concreto. El ordenador de destino necesita tener Kodosi
 abierto (o `kodosi host` ejecutándose en un terminal).
 

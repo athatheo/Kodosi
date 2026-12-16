@@ -308,7 +308,10 @@
     <string name="computer">Υπολογιστής</string>
     <string name="browse_folders">Περιήγηση φακέλων</string>
     <string name="recent_folders">Πρόσφατοι φάκελοι</string>
-    <string name="use_folder">Χρήση αυτού του φακέλου</string>
+    <string name="find_folder">Εύρεση φακέλου</string>
+    <string name="no_subfolders">Δεν υπάρχουν υποφάκελοι</string>
+    <string name="use_folder">Χρήση %1$s</string>
+    <string name="home_folder">Προσωπικός φάκελος</string>
     <string name="parent_folder">Γονικός φάκελος</string>
     <string name="model">Μοντέλο</string>
     <string name="effort">Ένταση σκέψης</string>

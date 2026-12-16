@@ -4172,7 +4172,7 @@ fn check_source(source: &str) -> Result<()> {
     Ok(())
 }
 
-fn directory_input(value: &str) -> Result<()> {
+pub(crate) fn directory_input(value: &str) -> Result<()> {
     absolute_input(value, "working directory")
 }
 

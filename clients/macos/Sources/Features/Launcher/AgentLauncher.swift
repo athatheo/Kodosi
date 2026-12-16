@@ -508,7 +508,7 @@ struct AgentLauncher: View {
                 toggle(.folder)
             }
             .kodosiPopover(isPresented: presented(.folder), alignment: .leading) {
-                RemoteFolders(launcher: launcher, computer: computerName, current: directory) { path in
+                RemoteFolders(launcher: launcher, computer: computerName, system: deps.power.system(of: computer), current: directory) { path in
                     deps.workbench.launcherDraft.remoteFolders[computer] = path
                     closeMenu()
                 } close: {
@@ -527,12 +527,11 @@ struct AgentLauncher: View {
                 toggle(.folder)
             }
             .kodosiPopover(isPresented: presented(.folder), alignment: .leading) {
-                PickerList(
-                    rows: LauncherMenu.folder.rows(
-                        plan, recents: recentFolders(deps, chosen: folder, saved: launcher.places?.recent ?? []),
-                        directory: directory, loading: false,
+                RecentFolders(
+                    rows: LauncherMenu.folders(
+                        recentFolders(deps, chosen: folder, saved: launcher.places?.recent), places: launcher.places, current: directory,
                     ),
-                    identifier: "launcher.list.folder", width: 300, pick: pick, close: closeMenu,
+                    pick: pick, close: closeMenu,
                 )
                 .task { _ = try? await launcher.folders() }
             }
@@ -705,7 +704,7 @@ private extension AgentLauncher {
                 ) { add($0, to: info) }
             } else {
                 PickerList(
-                    rows: LauncherMenu.account.rows(plan, recents: [], directory: directory, loading: false),
+                    rows: LauncherMenu.accounts(plan),
                     identifier: "launcher.list.account", width: 330, pick: pick, close: closeMenu,
                 )
             }
@@ -767,7 +766,7 @@ private extension AgentLauncher {
         }
         .kodosiPopover(isPresented: presented(.model), alignment: .leading) {
             LauncherModelMenu(
-                plan: plan, fast: info.fast, directory: directory, loading: launcher.loadingModels.contains(info.agent),
+                plan: plan, fast: info.fast, loading: launcher.loadingModels.contains(info.agent),
                 pick: pick, choose: choosePick, close: closeMenu,
             )
             .task { await launcher.loadModels(info.agent, ask: true) }

@@ -308,7 +308,10 @@
     <string name="computer">电脑</string>
     <string name="browse_folders">浏览文件夹</string>
     <string name="recent_folders">最近使用的文件夹</string>
-    <string name="use_folder">使用此文件夹</string>
+    <string name="find_folder">查找文件夹</string>
+    <string name="no_subfolders">没有子文件夹</string>
+    <string name="use_folder">使用 %1$s</string>
+    <string name="home_folder">主文件夹</string>
     <string name="parent_folder">上级文件夹</string>
     <string name="model">模型</string>
     <string name="effort">推理强度</string>
