@@ -58,6 +58,8 @@ pub(crate) struct Links {
 #[derive(Clone)]
 struct CodexAddresses {
     namespace: Arc<str>,
+    #[cfg(target_os = "macos")]
+    packages: Arc<super::codex_link::Packages>,
     stop: CancellationToken,
     tasks: Arc<Mutex<Vec<tokio::task::JoinHandle<()>>>>,
 }
@@ -75,7 +77,9 @@ impl Links {
         )
         .await
         {
-            Ok((addresses, namespace)) => (addresses, CodexAddresses::new(namespace, &stop)),
+            Ok((addresses, namespace)) => {
+                (addresses, CodexAddresses::new(namespace, &stop, root).await)
+            }
             Err(error) => {
                 tracing::warn!(%error, "agents cannot report to the chats of their sessions");
                 (Vec::new(), None)
@@ -158,10 +162,12 @@ impl Links {
 }
 
 impl CodexAddresses {
-    fn new(namespace: Arc<str>, stop: &CancellationToken) -> Option<Self> {
+    async fn new(namespace: Arc<str>, stop: &CancellationToken, _root: &Path) -> Option<Self> {
         Self::endpoints(&namespace, Uuid::max())?;
         Some(Self {
             namespace,
+            #[cfg(target_os = "macos")]
+            packages: super::codex_link::Packages::open(_root).await,
             stop: stop.clone(),
             tasks: Arc::new(Mutex::new(Vec::new())),
         })
@@ -172,7 +178,11 @@ impl CodexAddresses {
         let address = super::codex_link::address(endpoint.address())?;
         let task = tokio::spawn(super::codex_link::serve(
             endpoint,
-            server.address().to_owned(),
+            super::codex_link::ServerAddress {
+                socket: server.address().to_owned(),
+                #[cfg(target_os = "macos")]
+                packages: Arc::clone(&self.packages),
+            },
             chat.jobs(),
             chat.linked(),
             self.stop.clone(),
