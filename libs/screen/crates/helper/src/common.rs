@@ -1,6 +1,9 @@
 use std::{
     hash::{DefaultHasher, Hash, Hasher},
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    sync::{
+        Arc, Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use bytes::Bytes;
@@ -81,7 +84,20 @@ impl Cursor {
     }
 }
 
+// Native capture and encoder callbacks can outlive the session's stop request.
+struct Gate {
+    stopped: AtomicBool,
+    permitted: Box<dyn Fn() -> bool + Send + Sync>,
+}
+
+impl Gate {
+    fn open(&self) -> bool {
+        (self.permitted)() && !self.stopped.load(Ordering::Acquire)
+    }
+}
+
 struct Pictures<E> {
+    gate: Arc<Gate>,
     generation: u64,
     say: mpsc::Sender<Bytes>,
     events: mpsc::UnboundedSender<E>,
@@ -98,6 +114,9 @@ impl<E: Send + 'static> Output for Pictures<E> {
         let Ok(room) = self.say.try_reserve() else {
             return false;
         };
+        if !self.gate.open() {
+            return false;
+        }
         room.send(link::frame(self.generation, &frame));
         true
     }
@@ -114,6 +133,7 @@ impl<E: Send + 'static> Output for Pictures<E> {
 
 pub(crate) struct Frames {
     pub(crate) generation: u64,
+    gate: Arc<Gate>,
     encoding: Mutex<Encoding>,
     #[cfg(target_os = "macos")]
     pub(crate) output: Arc<dyn Output>,
@@ -134,10 +154,16 @@ impl Frames {
         say: mpsc::Sender<Bytes>,
         events: mpsc::UnboundedSender<E>,
         failed: fn(u64, String) -> E,
+        permitted: impl Fn() -> bool + Send + Sync + 'static,
         #[cfg(target_os = "linux")] redraw: fn() -> E,
         #[cfg(target_os = "linux")] make: fn(Settings, Arc<dyn Output>) -> Encoder,
     ) -> Arc<Self> {
+        let gate = Arc::new(Gate {
+            stopped: AtomicBool::new(false),
+            permitted: Box::new(permitted),
+        });
         let output: Arc<dyn Output> = Arc::new(Pictures {
+            gate: Arc::clone(&gate),
             generation,
             say,
             events,
@@ -152,6 +178,7 @@ impl Frames {
         let encoder = make(settings, output);
         Arc::new(Self {
             generation,
+            gate,
             encoding: Mutex::new(Encoding {
                 encoder,
                 #[cfg(target_os = "macos")]
@@ -168,6 +195,14 @@ impl Frames {
         self.encoding.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    pub(crate) fn showing(&self) -> bool {
+        self.gate.open()
+    }
+
+    pub(crate) fn revoke(&self) {
+        self.gate.stopped.store(true, Ordering::Release);
+    }
+
     #[cfg(not(target_os = "macos"))]
     pub(crate) fn encode(
         &self,
@@ -175,7 +210,9 @@ impl Frames {
         region: Option<stream::Region>,
         changed: f64,
     ) {
-        self.lock().encoder.encode(picture, region, changed);
+        if self.showing() {
+            self.lock().encoder.encode(picture, region, changed);
+        }
     }
 }
 
@@ -240,6 +277,42 @@ pub(crate) async fn read(heard: mpsc::Sender<ToHelper>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn encoder_callbacks_cannot_publish_after_lock_or_capture_retirement() {
+        let (say, mut wire) = mpsc::channel(2);
+        let (events, _hearing) = mpsc::unbounded_channel();
+        let visible = Arc::new(AtomicBool::new(true));
+        let allowed = Arc::clone(&visible);
+        let pictures = Pictures {
+            gate: Arc::new(Gate {
+                stopped: AtomicBool::new(false),
+                permitted: Box::new(move || allowed.load(Ordering::Acquire)),
+            }),
+            generation: 3,
+            say,
+            events,
+            failed: |_, _| (),
+            #[cfg(target_os = "linux")]
+            redraw: || (),
+        };
+        let frame = stream::Encoded {
+            codec: stream::Codec::H264,
+            kind: stream::FrameKind::Key,
+            mark: None,
+            region: None,
+            detail: None,
+            data: Bytes::from_static(b"picture"),
+        };
+        assert!(pictures.frame(frame.clone()));
+        assert!(wire.try_recv().is_ok());
+        visible.store(false, Ordering::Release);
+        assert!(!pictures.frame(frame.clone()));
+        pictures.gate.stopped.store(true, Ordering::Release);
+        visible.store(true, Ordering::Release);
+        assert!(!pictures.frame(frame));
+        assert!(wire.try_recv().is_err());
+    }
 
     #[test]
     fn a_reused_cursor_announces_the_same_position_once_per_capture() {

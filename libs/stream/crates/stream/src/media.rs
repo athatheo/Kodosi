@@ -460,15 +460,17 @@ impl Packer {
     }
 
     fn expire(&mut self, now: Instant) {
-        for packed in &mut self.frames {
-            if packed.unsent().is_empty() || packed.deadline > now {
-                continue;
+        let mut position = 0;
+        while let Some(packed) = self.frames.get_mut(position) {
+            if !packed.unsent().is_empty() && packed.deadline <= now {
+                packed.report_shortfall(&mut self.lost);
+                packed.rest = Rest::Dropped;
+                if packed.told {
+                    self.give_up(position, now);
+                    continue;
+                }
             }
-            packed.report_shortfall(&mut self.lost);
-            packed.rest = Rest::Dropped;
-            if packed.told {
-                self.again.retain(|again| again.frame != packed.frame);
-            }
+            position += 1;
         }
         self.again.retain(|again| again.until > now);
         let lost = &mut self.lost;
@@ -871,7 +873,7 @@ impl Unpacker {
             for (earlier, assembly) in std::mem::take(&mut self.frames) {
                 match assembly.whole {
                     Some(whole) => handed.push(whole),
-                    None => self.finished.push_back((earlier, LOST)),
+                    None => self.finish(earlier, LOST),
                 }
             }
             self.held = 0;
@@ -900,10 +902,10 @@ impl Unpacker {
         );
         self.held = self.held - held + assembly.held();
         if !whole && assembly.whole.is_some() {
-            self.finished.push_back((frame, COMPLETE));
             if assembly.arrived > 1 {
                 self.spacing = assembly.widest.max(self.spacing * 7 / 8);
             }
+            self.finish(frame, COMPLETE);
             handed.extend(self.hand_on(now, None));
         }
         handed
@@ -959,6 +961,13 @@ impl Unpacker {
         (handed, report.finish())
     }
 
+    fn finish(&mut self, frame: u64, state: u8) {
+        if self.finished.len() >= MOST_FRAMES as usize {
+            self.finished.pop_front();
+        }
+        self.finished.push_back((frame, state));
+    }
+
     fn hand_on(&mut self, now: Instant, rtt: Option<Duration>) -> Vec<Bytes> {
         let mut handed = Vec::new();
         let starts = self
@@ -1003,18 +1012,20 @@ impl Unpacker {
                 }
                 self.next = Some(next + 1);
             } else if let Some(starts) = starts.filter(|starts| *starts > next) {
-                for skipped in next..starts {
-                    let whole = self
+                while let Some((&skipped, _)) = self.frames.first_key_value()
+                    && skipped < starts
+                {
+                    if self
                         .remove(skipped)
-                        .is_some_and(|assembly| assembly.whole.is_some());
-                    if !whole {
-                        self.finished.push_back((skipped, LOST));
+                        .is_some_and(|assembly| assembly.whole.is_none())
+                    {
+                        self.finish(skipped, LOST);
                     }
                 }
                 self.next = Some(starts);
             } else if late {
                 self.remove(next);
-                self.finished.push_back((next, LOST));
+                self.finish(next, LOST);
                 self.next = Some(next + 1);
             } else {
                 break;
@@ -1653,9 +1664,10 @@ mod tests {
         packer.pack(&message(1, 4000, true), DATAGRAM, FAST, now);
         packer.sent(now);
         let deadline = packer.frames[0].deadline;
+        packer.pack(&message(2, 4000, false), DATAGRAM, FAST, now + RTT);
         packer.resend(0, &[], deadline - RTT / 2, RTT);
         assert!(packer.next(deadline).is_none());
-        assert_eq!(packer.lost(), [1]);
+        assert_eq!(packer.lost(), [1, 2]);
         assert!(packer.end().is_empty());
     }
 
@@ -1704,6 +1716,27 @@ mod tests {
         let (handed, report) = unpacker.tick(now + frame_wait(RTT) * 2, RTT, ROOM);
         assert_eq!(handed, vec![Bytes::from(after)]);
         assert_ne!(states(&report.unwrap(), LOST), Vec::<u16>::new());
+    }
+
+    #[test]
+    fn a_restart_only_reports_partial_pictures_and_keeps_recent_receipts() {
+        let mut packer = Packer::new(1);
+        let mut viewer = Unpacker::new(1);
+        let now = Instant::now();
+        let first = pack(&mut packer, &message(1, 3000, true), now);
+        viewer.shard(&first[0], now);
+        pack(&mut packer, &message(2, 100, false), now);
+        let restart = pack(&mut packer, &message(3, 100, true), now);
+        viewer.shard(&restart[0], now);
+        let report = viewer.tick(now, RTT, ROOM).1.unwrap();
+        assert_eq!(states(&report, COMPLETE), [2]);
+        assert_eq!(states(&report, LOST), [0]);
+        for id in 4..=800 {
+            let whole = pack(&mut packer, &message(id, 100, true), now);
+            viewer.shard(&whole[0], now);
+        }
+        assert!(viewer.finished.len() <= MOST_FRAMES as usize);
+        assert_eq!(viewer.finished.back().map(|(id, _)| *id as u16), Some(799));
     }
 
     #[test]

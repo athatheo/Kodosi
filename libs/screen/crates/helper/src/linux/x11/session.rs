@@ -17,7 +17,7 @@ use crate::{
     common::{Frames, read, write},
     linux::{
         Told,
-        away::Watch,
+        away::{Presence, Watch},
         hand::Hand,
         notice::Tray,
         session::{LOOK_EVERY, MESSAGES, same_size},
@@ -53,16 +53,12 @@ pub(in crate::linux) async fn serve(token: String, server: Server, virtual_scree
     let writing = tokio::spawn(write(saying));
     let (events, hearing) = mpsc::unbounded_channel();
     let hand = Arc::<Hand>::default();
+    let presence = (!virtual_screen).then(Presence::default);
     let opening = async {
         capture::check(server)?;
-        Desk::open(server, events.clone(), Arc::clone(&hand)).await
+        Desk::open(server, events.clone(), Arc::clone(&hand), presence.clone()).await
     };
-    let watching = async {
-        if virtual_screen {
-            return None;
-        }
-        Some(Watch::start(events.clone()).await)
-    };
+    let watching = async { Some(Watch::start(events.clone(), presence.clone()?).await) };
     let (desk, watch) = tokio::join!(opening, watching);
     let desk = match desk {
         Ok(desk) => desk,
@@ -152,6 +148,10 @@ impl Session {
         }
     }
 
+    fn available(&self) -> bool {
+        self.away.is_none() && self.watch.as_ref().and_then(Watch::away).is_none()
+    }
+
     async fn run(&mut self, mut events: mpsc::UnboundedReceiver<Event>) {
         let (heard, mut hearing) = mpsc::channel(MESSAGES);
         tokio::spawn(read(heard));
@@ -190,6 +190,7 @@ impl Session {
             {
                 return false;
             }
+            ToHelper::Capture { .. } if !self.available() => self.look().await,
             ToHelper::Capture {
                 generation,
                 source,
@@ -225,11 +226,12 @@ impl Session {
                 desk.copies(None);
                 self.copied = None;
                 let accepted = target.is_none_or(|w| {
-                    self.away.is_none()
+                    self.available()
                         && self.access.input
                         && self.bound.is_none_or(|old| old == w)
                         && self.sources.windows.iter().any(|s| s.identity() == w)
-                }) && desk.fence(target, writing.then_some(serial)).await;
+                }) && desk.fence(target, writing.then_some(serial)).await
+                    && (target.is_none() || self.available());
                 self.bound = target;
                 self.tell(FromHelper::Fenced { serial, accepted }).await;
                 if !accepted {
@@ -241,18 +243,14 @@ impl Session {
                     (self.bound, &self.capture, &self.desk)
                     && capture.source == (Source::Window { id: target.id })
                     && self.access.input
-                    && self.away.is_none()
-                    && self.watch.as_ref().and_then(Watch::away).is_none()
+                    && self.available()
                 {
                     desk.window_input(serial, input).await;
                 }
             }
             ToHelper::Notice { notice } => self.notice(notice).await,
             ToHelper::Clipboard { text } => {
-                if self.bound.is_some()
-                    || !self.watched
-                    || self.away.is_some()
-                    || !self.access.screen
+                if self.bound.is_some() || !self.watched || !self.available() || !self.access.screen
                 {
                     return true;
                 }
@@ -325,18 +323,28 @@ impl Session {
             return Ok(());
         }
         if let Some(earlier) = self.capture.take() {
+            if let Some(frames) = self.frames.take() {
+                frames.revoke();
+            }
             desk.copies(None);
             earlier.stop().await;
+            self.hand.forget_position();
         }
         if self.bound.is_none() && !desk.fence(window, window.map(|_| SCREEN_WRITER)).await {
             return Err("the X server cannot direct input to that window".into());
         }
+        if !self.available() {
+            self.look().await;
+            return Ok(());
+        }
+        let presence = self.watch.as_ref().map(|w| w.presence.clone());
         let frames = Frames::new(
             generation,
             settings,
             self.say.clone(),
             self.events.clone(),
             Event::Failed,
+            move || presence.as_ref().and_then(Presence::away).is_none(),
             || Event::Redraw,
             Encoder::new,
         );
@@ -351,21 +359,26 @@ impl Session {
             Arc::clone(&self.hand),
         );
         self.capture = Some(started.await?);
-        if self.bound.is_none() {
+        if !self.available() {
+            self.look().await;
+        } else if self.bound.is_none() {
             desk.copies(Some(generation));
         }
         Ok(())
     }
 
     async fn stop(&mut self) {
+        if let Some(frames) = self.frames.take() {
+            frames.revoke();
+        }
         if let Some(desk) = &self.desk {
             desk.copies(None);
             desk.let_go();
         }
         self.copied = None;
-        self.frames = None;
         if let Some(capture) = self.capture.take() {
             capture.stop().await;
+            self.hand.forget_position();
         }
     }
 
@@ -380,7 +393,7 @@ impl Session {
     }
 
     async fn play(&self, input: Input) {
-        if !self.access.input || (self.hand.busy() && !input.releases()) {
+        if !self.available() || !self.access.input || (self.hand.busy() && !input.releases()) {
             return;
         }
         let (Some(capture), Some(desk)) = (&self.capture, &self.desk) else {
@@ -443,7 +456,7 @@ impl Session {
             Event::Copied { generation, text } => {
                 if self.bound.is_none()
                     && self.watched
-                    && self.away.is_none()
+                    && self.available()
                     && self.access.screen
                     && self
                         .frames
@@ -460,6 +473,24 @@ impl Session {
                 if let Ok(desk) = opened {
                     self.desk = Some(desk);
                     self.look().await;
+                    if self.available()
+                        && self.bound.is_none()
+                        && let (Some(desk), Some(capture), Some(frames)) =
+                            (&self.desk, &self.capture, &self.frames)
+                    {
+                        let generation = frames.generation;
+                        if let Some(target) = capture.window {
+                            if !desk.fence(Some(target), Some(SCREEN_WRITER)).await {
+                                self.fail(
+                                    generation,
+                                    "the X server cannot direct input to that window".into(),
+                                )
+                                .await;
+                                return true;
+                            }
+                        }
+                        desk.copies(Some(generation));
+                    }
                 }
             }
             Event::Unnoticed => self.tell(FromHelper::Unnoticed).await,
@@ -476,6 +507,12 @@ impl Session {
     }
 
     async fn look(&mut self) {
+        let away = self.watch.as_ref().and_then(Watch::away);
+        if away.is_some() && away != self.away {
+            self.away = away;
+            self.stop().await;
+            self.tell(FromHelper::Away { away }).await;
+        }
         if self.desk.as_ref().is_some_and(|desk| !desk.serves()) {
             self.desk = None;
             if self.bound.is_some() {
@@ -486,8 +523,9 @@ impl Session {
         if self.desk.is_none() && !self.opening {
             self.opening = true;
             let (server, events, hand) = (self.server, self.events.clone(), Arc::clone(&self.hand));
+            let presence = self.watch.as_ref().map(|w| w.presence.clone());
             tokio::spawn(async move {
-                let opened = Desk::open(server, events.clone(), hand).await;
+                let opened = Desk::open(server, events.clone(), hand, presence).await;
                 drop(events.send(Event::Desk(opened)));
             });
         }
@@ -496,7 +534,6 @@ impl Session {
             self.access = access;
             self.tell(FromHelper::Access { access }).await;
         }
-        let away = self.watch.as_ref().and_then(Watch::away);
         if away.is_none()
             && let Some(desk) = &self.desk
         {
@@ -513,7 +550,7 @@ impl Session {
                 }
             }
         }
-        if away != self.away {
+        if away != self.away && self.watch.as_ref().and_then(Watch::away).is_none() {
             self.away = away;
             self.tell(FromHelper::Away { away }).await;
         }

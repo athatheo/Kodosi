@@ -24,7 +24,9 @@ unsafe extern "C" {
 }
 
 pub(super) fn session_away() -> Option<Away> {
-    let session = CGSessionCopyCurrentDictionary()?;
+    let Some(session) = CGSessionCopyCurrentDictionary() else {
+        return Some(Away::Locked);
+    };
     let says = |key: &'static str| {
         value::<CFBoolean>(&session, &CFString::from_static_str(key))
             .is_some_and(CFBoolean::as_bool)

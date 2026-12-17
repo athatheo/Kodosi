@@ -123,6 +123,7 @@ impl Capture {
     }
 
     pub(super) async fn stop(self) {
+        self.frames.revoke();
         // SAFETY: `done` takes the handler's nullable error.
         let stopped =
             completed(|done| unsafe { self.stream.stopCaptureWithCompletionHandler(Some(done)) })
@@ -237,6 +238,9 @@ impl Frames {
     }
 
     fn took(&self, sample: &CMSampleBuffer) {
+        if !self.showing() {
+            return;
+        }
         let Some(info) = info(sample) else {
             return;
         };

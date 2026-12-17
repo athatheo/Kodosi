@@ -37,6 +37,7 @@ impl Clipboard {
     pub(super) async fn start(
         desktop: &Desktop,
         events: mpsc::UnboundedSender<Event>,
+        presence: super::away::Presence,
     ) -> Option<Self> {
         let rule = MatchRule::builder()
             .msg_type(MessageType::Signal)
@@ -55,7 +56,7 @@ impl Clipboard {
             bus: desktop.bus().clone(),
             session: OwnedObjectPath::from(desktop.session().to_owned()),
         };
-        let task = tokio::spawn(run(session, signals, put, events));
+        let task = tokio::spawn(run(session, signals, put, events, presence));
         Some(Self {
             capture,
             puts,
@@ -96,6 +97,7 @@ async fn run(
     mut signals: MessageStream,
     mut puts: watch::Receiver<Option<String>>,
     events: mpsc::UnboundedSender<Event>,
+    presence: super::away::Presence,
 ) {
     let mut offered: Option<String> = None;
     loop {
@@ -104,12 +106,12 @@ async fn run(
                 let Some(Ok(signal)) = signal else {
                     return;
                 };
-                if !session.heard(&signal, offered.as_deref(), &events).await {
+                if presence.away().is_some() || !session.heard(&signal, offered.as_deref(), &events).await {
                     return;
                 }
             }
             changed = puts.changed() => {
-                if changed.is_err() {
+                if changed.is_err() || presence.away().is_some() {
                     return;
                 }
                 let Some(text) = puts.borrow_and_update().clone() else {

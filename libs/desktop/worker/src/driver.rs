@@ -117,6 +117,8 @@ pub struct Driver {
 
 impl Driver {
     pub fn open(open: &Open) -> Result<Self, Failure> {
+        #[cfg(target_os = "macos")]
+        platform_macos::apple_events::refuse_ungranted_automation(true);
         let mut file = tempfile::NamedTempFile::new().map_err(|_| Failure::Refused)?;
         let manifest = json!({
             "version": 3,

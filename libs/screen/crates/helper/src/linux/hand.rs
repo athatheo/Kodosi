@@ -53,6 +53,12 @@ impl Hand {
         self.lock().shown.is_some_and(|shown| near(shown, at))
     }
 
+    pub(super) fn forget_position(&self) {
+        let mut seen = self.lock();
+        seen.shown = None;
+        seen.put.clear();
+    }
+
     pub(super) fn busy(&self) -> bool {
         self.lock().moved.is_some_and(|at| at.elapsed() < FIRST)
     }

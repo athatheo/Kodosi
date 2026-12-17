@@ -39,7 +39,7 @@ struct Queue {
     tiles: VecDeque<detail::Update>,
     detail: Detail,
     flight: VecDeque<SentTile>,
-    shortest: Option<Duration>,
+    shortest: Option<(Instant, Duration)>,
     credit: usize,
     slots: usize,
 }
@@ -59,8 +59,12 @@ impl Queue {
             return false;
         };
         let elapsed = now.saturating_duration_since(sent.at);
-        let round = self.shortest.map_or(elapsed, |old| old.min(elapsed));
-        self.shortest = Some(round);
+        let (since, round) = self
+            .shortest
+            .filter(|(at, _)| now.saturating_duration_since(*at) < crate::flow::ROUND_WINDOW)
+            .unwrap_or((now, elapsed));
+        let round = round.min(elapsed);
+        self.shortest = Some((since, round));
         let allowance = u128::from(bitrate) * round.as_micros() / 8_000_000;
         self.credit = allowance.min(64 * 1024) as usize;
         self.slots = if bitrate == 0 || elapsed > round + Duration::from_millis(25) {
@@ -163,11 +167,12 @@ impl Pictures {
                 if queue.detail == Detail::Missed {
                     queue.detail = Detail::Retried;
                 }
-            } else if queue.detail == Detail::Retried
-                && frame
-                    .as_ref()
-                    .and_then(|f| f.detail.as_ref())
-                    .is_some_and(detail::Update::changes_pixels)
+            } else if frame
+                .as_ref()
+                .and_then(|f| f.detail.as_ref())
+                .is_some_and(|update| {
+                    update.is_reset() || queue.detail == Detail::Retried && update.changes_pixels()
+                })
             {
                 queue.detail = Detail::Current;
             }
@@ -595,6 +600,32 @@ mod tests {
             );
             assert_eq!(flow.ask_viewers(now, |_| Some(&pictures)), None);
         }
+    }
+
+    #[test]
+    fn a_delta_reset_supersedes_missed_tiles_but_a_partial_clear_does_not() {
+        let pictures = Pictures::default();
+        for x in 0..=detail::MAX_TILES {
+            pictures.push(pixel(1, u16::try_from(x).unwrap()).bytes().clone());
+        }
+        let delta = |id, update| {
+            Frame {
+                id,
+                codec: Codec::H264,
+                kind: FrameKind::Delta,
+                region: None,
+                detail: Some(update),
+                data: Bytes::from_static(b"frame"),
+            }
+            .encode()
+        };
+        let size = [2048, 1];
+        pictures.push(delta(2, detail::Update::clear(2, size, &[[0, 0, 1024, 1]])));
+        pictures.take().unwrap();
+        assert!(pictures.needs_detail(Instant::now()));
+        pictures.push(delta(3, detail::Update::reset(3, size)));
+        pictures.take().unwrap();
+        assert!(!pictures.needs_detail(Instant::now()));
     }
 
     #[test]

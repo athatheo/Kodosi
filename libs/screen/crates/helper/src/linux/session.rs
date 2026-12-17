@@ -68,7 +68,7 @@ pub(super) async fn serve(arguments: Arguments) {
     let (say, saying) = mpsc::channel(MESSAGES);
     tokio::spawn(write(saying));
     let (events, hearing) = mpsc::unbounded_channel();
-    let (reached, watch) = tokio::join!(reach(), Watch::start(events.clone()));
+    let (reached, watch) = tokio::join!(reach(), Watch::start(events.clone(), Default::default()));
     let (portal, preauthorized) = reached.unzip();
     let tray = Tray::start(events.clone(), None);
     let mut session = Session {
@@ -205,6 +205,7 @@ impl Session {
 
     async fn hear(&mut self, said: ToHelper) -> bool {
         match said {
+            ToHelper::Capture { .. } if !self.shows() => self.look().await,
             ToHelper::Capture {
                 generation,
                 source,
@@ -238,7 +239,7 @@ impl Session {
             ToHelper::WindowInput { .. } => return false,
             ToHelper::Notice { notice } => self.notice(notice).await,
             ToHelper::Clipboard { text } => {
-                if !self.watched || self.away.is_some() || !self.access.screen {
+                if !self.shows() || !self.access.screen {
                     return true;
                 }
                 self.copied = Some(text.clone());
@@ -287,12 +288,17 @@ impl Session {
             Arc::clone(frames)
         } else {
             self.pointed = None;
+            if let Some(previous) = self.frames.take() {
+                previous.revoke();
+            }
+            let presence = self.watch.presence.clone();
             let frames = Frames::new(
                 generation,
                 settings,
                 self.say.clone(),
                 self.events.clone(),
                 Event::Failed,
+                move || presence.away().is_none(),
                 || Event::Redraw,
                 Encoder::with_imports,
             );
@@ -326,6 +332,9 @@ impl Session {
     }
 
     async fn stop(&mut self) {
+        if let Some(frames) = self.frames.take() {
+            frames.revoke();
+        }
         if let Some(linked) = self.linked() {
             if let Some(clipboard) = &linked.clipboard {
                 clipboard.follow(None);
@@ -335,7 +344,9 @@ impl Session {
         self.capture = None;
         self.pointed = None;
         self.copied = None;
-        self.frames = None;
+        if self.away.is_some() && self.linked().is_some() {
+            self.sharing = Sharing::Off;
+        }
         if let (Some(portal), Some(awake)) = (&self.portal, self.awake.take()) {
             portal.uninhibit(&awake).await;
         }
@@ -352,7 +363,7 @@ impl Session {
     }
 
     fn play(&mut self, input: Input) {
-        if self.hand.busy() && !input.releases() {
+        if !self.shows() || self.hand.busy() && !input.releases() {
             return;
         }
         let (Some(id), Some(linked)) = (self.capture, self.linked()) else {
@@ -379,6 +390,9 @@ impl Session {
         let Some((_, at)) = self.pointed.take() else {
             return;
         };
+        if !self.shows() {
+            return;
+        }
         let (Some(id), Some(linked)) = (self.capture, self.linked()) else {
             return;
         };
@@ -451,8 +465,8 @@ impl Session {
         });
     }
 
-    const fn shows(&self) -> bool {
-        self.watched && self.away.is_none()
+    fn shows(&self) -> bool {
+        self.watched && self.away.is_none() && self.watch.away().is_none()
     }
 
     fn linked(&self) -> Option<&Linked> {
@@ -525,15 +539,18 @@ impl Session {
                 .eis()
                 .await
                 .ok()
-                .map(|eis| Hands::start(eis, hand, events))
+                .map(|eis| Hands::start(eis, hand, events, self.watch.presence.clone()))
         } else {
             None
         };
         let clipboard = if desktop.clipboard {
-            Clipboard::start(&desktop, self.events.clone()).await
+            Clipboard::start(&desktop, self.events.clone(), self.watch.presence.clone()).await
         } else {
             None
         };
+        if !self.shows() {
+            return;
+        }
         let events = self.events.clone();
         let closing = tokio::spawn(async move {
             if closed.next().await.is_some() {
@@ -588,8 +605,7 @@ impl Session {
             }
             Event::Stopped => self.stopped().await,
             Event::Copied { generation, text } => {
-                if self.watched
-                    && self.away.is_none()
+                if self.shows()
                     && self.access.screen
                     && self
                         .frames
@@ -640,12 +656,7 @@ impl Session {
             tokio::spawn(async move { drop(events.send(Event::Reached(reach().await))) });
         }
         self.look_away().await;
-        if self.away.is_some() {
-            if self.linked().is_some() {
-                self.stop().await;
-                self.unshare().await;
-            }
-        } else {
+        if self.away.is_none() {
             self.share();
         }
     }
@@ -654,6 +665,10 @@ impl Session {
         let away = self.watch.away();
         if away != self.away {
             self.away = away;
+            if away.is_some() && self.linked().is_some() {
+                self.stop().await;
+                self.unshare().await;
+            }
             self.tell(FromHelper::Away { away }).await;
         }
     }

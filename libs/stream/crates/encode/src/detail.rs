@@ -468,6 +468,7 @@ impl State {
         let visible = mask.iter().filter(|&&level| level > 1).count();
         let starting = self.rounding.is_none();
         if starting
+            && self.spent < MAX_REFRESH
             && matches!(self.desktop, Some(Original::Screen(_)))
             && faint >= 32
             && faint * 2 < mask.len()
@@ -735,6 +736,10 @@ impl State {
     }
 
     fn next(&mut self, now: Instant) -> Result<Rect, Option<Instant>> {
+        #[cfg(target_os = "macos")]
+        if self.spent >= MAX_REFRESH {
+            self.rounding = None;
+        }
         if self.reset || self.shown.is_none() || self.spent >= MAX_REFRESH {
             return Err(None);
         }

@@ -10,7 +10,7 @@ use super::{
     app::Window,
     capture::{Capture, Wanted},
     clipboard::{self, Clipboard},
-    hand::{self, Listening},
+    hand::{self, Listening, Press},
     input::Hands,
     power::{self, Power},
     sources::{self, Screen},
@@ -25,6 +25,7 @@ pub(super) enum Event {
     Stopped,
     Failed(u64, String),
     Changed,
+    Away(Away),
     Destroyed(u64),
     ClipboardChanged,
     Copied {
@@ -58,21 +59,29 @@ pub(super) fn serve(
 }
 
 async fn reach(target: WindowId, input: &Input) -> Option<Screen> {
+    if power::session_away().is_some() {
+        return None;
+    }
     let reached = sources::window_input(target, input);
     if reached.is_some() || !input.takes_control() {
         return reached;
+    }
+    if hand::busy() {
+        return None;
     }
     sources::raise(target)?;
     let raised = async {
         loop {
             tokio::time::sleep(Duration::from_millis(10)).await;
+            if hand::busy() || power::session_away().is_some() {
+                return None;
+            }
             if let Some(screen) = sources::window_input(target, input) {
-                return screen;
+                return Some(screen);
             }
         }
     };
-    let screen = tokio::time::timeout(RAISING, raised).await.ok()?;
-    (power::session_away().is_none() && !hand::busy()).then_some(screen)
+    tokio::time::timeout(RAISING, raised).await.ok()?
 }
 
 struct Session {
@@ -91,12 +100,15 @@ struct Session {
     capture: Option<Capture>,
     frames: Option<Arc<Frames>>,
     hands: Hands,
+    pressed: mpsc::Sender<Press>,
+    presses: mpsc::Receiver<Press>,
     listening: Option<Listening>,
     clipboard: Clipboard,
 }
 
 impl Session {
     fn new(window: Window, say: mpsc::Sender<Bytes>, events: mpsc::UnboundedSender<Event>) -> Self {
+        let (pressed, presses) = mpsc::channel(MESSAGES);
         Self {
             window,
             say,
@@ -113,6 +125,8 @@ impl Session {
             capture: None,
             frames: None,
             hands: Hands::new(),
+            pressed,
+            presses,
             listening: None,
             clipboard: Clipboard::new(),
         }
@@ -144,6 +158,11 @@ impl Session {
         priority.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
             tokio::select! {
+                Some(press) = self.presses.recv() => {
+                    if self.touched(Some(press)) {
+                        self.interrupt(FromHelper::Interrupted).await;
+                    }
+                }
                 said = hearing.recv() => {
                     let Some(said) = said else {
                         break;
@@ -162,15 +181,30 @@ impl Session {
                 _ = priority.tick(), if self.bound.is_some() => {
                     if let Some(target) = self.bound {
                         if sources::handle(target).is_none() { break; }
-                        if hand::take_press() && sources::active(target) {
-                            self.interrupt(FromHelper::Interrupted).await;
-                        }
                     }
                 }
             }
         }
         self.stop().await;
         self.window.notice(None);
+    }
+
+    fn available(&self) -> bool {
+        self.away.is_none() && power::session_away().is_none()
+    }
+
+    fn touched(&mut self, first: Option<Press>) -> bool {
+        let mut touched = hand::overflowed();
+        for press in first
+            .into_iter()
+            .chain((0..self.presses.len()).filter_map(|_| self.presses.try_recv().ok()))
+        {
+            touched |= self.bound.is_some_and(|target| match press {
+                Press::Key => sources::active(target),
+                Press::Pointer(at) => sources::under(target, at),
+            });
+        }
+        self.bound.is_some() && touched
     }
 
     async fn hear(&mut self, said: ToHelper) -> bool {
@@ -182,6 +216,7 @@ impl Session {
             {
                 return false;
             }
+            ToHelper::Capture { .. } if !self.available() => self.look().await,
             ToHelper::Capture {
                 generation,
                 source,
@@ -219,17 +254,17 @@ impl Session {
             } => {
                 self.hands.let_go();
                 if self.bound.is_none() {
-                    hand::take_press();
+                    self.touched(None);
                 }
                 if target.is_none() {
                     self.listening = None;
                 } else if self.listening.is_none() {
-                    self.listening = Listening::start();
+                    self.listening = Listening::start(self.pressed.clone());
                 }
                 let accepted = target.is_none_or(|w| {
                     self.window.tracking
                         && self.listening.is_some()
-                        && self.away.is_none()
+                        && self.available()
                         && self.bound.is_none_or(|old| w == old)
                         && sources::handle(w).is_some()
                         && self
@@ -249,13 +284,21 @@ impl Session {
                 if let Some(target) = self.bound
                     && self.writer == Some(serial)
                 {
-                    if self
-                        .capture
-                        .as_ref()
-                        .is_some_and(|capture| capture.source == (Source::Window { id: target.id }))
-                        && power::session_away().is_none()
+                    let screen =
+                        if self.capture.as_ref().is_some_and(|capture| {
+                            capture.source == (Source::Window { id: target.id })
+                        }) && self.available()
+                            && (!hand::busy() || input.releases())
+                        {
+                            reach(target, &input).await
+                        } else {
+                            None
+                        };
+                    if self.touched(None) {
+                        self.interrupt(FromHelper::Interrupted).await;
+                    } else if let Some(screen) = screen
+                        && self.available()
                         && (!hand::busy() || input.releases())
-                        && let Some(screen) = reach(target, &input).await
                     {
                         self.hands.play(&input, &screen);
                     } else if !input.hover() {
@@ -273,7 +316,7 @@ impl Session {
                 }
             }
             ToHelper::Clipboard { text } => {
-                if self.bound.is_none() && self.watched && self.away.is_none() {
+                if self.bound.is_none() && self.watched && self.available() {
                     self.clipboard.put(self.window, &text);
                 }
             }
@@ -332,6 +375,9 @@ impl Session {
             return Ok(());
         }
         if let Some(earlier) = self.capture.take() {
+            if let Some(frames) = self.frames.take() {
+                frames.revoke();
+            }
             earlier.stop().await;
         } else {
             self.clipboard.settle();
@@ -342,6 +388,7 @@ impl Session {
             self.say.clone(),
             self.events.clone(),
             Event::Failed,
+            || power::session_away().is_none(),
         );
         self.frames = Some(Arc::clone(&frames));
         self.capture = Some(
@@ -355,23 +402,29 @@ impl Session {
             )
             .await?,
         );
+        if !self.available() {
+            self.look().await;
+            return Ok(());
+        }
         self.power.keep_awake(true);
         if self.listening.is_none() {
-            self.listening = Listening::start();
+            self.listening = Listening::start(self.pressed.clone());
         }
         Ok(())
     }
 
     async fn stop(&mut self) {
+        if let Some(frames) = self.frames.take() {
+            frames.revoke();
+        }
+        self.hands.let_go();
         if let Some(capture) = self.capture.take() {
             capture.stop().await;
         }
-        self.hands.let_go();
         if self.bound.is_none() {
             self.listening = None;
         }
         self.power.keep_awake(false);
-        self.frames = None;
     }
 
     async fn fail(&mut self, generation: u64, problem: String) {
@@ -400,6 +453,7 @@ impl Session {
                 }
             }
             Event::Changed => self.look().await,
+            Event::Away(away) => self.set_away(Some(away)).await,
             Event::Destroyed(native) => {
                 let count = self.sources.windows.len();
                 self.sources.windows.retain(|w| w.native != native);
@@ -429,7 +483,7 @@ impl Session {
         }
         self.frames
             .as_ref()
-            .filter(|_| self.watched && self.away.is_none() && self.capture.is_some())
+            .filter(|_| self.watched && self.available() && self.capture.is_some())
             .map(|frames| frames.generation)
     }
 
@@ -463,7 +517,7 @@ impl Session {
         let Some(source) = self.capture.as_ref().map(|capture| capture.source) else {
             return;
         };
-        if hand::busy() && !input.releases() {
+        if !self.available() || hand::busy() && !input.releases() {
             return;
         }
         if let Source::Window { id } = source {
@@ -473,7 +527,10 @@ impl Session {
                 Some(target) => reach(target, input).await,
                 None => None,
             };
-            if let Some(screen) = screen {
+            if let Some(screen) = screen
+                && self.available()
+                && (!hand::busy() || input.releases())
+            {
                 self.hands.play(input, &screen);
             } else {
                 self.hands.let_go();
@@ -501,8 +558,16 @@ impl Session {
                 }
             }
         }
+        self.set_away(away).await;
+    }
+
+    async fn set_away(&mut self, away: Option<Away>) {
         if away != self.away {
             self.away = away;
+            if away.is_some() {
+                self.writer = None;
+                self.stop().await;
+            }
             self.tell(FromHelper::Away { away }).await;
         }
     }

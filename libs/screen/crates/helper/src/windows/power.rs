@@ -46,11 +46,13 @@ pub(super) fn display_asleep() -> bool {
 pub(super) fn session_away() -> Option<Away> {
     let mut session = 0;
     // SAFETY: `session` is valid to write.
-    unsafe { ProcessIdToSessionId(GetCurrentProcessId(), &raw mut session) }.ok()?;
+    if unsafe { ProcessIdToSessionId(GetCurrentProcessId(), &raw mut session) }.is_err() {
+        return Some(Away::Locked);
+    }
     let mut buffer = PWSTR::null();
     let mut bytes = 0;
     // SAFETY: both pointers are valid to write, and Windows' buffer is freed below.
-    unsafe {
+    if unsafe {
         WTSQuerySessionInformationW(
             Some(WTS_CURRENT_SERVER_HANDLE),
             session,
@@ -59,7 +61,10 @@ pub(super) fn session_away() -> Option<Away> {
             &raw mut bytes,
         )
     }
-    .ok()?;
+    .is_err()
+    {
+        return Some(Away::Locked);
+    }
     let fits = usize::try_from(bytes).is_ok_and(|bytes| bytes >= size_of::<WTSINFOEXW>());
     // SAFETY: Windows wrote a `WTSINFOEXW` of level 1 into the buffer.
     let level = fits.then(|| unsafe {
@@ -73,7 +78,9 @@ pub(super) fn session_away() -> Option<Away> {
     });
     // SAFETY: `buffer` came from `WTSQuerySessionInformationW` above and is freed once.
     unsafe { WTSFreeMemory(buffer.0.cast()) };
-    let (state, flags) = level?;
+    let Some((state, flags)) = level else {
+        return Some(Away::Locked);
+    };
     if state != WTSActive {
         Some(Away::AnotherAccount)
     } else if flags == SESSION_LOCKED || !shows_default_desktop() {

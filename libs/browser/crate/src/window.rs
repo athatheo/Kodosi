@@ -135,9 +135,23 @@ pub(crate) enum Event {
         guid: String,
         done: bool,
     },
+    Delivered {
+        guid: String,
+        path: Option<PathBuf>,
+    },
 }
 
 impl Event {
+    pub(crate) const fn ordered(&self) -> bool {
+        matches!(
+            self,
+            Self::DownloadBegan { .. }
+                | Self::DownloadEnded { .. }
+                | Self::Dialog { .. }
+                | Self::DialogClosed { .. }
+        )
+    }
+
     pub(crate) const fn must_arrive(&self) -> bool {
         matches!(
             self,
@@ -704,9 +718,8 @@ struct Live {
     context: Option<Context>,
     dialogs: Vec<(i64, Dialog)>,
     chooser: Option<Waiting>,
-    downloads: HashMap<String, String>,
+    downloads: HashMap<String, usize>,
     may_download: bool,
-    refused: HashSet<String>,
     adblock_control: Arc<AdblockControl>,
     adblock: watch::Receiver<AdblockConfig>,
 }
@@ -769,7 +782,6 @@ impl Live {
             chooser: None,
             downloads: HashMap::new(),
             may_download: true,
-            refused: HashSet::new(),
             adblock_control,
             adblock,
         }
@@ -821,6 +833,7 @@ impl Live {
                 }
             });
         }
+        events.close();
         watched.send_replace(false);
         self.engine.command(ToEngine::Stop { window: self.id });
         self.engine
@@ -1135,27 +1148,30 @@ impl Live {
                 drop(reply.send(key));
             }
             Event::DownloadBegan { guid, name } => self.download_began(guid, name),
-            Event::DownloadEnded { guid, done } => self.download_ended(&guid, done).await,
+            Event::DownloadEnded { guid, done } => self.download_ended(guid, done),
+            Event::Delivered { guid, path } => self.delivered(&guid, path),
         }
         false
     }
 
     fn download_began(&mut self, guid: String, name: String) {
-        if !std::mem::take(&mut self.may_download) {
+        if !std::mem::take(&mut self.may_download) || self.downloads.len() >= MOST_DOWNLOADS {
             self.engine
                 .devtools()
                 .send("Browser.cancelDownload", &json!({ "guid": guid }), None);
-            self.refused.insert(guid);
             return;
         }
+        if self.state.downloads.len() == MOST_DOWNLOADS
+            && let Some(index) = self.state.downloads.iter().position(|entry| entry.done)
+        {
+            self.remove_download(index);
+        }
+        self.downloads.insert(guid, self.state.downloads.len());
         self.state.downloads.push(Download {
-            name: name.clone(),
+            name,
             path: String::new(),
             done: false,
         });
-        let extra = self.state.downloads.len().saturating_sub(MOST_DOWNLOADS);
-        self.state.downloads.drain(..extra);
-        self.downloads.insert(guid, name);
         self.dirty = true;
     }
 
@@ -1853,6 +1869,7 @@ impl Live {
             .devtools()
             .try_send(method, &params, Some(&session))
         {
+            self.may_download = true;
             self.cancel_navigation();
         }
     }
@@ -1890,7 +1907,6 @@ impl Live {
         if activity {
             self.used_at = Instant::now();
             self.used.send_replace(Some(self.used_at));
-            self.may_download = true;
         }
         if acts {
             self.acted(viewer);
@@ -1904,10 +1920,23 @@ impl Live {
                         ..
                     }
                 );
+                let starts = matches!(
+                    input,
+                    viewer::Input::Mouse {
+                        action: MouseAction::Press,
+                        ..
+                    } | viewer::Input::Key {
+                        action: viewer::KeyAction::Down,
+                        ..
+                    } | viewer::Input::Text { .. }
+                );
                 if let Some(session) = self.active_session()
-                    && let Some(answer) = self.device.send(self.engine.devtools(), session, input)
+                    && let Ok(answer) = self.device.send(self.engine.devtools(), session, input)
                 {
-                    self.answer = Some(answer);
+                    self.may_download |= starts;
+                    if answer.is_some() {
+                        self.answer = answer;
+                    }
                 }
                 if moving {
                     return;
@@ -1992,10 +2021,11 @@ impl Live {
         }
     }
 
-    fn move_in_history(&self, step: i64) {
+    fn move_in_history(&mut self, step: i64) {
         let Some(session) = self.active_session() else {
             return;
         };
+        self.may_download = true;
         let devtools = self.engine.devtools().clone();
         tokio::spawn(async move {
             let Ok(history) = devtools
@@ -2120,6 +2150,7 @@ impl Live {
             return;
         }
         if let Some(open) = self.open_menu.take().filter(|open| open.menu == menu) {
+            self.may_download |= choice.is_some();
             self.engine.command(ToEngine::Pick {
                 tab: open.tab,
                 frame: open.frame,
@@ -2131,6 +2162,7 @@ impl Live {
 
     fn answer_dialog(&mut self, accept: bool, text: Option<String>) {
         if let Some((tab, _)) = self.dialogs.pop() {
+            self.may_download |= accept;
             self.engine.command(ToEngine::Dialog { tab, accept, text });
         }
         self.show_dialog();
@@ -2198,45 +2230,52 @@ impl Live {
         self.dirty = true;
     }
 
-    async fn download_ended(&mut self, guid: &str, done: bool) {
-        if self.refused.remove(guid) {
-            drop(tokio::fs::remove_file(self.engine.download_path(guid)).await);
-            return;
-        }
-        let Some(name) = self.downloads.remove(guid) else {
+    fn download_ended(&mut self, guid: String, done: bool) {
+        let source = self.engine.download_path(&guid);
+        let Some(&index) = self.downloads.get(&guid).filter(|_| done) else {
+            self.delivered(&guid, None);
+            tokio::spawn(async move { drop(tokio::fs::remove_file(source).await) });
             return;
         };
-        let source = self.engine.download_path(guid);
-        let path = if done {
-            match deliver(&source, &self.folder, &name).await {
+        let name = self.state.downloads[index].name.clone();
+        let folder = self.folder.clone();
+        let events = self.events.clone();
+        tokio::spawn(async move {
+            let path = match deliver(&source, &folder, &name).await {
                 Ok(path) => Some(path),
                 Err(problem) => {
                     tracing::warn!(%problem, "the download stays out of the folder");
+                    drop(tokio::fs::remove_file(source).await);
                     None
                 }
+            };
+            if let Some(events) = events.upgrade() {
+                drop(events.send(Event::Delivered { guid, path }).await);
             }
-        } else {
-            drop(tokio::fs::remove_file(&source).await);
-            None
+        });
+    }
+
+    fn delivered(&mut self, guid: &str, path: Option<PathBuf>) {
+        let Some(index) = self.downloads.remove(guid) else {
+            return;
         };
-        let entry = self
-            .state
-            .downloads
-            .iter_mut()
-            .rev()
-            .find(|download| download.name == name && !download.done);
-        match (entry, path) {
-            (Some(entry), Some(path)) => {
-                entry.path = path.display().to_string();
-                entry.done = true;
-            }
-            (Some(_), None) => self
-                .state
-                .downloads
-                .retain(|download| download.name != name || download.done),
-            (None, _) => {}
+        if let Some(path) = path {
+            let entry = &mut self.state.downloads[index];
+            entry.path = path.display().to_string();
+            entry.done = true;
+        } else {
+            self.remove_download(index);
         }
         self.dirty = true;
+    }
+
+    fn remove_download(&mut self, index: usize) {
+        self.state.downloads.remove(index);
+        for position in self.downloads.values_mut() {
+            if *position > index {
+                *position -= 1;
+            }
+        }
     }
 }
 
@@ -2320,37 +2359,56 @@ fn cut(text: &str, most: usize) -> String {
 }
 
 async fn deliver(source: &Path, folder: &Path, name: &str) -> Result<PathBuf, Error> {
+    use tokio::io::AsyncWriteExt as _;
+
     let name = Path::new(name)
         .file_name()
         .and_then(|name| name.to_str())
         .filter(|name| !name.is_empty())
         .unwrap_or("download");
-    let target = free_name(folder, name).await;
     tokio::fs::create_dir_all(folder).await?;
-    if tokio::fs::rename(source, &target).await.is_err() {
-        tokio::fs::copy(source, &target).await?;
-        tokio::fs::remove_file(source).await?;
-    }
-    Ok(target)
-}
-
-async fn free_name(folder: &Path, name: &str) -> PathBuf {
     let path = Path::new(name);
     let stem = path
         .file_stem()
         .and_then(|stem| stem.to_str())
         .unwrap_or(name);
     let extension = path.extension().and_then(|extension| extension.to_str());
-    let mut candidate = folder.join(name);
-    let mut number = 1;
-    while tokio::fs::try_exists(&candidate).await.unwrap_or(false) {
-        number += 1;
-        candidate = folder.join(extension.map_or_else(
-            || format!("{stem} {number}"),
-            |extension| format!("{stem} {number}.{extension}"),
-        ));
+    for number in 1u32.. {
+        let target = if number == 1 {
+            folder.join(name)
+        } else {
+            folder.join(extension.map_or_else(
+                || format!("{stem} {number}"),
+                |extension| format!("{stem} {number}.{extension}"),
+            ))
+        };
+        // Reserve the name atomically, even when another window finishes at the same time.
+        match tokio::fs::hard_link(source, &target).await {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(_) => {
+                let mut input = tokio::fs::File::open(source).await?;
+                let mut output = match tokio::fs::File::create_new(&target).await {
+                    Ok(file) => file,
+                    Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                    Err(error) => return Err(error.into()),
+                };
+                let copied = async {
+                    tokio::io::copy(&mut input, &mut output).await?;
+                    output.flush().await
+                }
+                .await;
+                if let Err(error) = copied {
+                    drop(output);
+                    drop(tokio::fs::remove_file(&target).await);
+                    return Err(error.into());
+                }
+            }
+        }
+        drop(tokio::fs::remove_file(source).await);
+        return Ok(target);
     }
-    candidate
+    Err(Error::Io(std::io::ErrorKind::AlreadyExists.into()))
 }
 
 #[cfg(test)]
@@ -3805,6 +3863,49 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_drag_and_a_keystroke_each_allow_one_download() {
+        let mut live = live();
+        let tab = attached(&live.engine, 1);
+        live.tabs(vec![tab], Some(1));
+        let _phone = watching(&mut live, "phone").await;
+        press(&mut live, "phone").await;
+        live.download_began("first".into(), "report.pdf".into());
+        for action in ["move", "release"] {
+            say(
+                &mut live,
+                "phone",
+                json!({
+                    "kind":"mouse", "action":action, "button":"left", "x":5, "y":5, "clicks":1
+                }),
+            )
+            .await;
+            live.download_began(action.into(), "extra.pdf".into());
+        }
+        for action in ["down", "up"] {
+            say(
+                &mut live,
+                "phone",
+                json!({
+                    "kind":"key", "action":action, "key":"Enter", "code":"Enter", "keyCode":13
+                }),
+            )
+            .await;
+            live.download_began(action.into(), "report.pdf".into());
+        }
+        assert_eq!(live.state.downloads.len(), 2);
+        assert!(
+            live.state
+                .downloads
+                .iter()
+                .all(|entry| entry.name == "report.pdf")
+        );
+        live.delivered("first", None);
+        live.delivered("down", Some("report 2.pdf".into()));
+        assert_eq!(live.state.downloads.len(), 1);
+        assert_eq!(live.state.downloads[0].path, "report 2.pdf");
+    }
+
+    #[tokio::test]
     async fn a_download_cannot_leave_the_folder_and_keeps_older_files() {
         let folder = tempfile::tempdir().unwrap();
         let downloads = tempfile::tempdir().unwrap();
@@ -3812,13 +3913,16 @@ mod tests {
         let second = downloads.path().join("second");
         std::fs::write(&first, "one").unwrap();
         std::fs::write(&second, "two").unwrap();
-        let delivered = deliver(&first, folder.path(), "../../report.pdf")
-            .await
-            .unwrap();
-        assert_eq!(delivered, folder.path().join("report.pdf"));
-        let numbered = deliver(&second, folder.path(), "report.pdf").await.unwrap();
-        assert_eq!(numbered, folder.path().join("report 2.pdf"));
-        assert_eq!(std::fs::read_to_string(delivered).unwrap(), "one");
+        let (one, two) = tokio::join!(
+            deliver(&first, folder.path(), "../../report.pdf"),
+            deliver(&second, folder.path(), "report.pdf"),
+        );
+        let (one, two) = (one.unwrap(), two.unwrap());
+        assert_ne!(one, two);
+        assert!(folder.path().join("report.pdf").is_file());
+        assert!(folder.path().join("report 2.pdf").is_file());
+        assert_eq!(std::fs::read_to_string(one).unwrap(), "one");
+        assert_eq!(std::fs::read_to_string(two).unwrap(), "two");
     }
 
     #[tokio::test]

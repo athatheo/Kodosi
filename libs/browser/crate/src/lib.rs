@@ -49,7 +49,7 @@ mod host {
     };
 
     use serde::{Deserialize, Serialize};
-    use tokio::sync::{Mutex, watch};
+    use tokio::sync::{Mutex, OwnedRwLockReadGuard, watch};
 
     use crate::{
         engine::Engine,
@@ -301,7 +301,7 @@ mod host {
                 return Ok(window.clone());
             }
             let adblock = self.adblock_for(&place.profile, place.shared).await;
-            let engine = self.engine(&place.profile, &adblock).await?;
+            let (engine, _opening) = self.engine(&place.profile, &adblock).await?;
             let window = crate::window::open(engine, &place.address, place.folder, adblock)?;
             windows.insert(key, window.clone());
             drop(windows);
@@ -318,10 +318,13 @@ mod host {
             &self,
             profile: &str,
             adblock: &Arc<AdblockControl>,
-        ) -> Result<Arc<Engine>, Error> {
+        ) -> Result<(Arc<Engine>, OwnedRwLockReadGuard<()>), Error> {
             let mut engines = self.engines.lock().await;
-            if let Some(engine) = engines.get(profile).filter(|engine| !engine.is_stopped()) {
-                return Ok(Arc::clone(engine));
+            if let Some(engine) = engines.get(profile) {
+                let using = engine.acquire().await;
+                if !engine.is_stopped() {
+                    return Ok((Arc::clone(engine), using));
+                }
             }
             let program = self
                 .program
@@ -338,9 +341,10 @@ mod host {
                 adblock.watch(),
             )
             .await?;
+            let using = engine.acquire().await;
             engines.insert(profile.to_owned(), Arc::clone(&engine));
             drop(engines);
-            Ok(engine)
+            Ok((engine, using))
         }
 
         pub fn use_engine(&self, program: PathBuf) {
@@ -376,12 +380,15 @@ mod host {
         pub async fn host_page(
             &self,
             profile: &str,
+            shared: bool,
             folder: PathBuf,
             (width, height): (u32, u32),
             script: &str,
         ) -> Result<HostPage, Error> {
-            let engine = self.engine(profile, &self.adblock).await?;
+            let adblock = self.adblock_for(profile, shared).await;
+            let (engine, opening) = self.engine(profile, &adblock).await?;
             let page = HostPage::open(Arc::clone(&engine), folder, width, height, script).await;
+            drop(opening);
             if page.is_err() {
                 engine.stop_if_idle().await;
             }
@@ -393,9 +400,10 @@ mod host {
             profile: &str,
             sign_ins: SignIns,
         ) -> Result<usize, CopyError> {
-            let engine = self.engine(profile, &self.adblock).await?;
+            let (engine, using) = self.engine(profile, &self.adblock).await?;
             let folder = self.profiles.join(profile);
             let added = sign_ins::add(engine.devtools(), &folder, sign_ins).await;
+            drop(using);
             engine.stop_if_idle().await;
             added
         }
@@ -404,9 +412,10 @@ mod host {
             if sign_ins::copied_sites(&self.profiles, profile) == 0 {
                 return Ok(0);
             }
-            let engine = self.engine(profile, &self.adblock).await?;
+            let (engine, using) = self.engine(profile, &self.adblock).await?;
             let folder = self.profiles.join(profile);
             let removed = sign_ins::remove(engine.devtools(), &folder).await;
+            drop(using);
             engine.stop_if_idle().await;
             removed
         }

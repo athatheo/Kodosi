@@ -31,7 +31,7 @@ use xkeysym::Keysym;
 use super::{Monitor, Server, keys, problem, session::Event, window};
 use crate::{
     common::{is_modifier, single, typed},
-    linux::{clipboard::PRIVATE, hand::Hand},
+    linux::{away::Presence, clipboard::PRIVATE, hand::Hand},
 };
 
 const ALT: u8 = 1;
@@ -97,6 +97,7 @@ impl Desk {
         server: Server,
         events: mpsc::UnboundedSender<Event>,
         hand: Arc<Hand>,
+        presence: Option<Presence>,
     ) -> Result<Self, String> {
         let wake = rustix::event::eventfd(0, EventfdFlags::CLOEXEC | EventfdFlags::NONBLOCK)
             .map_err(|error| error.to_string())?;
@@ -106,15 +107,17 @@ impl Desk {
         let woken = Arc::clone(&wake);
         let thread = std::thread::Builder::new()
             .name("kodosi-screen-desk".to_owned())
-            .spawn(move || match Desked::open(server, events.clone(), hand) {
-                Ok(mut desked) => {
-                    drop(ready.send(Ok(desked.takes_input)));
-                    desked.run(&taken, &woken);
-                    desked.end();
-                    drop(events.send(Event::Changed));
-                }
-                Err(problem) => drop(ready.send(Err(problem))),
-            })
+            .spawn(
+                move || match Desked::open(server, events.clone(), hand, presence) {
+                    Ok(mut desked) => {
+                        drop(ready.send(Ok(desked.takes_input)));
+                        desked.run(&taken, &woken);
+                        desked.end();
+                        drop(events.send(Event::Changed));
+                    }
+                    Err(problem) => drop(ready.send(Err(problem))),
+                },
+            )
             .map_err(|error| error.to_string())?;
         let takes_input = opened
             .await
@@ -378,6 +381,8 @@ struct Desked {
     directed: Option<Directed>,
     events: mpsc::UnboundedSender<Event>,
     hand: Arc<Hand>,
+    presence: Option<Presence>,
+    injected: HashMap<u16, bool>,
     held: HashMap<String, u8>,
     pressed: Vec<u8>,
     at: Option<(i16, i16)>,
@@ -393,6 +398,7 @@ impl Desked {
         server: Server,
         events: mpsc::UnboundedSender<Event>,
         hand: Arc<Hand>,
+        presence: Option<Presence>,
     ) -> Result<Self, String> {
         let (x, screen) = server
             .connect()
@@ -442,6 +448,8 @@ impl Desked {
             directed: None,
             events,
             hand,
+            presence,
+            injected: HashMap::new(),
             held: HashMap::new(),
             pressed: Vec::new(),
             at: None,
@@ -485,8 +493,10 @@ impl Desked {
                 PollFd::new(self.x.stream(), PollFlags::IN),
                 PollFd::new(wake, PollFlags::IN),
             ];
-            if rustix::event::poll(&mut fds, None).is_err() {
-                return;
+            match rustix::event::poll(&mut fds, None) {
+                Ok(_) => {}
+                Err(rustix::io::Errno::INTR) => continue,
+                Err(_) => return,
             }
             let mut woken = [0; 8];
             let _ = rustix::io::read(wake.as_fd(), &mut woken);
@@ -500,11 +510,27 @@ impl Desked {
         drop(self.x.flush());
     }
 
+    fn available(&self) -> bool {
+        self.presence.as_ref().and_then(Presence::away).is_none()
+    }
+
     fn order(&mut self, order: Order) {
+        if !self.available()
+            && !matches!(
+                order,
+                Order::LetGo | Order::Copies(None) | Order::Fence(None, ..)
+            )
+        {
+            return;
+        }
         match order {
             Order::Play(input, origin) => {
                 if self.directed.is_none() {
-                    self.play(&input, origin);
+                    let at = match &input {
+                        Input::Mouse { x, y, .. } => Some(pixel(origin.0 + x, origin.1 + y)),
+                        _ => None,
+                    };
+                    self.play(&input, at);
                 }
             }
             Order::Fence(target, writer, reply) => {
@@ -559,6 +585,7 @@ impl Desked {
     }
 
     fn fence(&mut self, target: Option<WindowId>, writer: Option<u64>) -> Option<()> {
+        self.injected.clear();
         let Some(target) = target else {
             if self.directed.take().is_some() {
                 self.windows.as_ref()?.unlisten(&self.x)?;
@@ -603,28 +630,32 @@ impl Desked {
                 }
             }
         }
-        let bounds = reached?;
+        let (bounds, at) = reached?;
+        if !self.available() {
+            return None;
+        }
         self.directed.as_mut()?.bounds = bounds;
-        self.play(input, bounds.origin());
+        self.play(input, at);
         Some(())
     }
 
     // Some apps ignore events that another program sends them (XSendEvent): a terminal always,
     // GTK while another window covers it. So the X server makes real input, which goes to
     // whatever is on top, or has the focus.
-    fn reach(&self, target: WindowId, input: &Input) -> Option<Monitor> {
+    fn reach(&self, target: WindowId, input: &Input) -> Option<(Monitor, Option<(i16, i16)>)> {
         let windows = self.windows.as_ref()?;
         let bounds = windows.current(&self.x, target)?;
-        let reached = if let Input::Mouse { x, y, .. } = input {
+        if let Input::Mouse { x, y, .. } = input {
             let (x, y) = (x.round(), y.round());
             let origin = bounds.origin();
-            (0.0..f64::from(bounds.width)).contains(&x)
+            let at = pixel(origin.0 + x, origin.1 + y);
+            ((0.0..f64::from(bounds.width)).contains(&x)
                 && (0.0..f64::from(bounds.height)).contains(&y)
-                && windows.under(&self.x, target, pixel(origin.0 + x, origin.1 + y))
+                && windows.under(&self.x, target, at))
+            .then_some((bounds, Some(at)))
         } else {
-            window::focused(&self.x, target)
-        };
-        reached.then_some(bounds)
+            window::focused(&self.x, target).then_some((bounds, None))
+        }
     }
 
     fn interrupt(&mut self, reason: Event) {
@@ -675,6 +706,9 @@ impl Desked {
             {
                 drop(self.events.send(Event::Changed));
             }
+            Happened::XinputHierarchy(_) | Happened::XinputDeviceChanged(_) => {
+                self.injected.clear()
+            }
             Happened::XinputRawKeyPress(_)
             | Happened::XinputRawButtonPress(_)
             | Happened::XinputRawMotion(_) => {
@@ -689,7 +723,11 @@ impl Desked {
                     && !d.interrupted
                     && (d.writer == Some(SCREEN_WRITER)
                         || !matches!(happened, Happened::XinputRawMotion(_)))
-                    && !window::injected(&self.x, device)
+                    && !(matches!(happened, Happened::XinputRawMotion(_)) && self.hand.busy())
+                    && !*self
+                        .injected
+                        .entry(device)
+                        .or_insert_with(|| window::injected(&self.x, device))
                 {
                     if d.writer != Some(SCREEN_WRITER) {
                         self.hand.touched();
@@ -724,7 +762,11 @@ impl Desked {
                 if changed.selection == self.atoms.clipboard =>
             {
                 self.cancel_read();
-                if self.copies.is_some() && changed.owner != self.window && changed.owner != NONE {
+                if self.available()
+                    && self.copies.is_some()
+                    && changed.owner != self.window
+                    && changed.owner != NONE
+                {
                     self.requestor = clipboard_window(&self.x, self.root).ok();
                     self.convert(self.atoms.targets, changed.timestamp);
                 }
@@ -800,19 +842,18 @@ impl Desked {
         monitors.into_iter().map(|(_, monitor)| monitor).collect()
     }
 
-    fn play(&mut self, input: &Input, origin: (f64, f64)) {
+    fn play(&mut self, input: &Input, at: Option<(i16, i16)>) {
         match input {
             Input::Mouse {
                 action,
-                x,
-                y,
                 button,
                 delta_x,
                 delta_y,
                 modifiers,
                 ..
             } => {
-                self.point(origin.0 + x, origin.1 + y);
+                let Some(at) = at else { return };
+                self.point(at);
                 match action {
                     MouseAction::Press => {
                         self.holding(*modifiers, |desk| desk.button(*button, true));
@@ -844,9 +885,13 @@ impl Desked {
         }
     }
 
-    fn point(&mut self, x: f64, y: f64) {
-        let at = pixel(x, y);
-        if self.at == Some(at) && self.hand.showed((f64::from(at.0), f64::from(at.1))) {
+    fn point(&mut self, at: (i16, i16)) {
+        // Window capture does not observe the desktop pointer. Only display
+        // capture can confirm that the pointer is still where we left it.
+        if self.directed.is_none()
+            && self.at == Some(at)
+            && self.hand.showed((f64::from(at.0), f64::from(at.1)))
+        {
             return;
         }
         drop(self.x.xtest_fake_input(
@@ -1135,13 +1180,13 @@ impl Desked {
     }
 
     fn forms_arrive(&self, converted: &SelectionNotifyEvent) {
-        let private = converted.property != NONE
-            && self.landed().is_some_and(|landed| {
-                landed
-                    .value32()
-                    .is_some_and(|mut forms| forms.any(|form| form == self.atoms.private))
-            });
-        if !private {
+        if converted.property == self.atoms.landing
+            && self.available()
+            && let Some(landed) = self.landed()
+            && landed.type_ == u32::from(AtomEnum::ATOM)
+            && let Some(forms) = landed.value32()
+            && permitted_text(forms, self.atoms.utf8, self.atoms.private)
+        {
             self.convert(self.atoms.utf8, converted.time);
         }
     }
@@ -1202,6 +1247,17 @@ impl Desked {
     }
 }
 
+fn permitted_text(forms: impl Iterator<Item = Atom>, utf8: Atom, private: Atom) -> bool {
+    let mut offered = false;
+    for form in forms {
+        if form == private {
+            return false;
+        }
+        offered |= form == utf8;
+    }
+    offered
+}
+
 fn notches(pixels: &mut f64) -> i32 {
     let taken = (*pixels / WHEEL_STEP).trunc();
     if taken.abs() > MOST_NOTCHES {
@@ -1214,6 +1270,16 @@ fn notches(pixels: &mut f64) -> i32 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn clipboard_requires_an_explicit_non_private_text_offer() {
+        let permitted = |forms: &[u32]| super::permitted_text(forms.iter().copied(), 7, 8);
+        assert!(permitted(&[1, 7]));
+        assert!(!permitted(&[]));
+        assert!(!permitted(&[1]));
+        assert!(!permitted(&[7, 8]));
+        assert!(!permitted(&[8, 7]));
+    }
+
     #[test]
     fn a_wheel_turn_clicks_a_bounded_number_of_notches() {
         let mut pixels = 250.0;

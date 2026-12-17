@@ -35,6 +35,7 @@ impl Screen {
         let bounds = self.bounds;
         let place = |start: i32, end: i32, at: f64| {
             at.mul_add(self.scale, f64::from(start))
+                .round()
                 .clamp(f64::from(start), f64::from(end - 1))
         };
         (
@@ -167,6 +168,12 @@ pub(super) fn active(target: WindowId) -> bool {
     handle(target).is_some_and(|window| unsafe { GetForegroundWindow() } == window)
 }
 
+pub(super) fn under(target: WindowId, at: POINT) -> bool {
+    // SAFETY: the hit test returns a borrowed handle for comparison only.
+    handle(target)
+        .is_some_and(|window| unsafe { GetAncestor(WindowFromPoint(at), GA_ROOT) } == window)
+}
+
 pub(super) fn raise(target: WindowId) -> Option<()> {
     let window = handle(target)?;
     let keep = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS;
@@ -202,12 +209,14 @@ pub(super) fn window_input(target: WindowId, input: &Input) -> Option<Screen> {
         {
             return None;
         }
-        let at = POINT {
-            x: rect.left + across as i32,
-            y: rect.top + down as i32,
-        };
-        // SAFETY: a hit test returns a borrowed handle, compared before dispatch.
-        if unsafe { GetAncestor(WindowFromPoint(at), GA_ROOT) } != window {
+        let (x, y) = screen.pixel(*x, *y);
+        if !under(
+            target,
+            POINT {
+                x: x as i32,
+                y: y as i32,
+            },
+        ) {
             return None;
         }
     } else if !active(target) {

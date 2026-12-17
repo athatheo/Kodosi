@@ -255,3 +255,180 @@
 @@ -207,1 +207,1 @@
 -            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |progress| {
 +            .try_update(Ordering::AcqRel, Ordering::Acquire, |progress| {
+--- a/crates/platform-linux/src/atspi/native.rs
++++ b/crates/platform-linux/src/atspi/native.rs
+@@ -74,3 +74,3 @@
+     let budget = remaining_budget().min(CALL_TIMEOUT);
+-    if budget.is_zero() {
++    if budget.is_zero() || cua_driver_core::input_revoked() {
+         return None;
+@@ -7365,3 +7365,3 @@
+         // which overwrite rather than insert at the caret).
+-        if et.set_text_contents(value).await.unwrap_or(false) {
++        if send_input("EditableText.SetTextContents", et.set_text_contents(value)).await? {
+             commit_editable_write(&proxies).await;
+@@ -7376,3 +7376,3 @@
+         match editable_insert_length_for(value, toolkit_of(acc)).await {
+-            Some(len) if et.insert_text(off, value, len).await.unwrap_or(false) => {
++            Some(len) if send_input("EditableText.InsertText", et.insert_text(off, value, len)).await? => {
+                 commit_editable_write(&proxies).await;
+@@ -7388,9 +7388,7 @@
+             .map_err(|_| anyhow!("value '{value}' is not numeric for a Value element"))?;
+-        proxies
++        let proxy = proxies
+             .value()
+             .await
+-            .map_err(|e| anyhow!("Value unavailable: {e}"))?
+-            .set_current_value(v)
+-            .await
+-            .map_err(|e| anyhow!("setCurrentValue failed: {e}"))?;
++            .map_err(|e| anyhow!("Value unavailable: {e}"))?;
++        send_input("Value.SetCurrentValue", proxy.set_current_value(v)).await?;
+         return Ok(());
+@@ -7526,2 +7524,3 @@
+     // `call` gives up without sending once the deadline has passed.
++    if cua_driver_core::input_revoked() { anyhow::bail!("revoked"); }
+     if deadline_passed() {
+--- a/crates/platform-linux/src/input/action.rs
++++ b/crates/platform-linux/src/input/action.rs
+@@ -72,2 +72,3 @@
+         let _sending = lock(&self.sending);
++        if cua_driver_core::input_revoked() { bail!("revoked"); }
+         if self.is_abandoned() || Instant::now() >= self.deadline {
+@@ -155,2 +156,3 @@
+ pub fn admit<T>(send: impl FnOnce() -> T) -> Result<T> {
++    if cua_driver_core::input_revoked() { bail!("revoked"); }
+     match current() {
+--- a/crates/platform-macos/src/apple_events.rs
++++ b/crates/platform-macos/src/apple_events.rs
+@@ -119,2 +119,4 @@
+ pub fn run_script(script: &str, args: &[&str], timeout: Duration) -> Result<String, ScriptRefusal> {
++    let revoked = || ScriptRefusal { code: "revoked", reason: "input revoked".into() };
++    if cua_driver_core::input_revoked() { return Err(revoked()); }
+     // A script that tells an app which is not running makes LaunchServices
+@@ -134,3 +136,5 @@
+     if let Some(mut stdin) = child.stdin.take() {
+-        let _ = stdin.write_all(script.as_bytes());
++        if !cua_driver_core::input_revoked() {
++            let _ = stdin.write_all(script.as_bytes());
++        }
+     }
+@@ -138,2 +142,7 @@
+     loop {
++        if cua_driver_core::input_revoked() {
++            let _ = child.kill();
++            let _ = child.wait();
++            return Err(revoked());
++        }
+         match child.try_wait() {
+--- a/crates/platform-macos/src/input/appkit_activation.rs
++++ b/crates/platform-macos/src/input/appkit_activation.rs
+@@ -269,3 +269,3 @@
+             let cg: *mut std::ffi::c_void = msg_send![event, CGEvent];
+-            if !cg.is_null() {
++            if !cg.is_null() && (subtype != SUBTYPE_ACTIVATED || !cua_driver_core::input_revoked()) {
+                 CGEventPostToPid(pid, cg);
+--- a/crates/platform-macos/src/tools/drag.rs
++++ b/crates/platform-macos/src/tools/drag.rs
+@@ -343,2 +343,10 @@
+             if crate::browser::ElectronJs::is_electron(pid) {
++                if wid != 0 {
++                    return cua_driver_core::delivery::background_unavailable_result(
++                        ELECTRON_BACKGROUND_DRAG_UNAVAILABLE.to_owned(),
++                        "background_unavailable",
++                        "a window grant does not allow process-wide scripting",
++                        serde_json::json!({"effect":"refused", "event_kind":"mouse_drag"}),
++                    );
++                }
+                 return self
+--- a/crates/platform-macos/src/tools/set_value.rs
++++ b/crates/platform-macos/src/tools/set_value.rs
+@@ -2524,2 +2524,11 @@
+             if app_name == "Safari" {
++                // Safari's front document is not necessarily the selected window.
++                if window_id != 0 {
++                    return Err(anyhow::Error::new(PopupMenuWouldRaise {
++                        element_index,
++                        title: super::menu_raise::label(element),
++                        current: popup_shown_value(element),
++                        type_select: None,
++                    }));
++                }
+                 return set_select_via_js(element_index, element_title, value)
+--- a/crates/platform-windows/src/input/inject.rs
++++ b/crates/platform-windows/src/input/inject.rs
+@@ -359,2 +359,6 @@
+         for i in 0..n {
++            if cua_driver_core::input_revoked() {
++                result = Err(StrokeInterrupted("revoked".into()).into());
++                break;
++            }
+             let r1 = InjectSyntheticPointerInput(dev, &[down]);
+@@ -403,2 +407,3 @@
+     }
++    if cua_driver_core::input_revoked() { bail!("revoked"); }
+     let target_h = HWND(target as *mut _);
+@@ -449,6 +454,6 @@
+     unsafe {
+-        if result.is_ok() && !prev_fg.0.is_null() && prev_fg != target_h {
++        if result.is_ok() && !prev_fg.0.is_null() && prev_fg != target_h && !cua_driver_core::input_revoked() {
+             force_foreground_attached(prev_fg);
+             sleep(Duration::from_millis(12));
+-            force_foreground_attached(prev_fg);
++            if !cua_driver_core::input_revoked() { force_foreground_attached(prev_fg); }
+         }
+@@ -758,2 +763,7 @@
+         );
++        if cua_driver_core::input_revoked() {
++            DestroySyntheticPointerDevice(dev);
++            bail!("revoked");
++        }
++        let mut last = (sx0, sy0);
+         let mut res = InjectSyntheticPointerInput(dev, &[down]);
+@@ -772,3 +782,5 @@
+             );
+-            res = res.and(InjectSyntheticPointerInput(dev, &[mv]));
++            if res.is_err() || cua_driver_core::input_revoked() { break; }
++            res = InjectSyntheticPointerInput(dev, &[mv]);
++            if res.is_ok() { last = (x, y); }
+         }
+@@ -776,5 +788,6 @@
+         sleep(Duration::from_millis(8));
+-        let up = mk(POINTER_FLAG_UP, sx1, sy1);
++        let up = mk(POINTER_FLAG_UP, last.0, last.1);
+         res = res.and(InjectSyntheticPointerInput(dev, &[up]));
+         DestroySyntheticPointerDevice(dev);
++        if cua_driver_core::input_revoked() { return Err(StrokeInterrupted("revoked".into()).into()); }
+         res.map_err(|e| StrokeInterrupted(format!("InjectSyntheticPointerInput(pen drag): {e}")))?;
+@@ -865,2 +878,4 @@
+         );
++        if cua_driver_core::input_revoked() { bail!("revoked"); }
++        let mut last = (sx0, sy0);
+         let mut res = InjectSyntheticPointerInput(dev, &[down]);
+@@ -877,7 +892,10 @@
+             );
+-            res = res.and(InjectSyntheticPointerInput(dev, &[mv]));
++            if res.is_err() || cua_driver_core::input_revoked() { break; }
++            res = InjectSyntheticPointerInput(dev, &[mv]);
++            if res.is_ok() { last = (x, y); }
+         }
+         sleep(Duration::from_millis(2));
+-        let up = mk(POINTER_FLAG_UP, sx1, sy1);
++        let up = mk(POINTER_FLAG_UP, last.0, last.1);
+         res = res.and(InjectSyntheticPointerInput(dev, &[up]));
++        if cua_driver_core::input_revoked() { return Err(StrokeInterrupted("revoked".into()).into()); }
+         // Snap the cursor back to where the user left it. The OS processes the
+@@ -890,3 +908,3 @@
+             sleep(Duration::from_millis(12));
+-            let _ = SetCursorPos(cpos.x, cpos.y);
++            if !cua_driver_core::input_revoked() { let _ = SetCursorPos(cpos.x, cpos.y); }
+         }
+@@ -920,2 +938,3 @@
+     }
++    if cua_driver_core::input_revoked() { bail!("revoked"); }
+     let target_h = HWND(target as *mut _);
+@@ -971,3 +990,3 @@
+     unsafe {
+-        if !prev_fg.0.is_null() && prev_fg != target_h {
++        if !prev_fg.0.is_null() && prev_fg != target_h && !cua_driver_core::input_revoked() {
+             force_foreground_attached(prev_fg);

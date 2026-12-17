@@ -938,9 +938,12 @@ impl Session {
                     }
                     pause.then_some(run.state.generation)
                 };
+                let newly_obstructed = interrupted != interruption && obstructed;
                 interruption = interrupted;
                 if let Some(epoch) = pause {
-                    session.interrupt(&id, epoch, touched, obstructed).await;
+                    session
+                        .interrupt(&id, epoch, touched, newly_obstructed)
+                        .await;
                 }
             }
         });
@@ -1407,8 +1410,12 @@ impl Session {
         {
             return Err("interrupted");
         }
-        let current = run.target.as_ref().and_then(Target::source);
-        if run.expired() || current.is_none() {
+        let Some(current) = run
+            .target
+            .as_ref()
+            .and_then(Target::source)
+            .filter(|_| !run.expired())
+        else {
             drop(held);
             self.stop(Some(&id), "target_gone");
             return Err(if mutating {
@@ -1416,9 +1423,9 @@ impl Session {
             } else {
                 "target_gone"
             });
-        }
+        };
         let marker = run.state.marker.take();
-        let same_geometry = current.as_ref().map(geometry) == Some(geometry(&source));
+        let same_geometry = geometry(&current) == geometry(&source);
         let result = match answer {
             Ok(Outcome::Checked) if point.is_some() => {
                 if !same_geometry || run.geometry != Some(geometry(&source)) {
@@ -1433,7 +1440,11 @@ impl Session {
                 }
             }
             Ok(Outcome::Observed { observation }) => {
-                run.remember(&observation, &source);
+                if !same_geometry {
+                    run.invalidate();
+                    return Err("stale_view");
+                }
+                run.remember(&observation, &current);
                 run.state.result = Some("observed".into());
                 Reply::Observed { observation }
             }
@@ -1442,12 +1453,11 @@ impl Session {
                 observation,
             }) => {
                 run.clear_view();
-                if let Some(current) = &observation {
-                    run.remember(current, &source);
+                if let Some(after) = &observation {
+                    run.remember(after, &current);
                 }
                 let verified = matches!(effect, Effect::Verified | Effect::Unchanged);
                 if same_geometry {
-                    run.geometry = Some(geometry(&source));
                     run.state.marker = marker.map(|mut m| {
                         m.verified = verified;
                         m

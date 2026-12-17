@@ -248,7 +248,10 @@ impl Catalog {
     }
 
     pub(super) fn listen(&self, x: &RustConnection, motion: bool) -> Option<()> {
-        x.xinput_xi_query_version(2, 2).ok()?.reply().ok()?;
+        let version = x.xinput_xi_query_version(2, 2).ok()?.reply().ok()?;
+        if (version.major_version, version.minor_version) < (2, 1) {
+            return None;
+        }
         let presses = XIEventMask::RAW_KEY_PRESS | XIEventMask::RAW_BUTTON_PRESS;
         let events = if motion {
             presses | XIEventMask::RAW_MOTION
@@ -263,11 +266,19 @@ impl Catalog {
     }
 
     fn select_events(&self, x: &RustConnection, events: Vec<XIEventMask>) -> Option<()> {
+        let hierarchy = xinput::EventMask {
+            deviceid: xinput::Device::ALL.into(),
+            mask: if events.is_empty() {
+                Vec::new()
+            } else {
+                vec![XIEventMask::HIERARCHY | XIEventMask::DEVICE_CHANGED]
+            },
+        };
         let mask = xinput::EventMask {
             deviceid: xinput::Device::ALL_MASTER.into(),
             mask: events,
         };
-        x.xinput_xi_select_events(self.root, &[mask])
+        x.xinput_xi_select_events(self.root, &[mask, hierarchy])
             .ok()?
             .check()
             .ok()
@@ -275,6 +286,9 @@ impl Catalog {
 }
 
 pub(super) fn injected(x: &RustConnection, device: u16) -> bool {
+    if device < 2 {
+        return false;
+    }
     x.xinput_xi_query_device(device)
         .ok()
         .and_then(|asked| asked.reply().ok())

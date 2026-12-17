@@ -502,6 +502,11 @@ impl Drawing {
             let scale = self.pixels_per_point();
             // SAFETY: `buffer` is dequeued, and `lent` is not used after `buffer` is queued back.
             let lent = unsafe { Lent::of(buffer) };
+            if !self.frames.showing() {
+                // SAFETY: `buffer` was just dequeued and is no longer used.
+                unsafe { stream.queue_raw_buffer(buffer.as_ptr()) };
+                continue;
+            }
             self.pointer.look(&lent, scale, self.wanted.origin);
             if let Some(format) = self.format
                 && let Some(image) = lent.video(format)
@@ -544,6 +549,9 @@ impl Drawing {
     }
 
     fn draw(&mut self, changed: f64) {
+        if !self.frames.showing() {
+            return;
+        }
         let (Some(held), Some(format)) = (self.held, self.format) else {
             return;
         };

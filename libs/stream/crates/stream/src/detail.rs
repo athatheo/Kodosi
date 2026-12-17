@@ -93,8 +93,12 @@ impl Update {
         self.0[1] == TILE
     }
 
+    pub(crate) fn is_reset(&self) -> bool {
+        self.0[1] == RESET
+    }
+
     pub(crate) fn changes_pixels(&self) -> bool {
-        self.0[1] == RESET || (self.0[1] == CLEAR && self.0.len() > HEADER)
+        self.is_reset() || (self.0[1] == CLEAR && self.0.len() > HEADER)
     }
 
     fn stamp(&self) -> u32 {

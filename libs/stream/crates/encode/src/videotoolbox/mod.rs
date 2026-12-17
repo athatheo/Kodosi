@@ -100,8 +100,8 @@ impl Input {
         match self {
             Self::Ready(buffer) => buffer.size(),
             Self::Original(Original::Screen(buffer), ..) => (
-                CVPixelBufferGetWidth(buffer),
-                CVPixelBufferGetHeight(buffer),
+                CVPixelBufferGetWidth(buffer) & !1,
+                CVPixelBufferGetHeight(buffer) & !1,
             ),
             Self::Original(Original::Browser(surface), ..) => even_size(&surface.0),
         }
@@ -375,7 +375,7 @@ impl Encoder {
     }
 
     pub(crate) fn encode(&mut self, picture: Picture<'_>, region: Option<Region>, changed: f64) {
-        match self.input(picture, region, changed) {
+        match objc2::rc::autoreleasepool(|_| self.input(picture, region, changed)) {
             Ok(Some(mut input)) => {
                 let layer = matches!(input, Input::Ready(_)).then(|| self.gate.detail());
                 if let (Some(layer), Input::Ready(buffer)) = (&layer, &mut input) {
@@ -402,6 +402,9 @@ impl Encoder {
         let picture = match source {
             Picture::Nv12(buffer) => buffer.retain(),
             Picture::Captured(buffer) => {
+                if CVPixelBufferGetWidth(buffer) < 2 || CVPixelBufferGetHeight(buffer) < 2 {
+                    return Ok(None);
+                }
                 return Ok(Some(Input::Original(
                     Original::Screen(buffer.retain()),
                     region,

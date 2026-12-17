@@ -16,7 +16,7 @@ use tokio::{
     io::{AsyncBufReadExt as _, BufReader},
     net::TcpListener,
     process::{Child, Command},
-    sync::{mpsc, oneshot, watch},
+    sync::{OwnedRwLockReadGuard, RwLock, mpsc, oneshot, watch},
 };
 
 use crate::{
@@ -143,6 +143,7 @@ pub(crate) struct Engine {
     address: String,
     encodable: Vec<Codec>,
     commands: mpsc::Sender<ToEngine>,
+    users: Arc<RwLock<()>>,
     routes: Arc<Mutex<Routes>>,
     placed: watch::Sender<()>,
     stopped: watch::Sender<bool>,
@@ -209,6 +210,7 @@ impl Engine {
             address,
             encodable,
             commands,
+            users: Arc::default(),
             routes: Arc::default(),
             placed: watch::Sender::new(()),
             stopped: watch::Sender::new(false),
@@ -253,6 +255,7 @@ impl Engine {
                 address: String::new(),
                 encodable: vec![Codec::H264, Codec::Hevc],
                 commands,
+                users: Arc::default(),
                 routes: Arc::default(),
                 placed: watch::Sender::new(()),
                 stopped: watch::Sender::new(false),
@@ -327,6 +330,11 @@ impl Engine {
 
     pub(crate) fn is_stopped(&self) -> bool {
         *self.stopped.borrow()
+    }
+
+    // Hold from lookup until a window/page is registered or a profile operation finishes.
+    pub(crate) async fn acquire(&self) -> OwnedRwLockReadGuard<()> {
+        Arc::clone(&self.users).read_owned().await
     }
 
     pub(crate) fn session_of(&self, target: &str) -> Option<String> {
@@ -510,20 +518,20 @@ impl Engine {
     }
 
     pub(crate) async fn window_closed(&self, window: i64) {
-        let last = {
+        {
             let mut routes = self.routes();
             routes.windows.remove(&window);
             routes.pending_layers.remove(&window);
             routes.pending_tabs.remove(&window);
             routes.behind.remove(&window);
-            routes.windows.is_empty() && routes.pages.is_empty()
-        };
-        if last {
-            self.stop().await;
         }
+        self.stop_if_idle().await;
     }
 
     pub(crate) async fn stop_if_idle(&self) {
+        let Ok(_idle) = self.users.try_write() else {
+            return;
+        };
         let idle = {
             let routes = self.routes();
             routes.windows.is_empty() && routes.pages.is_empty()
@@ -839,7 +847,11 @@ async fn follow(
             }
         };
         for (sender, event) in deliveries {
-            deliver(sender, event);
+            if event.ordered() {
+                drop(sender.send(event).await);
+            } else {
+                deliver(sender, event);
+            }
         }
     }
     engine.stopped.send_replace(true);

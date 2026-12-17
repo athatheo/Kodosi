@@ -144,6 +144,7 @@ impl Capture {
     pub(super) async fn stop(mut self) {
         self.shared.stopping.store(true, Ordering::Relaxed);
         if let Some(thread) = self.thread.take() {
+            thread.thread().unpark();
             drop(tokio::task::spawn_blocking(move || thread.join()).await);
         }
     }
@@ -400,32 +401,49 @@ impl Taking {
         let format = DirectXPixelFormat::B8G8R8A8UIntNormalized;
         let mut size = item.Size()?;
         let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(&device, format, 2, size)?;
+        let _close_pool = std::mem::DropGuard::new((), |()| drop(pool.Close()));
         let session = pool.CreateCaptureSession(&item)?;
-        session.SetIsCursorCaptureEnabled(false)?;
+        let _close_session = std::mem::DropGuard::new((), |()| drop(session.Close()));
+        // Window capture has no separate DXGI cursor stream.
+        session.SetIsCursorCaptureEnabled(true)?;
         let thread = std::thread::current();
         let wake = pool.FrameArrived(&TypedEventHandler::new(move |_, _| {
             thread.unpark();
             Ok(())
         }))?;
+        let _remove_wake =
+            std::mem::DropGuard::new(wake, |token| drop(pool.RemoveFrameArrived(token)));
         let closed = Arc::new(AtomicBool::new(false));
         let gone = Arc::clone(&closed);
+        let thread = std::thread::current();
         let end = item.Closed(&TypedEventHandler::new(move |_, _| {
             gone.store(true, Ordering::Release);
+            thread.unpark();
             Ok(())
         }))?;
+        let _remove_end = std::mem::DropGuard::new(end, |token| drop(item.RemoveClosed(token)));
+        if let Some(away) = super::power::session_away() {
+            drop(self.events.send(Event::Away(away)));
+            return Ok(());
+        }
         session.StartCapture()?;
         self.duplicated.scale = scale;
         while !self.shared.stopping() {
             if closed.load(Ordering::Acquire) || sources::handle(target) != Some(handle) {
                 return Err(E_FAIL.into());
             }
+            if let Some(away) = super::power::session_away() {
+                drop(self.events.send(Event::Away(away)));
+                break;
+            }
             if let Ok(frame) = pool.TryGetNextFrame() {
+                let release = std::mem::DropGuard::new((), |()| drop(frame.Close()));
                 let current = frame.ContentSize()?;
                 if current.Width <= 0 || current.Height <= 0 {
                     return Err(E_FAIL.into());
                 }
                 if current != size {
-                    frame.Close()?;
+                    drop(release);
                     size = current;
                     pool.Recreate(&device, format, 2, size)?;
                     self.desktop = None;
@@ -439,7 +457,7 @@ impl Taking {
                 if !self.copy(&texture) {
                     return Err(E_FAIL.into());
                 }
-                frame.Close()?;
+                drop(release);
                 self.waiting = true;
                 self.changed = 1.0;
             }
@@ -451,15 +469,16 @@ impl Taking {
             }
             std::thread::park_timeout(Duration::from_millis(u64::from(self.wait().max(1))));
         }
-        item.RemoveClosed(end)?;
-        pool.RemoveFrameArrived(wake)?;
-        session.Close()?;
-        pool.Close()
+        Ok(())
     }
 
     fn run(mut self) {
         let mut lost_at = None;
         while !self.shared.stopping() {
+            if let Some(away) = super::power::session_away() {
+                drop(self.events.send(Event::Away(away)));
+                break;
+            }
             if self.shared.changed.swap(false, Ordering::Relaxed) {
                 self.changed = 1.0;
                 self.waiting = true;
@@ -467,7 +486,9 @@ impl Taking {
             match self.duplicated.next(self.wait()) {
                 Ok(Some((info, resource))) => {
                     lost_at = None;
-                    self.took(&info, resource);
+                    if self.frames.showing() {
+                        self.took(&info, resource);
+                    }
                     self.duplicated.release();
                 }
                 Ok(None) => {}

@@ -1,4 +1,5 @@
 use std::{
+    cell::OnceCell,
     sync::{
         OnceLock,
         atomic::{AtomicBool, AtomicU64, Ordering},
@@ -9,7 +10,7 @@ use std::{
 };
 
 use windows::Win32::{
-    Foundation::{HINSTANCE, LPARAM, LRESULT, WPARAM},
+    Foundation::{HINSTANCE, LPARAM, LRESULT, POINT, WPARAM},
     System::{LibraryLoader::GetModuleHandleW, Threading::GetCurrentThreadId},
     UI::WindowsAndMessaging::{
         CallNextHookEx, GetMessageW, HC_ACTION, KBDLLHOOKSTRUCT, LLKHF_INJECTED, LLMHF_INJECTED,
@@ -24,15 +25,34 @@ const FIRST: Duration = Duration::from_secs(1);
 
 static STARTED: OnceLock<Instant> = OnceLock::new();
 static LOCAL: AtomicU64 = AtomicU64::new(0);
-static PRESSED: AtomicBool = AtomicBool::new(false);
+static OVERFLOW: AtomicBool = AtomicBool::new(false);
+
+pub(super) enum Press {
+    Key,
+    Pointer(POINT),
+}
+
+thread_local! {
+    static PRESSES: OnceCell<tokio::sync::mpsc::Sender<Press>> = const { OnceCell::new() };
+}
 
 pub(super) fn busy() -> bool {
     let at = LOCAL.load(Ordering::Relaxed);
     at != 0 && Duration::from_millis(now().saturating_sub(at)) < FIRST
 }
 
-pub(super) fn take_press() -> bool {
-    PRESSED.swap(false, Ordering::Relaxed)
+pub(super) fn overflowed() -> bool {
+    OVERFLOW.swap(false, Ordering::AcqRel)
+}
+
+fn pressed(press: Press) {
+    PRESSES.with(|out| {
+        if let Some(out) = out.get()
+            && out.try_send(press).is_err()
+        {
+            OVERFLOW.store(true, Ordering::Release);
+        }
+    });
 }
 
 fn now() -> u64 {
@@ -46,11 +66,16 @@ pub(super) struct Listening {
 }
 
 impl Listening {
-    pub(super) fn start() -> Option<Self> {
+    pub(super) fn start(presses: tokio::sync::mpsc::Sender<Press>) -> Option<Self> {
         let (ready, started) = mpsc::channel();
         let listener = std::thread::Builder::new()
             .name("kodosi-screen-hand".to_owned())
-            .spawn(move || listen(&ready))
+            .spawn(move || {
+                PRESSES.with(|slot| {
+                    slot.get_or_init(|| presses);
+                });
+                listen(&ready);
+            })
             .ok()?;
         let thread = started.recv().ok().flatten();
         let listening = Self {
@@ -113,7 +138,7 @@ unsafe extern "system" fn mouse(code: i32, wparam: WPARAM, lparam: LPARAM) -> LR
                     | WM_MOUSEWHEEL
                     | WM_MOUSEHWHEEL
             ) {
-                PRESSED.store(true, Ordering::Relaxed);
+                pressed(Press::Pointer(input.pt));
             }
         }
     }
@@ -128,7 +153,7 @@ unsafe extern "system" fn keyboard(code: i32, wparam: WPARAM, lparam: LPARAM) ->
         if input.flags.0 & LLKHF_INJECTED.0 == 0 {
             LOCAL.store(now().max(1), Ordering::Relaxed);
             if matches!(wparam.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN) {
-                PRESSED.store(true, Ordering::Relaxed);
+                pressed(Press::Key);
             }
         }
     }

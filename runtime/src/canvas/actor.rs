@@ -640,13 +640,10 @@ impl Actor {
             } => {
                 let host = Arc::clone(&self.browsers);
                 let out = out.unwrap_or_else(|| pictures(&self.data_root, self.id));
-                let profile = if *self.sharing.borrow() {
-                    self.id.to_string()
-                } else {
-                    browser::KEPT_PROFILE.to_owned()
-                };
+                let shared_profile = (*self.sharing.borrow()).then(|| self.id.to_string());
                 tokio::spawn(async move {
-                    let drawn = render::render(host, profile, documents, viewer, file, out).await;
+                    let drawn =
+                        render::render(host, shared_profile, documents, viewer, file, out).await;
                     drop(reply.send(drawn));
                 });
             }

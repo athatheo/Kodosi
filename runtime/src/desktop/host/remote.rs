@@ -229,14 +229,22 @@ async fn serve(session: Session, mut link: PipeEnds) {
     let mut started = false;
     let mut finished = false;
     let expiry = Instant::now() + CALL * 2;
+    let send = async |update: Update| {
+        let Ok(message) = serde_json::to_vec(&update) else {
+            return false;
+        };
+        tokio::select! {
+            biased;
+            () = origin.ended.cancelled() => false,
+            result = timeout(CALL, link.sender.send(message)) => matches!(result, Ok(Ok(()))),
+        }
+    };
     loop {
         if finished && calls.is_empty() {
             let reason = lock(&session.channel.ended)
                 .unwrap_or("target_gone")
                 .to_owned();
-            if let Ok(message) = serde_json::to_vec(&Update::Ended { reason })
-                && link.sender.try_send(message).is_ok()
-            {
+            if send(Update::Ended { reason }).await {
                 tokio::select! {
                     () = origin.ended.cancelled() => (),
                     () = link.sender.closed() => (),
@@ -274,7 +282,7 @@ async fn serve(session: Session, mut link: PipeEnds) {
                 let Some(answer) = answer else { break };
                 answer
             }
-            incoming = link.receiver.recv(), if !finished => {
+            incoming = link.receiver.recv(), if !finished && calls.len() < MAX_PENDING => {
                 let Some(bytes) = incoming else { break };
                 if bytes.len() > ::desktop::MAX_REQUEST { break; }
                 let Ok((id, request)) = serde_json::from_slice(&bytes) else { break };
@@ -284,15 +292,11 @@ async fn serve(session: Session, mut link: PipeEnds) {
                     }
                     continue;
                 }
-                if calls.len() >= MAX_PENDING { break; }
                 calls.push(respond(&session, origin, id, request));
                 continue;
             }
         };
-        let Ok(message) = serde_json::to_vec(&update) else {
-            break;
-        };
-        if link.sender.try_send(message).is_err() {
+        if !send(update).await {
             break;
         }
     }
@@ -489,12 +493,11 @@ async fn drive(
     let mut pending = HashMap::<Uuid, oneshot::Sender<CanvasAnswer>>::new();
     let mut viewers = HashSet::new();
     let mut leaves = FuturesUnordered::new();
-    let send = |id, request| {
-        let message = serde_json::to_vec(&(id, request)).ok()?;
-        pipe.sender.try_send(message).ok()
-    };
+    // Keep draining replies while the other direction is full. Otherwise two
+    // full pipes could wait on each other and lose the final stop receipt.
+    let mut room = None;
     loop {
-        tokio::select! {
+        let (id, request) = tokio::select! {
             biased;
             () = end.cancelled() => break,
             _ = check.tick() => {
@@ -503,10 +506,16 @@ async fn drive(
                     .filter(|run| run.route.as_ref().is_some_and(|r| r.local == local))
                     .map(|run| run.program);
                 if caller.is_some_and(|program| !program.live()) { break; }
+                continue;
             }
-            Some(seat) = leaves.next() => {
+            slot = pipe.sender.reserve(), if room.is_none() => {
+                let Ok(slot) = slot else { break };
+                room = Some(slot);
+                continue;
+            }
+            Some(seat) = leaves.next(), if room.is_some() => {
                 viewers.remove(&seat);
-                if send(Uuid::nil(), Request::Leave { seat }).is_none() { break; }
+                (Uuid::nil(), Request::Leave { seat })
             }
             value = pipe.receiver.recv() => {
                 let Some(value) = value else { break };
@@ -544,10 +553,10 @@ async fn drive(
                         break;
                     }
                 }
+                continue;
             }
-            call = calls.recv() => {
+            call = calls.recv(), if room.is_some() && pending.len() < MAX_PENDING => {
                 let Some(call) = call else { break };
-                if pending.len() >= MAX_PENDING { break; }
                 if let Some((seat, lifetime)) = call.viewer {
                     if lifetime.is_cancelled() { continue; }
                     if viewers.insert(seat) {
@@ -556,10 +565,14 @@ async fn drive(
                     }
                 }
                 let id = Uuid::now_v7();
-                if send(id, call.request).is_none() { break; }
                 pending.insert(id, call.reply);
+                (id, call.request)
             }
-        }
+        };
+        let (Some(slot), Ok(message)) = (room.take(), serde_json::to_vec(&(id, request))) else {
+            break;
+        };
+        slot.send(message);
     }
     if let (Some(channel), Some(host)) = (channel.upgrade(), host.upgrade()) {
         let session = Session {
@@ -663,8 +676,8 @@ mod tests {
             "studio".into(),
             CancellationToken::new(),
         )));
-        let (sender, to_target) = mpsc::channel(8);
-        let (to_source, receiver) = mpsc::channel(8);
+        let (sender, to_target) = mpsc::channel(1);
+        let (to_source, receiver) = mpsc::channel(1);
         tokio::spawn(serve(
             target.clone(),
             PipeEnds {
@@ -689,7 +702,10 @@ mod tests {
             device: "phone".into(),
             lifetime: phone.clone(),
         };
-        route.owner(&viewer, Intent::State {}).await.unwrap();
+        let reads = (0..MAX_PENDING).map(|_| route.owner(&viewer, Intent::State {}));
+        for reply in futures_util::future::join_all(reads).await {
+            reply.unwrap();
+        }
         let caller = Caller::Local(Identity::of(std::process::id()).unwrap());
         let mut run = WindowRun::new(&source.channel, caller, id);
         run.route = Some(route);

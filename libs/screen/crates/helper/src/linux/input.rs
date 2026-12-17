@@ -49,11 +49,12 @@ impl Hands {
         eis: OwnedFd,
         hand: Arc<Hand>,
         session: mpsc::UnboundedSender<Event>,
+        presence: super::away::Presence,
     ) -> Self {
         let (orders, taken) = mpsc::unbounded_channel();
         Self {
             orders,
-            task: tokio::task::spawn_local(run(eis, taken, hand, session)),
+            task: tokio::task::spawn_local(run(eis, taken, hand, session, presence)),
         }
     }
 
@@ -81,6 +82,7 @@ async fn run(
     mut taken: mpsc::UnboundedReceiver<(Input, (f64, f64))>,
     hand: Arc<Hand>,
     session: mpsc::UnboundedSender<Event>,
+    presence: super::away::Presence,
 ) {
     let Ok(context) = ei::Context::new(UnixStream::from(eis)) else {
         return;
@@ -106,7 +108,8 @@ async fn run(
                 _ => return,
             },
             order = taken.recv() => match order {
-                Some((input, origin)) => hands.play(&input, origin),
+                Some((input, origin)) if presence.away().is_none() => hands.play(&input, origin),
+                Some(_) => return,
                 None => return,
             },
         }

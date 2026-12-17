@@ -80,6 +80,7 @@ impl Shared {
 
 pub(super) struct Capture {
     pub(super) source: Source,
+    pub(super) window: Option<WindowId>,
     shared: Arc<Shared>,
     thread: Option<JoinHandle<()>>,
 }
@@ -124,6 +125,7 @@ impl Capture {
             .unwrap_or_else(|_| Err("the capture did not start".to_owned()))?;
         Ok(Self {
             source,
+            window: wanted.window,
             shared,
             thread: Some(thread),
         })
@@ -532,12 +534,16 @@ impl Taking {
         events: &mpsc::UnboundedSender<Event>,
         mut pointing: Pointing,
     ) {
-        if self.wanted.window.is_none() {
+        if self.wanted.window.is_none() && frames.showing() {
             pointing.learn(&self.screen.x);
         }
         let failed = loop {
             if self.shared.stopping() {
                 break None;
+            }
+            if !frames.showing() {
+                std::thread::sleep(POINTER_EVERY);
+                continue;
             }
             if self.shared.fresh.swap(false, Ordering::Relaxed)
                 && let Err(problem) = self.follow()

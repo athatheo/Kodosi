@@ -30,14 +30,14 @@ impl Device {
         tools: &Devtools,
         session: String,
         event: Input,
-    ) -> Option<Answer> {
+    ) -> Result<Option<Answer>, ()> {
         if self.session.as_ref().is_some_and(|old| old != &session) {
             self.interrupt(tools);
         }
-        let room = self.admit(tools, &event)?;
+        let room = self.admit(tools, &event).ok_or(())?;
         let answer = dispatch(tools, room, &session, event);
         self.session = (!self.idle()).then_some(session);
-        answer
+        Ok(answer)
     }
 
     fn admit(&mut self, tools: &Devtools, event: &Input) -> Option<Slot> {

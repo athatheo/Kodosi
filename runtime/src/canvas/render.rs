@@ -117,7 +117,7 @@ fn picture_names(file: &Path, count: usize) -> Vec<String> {
 
 pub(super) async fn render(
     host: Arc<BrowserHost>,
-    profile: String,
+    shared_profile: Option<String>,
     documents: DocumentHost,
     viewer: Viewer,
     file: PathBuf,
@@ -132,7 +132,15 @@ pub(super) async fn render(
         views().ok_or_else(|| Text::plain("This Kodosi has no document views to draw with."))?;
     let browsers = host.browsers(|_| {}).await?;
     let mut page = browsers
-        .host_page(&profile, views, page_size(view), &script(view.name()))
+        .host_page(
+            shared_profile
+                .as_deref()
+                .unwrap_or(super::browser::KEPT_PROFILE),
+            shared_profile.is_some(),
+            views,
+            page_size(view),
+            &script(view.name()),
+        )
         .await
         .map_err(|problem| Text::plain(problem.to_string()))?;
     let drawn = tokio::time::timeout(
