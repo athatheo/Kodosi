@@ -76,6 +76,7 @@
     <string name="session_could_not_connect">会话无法连接。</string>
     <string name="session_ended">此会话已结束。</string>
     <string name="session_fell_behind">此会话跟不上更新速度，请重试。</string>
+    <string name="terminal_input_too_large">要粘贴的文本过长，未发送任何内容。</string>
     <string name="session_invalid_control">Kodosi 无法读取此会话的数据。请重试以重新连接。</string>
     <string name="session_not_available">此会话不可用</string>
     <string name="session_opens_when_back">电脑重新上线后，会话就会打开。</string>
@@ -857,6 +858,7 @@
     <string name="dosi_act_other_doing_about">正在使用 %1$s</string>
     <string name="share_sign_in">请先登录 Kodosi，然后再分享。</string>
     <string name="share_pending">请先完成 Kodosi 中已打开的分享，然后再试。</string>
+    <string name="share_draft_full">草稿中放不下这些文件。请重试或选择其他发送目标。</string>
     <string name="share_unreadable">Kodosi 无法打开这些共享项目。请尝试减少数量或在 Kodosi 中直接选择。</string>
     <string name="share_text_too_long">这段文字太长，无法作为一条消息发送。请缩短后再分享。</string>
     <string name="share_send_title">发送到 Kodosi</string>

@@ -76,6 +76,7 @@
     <string name="session_could_not_connect">セッションに接続できませんでした。</string>
     <string name="session_ended">このセッションは終了しました。</string>
     <string name="session_fell_behind">このセッションの処理が追いつきません。もう一度お試しください。</string>
+    <string name="terminal_input_too_large">貼り付けるテキストが長すぎます。何も送信されませんでした。</string>
     <string name="session_invalid_control">Kodosi はこのセッションのデータを読み取れませんでした。再接続するには、もう一度お試しください。</string>
     <string name="session_not_available">このセッションは利用できません</string>
     <string name="session_opens_when_back">コンピュータがオンラインに戻ると、セッションが開きます。</string>
@@ -857,6 +858,7 @@
     <string name="dosi_act_other_doing_about">%1$s を使用中</string>
     <string name="share_sign_in">Kodosiにサインインしてから、もう一度共有してください。</string>
     <string name="share_pending">Kodosiで開いている共有を完了してから、もう一度共有してください。</string>
+    <string name="share_draft_full">これらのファイルは下書きに収まりません。もう一度試すか、別の送信先を選んでください。</string>
     <string name="share_unreadable">Kodosiはこれらの共有項目を開けません。項目数を減らすか、Kodosi内で選択してください。</string>
     <string name="share_text_too_long">テキストが1件のメッセージに対して長すぎます。短くしてからもう一度共有してください。</string>
     <string name="share_send_title">Kodosiに送信</string>

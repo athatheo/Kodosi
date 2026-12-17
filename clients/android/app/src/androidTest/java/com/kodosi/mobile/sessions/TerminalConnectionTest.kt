@@ -16,6 +16,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -30,6 +31,35 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class TerminalConnectionTest {
+    @Test
+    fun inputIncludingReturnMustFitOneRuntimeWrite() = runBlocking {
+        Fixture().use { fixture ->
+            val link = withTimeout(5_000) { fixture.runtime.connections.receive() }
+            assertEquals(Ffi.OK, install(link))
+            fixture.runtime.succeed(link)
+            val paste = ByteArray(1024 * 1024) { 'a'.code.toByte() }
+            assertFalse(fixture.connection.send(paste + '\r'.code.toByte()))
+            assertTrue(fixture.connection.send(paste))
+            assertArrayEquals(paste, withTimeout(5_000) { fixture.runtime.inputs.receive() })
+        }
+    }
+
+    @Test
+    fun aRejectedInputInvalidatesTheLinkBeforeLaterKeystrokes() = runBlocking {
+        Fixture().use { fixture ->
+            val link = withTimeout(5_000) { fixture.runtime.connections.receive() }
+            fixture.runtime.inputResult = Ffi.STALE_SUBSCRIPTION
+            assertTrue(fixture.connection.send("first".encodeToByteArray()))
+            assertTrue(fixture.connection.send("\r".encodeToByteArray()))
+            assertEquals(Ffi.OK, install(link))
+            fixture.runtime.succeed(link)
+            withTimeout(5_000) { fixture.connection.state.first { it is TerminalConnection.State.Failed } }
+            assertEquals(Ffi.STALE_SUBSCRIPTION, install(link))
+            assertArrayEquals("first".encodeToByteArray(), fixture.runtime.inputs.tryReceive().getOrThrow())
+            assertTrue(fixture.runtime.inputs.tryReceive().isFailure)
+        }
+    }
+
     @Test
     fun inputWaitsForItsCheckpointAndConnectResultAndKeepsItsOrder() = runBlocking {
         Fixture().use { fixture ->
@@ -219,6 +249,7 @@ class TerminalConnectionTest {
     private class InputRuntime : TerminalRuntime {
         val connections = Channel<TerminalLink>(Channel.UNLIMITED)
         val inputs = Channel<ByteArray>(Channel.UNLIMITED)
+        var inputResult = Ffi.OK
 
         @Volatile
         private var connected: TerminalLink? = null
@@ -240,7 +271,7 @@ class TerminalConnectionTest {
         override fun input(sessionId: String, incarnationId: String, link: TerminalLink, bytes: ByteArray): Int {
             if (connected !== link) return Ffi.STALE_SUBSCRIPTION
             inputs.trySend(bytes.copyOf())
-            return Ffi.OK
+            return inputResult
         }
     }
 }

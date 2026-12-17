@@ -18,6 +18,7 @@ public struct DosiInput: View {
         @Binding private var focused: Bool
         private let externalFocusRequest: Int
     #else
+        @Environment(\.verticalSizeClass) private var height
         private let focused: FocusState<Bool>.Binding
     #endif
     private let enabled: Bool
@@ -70,7 +71,7 @@ public struct DosiInput: View {
             }
             return ProjectMentions.suggestions(for: query, in: targets)
         } ?? []
-        VStack(alignment: .leading, spacing: 3) {
+        ComposerStack(spacing: 3) {
             if !suggestions.isEmpty {
                 ProjectMentionSuggestions(suggestions: suggestions, highlighted: mentions.current(in: suggestions), identifier: "dosi.mention", pick: pick)
             }
@@ -82,7 +83,7 @@ public struct DosiInput: View {
                     maxLines: 8,
                     identifier: "dosi.input",
                     isFocused: focused,
-                    focusRequest: externalFocusRequest + localFocusRequest,
+                    focusRequest: .init(externalFocusRequest + localFocusRequest),
                     caretRequest: caretRequest,
                     onFocusChange: { isFocused in
                         if focused != isFocused {
@@ -116,7 +117,7 @@ public struct DosiInput: View {
             #else
                 TextField(prompt, text: $text, selection: $selection, axis: .vertical)
                     .textFieldStyle(.plain).tint(theme.colors.accent).focused(focused)
-                    .lineLimit(1 ... 6).appTextStyle(.body)
+                    .lineLimit(1 ... (height == .compact && focused.wrappedValue ? 2 : 6)).appTextStyle(.body)
                     .foregroundStyle(theme.colors.ink).padding(.vertical, 7).disabled(!enabled)
                     .accessibilityIdentifier("dosi.input")
                     .onKeyPress(.return, phases: .down) { press in

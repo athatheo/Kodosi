@@ -361,6 +361,7 @@ private fun TrustChoices(account: AccountStore, reset: () -> Unit) {
                 stringResource(R.string.scan_computer_code),
                 onClick = { scanning = true },
                 size = com.kodosi.mobile.ui.ButtonSize.LARGE,
+                maxLines = Int.MAX_VALUE,
                 modifier = Modifier.fillMaxWidth()
             )
         }
@@ -369,6 +370,7 @@ private fun TrustChoices(account: AccountStore, reset: () -> Unit) {
             onClick = account::requestDeviceApproval,
             kind = if (camera) ButtonKind.SECONDARY else ButtonKind.PRIMARY,
             size = com.kodosi.mobile.ui.ButtonSize.LARGE,
+            maxLines = Int.MAX_VALUE,
             modifier = Modifier.fillMaxWidth()
         )
         if (entering) {
@@ -379,10 +381,16 @@ private fun TrustChoices(account: AccountStore, reset: () -> Unit) {
                 onClick = { entering = true },
                 kind = ButtonKind.SECONDARY,
                 size = com.kodosi.mobile.ui.ButtonSize.LARGE,
+                maxLines = Int.MAX_VALUE,
                 modifier = Modifier.fillMaxWidth()
             )
         }
-        KodosiButton(stringResource(R.string.no_other_device), onClick = reset, kind = ButtonKind.GHOST)
+        KodosiButton(
+            stringResource(R.string.no_other_device),
+            onClick = reset,
+            kind = ButtonKind.GHOST,
+            maxLines = Int.MAX_VALUE
+        )
     }
     if (scanning) {
         CodeScanDialog(

@@ -6,14 +6,14 @@ use std::{
 use serde_json::{Map, Value, json};
 
 use super::{
-    AskAlways, AskBody, ChatAnswer, ChatAsk, ChatBody, ChatChild, ChatContext, ChatFacts,
-    ChatGiven, ChatMode, ChatNote, ChatNow, ChatPerson, ChatPicture, ChatTask, ChatTool,
+    AskAlways, AskBody, ChatAnswer, ChatAsk, ChatBody, ChatChild, ChatContext, ChatControl,
+    ChatFacts, ChatGiven, ChatMode, ChatNote, ChatNow, ChatPerson, ChatPicture, ChatTask, ChatTool,
     MOST_OUTPUT, MOST_QUESTIONS, MOST_TARGET, MOST_TEXT, PlanChoice, TaskState, ToolDetail,
     ToolKind, ToolState, TurnEnd,
     agent::{
-        Agent, Places, Stop, answer, ask_name, list, mcp, mcp_text, native_command, person,
-        pictured, plan_command, question, reasoning, remember, retract, show_state, sources,
-        stop_open, text, visible_content, words, writing,
+        Agent, Places, Route, Stop, answer, ask_name, list, mcp, mcp_text, native_command,
+        pictured, question, reasoning, remember, retract, show_state, slash, sources, stop_open,
+        text, visible_content, words, writing,
     },
     diff, pictures,
     state::{Chat, ends_of, joined, start_of},
@@ -44,11 +44,14 @@ pub(super) struct Codex {
     asked: HashMap<String, Asked>,
     calls: VecDeque<Value>,
     handed: VecDeque<Handed>,
+    pending: Option<PendingCommand>,
+    command_tail: Option<String>,
     sent: u64,
     said: Option<(String, Option<ChatPerson>)>,
     implement: bool,
     default_mode: Option<(String, Option<String>)>,
     plan_mode: Option<Value>,
+    loading_modes: bool,
     plan: Option<String>,
     stopped: Vec<String>,
     now: Option<ChatNow>,
@@ -107,11 +110,23 @@ enum Pause {
 }
 
 impl Turn {
-    fn identify(&mut self, turn: &Value) {
-        self.id = words(turn, "id");
-        if let Some(root) = words(turn, "rootTurnId") {
-            self.root = Some(root).filter(|root| Some(root) != self.id.as_ref());
-        }
+    fn review_root(&self, id: &str) -> bool {
+        self.review && self.root.as_deref() == Some(id)
+    }
+
+    fn includes(&self, id: &str) -> bool {
+        self.id.as_deref() == Some(id) || self.review_root(id)
+    }
+
+    fn interrupt(&mut self, thread: &str) -> Option<Value> {
+        self.stopped = true;
+        let id = self.id.as_deref()?;
+        Some(json!({
+            "do": "call",
+            "tag": format!("stop:{id}"),
+            "m": "turn/interrupt",
+            "p": {"threadId": thread, "turnId": id},
+        }))
     }
 
     fn observe_pause(&mut self, method: &str, params: &Value) {
@@ -139,10 +154,6 @@ impl Turn {
             _ => {}
         }
     }
-
-    fn finishes_review(&self, id: &str) -> bool {
-        self.review && self.root.as_deref() == Some(id)
-    }
 }
 
 struct Asked {
@@ -168,6 +179,62 @@ struct Handed {
     steering: Option<String>,
 }
 
+struct PendingCommand {
+    n: u64,
+    queued: String,
+    method: &'static str,
+}
+
+enum Input<'a> {
+    Message,
+    Plan(&'a str),
+    Call(&'static str, Value),
+    Terminal,
+}
+
+impl<'a> Input<'a> {
+    fn parse(line: &'a str, literal: bool) -> Result<Self, crate::text::Text> {
+        let Some((name, args)) = slash(line).filter(|_| !literal) else {
+            return Ok(Self::Message);
+        };
+        Ok(match (name, args) {
+            ("plan", words) => Self::Plan(words),
+            ("compact", "") => Self::Call("thread/compact/start", json!({})),
+            ("compact", _) => return Err(text!("Codex /compact takes no arguments.")),
+            ("rename", title) if !title.is_empty() && !title.contains(char::is_control) => {
+                Self::Call("thread/name/set", json!({"name": title}))
+            }
+            ("review", words) => {
+                let mut args = words.split_whitespace();
+                let target = match (args.next(), args.next(), args.next()) {
+                    (None | Some("--uncommitted"), None, _) => json!({"type":"uncommittedChanges"}),
+                    (Some("--base"), Some(branch), None) => {
+                        json!({"type":"baseBranch","branch":branch})
+                    }
+                    (Some("--commit"), Some(sha), None) => json!({"type":"commit","sha":sha}),
+                    _ if words.starts_with('-') => return Ok(Self::Terminal),
+                    _ => json!({"type":"custom","instructions":words}),
+                };
+                Self::Call(
+                    "review/start",
+                    json!({"delivery":"inline", "target":target}),
+                )
+            }
+            ("goal", "") => Self::Call("thread/goal/get", json!({})),
+            ("skills", "") => Self::Call("skills/list", json!({})),
+            _ if name.bytes().all(|letter| {
+                letter.is_ascii_lowercase()
+                    || letter.is_ascii_digit()
+                    || matches!(letter, b'-' | b'_')
+            }) =>
+            {
+                Self::Terminal
+            }
+            _ => Self::Message,
+        })
+    }
+}
+
 impl Codex {
     pub(super) const NAME: &'static str = "codex";
 
@@ -191,6 +258,7 @@ impl Codex {
         chat.reset();
         *self = Self {
             linked: true,
+            loading_modes: true,
             previous_thread: self.thread.take().or_else(|| self.previous_thread.take()),
             ..Self::default()
         };
@@ -200,7 +268,19 @@ impl Codex {
                 ..ChatFacts::default()
             };
         });
-        chat.set_commands(["compact", "plan"].map(native_command));
+        let mut model = native_command("model");
+        model.opens = Some(ChatControl::Model);
+        let mut review = native_command("review");
+        review.hint = "[--uncommitted | --base main | --commit <sha>]".to_owned();
+        chat.set_commands([
+            native_command("compact"),
+            native_command("plan"),
+            native_command("rename"),
+            review,
+            model,
+            native_command("goal"),
+            native_command("skills"),
+        ]);
         self.call("modes", "collaborationMode/list", &json!({}));
         self.call("limits", "account/rateLimits/read", &Value::Null);
         self.call("loaded", "thread/loaded/list", &json!({}));
@@ -214,10 +294,13 @@ impl Codex {
         let result = event.get("r").filter(|result| !result.is_null());
         match (tag, result) {
             ("limits", Some(result)) => limits(chat, result),
-            ("modes", Some(result)) => {
-                self.plan_mode = list(result, "data")
-                    .find(|mask| text(mask, "mode") == "plan")
-                    .cloned();
+            ("modes", result) => {
+                self.loading_modes = false;
+                self.plan_mode = result.and_then(|result| {
+                    list(result, "data")
+                        .find(|mask| text(mask, "mode") == "plan")
+                        .cloned()
+                });
             }
             ("plan", Some(_)) => {
                 let n = name.parse::<u64>().ok();
@@ -275,9 +358,28 @@ impl Codex {
                     self.history(chat, result, by);
                 }
             }
-            ("prompt" | "plan" | "compact", None) => self.refused(chat, name, event),
-            ("compact", Some(_)) => self.compacts(chat, name, event),
+            ("prompt" | "plan", None) => self.refused(chat, name, event),
+            ("command", _) => self.command_reply(chat, name, event, result),
             ("steer", result) => self.steered(chat, name, result.is_some()),
+            ("stop", None) => {
+                if let Some(turn) = &mut self.turn
+                    && turn.stopped
+                    && turn.id.as_deref() == Some(name)
+                {
+                    turn.stopped = false;
+                    let error = words(&event["e"], "message")
+                        .unwrap_or_else(|| text!("That did not work.").to_string());
+                    chat.push(
+                        event["t"].as_u64().unwrap_or_default(),
+                        ChatBody::Note {
+                            note: ChatNote::Failed {
+                                error,
+                                text: String::new(),
+                            },
+                        },
+                    );
+                }
+            }
             ("background", Some(result)) if self.thread.as_deref() == Some(name) => {
                 let ended = std::mem::take(&mut self.stopped);
                 let Some(thread) = self.thread.clone() else {
@@ -298,20 +400,54 @@ impl Codex {
         }
     }
 
-    fn compacts(&mut self, chat: &mut Chat, n: &str, event: &Value) {
-        let n = n.parse::<u64>().ok();
-        if let Some(index) = self.handed.iter().position(|handed| Some(handed.n) == n)
-            && let Some(handed) = self.handed.remove(index)
-        {
-            let at = event.get("t").and_then(Value::as_u64).unwrap_or_default();
-            let body = person(&handed.text, handed.by);
-            match handed.queued {
-                Some(queued) => chat.read_queued(queued, at, body),
-                None => {
-                    chat.push(at, body);
+    fn command_reply(&mut self, chat: &mut Chat, n: &str, event: &Value, result: Option<&Value>) {
+        let Some(sent) = self.pending.take_if(|sent| Some(sent.n) == n.parse().ok()) else {
+            return;
+        };
+        let Some(result) = result else {
+            let error = words(&event["e"], "message")
+                .unwrap_or_else(|| text!("The message did not go out. Send it again.").to_string());
+            chat.return_message(&sent.queued, error);
+            return;
+        };
+        if sent.method == "review/start" {
+            chat.unqueue(&sent.queued);
+            if text(&result["turn"], "status") == "inProgress" {
+                self.enter_review(text(&result["turn"], "id"));
+            }
+            return;
+        }
+        let at = event.get("t").and_then(Value::as_u64).unwrap_or_default();
+        chat.read_command(&sent.queued, at);
+        self.command_tail = Some(sent.queued);
+        let reply = match sent.method {
+            "thread/goal/get" => {
+                let goal = &result["goal"];
+                if goal.is_null() {
+                    text!("No goal is set.").to_string()
+                } else {
+                    format!("{}: {}", text(goal, "status"), text(goal, "objective"))
                 }
             }
-        }
+            "skills/list" => {
+                let skills = list(result, "data")
+                    .filter(|row| Some(text(row, "cwd")) == chat.facts().folder.as_deref())
+                    .flat_map(|row| list(row, "skills"))
+                    .filter(|skill| skill["enabled"] == true)
+                    .filter_map(|skill| words(skill, "name"))
+                    .filter(|name| !name.contains('`') && !name.contains(char::is_control))
+                    .take(super::MOST_COMMANDS)
+                    .map(|name| format!("`${name}`"))
+                    .collect::<Vec<_>>();
+                if skills.is_empty() {
+                    text!("No skills available.").to_string()
+                } else {
+                    skills.join("\n")
+                }
+            }
+            _ => return,
+        };
+        self.command_tail = Some(chat.push(at, answer(&reply, false)));
     }
 
     fn refused(&mut self, chat: &mut Chat, n: &str, event: &Value) {
@@ -319,10 +455,6 @@ impl Codex {
         let Some(index) = self.handed.iter().position(|handed| Some(handed.n) == n) else {
             return;
         };
-        let reason = event
-            .pointer("/e/message")
-            .and_then(Value::as_str)
-            .unwrap_or_default();
         let Some(handed) = self.handed.remove(index) else {
             return;
         };
@@ -330,8 +462,14 @@ impl Codex {
             .queued
             .or_else(|| chat.queue(handed.text, handed.by, Vec::new()));
         if let Some(queued) = queued {
-            chat.refuse(&queued, Some(start_of(reason, MOST_TARGET).to_owned()));
-            self.held = true;
+            let reason = words(&event["e"], "message")
+                .unwrap_or_else(|| text!("The message did not go out. Send it again.").to_string());
+            if chat.queued_command(&queued) {
+                chat.return_message(&queued, reason);
+            } else {
+                chat.refuse(&queued, Some(reason));
+                self.held = true;
+            }
         }
     }
 
@@ -520,6 +658,8 @@ impl Codex {
         self.summary_part = None;
         self.asked.clear();
         self.handed.clear();
+        self.pending = None;
+        self.command_tail = None;
         self.stopped.clear();
         self.said = None;
         self.implement = false;
@@ -580,15 +720,52 @@ impl Codex {
             .is_some_and(|thread| text(params, "threadId") == thread)
     }
 
+    fn retired(&self, id: &str) -> bool {
+        self.last_ended.as_deref() == Some(id) || self.reverted_turns.iter().any(|turn| turn == id)
+    }
+
     fn accepts_turn(&self, id: &str) -> bool {
         id.is_empty()
-            || (self.last_ended.as_deref() != Some(id)
-                && !self.reverted_turns.iter().any(|turn| turn == id)
-                && self
-                    .turn
-                    .as_ref()
-                    .and_then(|turn| turn.id.as_deref())
-                    .is_none_or(|current| current == id))
+            || (!self.retired(id)
+                && self.turn.as_ref().is_none_or(|turn| {
+                    (turn.id.is_none() && turn.root.is_none()) || turn.includes(id)
+                }))
+    }
+
+    fn enter_review(&mut self, root: &str) {
+        if root.is_empty() || root.len() > MOST_TARGET || self.retired(root) {
+            return;
+        }
+        // The root delivers results, but only its worker accepts turn/interrupt.
+        // A root turn/started can arrive before we learn this is a review.
+        let turn = self.turn.get_or_insert_default();
+        if turn.id.as_deref() == Some(root) {
+            turn.id = None;
+        } else if turn
+            .root
+            .as_deref()
+            .or(turn.id.as_deref())
+            .is_some_and(|known| known != root)
+        {
+            return;
+        }
+        turn.root = Some(root.to_owned());
+        turn.review = true;
+    }
+
+    fn identify_turn(&mut self, turn: &Value) {
+        let active = self.turn.get_or_insert_default();
+        let waiting = active.review && active.stopped && active.id.is_none();
+        active.id = words(turn, "id");
+        if let Some(root) = words(turn, "rootTurnId") {
+            active.root = Some(root).filter(|root| Some(root) != active.id.as_ref());
+        }
+        if waiting
+            && let Some(thread) = &self.thread
+            && let Some(stop) = active.interrupt(thread)
+        {
+            self.calls.push_back(stop);
+        }
     }
 
     fn background_completion(&self, chat: &Chat, item: &Value) -> bool {
@@ -668,14 +845,16 @@ impl Codex {
                 _ => {}
             },
             "turn/started" => {
-                let mut active = Turn::default();
-                active.identify(&params["turn"]);
-                if let Some(root) = &active.root {
-                    active.review = self.turn.as_ref().is_some_and(|previous| {
-                        previous.review && previous.id.as_ref() == Some(root)
-                    });
+                let turn = &params["turn"];
+                if let Some(active) = &self.turn {
+                    if active.review_root(text(turn, "id")) {
+                        return Vec::new();
+                    }
+                    if !active.review_root(text(turn, "rootTurnId")) {
+                        self.turn = None;
+                    }
                 }
-                self.turn = Some(active);
+                self.identify_turn(turn);
                 self.now = None;
                 self.summary_part = None;
                 self.held = false;
@@ -685,12 +864,7 @@ impl Codex {
             "turn/completed" => {
                 let turn = &params["turn"];
                 let id = text(turn, "id");
-                if !self.accepts_turn(id)
-                    && !self
-                        .turn
-                        .as_ref()
-                        .is_some_and(|active| active.finishes_review(id))
-                {
+                if !self.accepts_turn(id) {
                     return Vec::new();
                 }
                 self.last_ended = words(turn, "id");
@@ -719,6 +893,11 @@ impl Codex {
                 }))
             }
             "item/started" | "item/completed"
+                if text(&params["item"], "type") == "enteredReviewMode" =>
+            {
+                self.enter_review(turn_id);
+            }
+            "item/started" | "item/completed"
                 if text(&params["item"], "type") == "exitedReviewMode" =>
             {
                 if let Some(active) = &mut self.turn
@@ -730,20 +909,14 @@ impl Codex {
             "item/started" if current => {
                 if let Some(turn) = words(params, "turnId") {
                     let active = self.turn.get_or_insert_default();
-                    active.id = Some(turn);
-                    if text(&params["item"], "type") == "enteredReviewMode" {
-                        active.review = true;
+                    if !active.review_root(&turn) {
+                        active.id = Some(turn);
                     }
                 }
                 self.item(chat, &params["item"], at, false);
             }
             "item/completed"
                 if current
-                    || (text(&params["item"], "type") == "agentMessage"
-                        && self
-                            .turn
-                            .as_ref()
-                            .is_some_and(|turn| turn.finishes_review(turn_id)))
                     || (!self.reverted_turns.iter().any(|turn| turn == turn_id)
                         && self.background_completion(chat, &params["item"])) =>
             {
@@ -779,15 +952,7 @@ impl Codex {
                     chat.mcp_progress(id, text(params, "message"));
                 }
             }
-            "item/agentMessage/delta"
-                if current
-                    || self
-                        .turn
-                        .as_ref()
-                        .is_some_and(|turn| turn.finishes_review(turn_id)) =>
-            {
-                self.piece(chat, method, params, at)
-            }
+            "item/agentMessage/delta" if current => self.piece(chat, method, params, at),
             "item/plan/delta" if current => self.piece(chat, method, params, at),
             "item/commandExecution/outputDelta" => self.piece(chat, method, params, at),
             "serverRequest/resolved" => {
@@ -832,7 +997,7 @@ impl Codex {
         if ours
             && let Some(turn) = &mut self.turn
             && (turn.pause.is_some() || matches!(method, "error" | "item/started"))
-            && turn.id.as_deref() == Some(text(params, "turnId"))
+            && turn.includes(turn_id)
         {
             turn.observe_pause(method, params);
         }
@@ -913,6 +1078,7 @@ impl Codex {
     fn identify_stream(&mut self, params: &Value) {
         if let Some(turn) = &mut self.turn
             && turn.id.is_none()
+            && !turn.review_root(text(params, "turnId"))
         {
             turn.id = words(params, "turnId");
         }
@@ -1206,9 +1372,20 @@ impl Codex {
         let places = &Places::of(chat);
         let shown = match (kind, known) {
             ("userMessage", None) => self.said_by_person(chat, item, at),
-            ("contextCompaction", _) => {
-                self.compaction(chat, at, done);
-                None
+            ("contextCompaction", None) => {
+                self.now = (!done).then_some(ChatNow::Compacting);
+                done.then(|| {
+                    let shown = chat.push(
+                        at,
+                        ChatBody::Note {
+                            note: ChatNote::Compacted,
+                        },
+                    );
+                    if self.turn.is_none() {
+                        self.command_tail = Some(shown.clone());
+                    }
+                    shown
+                })
             }
             ("plan", None) => Some(chat.push(at, plan(text(item, "text"), done))),
             ("plan", Some(shown)) if done => {
@@ -1290,40 +1467,6 @@ impl Codex {
             && let Some(shown) = self.items.get(id)
         {
             chat.set_sources(shown, at, sources(list(item, "results")));
-        }
-    }
-
-    fn compact(
-        &mut self,
-        thread: &str,
-        queued: Option<String>,
-        text: String,
-        by: Option<ChatPerson>,
-    ) -> Value {
-        self.handed.push_back(Handed {
-            n: self.sent,
-            queued,
-            text,
-            by,
-            steering: None,
-        });
-        json!({
-            "do": "call",
-            "tag": format!("compact:{}", self.sent),
-            "m": "thread/compact/start",
-            "p": {"threadId": thread},
-        })
-    }
-
-    fn compaction(&mut self, chat: &mut Chat, at: u64, done: bool) {
-        self.now = (!done).then_some(ChatNow::Compacting);
-        if done {
-            chat.push(
-                at,
-                ChatBody::Note {
-                    note: ChatNote::Compacted,
-                },
-            );
         }
     }
 
@@ -1642,6 +1785,50 @@ impl Codex {
         );
     }
 
+    fn recover_active_turn(&mut self, turns: &[&Value]) {
+        // History is newest first. A late page cannot revive an ended turn
+        // or substitute an older in-progress turn when the newest is stale.
+        let Some(&newest) = turns.first() else {
+            return;
+        };
+        let id = text(newest, "id");
+        let root = newest["rootTurnId"].as_str().unwrap_or(id);
+        if text(newest, "status") != "inProgress"
+            || id.is_empty()
+            || self.retired(id)
+            || self.retired(root)
+        {
+            return;
+        }
+        let mut active = turns
+            .iter()
+            .copied()
+            .filter(|turn| text(turn, "status") == "inProgress");
+        if active
+            .clone()
+            .any(|turn| text(turn, "id") == root && starts_review(turn))
+        {
+            self.enter_review(root);
+        }
+        if let Some(known) = &self.turn
+            && known.review
+        {
+            if known.id.is_none()
+                && let Some(worker) = active.find(|turn| {
+                    let id = text(turn, "id");
+                    known.review_root(text(turn, "rootTurnId"))
+                        && !id.is_empty()
+                        && !known.review_root(id)
+                        && !self.retired(id)
+                })
+            {
+                self.identify_turn(worker);
+            }
+        } else if self.accepts_turn(id) {
+            self.identify_turn(newest);
+        }
+    }
+
     fn history(
         &mut self,
         chat: &mut Chat,
@@ -1656,13 +1843,18 @@ impl Codex {
         let mut finished = Vec::new();
         chat.restore_history(|history| {
             let mut turns = list(result, "data").take(HISTORY).collect::<Vec<_>>();
+            self.recover_active_turn(&turns);
             while let Some(turn) = turns.pop() {
                 let active = text(turn, "status") == "inProgress";
                 let id = text(turn, "id");
+                if active && !self.turn.as_ref().is_some_and(|known| known.includes(id)) {
+                    continue;
+                }
                 prior.plan = None;
-                current = active && !id.is_empty() && self.accepts_turn(id);
-                if current {
-                    self.turn.get_or_insert_default().identify(turn);
+                current = active;
+                // A new thread can first become resumable after local command replies.
+                if current && let Some(tail) = &self.command_tail {
+                    history.after(tail);
                 }
                 let at = turn["startedAt"]
                     .as_u64()
@@ -1691,19 +1883,17 @@ impl Codex {
                     let done = !streaming && (!active || text(item, "status") != "inProgress");
                     prior.item(&mut history.chat, item, at, done);
                 }
-                if active
-                    || self
-                        .turn
-                        .as_ref()
-                        .is_some_and(|turn| turn.id.as_deref() == Some(id))
-                {
+                if active {
+                    continue;
+                }
+                if self.turn.as_ref().is_some_and(|turn| turn.includes(id)) {
                     return;
                 }
                 if text(turn, "status") == "interrupted"
                     && let Some(next) = turns.last()
                     && text(turn, "rootTurnId") == text(next, "id")
                     && !text(next, "id").is_empty()
-                    && list(next, "items").any(|item| text(item, "type") == "enteredReviewMode")
+                    && starts_review(next)
                 {
                     continue;
                 }
@@ -1775,7 +1965,14 @@ impl Agent for Codex {
         self.said = None;
         self.implement = false;
         self.plan = None;
-        self.handed.clear();
+        if let Some(sent) = self.pending.take() {
+            chat.return_unconfirmed(&sent.queued);
+        }
+        for handed in self.handed.drain(..) {
+            if let Some(id) = handed.queued {
+                chat.return_unconfirmed(&id);
+            }
+        }
         chat.take_back_all();
         self.calls.clear();
         self.reverted_by.clear();
@@ -1808,14 +2005,22 @@ impl Agent for Codex {
         self.held = false;
     }
 
-    fn takes(&self, text: &str) -> bool {
-        command_of(text).is_none_or(|name| matches!(name, "compact" | "plan"))
+    fn route(&self, text: &str, literal: bool) -> Result<Route, crate::text::Text> {
+        Ok(match Input::parse(text, literal)? {
+            Input::Message | Input::Plan(_) => Route::Message,
+            Input::Call(..) => Route::Command,
+            Input::Terminal => Route::Terminal,
+        })
     }
 
     fn has(&self, queued: &str) -> bool {
-        self.handed
-            .iter()
-            .any(|handed| handed.queued.as_deref() == Some(queued))
+        self.pending
+            .as_ref()
+            .is_some_and(|sent| sent.queued == queued)
+            || self
+                .handed
+                .iter()
+                .any(|handed| handed.queued.as_deref() == Some(queued))
     }
 
     fn decision(
@@ -1911,7 +2116,11 @@ impl Agent for Codex {
 
     fn commands(&mut self, chat: &mut Chat) -> Vec<Value> {
         let mut commands = self.calls.drain(..).collect::<Vec<_>>();
-        let free = self.linked && !self.held && self.handed.is_empty() && chat.asks().is_empty();
+        let free = self.linked
+            && !self.held
+            && self.pending.is_none()
+            && self.handed.is_empty()
+            && chat.asks().is_empty();
         if free && let Some(steer) = self.steer(chat) {
             commands.push(steer);
             return commands;
@@ -1921,10 +2130,10 @@ impl Agent for Codex {
             return commands;
         };
         let implement = std::mem::take(&mut self.implement) && self.said.is_some();
-        let next = self
+        while let Some((queued, text, by, pictures, literal)) = self
             .said
             .take()
-            .map(|(said, by)| (None, said, by, Vec::new(), false))
+            .map(|(said, by)| (None, said, by, Vec::new(), true))
             .or_else(|| {
                 let queued = chat.queued().iter().find(|queued| !queued.terminal)?;
                 Some((
@@ -1934,24 +2143,66 @@ impl Agent for Codex {
                     queued.pictured.clone(),
                     queued.literal,
                 ))
-            });
-        if let Some((queued, text, by, pictures, literal)) = next {
+            })
+        {
             self.sent += 1;
-            if !literal && command_of(&text) == Some("compact") {
-                if let Some(id) = &queued {
-                    chat.give(id, ChatGiven::Turn);
+            let plan = match Input::parse(&text, literal) {
+                Ok(Input::Call(method, mut params)) => {
+                    let Some(id) = queued else { return commands };
+                    if method == "skills/list" {
+                        let Some(folder) = chat
+                            .facts()
+                            .folder
+                            .as_deref()
+                            .filter(|cwd| cwd.len() < MOST_TARGET)
+                        else {
+                            chat.in_terminal(&id);
+                            continue;
+                        };
+                        params["cwds"] = json!([folder]);
+                    } else {
+                        params["threadId"] = json!(thread);
+                    }
+                    chat.give(&id, ChatGiven::Turn);
+                    self.pending = Some(PendingCommand {
+                        n: self.sent,
+                        queued: id,
+                        method,
+                    });
+                    commands.push(json!({"do":"call","tag":format!("command:{}", self.sent),"m":method,"p":params}));
+                    return commands;
                 }
-                commands.push(self.compact(&thread, queued, text, by));
-                return commands;
-            }
-            let plan = if literal {
-                None
-            } else {
-                plan_command(&text).map(str::to_owned)
+                Ok(Input::Plan(words)) => Some(words),
+                Ok(Input::Message) => None,
+                Ok(Input::Terminal) => {
+                    if let Some(id) = queued {
+                        chat.in_terminal(&id);
+                    }
+                    continue;
+                }
+                Err(error) => {
+                    if let Some(id) = queued {
+                        chat.return_message(&id, error.to_string());
+                    }
+                    continue;
+                }
             };
-            let text = plan.clone().unwrap_or(text);
-            let plan_mode = plan.as_ref().and_then(|_| self.plan_settings(chat));
-            if plan.as_deref() == Some("") {
+            let plan_mode = plan.and_then(|_| self.plan_settings(chat));
+            if plan.is_some() && plan_mode.is_none() {
+                if self.loading_modes
+                    || matches!(self.follows, Follows::Asked | Follows::RetryAfterReply)
+                {
+                    return commands;
+                }
+                if let Some(id) = queued {
+                    chat.return_message(
+                        &id,
+                        text!("Codex needs a model to start a plan.").to_string(),
+                    );
+                }
+                continue;
+            }
+            if plan == Some("") && pictures.is_empty() {
                 if let Some(mode) = plan_mode {
                     commands.push(json!({
                         "do": "call",
@@ -1962,13 +2213,14 @@ impl Agent for Codex {
                     self.handed.push_back(Handed {
                         n: self.sent,
                         queued,
-                        text,
+                        text: String::new(),
                         by,
                         steering: None,
                     });
                 }
                 return commands;
             }
+            let text = plan.map(str::to_owned).unwrap_or(text);
             let mut start = json!({
                 "threadId": thread,
                 "input": input(&text, &pictures),
@@ -2009,6 +2261,7 @@ impl Agent for Codex {
                 by,
                 steering: None,
             });
+            break;
         }
         commands
     }
@@ -2027,20 +2280,18 @@ impl Agent for Codex {
                     .collect(),
             );
         }
-        let (Some(thread), Some(turn)) = (self.thread.clone(), &mut self.turn) else {
+        let (Some(thread), Some(turn)) = (&self.thread, &mut self.turn) else {
             return Stop::Nothing;
         };
-        let Some(id) = turn.id.clone() else {
+        if turn.stopped || (turn.id.is_none() && !turn.review) {
             return Stop::Nothing;
-        };
-        turn.stopped = true;
-        Stop::Command(json!({
-            "do": "call",
-            "tag": "stop",
-            "m": "turn/interrupt",
-            "p": {"threadId": thread, "turnId": id},
-        }))
+        }
+        turn.interrupt(thread).map_or(Stop::Nothing, Stop::Command)
     }
+}
+
+fn starts_review(turn: &Value) -> bool {
+    list(turn, "items").any(|item| text(item, "type") == "enteredReviewMode")
 }
 
 fn question_reply(said: &str) -> Option<String> {
@@ -2089,19 +2340,6 @@ fn input(text: &str, pictures: &[String]) -> Value {
                 .map(|path| json!({"type": "localImage", "path": path})),
         )
         .collect()
-}
-
-fn command_of(text: &str) -> Option<&str> {
-    let name = text
-        .trim_start()
-        .strip_prefix('/')?
-        .split_whitespace()
-        .next()?;
-    name.bytes()
-        .all(|letter| {
-            letter.is_ascii_lowercase() || letter.is_ascii_digit() || matches!(letter, b'-' | b'_')
-        })
-        .then_some(name)
 }
 
 fn describe(chat: &mut Chat, thread: &Value) {

@@ -164,6 +164,7 @@ struct Handed {
     n: u64,
     queued: String,
     text: String,
+    command: bool,
     by: Option<ChatPerson>,
 }
 
@@ -295,6 +296,11 @@ impl Claude {
         }
         self.changing =
             (event.get("settings").and_then(Value::as_bool) == Some(true)).then(HashMap::new);
+        self.publish_commands(chat, event);
+        closed
+    }
+
+    fn publish_commands(&self, chat: &mut Chat, event: &Value) {
         let offers_settings = self.changing.is_some();
         chat.set_commands(list(event, "commands").filter_map(|command| {
             let name = words(command, "name")?;
@@ -308,7 +314,6 @@ impl Claude {
                 name,
             })
         }));
-        closed
     }
 
     fn switched(&mut self, chat: &mut Chat, event: &Value) {
@@ -1090,8 +1095,9 @@ impl Claude {
             });
             return closed;
         }
+        let closed = self.lost(chat);
         self.relinked(chat);
-        self.lost(chat)
+        closed
     }
 
     fn can_start(&self, chat: &Chat) -> bool {
@@ -1110,7 +1116,7 @@ impl Claude {
         let Some(index) = self.handed.iter().position(|handed| Some(handed.n) == n) else {
             return;
         };
-        if error.is_empty() && drop.is_empty() && !is_command(&self.handed[index].text) {
+        if error.is_empty() && drop.is_empty() && !self.handed[index].command {
             return;
         }
         let Some(handed) = self.handed.remove(index) else {
@@ -1120,6 +1126,10 @@ impl Claude {
             self.picker = None;
         }
         if !drop.is_empty() {
+            if handed.command {
+                chat.return_message(&handed.queued, start_of(drop, MOST_TARGET).to_owned());
+                return;
+            }
             let refusal =
                 (!STOPPED.contains(&drop)).then(|| start_of(drop, MOST_TARGET).to_owned());
             chat.take_back(&handed.queued);
@@ -1127,7 +1137,7 @@ impl Claude {
             self.held = true;
             return;
         }
-        if is_command(&handed.text) {
+        if handed.command {
             self.ran_command(chat, handed, at);
             if !error.is_empty() {
                 chat.push(
@@ -1264,10 +1274,9 @@ impl Agent for Claude {
             }),
             "compact" => {
                 self.compacting = text(event, "phase") == "start";
-                let compact = self
-                    .handed
-                    .iter()
-                    .position(|handed| handed.text.split_whitespace().next() == Some("/compact"));
+                let compact = self.handed.iter().position(|handed| {
+                    handed.command && handed.text.split_whitespace().next() == Some("/compact")
+                });
                 if self.compacting
                     && let Some(handed) = compact.and_then(|index| self.handed.remove(index))
                 {
@@ -1302,6 +1311,7 @@ impl Agent for Claude {
             "did" => self.did(chat, event, at),
             "recap" => self.recap(chat, event, at),
             "waits" => self.waits(chat, event),
+            "commands" => self.publish_commands(chat, event),
             "settings" => chat.set_settings(list(event, "rows").filter_map(setting)),
             "set" => self.was_set(chat, event),
             _ => {}
@@ -1316,6 +1326,12 @@ impl Agent for Claude {
         self.turn = None;
         self.now = None;
         self.compacting = false;
+        self.handed.retain(|handed| {
+            if handed.command {
+                chat.return_unconfirmed(&handed.queued);
+            }
+            !handed.command
+        });
         let shown = chat
             .queued()
             .iter()
@@ -1325,7 +1341,6 @@ impl Agent for Claude {
         for queued in shown {
             chat.unqueue(&queued);
         }
-        self.handed.retain(|handed| !is_command(&handed.text));
         self.picker = None;
         self.changes.clear();
         for helper in self.helpers.values_mut() {
@@ -1468,7 +1483,7 @@ impl Agent for Claude {
                 with_pictures(&queued.said, &queued.pictured)
             };
             let mut prompt = json!({"do": "prompt", "n": self.sent, "text": text});
-            if queued.literal {
+            if queued.literal || (!command && text.trim_start().starts_with('/')) {
                 prompt["literal"] = Value::Bool(true);
             }
             commands.push(prompt);
@@ -1476,6 +1491,7 @@ impl Agent for Claude {
                 n: self.sent,
                 queued: queued.id.clone(),
                 text,
+                command,
                 by: queued.by.clone(),
             });
             if command {

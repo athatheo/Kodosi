@@ -1,6 +1,13 @@
 {
 "Yes": "Oui",
 "No": "Non",
+"This command doesn't take attachments. Send them in a separate message.": "Cette commande n’accepte pas les pièces jointes. Envoyez-les dans un message séparé.",
+"Codex /compact takes no arguments.": "Dans Codex, /compact n’accepte aucun argument.",
+"Codex needs a model to start a plan.": "Codex a besoin d’un modèle pour démarrer un plan.",
+"No goal is set.": "Aucun objectif défini.",
+"No skills available.": "Aucune compétence disponible.",
+"This agent can't send a slash command as plain text.": "Cet agent ne peut pas envoyer une commande commençant par / sous forme de texte brut.",
+"Choose one of the values offered by this agent.": "Choisissez l’une des valeurs proposées par cet agent.",
 "A Dosi attachment is no longer available. Add it again.": "Une pièce jointe de Dosi n’est plus disponible. Ajoutez-la de nouveau.",
 "Connect to Dosi's computer to send attachments. Your draft was not sent.": "Connectez-vous à l’ordinateur de Dosi pour envoyer des pièces jointes. Votre brouillon n’a pas été envoyé.",
 "A device that uses the code joins your account and gets full control of your sessions.": "Un appareil qui utilise le code rejoint votre compte et obtient le contrôle total de vos sessions.",

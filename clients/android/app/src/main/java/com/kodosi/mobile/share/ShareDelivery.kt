@@ -7,9 +7,8 @@ import com.kodosi.mobile.chat.ChatAttachments
 import com.kodosi.mobile.chat.DraftAttachment
 import com.kodosi.mobile.chat.DraftFile
 import com.kodosi.mobile.chat.DraftPicture
-import com.kodosi.mobile.dosi.canvas
+import com.kodosi.mobile.dosi.DosiComputer
 import com.kodosi.mobile.dosi.computer
-import com.kodosi.mobile.dosi.computers
 import com.kodosi.mobile.runtime.RuntimeFailure
 import com.kodosi.mobile.runtime.fields
 import kotlinx.coroutines.NonCancellable
@@ -32,6 +31,15 @@ internal suspend fun deliverShare(
         return context.getString(R.string.share_text_too_long)
     }
     val staged = mutableListOf<DraftAttachment>()
+    val epoch = model.commands.accountEpoch
+    fun checkOwner() {
+        if (model.commands.accountEpoch != epoch || model.incomingShare !== share ||
+            model.account.state.value.userId != share.account
+        ) {
+            throw RuntimeFailure(model.words.accountChanged)
+        }
+    }
+
     try {
         val most = ChatAttachments.MOST
         val limit = context.resources.getQuantityString(
@@ -48,16 +56,36 @@ internal suspend fun deliverShare(
             }
             staged += next
         }
+        checkOwner()
+        when (destination) {
+            is ShareDestination.Dosi -> deliverToDosi(
+                model,
+                context,
+                destination.device,
+                text,
+                staged,
+                openDosi,
+                ::checkOwner
+            )
+
+            is ShareDestination.Session -> deliverToSession(
+                model,
+                context,
+                destination.id,
+                text,
+                staged,
+                openSession,
+                ::checkOwner
+            )
+        }
+        // Keep the sheet and its original URI grants until delivery or a complete draft transfer.
+        model.consumeShare(share)
+        return null
     } catch (failure: RuntimeFailure) {
-        withContext(NonCancellable) { staged.forEach { it.discard() } }
         return failure.message ?: context.getString(R.string.share_unreadable)
+    } finally {
+        withContext(NonCancellable) { staged.forEach { it.discard() } }
     }
-    model.consumeShare(share)
-    when (destination) {
-        is ShareDestination.Dosi -> deliverToDosi(model, context, destination.device, text, staged, openDosi)
-        is ShareDestination.Session -> deliverToSession(model, context, destination.id, text, staged, openSession)
-    }
-    return null
 }
 
 private suspend fun deliverToDosi(
@@ -65,60 +93,66 @@ private suspend fun deliverToDosi(
     context: Context,
     device: String?,
     text: String,
-    staged: List<DraftAttachment>,
-    openDosi: () -> Unit
+    staged: MutableList<DraftAttachment>,
+    openDosi: () -> Unit,
+    checkOwner: () -> Unit
 ) {
-    if (device != null) model.dosi.pick(device)
-    openDosi()
+    fun target(): DosiComputer? = model.dosi.state.value.computer(model.account.state.value, device)
+
     val ready = waitUntil(10_000L) {
-        val account = model.account.state.value
-        val dosi = model.dosi.state.value
-        val target = device?.let { id -> dosi.computers(account).firstOrNull { it.device == id } }
-            ?: dosi.computer(account)
-        account.isReady && dosi.connected && target != null
+        checkOwner()
+        model.account.state.value.isReady && model.dosi.state.value.connected && target() != null
     }
-    val account = model.account.state.value
-    val dosi = model.dosi.state.value
-    val computer = device?.let { id -> dosi.computers(account).firstOrNull { it.device == id } }
-        ?: dosi.computer(account)
-    if (!ready || computer == null) {
-        val message = context.getString(R.string.no_computer)
-        model.dosi.draft.restore(text, staged, message)
-        model.notify(message)
-        return
-    }
-    model.dosi.pick(computer.device)
-    if (staged.isNotEmpty()) {
-        val connected = connectDosiCanvas(model, computer.device)
-        if (!connected) {
-            val message = "${computer.name} · ${context.getString(R.string.not_connected)}"
-            model.dosi.draft.restore(text, staged, message)
-            model.notify(message)
-            return
-        }
-    }
+    val computer = target() ?: throw RuntimeFailure(
+        context.getString(if (device == null) R.string.no_computer else R.string.share_choose_computer)
+    )
     try {
+        if (!ready || (staged.isNotEmpty() && !connectDosiCanvas(model, computer.device, checkOwner))) {
+            throw RuntimeFailure("${computer.name} · ${context.getString(R.string.not_connected)}")
+        }
+        checkOwner()
+        if (model.account.state.value.otherDevice(computer.device) == null) {
+            throw RuntimeFailure(context.getString(R.string.share_choose_computer))
+        }
         model.dosi.send(text, computer, staged)
-        withContext(NonCancellable) { staged.forEach { it.discard() } }
     } catch (failure: RuntimeFailure) {
+        checkOwner()
+        if (model.account.state.value.otherDevice(computer.device) == null) throw failure
         val message = failure.message ?: model.words.didNotWork
-        model.dosi.draft.restore(text, staged, message)
+        if (!model.dosi.draft.restore(text, staged, message)) {
+            if (model.dosi.draft.sending || model.dosi.draft.attachments.preparing > 0) {
+                throw RuntimeFailure(context.getString(R.string.try_again))
+            }
+            throw RuntimeFailure(context.getString(R.string.share_draft_full))
+        }
+        staged.clear()
         model.notify(message)
     }
+    checkOwner()
+    model.dosi.pick(computer.device)
+    openDosi()
 }
 
-private suspend fun connectDosiCanvas(model: AppModel, device: String): Boolean {
+private suspend fun connectDosiCanvas(model: AppModel, device: String, checkOwner: () -> Unit): Boolean {
+    val owner = model.account.state.value.userId
     fun currentCanvas() = model.dosi.state.value.canvases.firstOrNull {
-        it.hostDeviceId == device && it.isOwner && it.ownerUserId == model.account.state.value.userId
+        it.hostDeviceId == device && it.isOwner && it.ownerUserId == owner
     }
     if (currentCanvas() == null) {
-        waitUntil(5_000L) { currentCanvas() != null }
+        waitUntil(5_000L) {
+            checkOwner()
+            currentCanvas() != null
+        }
     }
+    checkOwner()
     val canvas = currentCanvas() ?: return false
     if (canvas.isConnected) return true
     if (!canvas.canOpen) return false
     model.sessions.open(canvas.id)
-    return waitUntil(8_000L) { currentCanvas()?.isConnected == true }
+    return waitUntil(8_000L) {
+        checkOwner()
+        currentCanvas()?.isConnected == true
+    }
 }
 
 private suspend fun deliverToSession(
@@ -126,49 +160,51 @@ private suspend fun deliverToSession(
     context: Context,
     sessionId: String,
     text: String,
-    staged: List<DraftAttachment>,
-    openSession: (String) -> Unit
+    staged: MutableList<DraftAttachment>,
+    openSession: (String) -> Unit,
+    checkOwner: () -> Unit
 ) {
     if (!model.sessions.state.value.loaded) {
         model.sessions.list()
     }
     waitUntil(10_000L) {
+        checkOwner()
         model.sessions.notificationTarget(sessionId) != null || model.sessions.session(sessionId) != null
     }
     val initial = model.sessions.notificationTarget(sessionId) ?: model.sessions.session(sessionId)
-    if (initial == null) {
-        withContext(NonCancellable) { staged.forEach { it.discard() } }
-        model.notify(context.getString(R.string.share_session_unavailable))
-        return
-    }
+        ?: throw RuntimeFailure(context.getString(R.string.share_session_unavailable))
     var session = initial
-    openSession(session.id)
+    if (!session.shareable) throw RuntimeFailure(context.getString(R.string.share_session_unavailable))
     if (!session.isConnected && session.canOpen) {
         val id = session.id
         model.sessions.open(id)
-        waitUntil(8_000L) { model.sessions.session(id)?.isConnected == true }
-        session = model.sessions.session(id) ?: session
+        waitUntil(8_000L) {
+            checkOwner()
+            model.sessions.session(id)?.isConnected == true
+        }
+        session =
+            model.sessions.session(id) ?: throw RuntimeFailure(context.getString(R.string.share_session_unavailable))
     }
+    checkOwner()
+    if (!session.shareable) throw RuntimeFailure(context.getString(R.string.share_session_unavailable))
     if (session.face != null && session.agent.isAgent) {
         val chat = model.canvas.chat(session.id)
         val pictures = staged.filterIsInstance<DraftPicture>().map { it.file }
         val files = staged.filterIsInstance<DraftFile>().map { it.file }
         try {
             chat.sendDirect(text, pictures = pictures, files = files)
-            withContext(NonCancellable) { staged.forEach { it.discard() } }
         } catch (failure: RuntimeFailure) {
+            checkOwner()
+            if (!chat.attachments.adopt(staged)) {
+                val busy = chat.sending.value || chat.attachments.preparing > 0
+                throw RuntimeFailure(context.getString(if (busy) R.string.try_again else R.string.share_draft_full))
+            }
+            staged.clear()
             if (text.isNotEmpty()) chat.write(text)
-            chat.attachments.adopt(staged)
             model.notify(failure.message?.takeIf { it.isNotBlank() } ?: model.words.didNotWork)
         }
-        return
-    }
-    if (!session.canControl) {
-        withContext(NonCancellable) { staged.forEach { it.discard() } }
-        model.notify(context.getString(R.string.not_connected))
-        return
-    }
-    try {
+    } else {
+        if (!session.canControl) throw RuntimeFailure(context.getString(R.string.not_connected))
         val pictures = staged.filterIsInstance<DraftPicture>()
         val files = staged.filterIsInstance<DraftFile>()
         if (files.isEmpty() && pictures.size == 1) {
@@ -178,17 +214,16 @@ private suspend fun deliverToSession(
         }
         val trimmed = text.trim()
         if (trimmed.isNotEmpty()) {
+            checkOwner()
             model.sessions.act(
                 "session.input",
                 session,
                 fields("text" to if (staged.isNotEmpty()) " $trimmed" else trimmed, "enter" to false)
             )
         }
-    } catch (failure: RuntimeFailure) {
-        model.notify(failure.message ?: model.words.didNotWork)
-    } finally {
-        withContext(NonCancellable) { staged.forEach { it.discard() } }
     }
+    checkOwner()
+    openSession(session.id)
 }
 
 private suspend fun waitUntil(timeoutMs: Long, condition: () -> Boolean): Boolean {

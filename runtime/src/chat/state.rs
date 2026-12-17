@@ -18,6 +18,17 @@ pub(super) struct OpenAsk {
     shown: ChatAsk,
 }
 
+impl ChatCommand {
+    pub(super) fn catalog(commands: impl IntoIterator<Item = Self>) -> Vec<Self> {
+        let mut names = HashSet::new();
+        commands
+            .into_iter()
+            .filter(|command| !command.name.is_empty() && names.insert(command.name.clone()))
+            .take(MOST_COMMANDS)
+            .collect()
+    }
+}
+
 impl ChatBody {
     fn affects_activity(&self) -> bool {
         matches!(self, Self::Tool { tool } if tool.kind == ToolKind::Agent || tool.in_background())
@@ -287,6 +298,12 @@ impl Chat {
     pub(super) fn read_queued(&mut self, id: String, at: u64, body: ChatBody) {
         self.unqueue(&id);
         self.push_named(id, at, body);
+    }
+
+    pub(super) fn read_command(&mut self, id: &str, at: u64) {
+        if let Some(item) = self.unqueue(id) {
+            self.push_named(item.id, at, super::agent::person(&item.text, item.by));
+        }
     }
 
     // Project history separately so replay cannot answer a question, alter the
@@ -778,6 +795,12 @@ impl Chat {
         &self.queued[self.returned..]
     }
 
+    pub(super) fn queued_command(&self, id: &str) -> bool {
+        self.queued().iter().any(|queued| {
+            queued.id == id && !queued.literal && super::agent::is_command(&queued.said)
+        })
+    }
+
     pub(super) fn return_pending(&mut self) {
         if self.queued().is_empty() {
             return;
@@ -794,16 +817,22 @@ impl Chat {
     }
 
     pub(super) fn return_unconfirmed(&mut self, id: &str) {
-        if self.queued().first().is_some_and(|queued| queued.id == id) {
-            self.returned += 1;
-            self.refuse(
-                id,
-                Some(
-                    text!("Delivery is unconfirmed. Check the conversation before sending again.")
-                        .to_string(),
-                ),
-            );
-        }
+        self.return_message(
+            id,
+            text!("Delivery is unconfirmed. Check the conversation before sending again.")
+                .to_string(),
+        );
+    }
+
+    pub(super) fn return_message(&mut self, id: &str, reason: String) {
+        let Some(index) = self.queued().iter().position(|queued| queued.id == id) else {
+            return;
+        };
+        // A terminal-only entry may precede the actual delivery. Retire only the handed-off ID.
+        self.queued[self.returned..=self.returned + index].rotate_right(1);
+        self.queued[self.returned].terminal = false;
+        self.returned += 1;
+        self.refuse(id, Some(reason));
     }
 
     pub(super) fn is_full(&self) -> bool {
@@ -826,7 +855,7 @@ impl Chat {
         self.enqueue(text.to_owned().into(), by, Vec::new(), true)
     }
 
-    fn enqueue(
+    pub(super) fn enqueue(
         &mut self,
         message: Message,
         by: Option<ChatPerson>,
@@ -988,7 +1017,7 @@ impl Chat {
     }
 
     pub(super) fn set_commands(&mut self, commands: impl IntoIterator<Item = ChatCommand>) {
-        let commands = commands.into_iter().take(MOST_COMMANDS).collect::<Vec<_>>();
+        let commands = ChatCommand::catalog(commands);
         if commands == self.commands {
             return;
         }

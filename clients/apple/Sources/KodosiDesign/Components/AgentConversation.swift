@@ -255,7 +255,8 @@ struct FollowsEnd: ViewModifier {
     @Binding var following: Bool
     @Binding var position: ScrollPosition
     var atEnd: Binding<Bool>?
-    var holding = false
+    @Binding var holding: Bool
+    var onScroll: () -> Void
     @State private var phase = ScrollPhase.idle
     @State private var snapScheduled = false
 
@@ -276,12 +277,13 @@ struct FollowsEnd: ViewModifier {
                     || new.contentInsets != old.contentInsets
                 let movedUp = old.contentOffset.y - new.contentOffset.y
                 let userScrolling = phase == .tracking || phase == .interacting || phase == .decelerating
+                if !sizeChanged, abs(movedUp) > Self.leaves(phase) { onScroll() }
                 if userScrolling || !sizeChanged, movedUp > Self.leaves(phase) {
                     if following {
                         following = false
                     }
                 } else if sizeChanged {
-                    if following, phase == .idle, abs(offset - end) > 0.5 {
+                    if following, !holding, phase == .idle, abs(offset - end) > 0.5 {
                         scheduleSnap()
                     }
                 } else if nearEnd, new.contentOffset.y >= old.contentOffset.y,
@@ -292,7 +294,10 @@ struct FollowsEnd: ViewModifier {
                     }
                 }
             }
-            .onScrollPhaseChange { _, new in phase = new }
+            .onScrollPhaseChange { _, new in
+                phase = new
+                if new == .tracking || new == .interacting { onScroll() }
+            }
     }
 
     private func scheduleSnap() {
@@ -300,7 +305,7 @@ struct FollowsEnd: ViewModifier {
         snapScheduled = true
         Task { @MainActor in
             snapScheduled = false
-            guard following, phase == .idle else { return }
+            guard following, !holding, phase == .idle else { return }
             withTransaction(\.disablesAnimations, true) { position.scrollTo(edge: .bottom) }
         }
     }
@@ -322,9 +327,9 @@ struct FollowsEnd: ViewModifier {
 extension View {
     func followsEnd(
         _ following: Binding<Bool>, position: Binding<ScrollPosition>, atEnd: Binding<Bool>? = nil,
-        holding: Bool = false,
+        holding: Binding<Bool>, onScroll: @escaping () -> Void = {},
     ) -> some View {
-        modifier(FollowsEnd(following: following, position: position, atEnd: atEnd, holding: holding))
+        modifier(FollowsEnd(following: following, position: position, atEnd: atEnd, holding: holding, onScroll: onScroll))
     }
 }
 

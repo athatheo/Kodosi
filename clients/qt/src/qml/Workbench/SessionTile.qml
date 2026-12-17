@@ -41,6 +41,8 @@ Item {
     readonly property string notice: remoteConnected && !away && session.status !== "reconnecting" ? session.message || "" : ""
     readonly property string shownFace: session.shownFace || "terminal"
     final readonly property bool chatting: shownFace === "chat" && (session.kind === "local" || session.connectionState === "connected")
+    readonly property bool chatPending: chatting && (session.startingChat === true || closing)
+    readonly property bool chatWritable: (chatView.item as SessionChatView)?.chat?.canWrite === true
     property string terminalError: ""
     property bool connectingLong: false
     property string terminalOperationError: ""
@@ -58,13 +60,18 @@ Item {
             terminalError = qsTr("This session is not available now.");
     }
     function forceTerminalFocus(): void {
-        if (!visible || !enabled)
+        if (!visible || !enabled || !interactionEnabled || renaming || (!active && !projectEmbedded))
             return;
-        const chat = chatView.item as SessionChatView;
-        if (chatting && chat)
-            chat.focusComposer();
-        else
+        if (!chatting)
             terminal.forceActiveFocus(Qt.ShortcutFocusReason);
+        else if (chatWritable)
+            (chatView.item as SessionChatView)?.focusComposer();
+        else
+            root.forceActiveFocus(Qt.ShortcutFocusReason);
+    }
+    function focusIfFree(): void {
+        if (keysAreFree())
+            forceTerminalFocus();
     }
     function pickFace(face: string): void {
         select();
@@ -118,10 +125,8 @@ Item {
         forceTerminalFocus();
     }
 
-    onShownFaceChanged: {
-        if (active && keysAreFree())
-            Qt.callLater(forceTerminalFocus);
-    }
+    onShownFaceChanged: Qt.callLater(focusIfFree)
+    onChatWritableChanged: if (chatWritable && activeFocus) Qt.callLater(focusIfFree)
 
     Accessible.id: objectName
     Accessible.ignored: accessibilitySuppressed || !visible
@@ -621,7 +626,8 @@ Item {
                 id: chatView
 
                 anchors.fill: parent
-                active: root.chatting
+                active: root.chatting && !root.chatPending
+                enabled: root.interactionEnabled
                 visible: active
                 sourceComponent: SessionChatView {
                     sessionId: root.sessionId
@@ -639,6 +645,17 @@ Item {
                     onLinkQuestionRequested: (link, target) => linkReview.ask(link, target)
                     onLinkRefused: (target, reason) => linkReview.refuse(target, reason)
                 }
+            }
+            ShimmerText {
+                anchors.centerIn: parent
+                objectName: root.objectName + ".chatProgress"
+                visible: root.chatPending
+                active: visible
+                text: root.closing ? qsTr("Closing") : qsTr("Connecting")
+                color: root.look.inkMuted
+                font.pixelSize: KodosiTheme.fontFootnote
+                Accessible.ignored: !visible
+                Accessible.name: text
             }
             ReconnectingNotice {
                 anchors.horizontalCenter: parent.horizontalCenter

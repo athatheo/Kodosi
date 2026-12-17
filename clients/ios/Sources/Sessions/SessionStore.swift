@@ -186,14 +186,6 @@ final class SessionStore {
         _ = try? await commands.request("session.list")
     }
 
-    func notificationTarget(_ id: String) async -> RuntimeSession? {
-        if let known = entries.notificationTarget(id) {
-            return known
-        }
-        _ = try? await commands.request("session.list")
-        return entries.notificationTarget(id)
-    }
-
     func start(_ session: SessionStart) async throws -> String? {
         try await commands.request("session.create", session.fields).string("sessionId")
     }

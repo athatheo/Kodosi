@@ -1,5 +1,35 @@
 import SwiftUI
 
+public struct ComposerStack<Content: View>: View {
+    @Environment(\.verticalSizeClass) private var height
+    private let spacing: CGFloat
+    private let content: Content
+
+    public init(spacing: CGFloat = 8, @ContentBuilder content: () -> Content) {
+        self.spacing = spacing
+        self.content = content()
+    }
+
+    public var body: some View {
+        let layout = height == .compact
+            ? AnyLayout(HStackLayout(spacing: spacing))
+            : AnyLayout(VStackLayout(alignment: .leading, spacing: spacing))
+        layout { content }
+    }
+}
+
+struct ComposerChoices<Content: View>: View {
+    @Environment(\.verticalSizeClass) private var height
+    @ContentBuilder let content: Content
+
+    var body: some View {
+        SteadyScrollView { content }
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(maxWidth: height == .compact ? 228 : nil, maxHeight: height == .compact ? 64 : 195)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
 public extension View {
     func composerField(focused: Bool) -> some View {
         modifier(ComposerField(focused: focused))

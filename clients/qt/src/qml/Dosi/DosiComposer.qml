@@ -187,7 +187,7 @@ Item {
             width: column.width
             height: Math.min(150, Math.max(40, field.implicitHeight + 10))
 
-            Behavior on height { NumberAnimation { duration: KodosiTheme.motionSnappy; easing.type: Easing.OutCubic } }
+            Behavior on height { NumberAnimation { id: composerResize; duration: KodosiTheme.motionSnappy; easing.type: Easing.OutCubic } }
 
             ComposerBox {
                 anchors.fill: parent
@@ -236,11 +236,13 @@ Item {
                         }
                     }
                 }
-                ScrollView {
+                KScrollView {
                     id: input
 
                     Layout.fillWidth: true
                     Layout.fillHeight: true
+                    contentWidth: availableWidth
+                    ScrollBar.vertical.policy: composerResize.running ? ScrollBar.AlwaysOff : ScrollBar.AsNeeded
                     opacity: arrive.progress
                     transform: Arrive { id: arrive; delay: 120; rise: 0 }
                     onVisibleChanged: {
@@ -248,7 +250,7 @@ Item {
                             arrive.play()
                     }
 
-                    TextArea {
+                    ComposerInput {
                         id: field
 
                         placeholderText: qsTr("Ask Dosi")
@@ -258,12 +260,9 @@ Item {
                         selectedTextColor: KodosiTheme.accentInk
                         font.family: KodosiTheme.fontFamily
                         font.pixelSize: KodosiTheme.fontCallout
-                        wrapMode: TextEdit.Wrap
                         topPadding: 6
                         bottomPadding: 6
                         leftPadding: 2
-                        rightPadding: 0
-                        background: null
                         enabled: Models.Dosi.state !== "unavailable"
                         objectName: "dosi.input"
                         Accessible.id: objectName
@@ -274,19 +273,7 @@ Item {
                             if (event.matches(StandardKey.Paste))
                                 event.accepted = Models.Dosi.pasteFiles()
                         }
-                        Keys.onReturnPressed: event => {
-                            if (event.modifiers & (Qt.ShiftModifier | Qt.AltModifier)) {
-                                event.accepted = false
-                                return
-                            }
-                            if (!root.complete())
-                                Models.Dosi.send()
-                        }
-                        Keys.onEnterPressed: event => {
-                            if (event.modifiers & (Qt.ShiftModifier | Qt.AltModifier)) {
-                                event.accepted = false
-                                return
-                            }
+                        onSubmitted: {
                             if (!root.complete())
                                 Models.Dosi.send()
                         }

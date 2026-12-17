@@ -1,5 +1,6 @@
 export const MOST_BATCH = 2 * 1024 * 1024
 const MOST_EVENTS = 4096
+const MOST_COMMANDS = 256
 const DISPLAY_WORDS = 48 * 1024
 
 export async function optional(read) {
@@ -20,6 +21,17 @@ export function nextBatch(pending) {
     count += 1
   }
   return pending.splice(0, count)
+}
+
+export function commandList(commands) {
+  const shown = new Map()
+  for (const command of commands) {
+    const name = command?.name
+    if (typeof name !== 'string' || !name || name.length > 400 || shown.has(name)) continue
+    shown.set(name, command)
+    if (shown.size === MOST_COMMANDS) break
+  }
+  return [...shown.values()]
 }
 
 export function display(value, limit = DISPLAY_WORDS) {

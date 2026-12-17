@@ -71,8 +71,9 @@ internal object ChatCommandMatch {
         val typed = draft.substring(1).lowercase()
         val (starting, rest) = commands.partition { it.name.startsWith(typed, ignoreCase = true) }
         if (typed.isEmpty()) return starting
+        val (exact, prefix) = starting.partition { it.name.equals(typed, ignoreCase = true) }
         val (named, described) = rest.partition { it.name.contains(typed, ignoreCase = true) }
-        return starting + named + described.filter { it.description.contains(typed, ignoreCase = true) }
+        return exact + prefix + named + described.filter { it.description.contains(typed, ignoreCase = true) }
     }
 }
 

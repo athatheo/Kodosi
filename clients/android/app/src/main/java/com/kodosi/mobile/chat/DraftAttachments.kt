@@ -82,22 +82,16 @@ internal class DraftAttachments(private val sending: () -> Boolean, private val 
         return true
     }
 
-    fun adopt(added: List<DraftAttachment>) {
-        if (added.isEmpty()) return
-        val kept = mutableListOf<DraftAttachment>()
-        val extra = mutableListOf<DraftAttachment>()
-        for (item in added) {
-            val held = items + kept
-            if (held.size < ChatAttachments.MOST && ChatAttachments.fits(held, item)) {
-                kept += item
-            } else {
-                extra += item
-            }
+    fun adopt(added: List<DraftAttachment>): Boolean {
+        if (added.isEmpty()) return true
+        if (sending() || preparing > 0) return false
+        val combined = items + added
+        if (combined.size > ChatAttachments.MOST || combined.sumOf { it.bytes } > ChatAttachments.MOST_BYTES) {
+            return false
         }
-        if (kept.isNotEmpty()) {
-            items = items + kept
-            changed()
-        }
-        extra.forEach { it.file.delete() }
+        items = combined
+        refusal = null
+        changed()
+        return true
     }
 }

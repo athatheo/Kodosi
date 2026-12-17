@@ -1,6 +1,13 @@
 {
 "Yes": "Sì",
 "No": "No",
+"This command doesn't take attachments. Send them in a separate message.": "Questo comando non accetta allegati. Inviali in un messaggio separato.",
+"Codex /compact takes no arguments.": "In Codex, /compact non accetta argomenti.",
+"Codex needs a model to start a plan.": "Codex ha bisogno di un modello per avviare un piano.",
+"No goal is set.": "Nessun obiettivo impostato.",
+"No skills available.": "Nessuna competenza disponibile.",
+"This agent can't send a slash command as plain text.": "Questo agente non può inviare un comando che inizia con / come testo semplice.",
+"Choose one of the values offered by this agent.": "Scegli uno dei valori proposti da questo agente.",
 "A Dosi attachment is no longer available. Add it again.": "Un allegato di Dosi non è più disponibile. Aggiungilo di nuovo.",
 "Connect to Dosi's computer to send attachments. Your draft was not sent.": "Collegati al computer di Dosi per inviare allegati. La bozza non è stata inviata.",
 "A device that uses the code joins your account and gets full control of your sessions.": "Un dispositivo che usa il codice entra nel tuo account e avrà il pieno controllo delle tue sessioni.",

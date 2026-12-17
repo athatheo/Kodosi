@@ -1,6 +1,13 @@
 {
 "Yes": "是",
 "No": "否",
+"This command doesn't take attachments. Send them in a separate message.": "此命令不支持附件。请另发一条消息发送附件。",
+"Codex /compact takes no arguments.": "Codex 的 /compact 命令不接受参数。",
+"Codex needs a model to start a plan.": "Codex 需要模型才能启动计划。",
+"No goal is set.": "尚未设置目标。",
+"No skills available.": "没有可用的技能。",
+"This agent can't send a slash command as plain text.": "此 Agent 无法将斜杠命令作为纯文本发送。",
+"Choose one of the values offered by this agent.": "请从此 Agent 提供的值中选择一个。",
 "A Dosi attachment is no longer available. Add it again.": "有一个 Dosi 附件已不可用。请重新添加。",
 "Connect to Dosi's computer to send attachments. Your draft was not sent.": "请连接到 Dosi 所在的电脑以发送附件。草稿尚未发送。",
 "A device that uses the code joins your account and gets full control of your sessions.": "使用此验证码的设备将加入你的账号，并能完全控制你的会话。",

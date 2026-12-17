@@ -87,6 +87,7 @@ public struct RuntimeSession: Decodable, Equatable, Identifiable, Sendable {
     public let canvas: Canvas?
     public let face: SessionFace?
     public let shownFace: SessionFace
+    public let startingChat: Bool?
     private let helpers: Int?
     private let look: TerminalLook?
     public let name: String
@@ -165,6 +166,10 @@ public struct RuntimeSession: Decodable, Equatable, Identifiable, Sendable {
 
     public var isConnected: Bool {
         connectionState == .local || connectionState == .connected
+    }
+
+    public var showsChatProgress: Bool {
+        shownFace == .chat && (startingChat == true || status == .closing)
     }
 
     public var canControl: Bool {

@@ -165,7 +165,7 @@ private struct SessionScreenContent: View {
                         }
                     }
                     SessionMenu(session: session, prompt: $prompt, showsSharing: $showsSharing,
-                                find: chatting ? { finding = true } : nil,
+                                find: showsChat(for: session) && !session.showsChatProgress ? { finding = true } : nil,
                                 interrupt: controller.interrupt)
                     {
                         openBrowser(of: session)
@@ -314,7 +314,7 @@ private struct SessionScreenContent: View {
         let showingChat = session.map(showsChat(for:)) ?? false
         return stageContent(session)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .sessionTile(shown: !showingChat)
+            .sessionTile(shown: !showingChat && !(session == nil && controller.ending))
             .overlay(alignment: .top) {
                 VStack(spacing: 8) {
                     if waitsForConnection(session) {
@@ -379,11 +379,13 @@ private struct SessionScreenContent: View {
                                   render: surface.map { _ in controller.renderState })
             let showOnCanvas: (CanvasShown) -> Void = { openCanvas(at: $0, in: session) }
             ZStack {
-                if showingChat {
+                if showingChat, session.showsChatProgress {
+                    ProgressCaption(text: session.startingChat == true ? String(localized: "Starting…") : session.statusLabel)
+                } else if showingChat {
                     SessionChatView(chat: chat, agent: session.agent, me: model.sessions.userId,
                                     otherComputer: session.otherComputer, canvas: session.canvas, openCanvas: showOnCanvas,
                                     names: [session.name, session.projectName, session.folderName].compactMap(\.self),
-                                    keys: chatKeys, openSession: open,
+                                    keys: chatKeys, canChangeModel: session.canControl && session.programLive != nil, openSession: open,
                                     goOn: session.offersContinue ? { model.sessions.continueTask(session) } : nil,
                                     finding: $finding)
                     {
@@ -435,7 +437,7 @@ private struct SessionScreenContent: View {
                 }
             }
             .animation(theme.motion.fade, value: cover)
-        } else {
+        } else if !controller.ending {
             SessionEnded { dismiss() }
         }
     }

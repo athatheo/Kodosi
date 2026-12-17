@@ -83,7 +83,7 @@ ColumnLayout {
         promptInput.forceActiveFocus()
     }
     function showDraft(): void {
-        const prompt = Models.DesktopState.launcherPrompt
+        const prompt = promptInput.command ? Models.DesktopState.launcherCommand : Models.DesktopState.launcherPrompt
         if (promptInput.text !== prompt) {
             promptInput.text = prompt
             promptInput.cursorPosition = promptInput.length
@@ -97,7 +97,11 @@ ColumnLayout {
         const command = !info ? words : installed ? "" : info.install
         if (Models.SessionActions.create("", directory, command, installed ? words : "", projectId, installed ? plan.start : ({}), computer)) {
             projectId = ""
-            Models.DesktopState.clearLauncherDraft()
+            if (root.takesWords) {
+                promptInput.clear()
+                if (!Models.DesktopState.launcherCommand && !Models.DesktopState.launcherPrompt)
+                    Models.DesktopState.clearLauncherDraft()
+            }
             root.started()
         }
     }
@@ -625,7 +629,7 @@ ColumnLayout {
 
                 width: parent.width
                 implicitHeight: !promptInput.visible ? keys.height
-                    : inline ? Math.max(keys.height, rowTop + promptInput.height) : keys.height + 6 + promptInput.height
+                    : inline ? Math.max(keys.height, rowTop + promptScroll.height) : keys.height + 6 + promptScroll.height
 
                 Flow {
                     id: keys
@@ -812,20 +816,34 @@ ColumnLayout {
                         }
                     }
                 }
-                LauncherPrompt {
-                    id: promptInput
+                KScrollView {
+                    id: promptScroll
 
                     visible: root.takesWords
                     x: commandLine.inline ? commandLine.rowEnd : 0
                     y: commandLine.inline ? commandLine.rowTop : keys.height + 6
                     width: commandLine.inline ? commandLine.width - commandLine.rowEnd : commandLine.width
-                    hint: root.hint
-                    clearsOnEscape: !root.inSheet
-                    objectName: "launcher.prompt"
-                    Accessible.id: objectName
-                    Accessible.name: root.info ? qsTr("First prompt") : qsTr("Command")
-                    onTextChanged: Models.DesktopState.launcherPrompt = text
-                    onSubmitted: root.start()
+                    height: Math.min(Math.ceil(promptInput.implicitHeight), KodosiTheme.scaled(160))
+                    contentWidth: availableWidth
+
+                    LauncherPrompt {
+                        id: promptInput
+
+                        command: root.agentId.length === 0
+                        hint: root.hint
+                        clearsOnEscape: !root.inSheet
+                        objectName: "launcher.prompt"
+                        Accessible.id: objectName
+                        Accessible.name: root.info ? qsTr("First prompt") : qsTr("Command")
+                        onCommandChanged: root.showDraft()
+                        onTextChanged: {
+                            if (command)
+                                Models.DesktopState.launcherCommand = text
+                            else
+                                Models.DesktopState.launcherPrompt = text
+                        }
+                        onSubmitted: root.start()
+                    }
                 }
             }
         }

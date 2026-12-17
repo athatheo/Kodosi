@@ -133,12 +133,12 @@ public extension View {
         let alignment: HorizontalAlignment
         let popover: () -> Popover
         @State private var id = UUID()
-        @State private var leaving = false
+        @State private var leaving: UUID?
 
         func body(content: Content) -> some View {
             content
                 .anchorPreference(key: KodosiPopoverKey.self, value: .bounds) { anchor in
-                    guard isPresented || leaving else { return [] }
+                    guard isPresented || (leaving != nil && !theme.motion.reduced) else { return [] }
                     let close = { isPresented = false }
                     return [KodosiPopoverItem(
                         id: id, anchor: anchor, edge: edge, alignment: alignment,
@@ -147,14 +147,13 @@ public extension View {
                     )]
                 }
                 .onChange(of: isPresented) { _, now in
-                    guard !now, !theme.motion.reduced else { return }
-                    leaving = true
-                    Task {
-                        try? await Task.sleep(for: .milliseconds(140))
-                        if !isPresented {
-                            leaving = false
-                        }
-                    }
+                    leaving = now || theme.motion.reduced ? nil : UUID()
+                }
+                .task(id: leaving) {
+                    guard let exit = leaving else { return }
+                    try? await Task.sleep(for: .milliseconds(140))
+                    guard !Task.isCancelled, leaving == exit, !isPresented else { return }
+                    leaving = nil
                 }
         }
     }

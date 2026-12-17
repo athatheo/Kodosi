@@ -328,12 +328,14 @@ fun DosiScreen(
                 if (state.snapshot != null && state.items.isEmpty()) {
                     item(key = "empty") {
                         Box(Modifier.fillParentMaxSize().animateItem(fade(), snappy(), fade()), Alignment.Center) {
-                            if (computer == null) {
+                            if (computers.isEmpty()) {
                                 EmptyState(
                                     stringResource(R.string.no_computer),
                                     stringResource(R.string.no_computer_message),
                                     AppSymbol.DOSI
                                 )
+                            } else if (computer == null) {
+                                Text(stringResource(R.string.share_choose_computer), style = KodosiType.body)
                             } else {
                                 DosiWelcome(state.mood(listening = composing), model.dosi.canSubmit(account)) { ask ->
                                     scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -499,8 +501,7 @@ fun DosiScreen(
         if (shown != null) WindowControls(model, shown, microphoneBusy = talking)
         val reachable = computer != null && account.online && computer.device in account.onlineHosts &&
             (attachments.attached.isEmpty() || shown?.isConnected == true)
-        Unfolding(computer != null && (computers.size > 1 || !reachable)) {
-            val chosen = computer ?: return@Unfolding
+        Unfolding(computers.isNotEmpty() && (computers.size > 1 || !reachable)) {
             Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
                 KodosiButton(
                     { choosing = true },
@@ -508,15 +509,19 @@ fun DosiScreen(
                     size = ButtonSize.SMALL,
                     enabled = !talking && !draft.sending
                 ) {
-                    AppIcon(if (reachable) AppSymbol.COMPUTER else AppSymbol.OFFLINE)
+                    AppIcon(if (reachable || computer == null) AppSymbol.COMPUTER else AppSymbol.OFFLINE)
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        if (reachable) chosen.name else "${chosen.name} · ${stringResource(R.string.not_connected)}",
+                        when {
+                            computer == null -> stringResource(R.string.share_choose_computer)
+                            reachable -> computer.name
+                            else -> "${computer.name} · ${stringResource(R.string.not_connected)}"
+                        },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
-                    if (computers.size > 1) {
+                    if (computers.size > 1 || computer == null) {
                         Spacer(Modifier.width(6.dp))
                         AppIcon(AppSymbol.CHEVRONS, tint = KodosiTheme.colors.inkFaint)
                     }

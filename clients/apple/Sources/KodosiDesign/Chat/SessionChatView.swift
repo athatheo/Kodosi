@@ -12,15 +12,16 @@ public struct SessionChatView<ModelKey: View>: View {
     let openCanvas: ((CanvasShown) -> Void)?
     let names: [String]
     let keys: Int?
+    let canChangeModel: Bool
     let openSession: ((String) -> Void)?
     let goOn: (() -> Void)?
     let showTerminal: () -> Void
     let modelKey: (_ model: String, _ effort: String?, _ open: Binding<Bool>) -> ModelKey
     let findingBinding: Binding<Bool>?
     #if os(macOS)
+        @Environment(\.chatTakesKeys) private var takesKeys
         @State private var focused = false
-        @State private var focusRequest = 0
-        @State private var blurRequest = 0
+        @State private var focusRequest = ComposerTextField.FocusRequest()
     #else
         @FocusState private var focused: Bool
     #endif
@@ -36,7 +37,7 @@ public struct SessionChatView<ModelKey: View>: View {
     public init(
         chat: SessionChat, agent: AgentKind, me: String?, otherComputer: String?, canvas: KodosiBridge.Canvas? = nil,
         openCanvas: ((CanvasShown) -> Void)? = nil, names: [String] = [], keys: Int? = nil,
-        openSession: ((String) -> Void)? = nil, goOn: (() -> Void)? = nil,
+        canChangeModel: Bool, openSession: ((String) -> Void)? = nil, goOn: (() -> Void)? = nil,
         finding: Binding<Bool>? = nil,
         showTerminal: @escaping () -> Void,
         @ContentBuilder modelKey: @escaping (_ model: String, _ effort: String?, _ open: Binding<Bool>) -> ModelKey,
@@ -49,6 +50,7 @@ public struct SessionChatView<ModelKey: View>: View {
         self.openCanvas = openCanvas
         self.names = names
         self.keys = keys
+        self.canChangeModel = canChangeModel
         self.openSession = openSession
         self.goOn = goOn
         findingBinding = finding
@@ -62,7 +64,7 @@ public struct SessionChatView<ModelKey: View>: View {
                        wantsNextTurn: $wantsNextTurn, finding: finding)
                 .id(chat.destination)
             #if os(macOS)
-                ChatDock(chat: chat, agent: agent, names: names, focused: $focused, focusRequest: $focusRequest, blurRequest: $blurRequest,
+                ChatDock(chat: chat, agent: agent, names: names, canChangeModel: canChangeModel, focused: $focused, focusRequest: $focusRequest,
                          modelKey: modelKey, goOn: goOn, showTerminal: showTerminal, find: { finding.wrappedValue.toggle() })
                 {
                     if !chat.working, chat.queued.isEmpty {
@@ -71,7 +73,7 @@ public struct SessionChatView<ModelKey: View>: View {
                 }
                 .layoutPriority(1)
             #else
-                ChatDock(chat: chat, agent: agent, names: names, focused: $focused, modelKey: modelKey, goOn: goOn,
+                ChatDock(chat: chat, agent: agent, names: names, canChangeModel: canChangeModel, focused: $focused, modelKey: modelKey, goOn: goOn,
                          showTerminal: showTerminal, find: { finding.wrappedValue.toggle() })
                 {
                     if !chat.working, chat.queued.isEmpty {
@@ -118,15 +120,16 @@ public struct SessionChatView<ModelKey: View>: View {
             finding.wrappedValue = false
             wantsNextTurn = false
             if opened != nil {
+                refocus = false
                 closePicture()
             }
         }
-        .onChange(of: chat.canWrite ? keys : nil, initial: true) { _, keys in
-            guard keys != nil else { return }
+        .task(id: chat.canWrite ? keys : nil) {
+            guard keys != nil, chat.canWrite, !finding.wrappedValue, opened == nil, !Task.isCancelled else { return }
             #if os(macOS)
-                focusRequest += 1
+                if takesKeys { focusRequest.request(true) }
             #else
-                Task { focused = true }
+                focused = true
             #endif
         }
         .accessibilityElement(children: .contain)
@@ -137,7 +140,7 @@ public struct SessionChatView<ModelKey: View>: View {
         guard opened == nil, !picture.name.isEmpty else { return }
         refocus = focused
         #if os(macOS)
-            blurRequest += 1
+            focusRequest.request(false)
         #else
             focused = false
         #endif
@@ -146,11 +149,12 @@ public struct SessionChatView<ModelKey: View>: View {
 
     private func closePicture() {
         withTransaction(\.disablesAnimations, true) { opened = nil }
-        if refocus {
+        if refocus, chat.canCompose, !finding.wrappedValue {
+            refocus = false
             #if os(macOS)
-                focusRequest += 1
+                if takesKeys { focusRequest.request(true) }
             #else
-                Task { focused = true }
+                focused = true
             #endif
         }
     }

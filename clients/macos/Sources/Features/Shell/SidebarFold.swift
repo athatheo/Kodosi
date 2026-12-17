@@ -50,7 +50,7 @@ final class FoldFrames {
 
 extension EnvironmentValues {
     @Entry var sidebarFold: Namespace.ID?
-    @Entry var sidebarFolding = false
+    @Entry var sidebarFolding: Set<FoldMark> = []
     @Entry var sidebarFrames: FoldFrames?
     @Entry var sidebarPointer: SidebarPointer?
 }
@@ -76,10 +76,13 @@ private struct FoldSource: ViewModifier {
 private struct FoldMarkPlace: ViewModifier {
     @Environment(\.sidebarFrames) private var frames
     @Environment(\.sidebarFolding) private var folding
-    let id: String
+    let mark: FoldMark
+    let place: FoldPlace
     let tucked: Bool
 
     func body(content: Content) -> some View {
+        let id = mark.id(place)
+        let hidden = folding.contains(mark)
         content
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(FoldFrames.space)) } action: { rect in
                 frames?.frames[id] = rect
@@ -89,8 +92,8 @@ private struct FoldMarkPlace: ViewModifier {
                     frames?.tucked.remove(id)
                 }
             }
-            .opacity(folding ? 0 : 1)
-            .animation(nil, value: folding)
+            .opacity(hidden ? 0 : 1)
+            .animation(nil, value: hidden)
     }
 }
 
@@ -100,7 +103,7 @@ extension View {
     }
 
     func fold(_ mark: FoldMark, at place: FoldPlace, tucked: Bool = false) -> some View {
-        modifier(FoldMarkPlace(id: mark.id(place), tucked: tucked))
+        modifier(FoldMarkPlace(mark: mark, place: place, tucked: tucked))
     }
 
     func leaving(_ theme: AppTheme) -> some View {
@@ -119,9 +122,11 @@ struct FoldFlights: View {
     @Environment(\.theme) private var theme
     @Environment(\.sidebarFrames) private var frames
     let place: FoldPlace
+    @Binding var moving: Set<FoldMark>
     @State private var flights: [FoldMark: Flight] = [:]
     @State private var lanes: [FoldMark: CGFloat] = [:]
     @State private var flight = 0
+    @State private var pending = 0
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -143,10 +148,12 @@ struct FoldFlights: View {
         .allowsHitTesting(false)
         .accessibilityHidden(true)
         .onChange(of: place) { old, new in fly(from: old, to: new) }
-        .onChange(of: deps.workbench.folding) { _, now in
-            if !now {
-                land()
-            }
+        .onDisappear(perform: land)
+        .task(id: flight) {
+            guard !flights.isEmpty else { return }
+            let current = flight
+            try? await Task.sleep(for: .milliseconds(760))
+            if !Task.isCancelled, current == flight { land() }
         }
     }
 
@@ -165,6 +172,7 @@ struct FoldFlights: View {
         withTransaction(still) {
             flights = [:]
             lanes = [:]
+            moving = []
         }
         if let frames {
             let live = Set(
@@ -175,10 +183,23 @@ struct FoldFlights: View {
         }
     }
 
+    private func finished(_ current: Int) {
+        guard current == flight else { return }
+        pending -= 1
+        if pending == 0 { land() }
+    }
+
+    private func animate(_ animation: Animation?, for current: Int, _ update: () -> Void) {
+        pending += 1
+        withAnimation(animation, completionCriteria: .removed, update) { finished(current) }
+    }
+
     private func fly(from old: FoldPlace, to new: FoldPlace) {
         guard let frames, !theme.motion.reduced else { return }
         flight += 1
         let current = flight
+        // Keep this flight open while the destination layout is still settling.
+        pending = 1
         let marks = deps.sidebarListing.sessions.map { FoldMark.session($0.id) } + deps.projects.entries.map { FoldMark.project($0.id) }
         var start = flights
         var starts = lanes
@@ -195,6 +216,7 @@ struct FoldFlights: View {
         withTransaction(still) {
             flights = start
             lanes = starts
+            moving = Set(start.keys)
         }
         Task {
             var aimed: [FoldMark: CGRect] = [:]
@@ -205,7 +227,7 @@ struct FoldFlights: View {
                 for (index, mark) in marks.enumerated() where flights[mark] != nil {
                     guard let end = frames.spot(mark, at: new) else {
                         if wait == 120, aimed[mark] == nil {
-                            withAnimation(theme.motion.fade) { flights[mark]?.shown = false }
+                            animate(theme.motion.fade, for: current) { flights[mark]?.shown = false }
                         }
                         continue
                     }
@@ -218,13 +240,14 @@ struct FoldFlights: View {
                     aimed[mark] = end.rect
                     let step = Double(min(index, 6))
                     let delay = staggered ? (new == .row ? last - step : step) * 0.035 : 0
-                    withAnimation(theme.motion.spring?.delay(delay)) {
+                    animate(theme.motion.spring?.delay(delay), for: current) {
                         flights[mark]?.rect = end.rect
                         flights[mark]?.shown = end.shown
                     }
-                    withAnimation(theme.motion.soft?.delay(delay)) { lanes[mark] = end.rect.minX }
+                    animate(theme.motion.soft?.delay(delay), for: current) { lanes[mark] = end.rect.minX }
                 }
             }
+            finished(current)
         }
     }
 }

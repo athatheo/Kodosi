@@ -16,8 +16,16 @@ private struct NewSessionPresenter: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .sheet(item: $request, onDismiss: openStarted) { request in
-                NewSessionSheet(request: request, online: model.account.computers.map(\.deviceId)) { started = $0 }
+            .sheet(item: $request, onDismiss: openStarted) { presented in
+                NewSessionSheet(request: presented, online: model.account.computers.map(\.deviceId)) { id in
+                    if request?.id == presented.id { started = id }
+                }
+            }
+            .onChange(of: request?.id) { _, next in
+                if next != nil {
+                    model.push.opened = nil
+                    started = nil
+                }
             }
             .onChange(of: started.flatMap { model.sessions.session($0) } != nil) { openStarted() }
     }
@@ -33,6 +41,7 @@ struct NewSessionSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.verticalSizeClass) private var height
     @State private var draft: NewSession
     @State private var folders: [FolderRoute] = []
     @State private var made = 0
@@ -48,20 +57,24 @@ struct NewSessionSheet: View {
         model.account.computers
     }
 
-    private var computer: String? {
-        let online = computers.map(\.deviceId)
-        return draft.computer.flatMap { online.contains($0) ? $0 : nil } ?? online.first
-    }
-
     private var launcher: LauncherState? {
-        computer.map { model.launcher(for: $0) }
+        guard let computer = draft.computer, computers.contains(where: { $0.deviceId == computer }) else { return nil }
+        return model.launcher(for: computer)
     }
 
     var body: some View {
         NavigationStack(path: $folders) {
             Group {
                 if let launcher {
-                    form(launcher)
+                    form(launcher).disabled(draft.starting)
+                } else if let computer = draft.computer, model.account.online {
+                    VStack {
+                        ListGroup { computerRow(computer) }
+                            .disabled(draft.starting)
+                            .padding(20)
+                        Spacer()
+                    }
+                    .frame(maxWidth: 560)
                 } else if !model.account.online, model.account.hasOtherDevices {
                     EmptyState(title: "Offline") {
                         IconTile(symbol: .offline, tint: TileTint.graphite, size: 56)
@@ -89,6 +102,7 @@ struct NewSessionSheet: View {
                     Button("Cancel") { dismiss() }
                         .buttonStyle(.kodosi(.ghost, size: .small))
                         .fixedSize()
+                        .disabled(draft.starting)
                         .accessibilityIdentifier("terminals.new.cancel")
                 }
                 .sharedBackgroundVisibility(.hidden)
@@ -97,7 +111,8 @@ struct NewSessionSheet: View {
                 folderPage(route)
             }
         }
-        .onChange(of: computer) { folders.removeAll() }
+        .onChange(of: computers.map(\.deviceId)) { _, online in draft.chooseDefault(from: online) }
+        .onChange(of: launcher?.computer) { folders.removeAll() }
         .presentationDetents([.large])
         .kodosiSheet()
         .interactiveDismissDisabled(draft.starting)
@@ -105,7 +120,8 @@ struct NewSessionSheet: View {
     }
 
     private func name(of computer: String?) -> String {
-        computers.first { $0.deviceId == computer }?.label ?? ""
+        guard let device = model.account.devices.first(where: { $0.deviceId == computer }) else { return String(localized: "Offline") }
+        return model.account.onlineHosts.contains(device.deviceId) ? device.label : String(localized: "\(device.label) is offline")
     }
 
     private func folderPage(_ route: FolderRoute) -> some View {
@@ -129,7 +145,7 @@ struct NewSessionSheet: View {
                 programs(launcher, chosen: agent)
                     .animation(theme.motion.spring, value: launcher.catalog)
                 ListGroup {
-                    computerRow(launcher)
+                    if let computer = launcher.computer { computerRow(computer) }
                     folderRow(launcher)
                     if !model.projects.entries.isEmpty || draft.projectId != nil {
                         ChoiceRow(
@@ -138,7 +154,6 @@ struct NewSessionSheet: View {
                             label: model.projects.selectionLabel, choose: { draft.projectId = $0 },
                             leading: { IconTile(symbol: .projects, tint: TileTint.blue, size: 28) },
                         )
-                        .disabled(draft.starting)
                         .accessibilityIdentifier("terminals.new.project")
                     }
                     if let agent, let plan {
@@ -242,11 +257,12 @@ struct NewSessionSheet: View {
         }
     }
 
-    private func computerRow(_ launcher: LauncherState) -> some View {
-        let name = name(of: launcher.computer)
+    private func computerRow(_ computer: String) -> some View {
+        let online = computers.map(\.deviceId)
+        let choices = online.contains(computer) ? online : [computer] + online
         return ChoiceRow(
-            title: String(localized: "Computer"), value: name, values: computers.map(\.deviceId), selection: launcher.computer ?? "",
-            label: { id in computers.first { $0.deviceId == id }?.label ?? id }, choose: { draft.computer = $0 },
+            title: String(localized: "Computer"), value: name(of: computer), values: choices, selection: computer,
+            label: { name(of: $0) }, choose: { draft.computer = $0 },
             actions: model.power.asleep(among: model.account.devices).map { device in
                 let waking = model.power.computers[device.deviceId]?.busy == .waking
                 return ChoiceAction(
@@ -255,7 +271,7 @@ struct NewSessionSheet: View {
                     disabled: waking,
                 ) { model.power.wake(device.deviceId) }
             },
-            leading: { IconTile(symbol: .computer(model.power.system(of: launcher.computer)), tint: TileTint.graphite, size: 28) },
+            leading: { IconTile(symbol: .computer(model.power.system(of: computer)), tint: TileTint.graphite, size: 28) },
         )
         .accessibilityIdentifier("terminals.new.computer")
     }
@@ -386,12 +402,14 @@ struct NewSessionSheet: View {
     }
 
     private func startBar(_ launcher: LauncherState, agent: AgentInfo?) -> some View {
-        VStack(spacing: 12) {
+        let inline = height == .compact && typing && agent != nil && !draft.chatOnly
+        let layout = inline ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 12))
+        return layout {
             if agent != nil, !draft.chatOnly {
-                FirstPrompt(prompt: $draft.prompt, typing: $typing)
+                FirstPrompt(prompt: $draft.prompt, typing: $typing, inline: inline)
                     .transition(.opacity)
             }
-            Button { start(launcher) } label: {
+            Button { start(launcher, agent: agent?.agent) } label: {
                 Text(draft.starting ? "Starting…" : startTitle(agent))
                     .lineLimit(2)
                     .multilineTextAlignment(.center)
@@ -399,12 +417,13 @@ struct NewSessionSheet: View {
                     .shimmer(draft.starting)
             }
             .buttonStyle(.kodosi(.primary, size: .large))
+            .frame(maxWidth: inline ? 210 : .infinity)
             .disabled(draft.starting || !draft.ready(in: launcher))
             .accessibilityIdentifier("terminals.new.start")
         }
         .padding(.horizontal, 20)
         .padding(.top, 8)
-        .padding(.bottom, 12)
+        .padding(.bottom, inline ? 8 : 12)
         .frame(maxWidth: 560)
         .frame(maxWidth: .infinity)
         .background(theme.colors.surface)
@@ -415,10 +434,12 @@ struct NewSessionSheet: View {
         return agent.map { "Start \($0.kind.label)" } ?? "Open a terminal"
     }
 
-    private func start(_ launcher: LauncherState) {
+    private func start(_ launcher: LauncherState, agent: String?) {
         typing = false
+        let epoch = model.accountEpoch
         Task {
-            guard let id = await draft.start(in: launcher, on: model.sessions) else { return }
+            guard epoch == model.accountEpoch, self.launcher === launcher, draft.agent(in: launcher)?.agent == agent,
+                  let id = await draft.start(in: launcher, on: model.sessions), epoch == model.accountEpoch else { return }
             made += 1
             started(id)
             dismiss()

@@ -1,10 +1,61 @@
 import Foundation
 import KodosiBridge
+import KodosiKit
 @testable import KodosiMobileCore
+import Observation
 import Testing
 
 struct ShareInboxTests {
     private let inbox = ShareInbox(root: URL.cachesDirectory.appending(path: UUID().uuidString))
+
+    private func give(_ model: AppModel, _ type: String, _ user: String?, _ epoch: Int, _ fields: [String: Any]) throws {
+        var payload = fields
+        payload["type"] = type
+        payload["accountUserId"] = user ?? NSNull()
+        payload["accountEpoch"] = epoch
+        try model.receive(JSONDecoder().decode(RuntimeEvent.self, from: JSONSerialization.data(withJSONObject: payload)))
+    }
+
+    @Test func `a share for a trusted offline computer never goes to the remaining online computer`() async throws {
+        defer { try? FileManager.default.removeItem(at: inbox.root) }
+        let model = AppModel(shareInbox: inbox)
+        var sentTo: String?
+        model.commands.transport { data in
+            let command = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+            if command?["type"] as? String == "dosi.send" {
+                sentTo = command?["device"] as? String
+                return nil
+            }
+            return Int32(KODOSI_FFI_OK)
+        }
+        try give(model, "auth.ready", "first", 1, ["userId": "first", "enrolled": true])
+        try give(model, "devices.list", "first", 1, [
+            "selfDeviceId": "phone", "localDeviceEnrolled": true,
+            "devices": ["a", "b"].map { ["deviceId": $0, "label": $0, "certIssuedAtMs": 1, "recoveryKey": false] },
+        ])
+        try give(model, "devices.hosts", "first", 1, ["deviceIds": ["a", "b"]])
+        try give(model, "dosi.snapshot", "first", 1, ["dosi": [
+            "state": "idle", "shared": true, "workingHere": false, "setup": ["picks": []],
+            "agents": [], "instructionsEdited": false, "memoryEdited": false, "folder": "",
+            "items": [], "earlier": false, "queued": [], "asks": [],
+        ]])
+        let owner = try #require(try inbox.owner())
+        var saved = try inbox.begin(for: owner, destination: .dosi(device: "b"))
+        saved.text = "For B"
+        try give(model, "devices.hosts", "first", 1, ["deviceIds": ["a"]])
+        try inbox.publish(saved, for: owner)
+        model.openShare(saved.id)
+        for await sending in Observations({ model.sendingShare }) where sending == nil { break }
+        #expect(sentTo == "b")
+        #expect(model.dosiComputer?.device == "b")
+        #expect(model.dosi.draft == saved.text)
+        try give(model, "devices.list", "first", 1, [
+            "selfDeviceId": "phone", "localDeviceEnrolled": true,
+            "devices": [["deviceId": "a", "label": "a", "certIssuedAtMs": 1, "recoveryKey": false]],
+        ])
+        #expect(model.dosiComputer == nil)
+        #expect(model.dosi.draft == saved.text)
+    }
 
     @Test func `a locked app restoring the same account keeps pending shares until unlock`() async throws {
         defer { try? FileManager.default.removeItem(at: inbox.root) }
@@ -18,20 +69,13 @@ struct ShareInboxTests {
         defaults.set(true, forKey: AppLock.storageKey)
         let lock = AppLock(defaults: defaults, canProve: { true }, ask: { .proved })
         let model = AppModel(shareInbox: inbox, lock: lock)
-        func give(_ type: String, _ user: String?, _ epoch: Int, _ fields: [String: Any]) throws {
-            var payload = fields
-            payload["type"] = type
-            payload["accountUserId"] = user ?? NSNull()
-            payload["accountEpoch"] = epoch
-            try model.receive(JSONDecoder().decode(RuntimeEvent.self, from: JSONSerialization.data(withJSONObject: payload)))
-        }
         let ready: [String: Any] = ["userId": "first", "enrolled": true]
-        try give("auth.ready", "first", 1, ready)
-        try give("system.ready", nil, 2, ["protocolVersion": RuntimeHandle.expectedProtocolVersion])
-        try give("auth.restoring", nil, 2, ["reason": "unreadable"])
+        try give(model, "auth.ready", "first", 1, ready)
+        try give(model, "system.ready", nil, 2, ["protocolVersion": RuntimeHandle.expectedProtocolVersion])
+        try give(model, "auth.restoring", nil, 2, ["reason": "unreadable"])
         model.resolveShares()
         #expect(try inbox.items(for: owner) == [saved])
-        try give("auth.ready", "first", 3, ready)
+        try give(model, "auth.ready", "first", 3, ready)
         #expect(lock.locked && model.sendingShare == nil && model.shareRoute == nil)
         lock.unlock()
         for _ in 0 ..< 20 where lock.locked {

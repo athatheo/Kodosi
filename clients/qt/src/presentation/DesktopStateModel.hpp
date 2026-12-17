@@ -42,6 +42,7 @@ class DesktopStateModel final : public QObject {
     Q_PROPERTY(QStringList notedOutside READ notedOutside NOTIFY notedOutsideChanged FINAL)
     Q_PROPERTY(QVariantMap dismissedNotes READ dismissedNotes NOTIFY dismissedNotesChanged FINAL)
     Q_PROPERTY(QString launcherPrompt READ launcherPrompt WRITE setLauncherPrompt NOTIFY launcherDraftChanged FINAL)
+    Q_PROPERTY(QString launcherCommand READ launcherCommand WRITE setLauncherCommand NOTIFY launcherDraftChanged FINAL)
     Q_PROPERTY(QString launcherFolder READ launcherFolder WRITE setLauncherFolder NOTIFY launcherDraftChanged FINAL)
     Q_PROPERTY(QVariantMap launcherRemoteFolders READ launcherRemoteFolders NOTIFY launcherDraftChanged FINAL)
     Q_PROPERTY(bool notesOnTop READ notesOnTop WRITE setNotesOnTop NOTIFY notesOnTopChanged FINAL)
@@ -125,9 +126,11 @@ public:
     void noteClosing(const QString& id);
     void cancelClosing(const QString& id);
     QString launcherPrompt() const { return m_launcherPrompt; }
+    QString launcherCommand() const { return m_launcherCommand; }
     QString launcherFolder() const { return m_launcherFolder; }
     QVariantMap launcherRemoteFolders() const { return m_launcherRemoteFolders; }
     void setLauncherPrompt(const QString& value);
+    void setLauncherCommand(const QString& value);
     void setLauncherFolder(const QString& value);
     Q_INVOKABLE void setLauncherRemoteFolder(const QString& computer, const QString& path);
     Q_INVOKABLE void clearLauncherDraft();
@@ -188,6 +191,7 @@ private:
     QVariantMap m_dismissedNotes;
     QString m_error;
     QString m_launcherPrompt;
+    QString m_launcherCommand;
     QString m_launcherFolder;
     QVariantMap m_launcherRemoteFolders;
     ActiveView m_activeView = Sessions;

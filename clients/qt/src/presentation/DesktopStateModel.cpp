@@ -524,6 +524,13 @@ void DesktopStateModel::setLauncherPrompt(const QString& value)
     m_launcherPrompt = value;
     emit launcherDraftChanged();
 }
+void DesktopStateModel::setLauncherCommand(const QString& value)
+{
+    if (m_launcherCommand == value)
+        return;
+    m_launcherCommand = value;
+    emit launcherDraftChanged();
+}
 void DesktopStateModel::setLauncherFolder(const QString& value)
 {
     if (m_launcherFolder == value)
@@ -540,9 +547,10 @@ void DesktopStateModel::setLauncherRemoteFolder(const QString& computer, const Q
 }
 void DesktopStateModel::clearLauncherDraft()
 {
-    if (m_launcherPrompt.isEmpty() && m_launcherFolder.isEmpty() && m_launcherRemoteFolders.isEmpty())
+    if (m_launcherPrompt.isEmpty() && m_launcherCommand.isEmpty() && m_launcherFolder.isEmpty() && m_launcherRemoteFolders.isEmpty())
         return;
     m_launcherPrompt.clear();
+    m_launcherCommand.clear();
     m_launcherFolder.clear();
     m_launcherRemoteFolders.clear();
     emit launcherDraftChanged();

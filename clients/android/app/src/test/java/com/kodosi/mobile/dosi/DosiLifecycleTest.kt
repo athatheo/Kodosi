@@ -134,6 +134,9 @@ class DosiLifecycleTest {
             )) {
                 assertFalse(state.mayContinueTalk(lost, mac))
                 assertTrue(state.talkComputer(lost)?.device != mac.device)
+                if (selected != null && lost.otherDevice(selected) == null) {
+                    assertNull(state.computer(lost))
+                }
             }
             for (phase in listOf("connecting", "off", "unavailable")) {
                 val disconnected = state.copy(snapshot = ready.copy(state = phase))

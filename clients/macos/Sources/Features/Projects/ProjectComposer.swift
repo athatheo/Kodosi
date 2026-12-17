@@ -44,7 +44,7 @@ struct ProjectComposer: View {
                     identifier: "project.message.input",
                     accessibilityLabel: String(localized: "Message the project"),
                     isFocused: focused,
-                    focusRequest: focusRequest,
+                    focusRequest: .init(focusRequest),
                     onFocusChange: { focused = $0 },
                     onSubmit: {
                         if completion.submit(&state.message, suggestions: suggestions), state.canPost {

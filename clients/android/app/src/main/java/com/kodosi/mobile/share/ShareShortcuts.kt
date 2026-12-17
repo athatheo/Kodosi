@@ -14,6 +14,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
+internal val RuntimeSession.shareable: Boolean
+    get() = !hidden && !dosi && !startingChat && canOpen && status != RuntimeSession.Status.OFFLINE
+
 internal object ShareShortcuts {
     const val DOSI = "share-dosi"
     const val SESSION_PREFIX = "share-session-"
@@ -37,17 +40,18 @@ internal object ShareShortcuts {
                     add(DOSI to context.getString(R.string.dosi))
                 }
                 sessions
-                    .filter {
-                        !it.hidden && !it.dosi && it.canOpen && it.status != RuntimeSession.Status.OFFLINE &&
-                            it.name.isNotBlank()
-                    }
+                    .filter { it.shareable && it.name.isNotBlank() }
                     .sortedWith(
                         compareByDescending<RuntimeSession> { it.isOwner }
                             .thenByDescending { it.needsUser }
                             .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
                     )
                     .take(MAX_SESSIONS)
-                    .forEach { add(SESSION_PREFIX + it.id to it.name) }
+                    .forEach { session ->
+                        val folder = session.folderName?.takeIf { it.isNotBlank() && it != session.name }
+                        val label = if (folder == null) session.name else "$folder · ${session.name}"
+                        add(SESSION_PREFIX + session.id to label)
+                    }
             }
         }
         if (wanted == published) return

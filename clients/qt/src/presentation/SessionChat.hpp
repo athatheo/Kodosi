@@ -52,6 +52,7 @@ class SessionChat final : public QObject {
     Q_PROPERTY(QVariantList settings READ settings NOTIFY settingsChanged FINAL)
     Q_PROPERTY(QVariantList peers READ peers NOTIFY peersChanged FINAL)
     Q_PROPERTY(QString draft READ draft WRITE setDraft NOTIFY draftChanged FINAL)
+    Q_PROPERTY(bool literalDraft READ literalDraft NOTIFY draftChanged FINAL)
     Q_PROPERTY(QVariantList pictures READ pictures NOTIFY attachedChanged FINAL)
     Q_PROPERTY(QVariantList files READ files NOTIFY attachedChanged FINAL)
     Q_PROPERTY(int preparing READ preparing NOTIFY attachedChanged FINAL)
@@ -90,8 +91,9 @@ public:
     [[nodiscard]] QVariantList settings() const { return m_settings; }
     [[nodiscard]] QVariantList peers() const { return m_peers; }
     [[nodiscard]] QString draft() const { return m_draft; }
+    [[nodiscard]] bool literalDraft() const { return m_literalDraft; }
     void setDraft(const QString& draft);
-    Q_INVOKABLE void write(const QString& words);
+    Q_INVOKABLE void write(const QString& words, bool replace = false);
     [[nodiscard]] QVariantList pictures() const;
     [[nodiscard]] QVariantList files() const;
     [[nodiscard]] int preparing() const { return static_cast<int>(m_waiting.size()); }
@@ -226,6 +228,7 @@ private:
     [[nodiscard]] static bool apply(Snapshot& chat, const QJsonObject& change);
     [[nodiscard]] bool grows(const QJsonArray& changes) const;
     void flushText();
+    void changeDraft(const QString& draft, bool literal);
     [[nodiscard]] bool addFilesOf(const QMimeData& mime);
     void prepare(Waiting waiting);
     void prepareNext();
@@ -271,6 +274,7 @@ private:
     QString m_reviewing;
     QString m_recoveredDraft;
     QString m_draft;
+    bool m_literalDraft = false;
     QString m_message;
     QList<Picture> m_pictures;
     QList<Waiting> m_waiting;

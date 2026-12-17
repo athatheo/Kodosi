@@ -118,7 +118,7 @@ FocusScope {
             onDraftRequested: words => {
                 if (!root.shown || !root.chat.canWrite || root.chat.ask.id)
                     return
-                root.chat.draft = words
+                root.chat.write(words, true)
                 dock.focusComposer()
             }
         }

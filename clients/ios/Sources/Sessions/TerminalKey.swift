@@ -15,7 +15,8 @@ enum TerminalKey: String, Identifiable {
     case two
     case three
 
-    static let groups: [[TerminalKey]] = [[.escape, .tab, .backtab, .interrupt], [.left, .up, .down, .right]]
+    static let controls: [TerminalKey] = [.escape, .tab, .backtab, .interrupt]
+    static let arrows: [TerminalKey] = [.left, .up, .down, .right]
     static let answers: [TerminalKey] = [.one, .two, .three]
 
     var id: String {

@@ -1,6 +1,13 @@
 {
 "Yes": "はい",
 "No": "いいえ",
+"This command doesn't take attachments. Send them in a separate message.": "このコマンドにはファイルを添付できません。別のメッセージで送信してください。",
+"Codex /compact takes no arguments.": "Codex の /compact には引数を指定できません。",
+"Codex needs a model to start a plan.": "Codex で計画を開始するにはモデルが必要です。",
+"No goal is set.": "目標が設定されていません。",
+"No skills available.": "利用できるスキルがありません。",
+"This agent can't send a slash command as plain text.": "このエージェントでは、スラッシュコマンドを通常のテキストとして送信できません。",
+"Choose one of the values offered by this agent.": "このエージェントが提示した値から選択してください。",
 "A Dosi attachment is no longer available. Add it again.": "Dosi の添付ファイルを利用できません。もう一度追加してください。",
 "Connect to Dosi's computer to send attachments. Your draft was not sent.": "添付ファイルを送るには Dosi のコンピュータに接続してください。下書きは送信されていません。",
 "A device that uses the code joins your account and gets full control of your sessions.": "このコードを使ったデバイスはあなたのアカウントに加わり、あなたのセッションをフル操作できるようになります。",

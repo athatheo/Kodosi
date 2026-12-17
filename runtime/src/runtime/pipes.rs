@@ -277,6 +277,7 @@ impl Runtime {
             message_id,
             text,
             prompt_for,
+            literal,
             pictures,
             files,
             ..
@@ -308,15 +309,17 @@ impl Runtime {
                 message_id.clone(),
                 text.clone(),
                 Some(target.agent),
+                false,
                 &crate::terminal::Attached::default(),
             );
             self.deliver_message(command.clone(), pipe, frame);
             return Ok(());
         }
-        let (destination, id, text, pictures, files, command) = (
+        let (destination, id, text, literal, pictures, files, command) = (
             destination.clone(),
             message_id.clone(),
             text.clone(),
+            *literal,
             pictures.clone(),
             files.clone(),
             command.clone(),
@@ -324,7 +327,14 @@ impl Runtime {
         self.spawn(async move {
             let frame = tokio::task::spawn_blocking(move || {
                 crate::terminal::Attached::read(&pictures, &files).map(|attached| {
-                    crate::chat::ChatRequest::message_frame(destination, id, text, None, &attached)
+                    crate::chat::ChatRequest::message_frame(
+                        destination,
+                        id,
+                        text,
+                        None,
+                        literal,
+                        &attached,
+                    )
                 })
             })
             .await

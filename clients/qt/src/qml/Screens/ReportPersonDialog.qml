@@ -96,33 +96,38 @@ KDialog {
         }
         Well {
             Layout.fillWidth: true
-            implicitHeight: Math.max(88, note.implicitHeight + 4)
+            implicitHeight: Math.max(88, noteView.implicitHeight + 4)
             radius: KodosiTheme.radiusMd
 
-            TextArea {
-                id: note
-
+            EditorScrollView {
+                id: noteView
                 anchors.fill: parent
-                enabled: !Models.People.reporting
-                wrapMode: TextEdit.Wrap
-                selectByMouse: true
-                placeholderText: qsTr("What happened (optional)")
-                color: KodosiTheme.ink
-                placeholderTextColor: KodosiTheme.inkFaint
-                selectionColor: KodosiTheme.accent
-                selectedTextColor: KodosiTheme.accentInk
-                font.family: KodosiTheme.fontFamily
-                font.pixelSize: KodosiTheme.fontBody
-                background: null
-                objectName: "panel.people.report.note"
-                Accessible.id: objectName
-                Accessible.name: qsTr("What happened (optional)")
-                KeyNavigation.priority: KeyNavigation.BeforeItem
-                KeyNavigation.tab: sendReport
-                onTextChanged: {
-                    const kept = Models.People.clippedNote(note.text);
-                    if (kept.length < note.length)
-                        note.remove(kept.length, note.length);
+                editor: note
+
+                TextArea {
+                    id: note
+                    enabled: !Models.People.reporting
+                    wrapMode: TextEdit.Wrap
+                    rightPadding: 10
+                    selectByMouse: true
+                    placeholderText: qsTr("What happened (optional)")
+                    color: KodosiTheme.ink
+                    placeholderTextColor: KodosiTheme.inkFaint
+                    selectionColor: KodosiTheme.accent
+                    selectedTextColor: KodosiTheme.accentInk
+                    font.family: KodosiTheme.fontFamily
+                    font.pixelSize: KodosiTheme.fontBody
+                    background: null
+                    objectName: "panel.people.report.note"
+                    Accessible.id: objectName
+                    Accessible.name: qsTr("What happened (optional)")
+                    KeyNavigation.priority: KeyNavigation.BeforeItem
+                    KeyNavigation.tab: sendReport
+                    onTextChanged: {
+                        const kept = Models.People.clippedNote(note.text);
+                        if (kept.length < note.length)
+                            note.remove(kept.length, note.length);
+                    }
                 }
             }
         }

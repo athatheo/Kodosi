@@ -1,6 +1,7 @@
 package com.kodosi.mobile.sessions
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -41,6 +42,7 @@ import com.kodosi.mobile.ui.KodosiTheme
 import com.kodosi.mobile.ui.KodosiType
 import com.kodosi.mobile.ui.ListButton
 import com.kodosi.mobile.ui.ListLine
+import com.kodosi.mobile.ui.compactIme
 import kotlinx.coroutines.CancellationException
 
 @Composable
@@ -82,20 +84,12 @@ internal fun FolderChoices(
         }
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-        if (!recent) Location(listing, request == null, ::navigate)
+        val short = compactIme()
+        if (!recent && !short) Location(listing, request == null, ::navigate)
         failure?.let { ErrorNote(it) }
         key(listing.path) {
             val search = rememberTextFieldState()
             val items = if (recent) places.recent else listing.folders
-            if (items.size > 7 || search.text.isNotEmpty()) {
-                KodosiField(
-                    search,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                    placeholder = stringResource(R.string.find_folder),
-                    lineLimits = TextFieldLineLimits.SingleLine,
-                    leading = { AppIcon(AppSymbol.SEARCH, Modifier.size(18.dp)) }
-                )
-            }
             val query = search.text.toString().trim()
             val matches = if (query.isEmpty()) {
                 items
@@ -112,39 +106,62 @@ internal fun FolderChoices(
             LaunchedEffect(query) {
                 if (query.isNotEmpty()) list.scrollToItem(0)
             }
-            LazyColumn(Modifier.weight(1f), state = list) {
-                if (matches.isEmpty()) {
-                    item {
-                        Text(
-                            stringResource(if (items.isEmpty()) R.string.no_subfolders else R.string.nothing_matches),
-                            Modifier.padding(16.dp),
-                            style = KodosiType.footnote,
-                            color = colors.inkMuted
-                        )
+            val results: @Composable () -> Unit = {
+                LazyColumn(Modifier.fillMaxSize(), state = list) {
+                    if (matches.isEmpty()) {
+                        item {
+                            Text(
+                                stringResource(
+                                    if (items.isEmpty()) R.string.no_subfolders else R.string.nothing_matches
+                                ),
+                                Modifier.padding(16.dp),
+                                style = KodosiType.footnote,
+                                color = colors.inkMuted
+                            )
+                        }
                     }
-                }
-                items(matches, key = { it }) { item ->
-                    ListButton(
-                        onClick = { if (recent) choose(item) else navigate(listing.child(item)) },
-                        enabled = request == null,
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) {
-                        ListLine(
-                            if (recent) places.name(item) else item,
-                            subtitle = if (recent) places.shown(item) else null,
-                            monoSubtitle = true,
-                            leading = { AppIcon(AppSymbol.FOLDER, Modifier.size(20.dp)) }
+                    items(matches, key = { it }) { item ->
+                        ListButton(
+                            onClick = { if (recent) choose(item) else navigate(listing.child(item)) },
+                            enabled = request == null,
+                            modifier = Modifier.heightIn(min = 48.dp)
                         ) {
-                            if (!recent) {
-                                AppIcon(AppSymbol.FORWARD, Modifier.size(12.dp), tint = colors.inkFaint)
-                            } else if (item == selected) {
-                                AppIcon(AppSymbol.CHECK, tint = colors.accentStrong)
+                            ListLine(
+                                if (recent) places.name(item) else item,
+                                subtitle = if (recent) places.shown(item) else null,
+                                monoSubtitle = true,
+                                leading = { AppIcon(AppSymbol.FOLDER, Modifier.size(20.dp)) }
+                            ) {
+                                if (!recent) {
+                                    AppIcon(AppSymbol.FORWARD, Modifier.size(12.dp), tint = colors.inkFaint)
+                                } else if (item == selected) {
+                                    AppIcon(AppSymbol.CHECK, tint = colors.accentStrong)
+                                }
                             }
                         }
                     }
                 }
             }
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                val searchable = items.size > 7 || search.text.isNotEmpty()
+                if (!short || searchable) {
+                    Column(Modifier.weight(1f)) {
+                        if (searchable) {
+                            KodosiField(
+                                search,
+                                modifier = Modifier.fillMaxWidth().padding(vertical = if (short) 0.dp else 8.dp),
+                                placeholder = stringResource(R.string.find_folder),
+                                lineLimits = TextFieldLineLimits.SingleLine,
+                                leading = { AppIcon(AppSymbol.SEARCH, Modifier.size(18.dp)) }
+                            )
+                        }
+                        if (!short) results()
+                    }
+                }
+                if (short) Box(Modifier.weight(1f)) { results() }
+            }
         }
+        if (short) return@Column
         KodosiButton(
             onClick = { if (recent) browse() else choose(listing.path) },
             kind = if (recent) ButtonKind.SECONDARY else ButtonKind.PRIMARY,

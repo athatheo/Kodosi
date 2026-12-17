@@ -8,9 +8,10 @@ struct ProjectConversation: View {
     @Environment(\.onScreen) private var onScreen
     @Environment(\.scenePhase) private var scenePhase
     let projectId: String
-    @State private var position = ScrollPosition(edge: .bottom)
+    @State private var position = ScrollPosition(idType: String.self, edge: .bottom)
     @State private var touching = false
     @State private var snapScheduled = false
+    @State private var restoringEarlier = false
 
     private var projects: ProjectStore {
         model.projects
@@ -39,11 +40,15 @@ struct ProjectConversation: View {
         }
         .showsProjectPart(.conversation, of: state)
         .onAppear {
-            if !state.followsLatest, let reading = state.readingMessage {
-                position.scrollTo(id: reading, anchor: .top)
+            guard !state.followsLatest else { return }
+            guard let reading = state.readingMessage, projects.snapshots[projectId]?.messages.contains(where: { $0.id == reading }) == true else {
+                state.followsLatest = true
+                return
             }
+            position.scrollTo(id: reading, anchor: .top)
         }
         .onDisappear {
+            restoringEarlier = false
             state.readingMessage = state.followsLatest ? nil : position.viewID(type: String.self)
         }
     }
@@ -53,12 +58,17 @@ struct ProjectConversation: View {
         let pending = state.pendingPost?.id
         let unread = state.unread
         return ScrollView {
+            if messages.isEmpty {
+                welcome().frame(maxWidth: .infinity)
+            }
             LazyVStack(alignment: .leading, spacing: 0) {
                 if snapshot.hasOlder, let first = snapshot.messages.first {
                     ProjectEarlierKey(loading: state.loading, identifier: "projects.messages.earlier") {
                         state.followsLatest = false
+                        restoringEarlier = true
                         Task {
-                            await projects.read(projectId, before: first.position)
+                            defer { restoringEarlier = false }
+                            guard await projects.readEarlier(projectId, before: first), restoringEarlier, !touching else { return }
                             withTransaction(\.disablesAnimations, true) {
                                 position.scrollTo(id: first.id, anchor: .top)
                             }
@@ -81,16 +91,18 @@ struct ProjectConversation: View {
             }
             .scrollTargetLayout()
             .padding(.horizontal, 14)
-            .padding(.top, 12)
-            .padding(.bottom, 8)
+            .padding(.top, messages.isEmpty ? 0 : 12)
+            .padding(.bottom, messages.isEmpty ? 0 : 8)
             .frame(maxWidth: 760)
             .frame(maxWidth: .infinity)
         }
         .scrollPosition($position)
         .defaultScrollAnchor(.bottom, for: .initialOffset)
+        .defaultScrollAnchor(messages.isEmpty ? .center : nil, for: .alignment)
         .scrollDismissesKeyboard(.interactively)
         .onScrollPhaseChange { _, phase in
             touching = phase == .tracking || phase == .interacting || phase == .decelerating
+            if touching { restoringEarlier = false }
         }
         .onScrollGeometryChange(for: ScrollGeometry.self) { $0 } action: { old, new in
             let visible = max(0, new.containerSize.height - new.contentInsets.top - new.contentInsets.bottom)
@@ -107,7 +119,7 @@ struct ProjectConversation: View {
                 if state.followsLatest, !touching, abs(offset - end) > 0.5 {
                     scheduleSnap(state: state)
                 }
-            } else if offset >= end - 40, new.contentOffset.y >= old.contentOffset.y {
+            } else if position.isPositionedByUser, offset >= end - 40, new.contentOffset.y >= old.contentOffset.y {
                 if !state.followsLatest {
                     state.followsLatest = true
                 }
@@ -130,15 +142,11 @@ struct ProjectConversation: View {
                 withAnimation(theme.motion.soft) { position.scrollTo(edge: .bottom) }
             }
         }
-        .overlay {
-            if messages.isEmpty {
-                welcome()
-            }
-        }
         .overlay(alignment: .bottom) {
             ZStack {
-                if !state.followsLatest {
+                if !state.followsLatest, !messages.isEmpty {
                     ProjectLatestKey(unread: unread, identifier: "projects.messages.latest") {
+                        restoringEarlier = false
                         state.followsLatest = true
                         withAnimation(theme.motion.soft) { position.scrollTo(edge: .bottom) }
                     }

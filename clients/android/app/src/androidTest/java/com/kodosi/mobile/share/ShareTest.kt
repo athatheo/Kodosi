@@ -29,6 +29,8 @@ import com.kodosi.mobile.runtime.fields
 import com.kodosi.mobile.runtime.string
 import com.kodosi.mobile.runtime.strings
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.nio.file.Files
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -58,6 +60,27 @@ class ShareTest {
         devices = listOf(Device("chosen", "Chosen"), Device("other", "Other")),
         onlineHosts = setOf("chosen", "other")
     )
+
+    @Test
+    fun aFailedShareCannotPartiallyMergeIntoANearlyFullDraft() = runBlocking {
+        val draft = DosiStore(CommandSink(AndroidWords(context)), this).draft
+        val files = List(ChatAttachments.MOST + 1) {
+            val file = File(Files.createTempDirectory(context.cacheDir.toPath(), "share").toFile(), "item-$it.txt")
+            file.writeText("item $it")
+            DraftFile(file, file.length())
+        }
+        try {
+            val existing = files.dropLast(2)
+            assertTrue(draft.restore("Keep this", existing, null))
+            assertFalse(draft.restore("New caption", files.takeLast(2), "Not connected"))
+            assertEquals(existing, draft.attachments.items)
+            assertEquals("Keep this", draft.words.text.toString())
+            assertTrue(files.all { it.file.isFile })
+        } finally {
+            draft.close()
+            files.takeLast(2).forEach { it.discard() }
+        }
+    }
 
     @Test
     fun aCaptionDoesNotAdmitAnUngrantedOrPrivateFile() {

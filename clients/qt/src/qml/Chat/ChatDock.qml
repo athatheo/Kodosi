@@ -27,14 +27,16 @@ Item {
     readonly property real column: Math.min(760, width - 20)
     readonly property var suggestions: {
         const draft = chat.draft
-        if (draft.length === 0 || draft[0] !== "/" || draft.length > 64 || /\s/.test(draft))
+        if (chat.asking || chat.literalDraft || draft.length === 0 || draft[0] !== "/" || draft.length > 64 || /\s/.test(draft))
             return []
         const letters = draft.slice(1).toLowerCase()
         const starting = chat.commands.filter(command => command.name.toLowerCase().startsWith(letters))
         if (letters.length === 0)
             return starting
         const rest = chat.commands.filter(command => !command.name.toLowerCase().startsWith(letters))
-        return starting.concat(rest.filter(command => command.name.toLowerCase().includes(letters)),
+        return starting.filter(command => command.name.toLowerCase() === letters).concat(
+            starting.filter(command => command.name.toLowerCase() !== letters),
+            rest.filter(command => command.name.toLowerCase().includes(letters)),
             rest.filter(command => !command.name.toLowerCase().includes(letters)
                 && command.description.toLowerCase().includes(letters)))
     }
@@ -44,7 +46,8 @@ Item {
         : Mentions.suggestions(root.mentionQuery, Mentions.peerTargets(root.chat.peers), "")
     readonly property bool offersCommands: suggestions.length > 0 && !away && chat.canWrite
     readonly property bool offersMentions: mentions.length > 0 && !away && chat.canWrite
-    property int picked: 0
+    property string pickedName: ""
+    readonly property int picked: Math.max(0, suggestions.findIndex(command => command.name === pickedName))
     property int highlighted: 0
     property string dismissed: ""
 
@@ -98,9 +101,8 @@ Item {
         if (!root.sendable || root.waits || !root.chat.canWrite)
             return
         const control = root.chat.control(root.chat.draft)
-        if (control.length > 0) {
+        if (control.length > 0 && root.open(control)) {
             root.chat.draft = ""
-            root.open(control)
         } else if (root.chat.submit()) {
             root.dismissed = ""
             root.sent()
@@ -117,13 +119,16 @@ Item {
         field.cursorPosition = at
         root.sent()
     }
-    function open(control: string): void {
+    function open(control: string): bool {
+        if (chat.asking || chat.pictures.length > 0 || chat.files.length > 0 || chat.preparing > 0)
+            return false
         if (control === "model")
-            factsRow.openModel()
-        else if (control === "usage")
-            factsRow.openUsage()
-        else if (control === "settings")
-            factsRow.openSettings()
+            return factsRow.openModel()
+        if (control === "usage")
+            return factsRow.openUsage()
+        if (control === "settings")
+            return factsRow.openSettings()
+        return false
     }
     function move(step: int): bool {
         const count = root.suggestions.length
@@ -133,7 +138,7 @@ Item {
             root.highlighted = (Math.min(root.highlighted, root.mentions.length - 1) + step + root.mentions.length) % root.mentions.length
             return true
         }
-        root.picked = (Math.min(root.picked, count - 1) + step + count) % count
+        root.pickedName = root.suggestions[(root.picked + step + count) % count].name
         return true
     }
     function complete(): bool {
@@ -144,17 +149,18 @@ Item {
             root.mention(root.mentions[Math.min(root.highlighted, root.mentions.length - 1)])
             return true
         }
-        const command = root.suggestions[Math.min(root.picked, count - 1)]
+        const command = root.suggestions[root.picked]
         if (root.chat.draft === "/" + command.name)
             return false
         root.choose(command)
         return true
     }
     function choose(command: var): void {
-        root.picked = 0
-        if ((command.opens || "").length > 0) {
+        if (!root.offersCommands)
+            return
+        root.pickedName = ""
+        if ((command.opens || "").length > 0 && root.open(command.opens)) {
             root.chat.draft = ""
-            root.open(command.opens)
         } else {
             root.chat.draft = "/" + command.name + " "
             field.forceActiveFocus()
@@ -327,7 +333,7 @@ Item {
                                 modelData.terminal ? qsTr("Command needs terminal view") : ""].filter(Boolean).join(" · ")
                             onHoveredChanged: {
                                 if (hovered)
-                                    root.picked = index
+                                    root.pickedName = modelData.name
                             }
                             onClicked: root.choose(modelData)
 
@@ -429,7 +435,7 @@ Item {
             visible: !root.away
             implicitHeight: Math.min(176, field.implicitHeight) + keysHeight + 10 + (tray.visible ? tray.implicitHeight + 4 : 0)
 
-            Behavior on implicitHeight { NumberAnimation { duration: KodosiTheme.motionSnappy; easing.type: Easing.OutCubic } }
+            Behavior on implicitHeight { NumberAnimation { id: composerResize; duration: KodosiTheme.motionSnappy; easing.type: Easing.OutCubic } }
 
             ComposerBox {
                 anchors.fill: parent
@@ -623,13 +629,15 @@ Item {
                     }
                 }
             }
-            ScrollView {
+            KScrollView {
                 anchors.fill: parent
                 anchors.margins: 5
                 anchors.topMargin: 5 + composerArea.filesHeight
                 anchors.bottomMargin: 5 + composerArea.keysHeight
+                contentWidth: availableWidth
+                ScrollBar.vertical.policy: composerResize.running ? ScrollBar.AlwaysOff : ScrollBar.AsNeeded
 
-                TextArea {
+                ComposerInput {
                     id: field
 
                     function show(draft: string): void {
@@ -646,12 +654,9 @@ Item {
                     selectedTextColor: root.look.accentInk
                     font.family: KodosiTheme.fontFamily
                     font.pixelSize: KodosiTheme.fontBody
-                    wrapMode: TextEdit.Wrap
                     topPadding: 7
                     bottomPadding: 4
                     leftPadding: 10
-                    rightPadding: 0
-                    background: null
                     enabled: root.chat.canWrite && !root.inTerminal
                     objectName: "chat.input"
                     Accessible.id: objectName
@@ -662,19 +667,7 @@ Item {
                         if (event.matches(StandardKey.Paste))
                             event.accepted = root.chat.pasteFiles()
                     }
-                    Keys.onReturnPressed: event => {
-                        if (event.modifiers & (Qt.ShiftModifier | Qt.AltModifier)) {
-                            event.accepted = false
-                            return
-                        }
-                        if (!root.complete())
-                            root.send()
-                    }
-                    Keys.onEnterPressed: event => {
-                        if (event.modifiers & (Qt.ShiftModifier | Qt.AltModifier)) {
-                            event.accepted = false
-                            return
-                        }
+                    onSubmitted: {
                         if (!root.complete())
                             root.send()
                     }
@@ -698,7 +691,7 @@ Item {
 
                     Connections {
                         function onDraftChanged() {
-                            root.picked = 0
+                            root.pickedName = ""
                             field.show(root.chat.draft)
                         }
 

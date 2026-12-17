@@ -84,6 +84,7 @@
     <string name="session_could_not_connect">The session could not connect.</string>
     <string name="session_ended">This session has ended.</string>
     <string name="session_fell_behind">This session fell behind. Try again.</string>
+    <string name="terminal_input_too_large">That paste is too large. Nothing was sent.</string>
     <string name="session_invalid_control">Kodosi could not read this session\'s data. Try again to reconnect.</string>
     <string name="session_not_available">This session is not available</string>
     <string name="session_opens_when_back">The session opens when its computer is back.</string>
@@ -886,6 +887,7 @@
     <string name="dosi_act_other_doing_about">using %1$s</string>
     <string name="share_sign_in">Sign in to Kodosi, then share again.</string>
     <string name="share_pending">Finish the share already open in Kodosi, then share again.</string>
+    <string name="share_draft_full">These files didn’t fit in the draft. Try again or choose another destination.</string>
     <string name="share_unreadable">Kodosi cannot open these shared items. Try sharing fewer items or picking them in Kodosi.</string>
     <string name="share_text_too_long">This text is too long for one message. Shorten it and share again.</string>
     <string name="share_send_title">Send to Kodosi</string>

@@ -24,16 +24,16 @@ private struct DosiRow: Identifiable, Equatable {
         }
     }
 
-    func matches(_ query: String) -> [ChatFindHit] {
+    @MainActor func matches(_ query: String, in dosi: DosiStore) -> [ChatFindHit] {
         switch kind {
         case .divider, .footer:
             return []
         case let .item(item):
-            return Self.itemMatches(item, query: query) ? [ChatFindHit(row: id, target: item.id)] : []
+            return Self.itemMatches(item, query: query, in: dosi) ? [ChatFindHit(row: id, target: item.id)] : []
         case let .work(items):
-            return items.compactMap { Self.itemMatches($0, query: query) ? ChatFindHit(row: id, target: $0.id) : nil }
+            return items.compactMap { Self.itemMatches($0, query: query, in: dosi) ? ChatFindHit(row: id, target: $0.id) : nil }
         case let .file(_, name, items):
-            let matched = items.compactMap { Self.itemMatches($0, query: query) ? ChatFindHit(row: id, target: $0.id) : nil }
+            let matched = items.compactMap { Self.itemMatches($0, query: query, in: dosi) ? ChatFindHit(row: id, target: $0.id) : nil }
             if !matched.isEmpty {
                 return matched
             }
@@ -41,10 +41,10 @@ private struct DosiRow: Identifiable, Equatable {
         }
     }
 
-    private static func itemMatches(_ item: DosiItem, query: String) -> Bool {
+    @MainActor private static func itemMatches(_ item: DosiItem, query: String, in dosi: DosiStore) -> Bool {
         let words: [String] = switch item.body {
         case let .person(text, attachments): [text] + attachments.map(\.name)
-        case let .text(text, _), let .reasoning(text, _, _): [text]
+        case let .text(text, _), let .reasoning(text, _, _): [dosi.writing(item.id)?.text ?? text]
         case let .tool(tool): [tool.target?.value, tool.text, tool.output].compactMap(\.self)
         case let .notice(notice): [notice.text ?? ""]
         case let .question(question): [question.question] + question.options + (question.answer ?? [])
@@ -289,6 +289,7 @@ public struct DosiThread: View {
     @State private var query = ""
     @State private var match: ChatFindSelection?
     @State private var following = true
+    @State private var restoringEarlier = false
     @State private var position = ScrollPosition(edge: .bottom)
     @State private var thinking = false
 
@@ -304,9 +305,10 @@ public struct DosiThread: View {
 
     public var body: some View {
         let items = place.dosi.items
+        let welcome = items.isEmpty && place.dosi.snapshot != nil
         let live = place.dosi.busy ? items.last?.turn : nil
         let rows = DosiRow.visible(in: place.dosi)
-        let hits = finding && !query.isEmpty ? rows.flatMap { $0.matches(query) } : []
+        let hits = finding && onScreen && !query.isEmpty ? rows.flatMap { $0.matches(query, in: place.dosi) } : []
         let hit = ChatFindSelection(hits, query: query, keeping: match)?.hit
         let person = items.last {
             if case .person = $0.body {
@@ -341,13 +343,19 @@ public struct DosiThread: View {
                 }
                 SteadyScrollView {
                     VStack(spacing: 0) {
+                        if welcome {
+                            DosiWelcome(listening: listening).transition(.opacity)
+                        }
                         LazyVStack(alignment: .leading, spacing: 0) {
                             if place.dosi.earlier, let first = items.first {
                                 Button {
                                     following = false
+                                    restoringEarlier = true
                                     let anchor = first.id
                                     Task {
-                                        try? await place.dosi.loadEarlier()
+                                        defer { restoringEarlier = false }
+                                        guard await (try? place.dosi.loadEarlier()) != nil, restoringEarlier, !following, !finding,
+                                              place.dosi.items.first?.id != anchor else { return }
                                         let target = DosiRow.visible(in: place.dosi).first { row in
                                             switch row.kind {
                                             case .divider, .footer: false
@@ -355,8 +363,12 @@ public struct DosiThread: View {
                                             case let .work(run): run.contains { $0.id == anchor }
                                             case let .file(first, _, steps): first.id == anchor || steps.contains { $0.id == anchor }
                                             }
-                                        }?.id ?? anchor
-                                        proxy.scrollTo(target, anchor: .top)
+                                        }?.id
+                                        if let target {
+                                            withTransaction(\.disablesAnimations, true) {
+                                                position.scrollTo(id: target, anchor: .top)
+                                            }
+                                        }
                                     }
                                 } label: { Label { Text("Earlier", bundle: .module) } icon: { Image(icon: .arrowUp) } }
                                     .buttonStyle(.kodosi(.ghost, size: .small)).frame(maxWidth: .infinity)
@@ -382,16 +394,23 @@ public struct DosiThread: View {
                                 DosiAway(computer: remote.computer).padding(.top, 12).transition(AnyTransition.rise)
                             }
                         }
-                        .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 8)
-                        .containerRelativeFrame(.vertical, alignment: .bottom)
+                        .scrollTargetLayout()
+                        .padding(.horizontal, 14).padding(.top, welcome ? 0 : 10).padding(.bottom, welcome ? 0 : 8)
                         .animation(theme.motion.spring, value: rows.last?.id)
                         .animation(theme.motion.spring, value: place.dosi.pending)
                         Color.clear.frame(height: 1).id("latest")
                     }
+                    .animation(theme.motion.fade, value: welcome)
                 }
                 .environment(\.chatFindTarget, hit?.target)
                 .environment(\.lastDosiReply, lastReply)
-                .followsEnd($following, position: $position, holding: finding)
+                .followsEnd($following, position: $position, holding: $finding) {
+                    if restoringEarlier { restoringEarlier = false }
+                }
+                .defaultScrollAnchor(welcome ? .center : .bottom, for: .alignment)
+                .defaultScrollAnchor(following && !finding ? .bottom : nil, for: .sizeChanges)
+                .onDisappear { restoringEarlier = false }
+                .onChange(of: finding) { restoringEarlier = false }
                 .onChange(of: hit) { _, selected in
                     if let selected {
                         following = false; proxy.scrollTo(selected.row, anchor: .center)
@@ -417,6 +436,7 @@ public struct DosiThread: View {
                     }
                 }
                 .onChange(of: place.dosi.snapshot?.conversation?.id) { _, _ in
+                    restoringEarlier = false
                     following = true
                 }
                 .onChange(of: onScreen) { _, shown in
@@ -441,19 +461,11 @@ public struct DosiThread: View {
                         }
                     }
                 }
-                .overlay {
-                    let welcome = items.isEmpty && place.dosi.snapshot != nil
-                    ZStack {
-                        if welcome {
-                            DosiWelcome(listening: listening).transition(.opacity)
-                        }
-                    }
-                    .animation(theme.motion.fade, value: welcome)
-                }
                 .overlay(alignment: .bottom) {
                     ZStack {
-                        if !following {
+                        if !following, !items.isEmpty {
                             LatestKey {
+                                restoringEarlier = false
                                 following = true
                                 withAnimation(theme.motion.soft) { proxy.scrollTo("latest", anchor: .bottom) }
                             }

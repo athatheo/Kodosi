@@ -24,15 +24,16 @@ internal class DosiDraft(private val parent: CoroutineScope) {
         private set
     val attachments = DraftAttachments({ sending }) { failure = null }
 
-    fun restore(text: String, items: List<DraftAttachment>, error: String?) {
+    fun restore(text: String, items: List<DraftAttachment>, error: String?): Boolean {
+        if (!attachments.adopt(items)) return false
         if (text.isNotEmpty()) {
             words.edit {
                 if (length > 0) append("\n")
                 append(text)
             }
         }
-        attachments.adopt(items)
         failure = error
+        return true
     }
 
     fun submit(send: suspend (String, List<DraftAttachment>) -> Unit) {

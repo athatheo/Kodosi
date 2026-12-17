@@ -865,6 +865,8 @@ pub enum ChatRequest {
         text: String,
         #[serde(rename = "promptFor", default, skip_serializing_if = "Option::is_none")]
         prompt_for: Option<crate::agents::Agent>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        literal: bool,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         pictures: Vec<String>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -908,6 +910,7 @@ impl ChatRequest {
         id: String,
         text: String,
         prompt_for: Option<crate::agents::Agent>,
+        literal: bool,
         attached: &crate::terminal::Attached,
     ) -> Vec<u8> {
         use base64::Engine as _;
@@ -917,6 +920,7 @@ impl ChatRequest {
             id,
             text,
             prompt_for,
+            literal,
             pictures: attached
                 .pictures
                 .iter()

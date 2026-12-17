@@ -1007,6 +1007,7 @@ async fn send_message(
         message_id: id.to_owned(),
         text: "What is on it?".to_owned(),
         prompt_for: None,
+        literal: false,
         pictures: vec![picture.to_owned()],
         files: Vec::new(),
     };
@@ -1068,6 +1069,7 @@ async fn a_saved_prompt_is_bound_to_the_chosen_session_incarnation() {
         pipe: chat.pipe.pipe.to_string(),
         message_id: "note".into(),
         text: "  one\n  two ".into(),
+        literal: false,
         prompt_for: Some(crate::protocol::PromptRecipient {
             agent: crate::agents::Agent::Copilot,
             incarnation_id,
@@ -1165,6 +1167,7 @@ async fn a_message_leaves_without_where_its_photo_was_taken_and_its_app_hears_wh
             message_id: "x".repeat(crate::chat::MOST_MESSAGE_ID + 1),
             text: "Keep this id".to_owned(),
             prompt_for: None,
+            literal: false,
             pictures: Vec::new(),
             files: Vec::new(),
         },
@@ -1382,6 +1385,7 @@ async fn a_message_sent_again_while_it_waits_goes_once_and_its_last_request_hear
         message_id: id.clone(),
         text: "What is on it?".to_owned(),
         prompt_for: None,
+        literal: false,
         pictures: vec![photo],
         files: Vec::new(),
     };

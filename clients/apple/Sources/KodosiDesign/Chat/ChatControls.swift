@@ -5,12 +5,24 @@ enum ChatCommandMatch {
     static func commands(_ commands: [ChatCommand], for draft: String) -> [ChatCommand] {
         guard draft.first == "/", draft.utf8.count <= 64, !draft.contains(where: \.isWhitespace) else { return [] }
         let typed = draft.dropFirst().lowercased()
-        let starting = commands.filter { $0.name.lowercased().hasPrefix(typed) }
-        guard !typed.isEmpty else { return starting }
-        return starting + commands.filter {
-            !$0.name.lowercased().hasPrefix(typed) && ($0.name.localizedCaseInsensitiveContains(typed) ||
-                $0.description.localizedCaseInsensitiveContains(typed))
+        guard !typed.isEmpty else { return commands }
+        var exact: [ChatCommand] = []
+        var starting: [ChatCommand] = []
+        var named: [ChatCommand] = []
+        var described: [ChatCommand] = []
+        for command in commands {
+            let name = command.name.lowercased()
+            if name == typed {
+                exact.append(command)
+            } else if name.hasPrefix(typed) {
+                starting.append(command)
+            } else if name.contains(typed) {
+                named.append(command)
+            } else if command.description.localizedCaseInsensitiveContains(typed) {
+                described.append(command)
+            }
         }
+        return exact + starting + named + described
     }
 }
 
@@ -18,35 +30,29 @@ struct ChatCommandList: View {
     @Environment(\.theme) private var theme
     @Namespace private var pill
     let commands: [ChatCommand]
-    @Binding var picked: Int
+    @Binding var picked: String?
     let choose: (ChatCommand) -> Void
     @State private var fromHover = false
 
     private static let rowHeight: CGFloat = 30
-    private static let visibleRows = 6.5
 
     var body: some View {
-        let picked = min(picked, commands.count - 1)
-        let scrolls = Double(commands.count) > Self.visibleRows
+        let selected = commands.first { $0.id == picked }?.id ?? commands.first?.id
         ScrollViewReader { proxy in
-            SteadyScrollView {
+            ComposerChoices {
                 VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(commands.enumerated()), id: \.element.id) { index, command in
-                        row(command, at: index, picked: index == picked).id(command.id)
+                    ForEach(commands) { command in
+                        row(command, picked: command.id == selected)
                     }
                 }
-                .animation(theme.motion.snappy, value: picked)
+                .animation(fromHover ? theme.motion.snappy : nil, value: selected)
                 .padding(4)
             }
-            .scrollIndicators(scrolls ? .automatic : .never)
-            .scrollDisabled(!scrolls)
-            .frame(maxHeight: Self.rowHeight * Self.visibleRows)
-            .fixedSize(horizontal: false, vertical: true)
-            .onChange(of: picked) { _, picked in
+            .onChange(of: selected) { _, selected in
                 if fromHover {
                     fromHover = false
-                } else if commands.indices.contains(picked) {
-                    proxy.scrollTo(commands[picked].id)
+                } else if let selected {
+                    proxy.scrollTo(selected)
                 }
             }
         }
@@ -56,7 +62,7 @@ struct ChatCommandList: View {
         .accessibilityIdentifier("chat.commands")
     }
 
-    private func row(_ command: ChatCommand, at index: Int, picked: Bool) -> some View {
+    private func row(_ command: ChatCommand, picked: Bool) -> some View {
         let twoLine = !command.hint.isEmpty || !command.origin.isEmpty
         return Button { choose(command) } label: {
             VStack(alignment: .leading, spacing: 2) {
@@ -91,7 +97,7 @@ struct ChatCommandList: View {
         .onHover { inside in
             if inside, !picked {
                 fromHover = true
-                self.picked = index
+                self.picked = command.id
             }
         }
         .accessibilityIdentifier("chat.command.\(command.name)")

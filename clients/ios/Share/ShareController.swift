@@ -324,7 +324,7 @@ private struct ShareForm: View {
                         Text(verbatim: session.subtitle)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                            .lineLimit(2)
                     }
                 }
                 Spacer()

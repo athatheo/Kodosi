@@ -42,7 +42,7 @@ public final class RuntimeHandle: Sendable {
 
     public static let expectedFFIABIVersion: Int32 = 19
 
-    public static let expectedProtocolVersion: UInt32 = 152
+    public static let expectedProtocolVersion: UInt32 = 153
 
     public enum StartOutcome: Equatable {
         case started
@@ -340,7 +340,8 @@ public final class RuntimeHandle: Sendable {
                 subscriptionId: subscriptionIdValue,
                 subscriptionGeneration: generation,
             ) else { return Int32(KODOSI_FFI_STALE_SUBSCRIPTION) }
-            return connection.onCheckpoint(Data(bytes: bytes, count: Int(len)), console, cols, rows)
+            let snapshot = UnsafeBufferPointer(start: bytes, count: Int(len))
+            return connection.onCheckpoint(snapshot.span, console, cols, rows)
         }
     }
 

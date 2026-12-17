@@ -445,8 +445,10 @@ public final class TerminalRendererSession: ObservableObject {
     }
 
     @discardableResult
-    public nonisolated func restoreCheckpointSynchronously(_ snapshot: Data, console: Bool) -> Bool {
-        guard backend.restoreCheckpointSynchronously(snapshot, console: console) else { return false }
+    public nonisolated func restoreCheckpointSynchronously(_ snapshot: Span<UInt8>, console: Bool) -> Bool {
+        guard backend.restoreCheckpointSynchronously(
+            snapshot, console: console, maximumBytes: Int(KODOSI_TERMINAL_SNAPSHOT_MAX_BYTES),
+        ) else { return false }
         accessibilityUpdateRelay.signal()
         return true
     }

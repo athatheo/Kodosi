@@ -4,13 +4,38 @@ import KodosiKit
 import Observation
 
 struct LauncherRequest: Equatable {
+    let id = UUID()
     var projectId: String?
 }
 
 struct LauncherDraft: Equatable {
+    enum Target: Equatable {
+        case local
+        case remote(String)
+    }
+
+    var target: Target?
     var prompt = ""
+    var command = ""
     var folder: String?
     var remoteFolders: [String: String] = [:]
+
+    func computer(preferred: String?, online: [MyDeviceEntry]) -> String? {
+        switch target {
+        case .local: nil
+        case let .remote(id): id
+        case nil: preferred.flatMap { id in online.contains { $0.deviceId == id } ? id : nil }
+        }
+    }
+
+    mutating func select(_ computer: String?) {
+        target = computer.map(Target.remote) ?? .local
+    }
+
+    mutating func releaseEmptyTarget() {
+        guard case let .remote(id) = target, prompt.isEmpty, command.isEmpty, remoteFolders[id] == nil else { return }
+        target = nil
+    }
 }
 
 @Observable
@@ -61,7 +86,13 @@ final class WorkbenchState {
     private(set) var pinnedSessionIds: [String] = []
     private(set) var folderOrder: [String] = []
     var launcher: LauncherRequest?
-    var launcherDraft = LauncherDraft()
+    var launcherDraft = LauncherDraft() {
+        didSet {
+            if launcherDraft != oldValue { launcherRevision += 1 }
+        }
+    }
+
+    @ObservationIgnored private(set) var launcherRevision = 0
     var launcherFocus = 0
     var selectedProjectId: String? {
         didSet {
@@ -80,9 +111,6 @@ final class WorkbenchState {
     var sidebarCollapsed = false {
         didSet {
             defaults.set(sidebarCollapsed, forKey: "sidebar.collapsed")
-            if sidebarCollapsed != oldValue {
-                fold()
-            }
         }
     }
 
@@ -113,7 +141,6 @@ final class WorkbenchState {
 
     private(set) var sidebarWidth: CGFloat = Metrics.sidebarWidth
     private(set) var dosiWidth: CGFloat = Metrics.dosiWidth
-    private(set) var folding = false
 
     private let defaults: UserDefaults
     private let canvas: CanvasStore
@@ -123,7 +150,6 @@ final class WorkbenchState {
     @ObservationIgnored private var keptShown = false
     private var known: [String: Session] = [:]
     @ObservationIgnored private var listed: [Listed]?
-    @ObservationIgnored private var unfolding: Task<Void, Never>?
 
     init(defaults: UserDefaults, canvas: CanvasStore = CanvasStore(commands: CommandSink())) {
         self.defaults = defaults
@@ -150,6 +176,18 @@ final class WorkbenchState {
         sidebarCollapsed ? .rail : .row
     }
 
+    func finishLaunch(revision: Int, on computer: String?, agent: Bool) {
+        guard revision == launcherRevision else { return }
+        var next = launcherDraft
+        if agent { next.prompt = "" } else { next.command = "" }
+        if next.command.isEmpty, next.prompt.isEmpty {
+            launcherDraft = LauncherDraft()
+        } else {
+            next.select(computer)
+            launcherDraft = next
+        }
+    }
+
     func showsChat(_ session: RuntimeSession) -> Bool {
         session.isConnected && session.shownFace == .chat
     }
@@ -161,16 +199,6 @@ final class WorkbenchState {
         } else {
             sidebarWidth = width.clamped(to: Self.sidebarWidths)
             defaults.set(Double(sidebarWidth), forKey: "sidebar.width")
-        }
-    }
-
-    private func fold() {
-        folding = true
-        unfolding?.cancel()
-        unfolding = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(760))
-            guard !Task.isCancelled else { return }
-            self?.folding = false
         }
     }
 

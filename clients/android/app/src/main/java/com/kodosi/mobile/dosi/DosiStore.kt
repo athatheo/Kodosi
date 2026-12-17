@@ -320,8 +320,8 @@ fun DosiState.mood(listening: Boolean = false): DosiMood {
 
 private val READS = setOf("look", "read", "wait", "search", "fetch")
 
-fun DosiState.computers(account: AccountState): List<DosiComputer> {
-    val selected = account.otherDevice(device)
+fun DosiState.computers(account: AccountState, selectedDevice: String? = device): List<DosiComputer> {
+    val selected = account.otherDevice(selectedDevice)
     val last = account.otherDevice(snapshot?.last?.device)
     return (account.computers + listOfNotNull(selected, last))
         .distinctBy(Device::deviceId)
@@ -336,10 +336,10 @@ internal fun DosiState.talkComputer(account: AccountState): DosiComputer? {
 internal fun DosiState.mayContinueTalk(account: AccountState, computer: DosiComputer): Boolean =
     account.isReady && connected && account.otherDevice(computer.device) != null
 
-fun DosiState.computer(account: AccountState): DosiComputer? {
-    val computers = computers(account)
-    return computers.firstOrNull { it.device == device }
-        ?: computers.firstOrNull { it.device == snapshot?.last?.device } ?: computers.firstOrNull()
+fun DosiState.computer(account: AccountState, selectedDevice: String? = device): DosiComputer? {
+    val computers = computers(account, selectedDevice)
+    if (selectedDevice != null) return computers.firstOrNull { it.device == selectedDevice }
+    return computers.firstOrNull { it.device == snapshot?.last?.device } ?: computers.firstOrNull()
 }
 
 fun DosiState.canvas(account: AccountState, talking: DosiComputer? = null): RuntimeSession? =

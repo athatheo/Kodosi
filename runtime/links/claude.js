@@ -1,4 +1,4 @@
-import { MOST_BATCH, brief, display, mcpInput, nextBatch, optional } from './chat.mjs'
+import { MOST_BATCH, brief, commandList, display, mcpInput, nextBatch, optional } from './chat.mjs'
 
 const VERSION = 1
 const QUICK_MS = 200
@@ -23,6 +23,7 @@ let turn = ''
 let stopping = false
 let sending = false
 let greeting
+let catalog = 0
 let failures = 0
 let batch = 0
 let asks = 0
@@ -99,8 +100,7 @@ async function modesOff($) {
 
 async function slashCommands($) {
   try {
-    return (await $.command.list())
-      .filter(command => !command.name.startsWith('_'))
+    return commandList((await $.command.list()).filter(command => !command.name.startsWith('_')))
       .map(command => ({
         name: command.name,
         description: display(String(command.description || ''), COMMAND_WORDS),
@@ -108,8 +108,15 @@ async function slashCommands($) {
         hint: display(command.argumentHint, COMMAND_WORDS),
       }))
   } catch (error) {
-    return []
+    return undefined
   }
+}
+
+async function refreshCommands($) {
+  if (!socket) return
+  const current = ++catalog
+  const commands = await slashCommands($)
+  if (commands && current === catalog) tell($, 'commands', { commands })
 }
 
 function reason(error) {
@@ -225,6 +232,7 @@ function earlier(rows) {
 }
 
 async function hello($, rewoundSession) {
+  catalog += 1
   const early = []
   greeting = early
   const [session, model, cwd, usage, disabled, commands, settings, rows] = await Promise.all([
@@ -350,6 +358,7 @@ function run($, command) {
   sent.then(
     result => {
       const drop = result && result.drop ? String(result.drop) : undefined
+      if (slash && !drop && ['reload-plugins', 'plugin', 'skills', 'mcp'].includes(slash[1])) refreshCommands($)
       if (slash && PICKERS.has(slash[1]) && !drop) {
         picking = command.n
         tell($, 'waits', { n: command.n, picker: true })
@@ -443,6 +452,7 @@ export function register(on) {
   })
 
   on('session.end', async ($, e, next) => {
+    catalog += 1
     asked.clear()
     greeting = undefined
     tell($, 'end', { reason: e.reason })
@@ -633,6 +643,8 @@ export function register(on) {
 
   on('classic.CwdChanged', async ($, e, next) => {
     tell($, 'cwd', { cwd: e.new_cwd })
-    return next(e)
+    const result = await next(e)
+    refreshCommands($)
+    return result
   })
 }

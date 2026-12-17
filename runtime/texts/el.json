@@ -1,6 +1,13 @@
 {
 "Yes": "Ναι",
 "No": "Όχι",
+"This command doesn't take attachments. Send them in a separate message.": "Αυτή η εντολή δεν δέχεται συνημμένα. Στείλε τα σε ξεχωριστό μήνυμα.",
+"Codex /compact takes no arguments.": "Στο Codex η εντολή /compact δεν δέχεται ορίσματα.",
+"Codex needs a model to start a plan.": "Το Codex χρειάζεται ένα μοντέλο για να ξεκινήσει ένα σχέδιο.",
+"No goal is set.": "Δεν έχει οριστεί στόχος.",
+"No skills available.": "Δεν υπάρχουν διαθέσιμες δεξιότητες.",
+"This agent can't send a slash command as plain text.": "Αυτός ο agent δεν μπορεί να στείλει μια εντολή που αρχίζει με / ως απλό κείμενο.",
+"Choose one of the values offered by this agent.": "Επίλεξε μία από τις τιμές που προσφέρει αυτός ο agent.",
 "A Dosi attachment is no longer available. Add it again.": "Ένα συνημμένο του Dosi δεν είναι πλέον διαθέσιμο. Πρόσθεσέ το ξανά.",
 "Connect to Dosi's computer to send attachments. Your draft was not sent.": "Συνδέσου στον υπολογιστή του Dosi για να στείλεις συνημμένα. Το πρόχειρό σου δεν στάλθηκε.",
 "A device that uses the code joins your account and gets full control of your sessions.": "Μια συσκευή που χρησιμοποιεί τον κωδικό προστίθεται στον λογαριασμό σας και αποκτά πλήρη έλεγχο των συνεδριών σας.",

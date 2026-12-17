@@ -91,9 +91,6 @@ impl Message {
     }
 
     pub(super) fn with_files(self, paths: &[String]) -> Self {
-        if super::agent::is_command(&self.words) {
-            return self;
-        }
         Self {
             said: with_lines(&self.said, FILE, paths),
             files: paths.iter().map(|path| file(path)).collect(),

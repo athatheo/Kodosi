@@ -266,7 +266,7 @@ struct CanvasPanel: View {
                 SessionTileTrailingControls(
                     session: session, isFocused: isFocused, projectEmbedded: projectEmbedded,
                     showsActions: true, isClosing: false,
-                    find: deps.workbench.showsChat(session) ? {
+                    find: deps.workbench.showsChat(session) && !session.showsChatProgress ? {
                         if wide {
                             if let widen {
                                 widen(false)

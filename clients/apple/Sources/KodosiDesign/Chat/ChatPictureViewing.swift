@@ -56,9 +56,11 @@ private struct ChatPictureViewerHost: ViewModifier {
                 [ChatPictureViewing(id: opening.id, viewer: AnyView(ChatPictureViewer(chat: chat, start: opening.name, close: close)))]
             } ?? [])
         #else
-            content.fullScreenCover(item: $opened) { opening in
-                ChatPictureViewer(chat: chat, start: opening.name, close: close)
-                    .presentationBackground(.clear)
+            content.fullScreenCover(item: $opened, onDismiss: close) { opening in
+                ChatPictureViewer(chat: chat, start: opening.name) {
+                    withTransaction(\.disablesAnimations, true) { opened = nil }
+                }
+                .presentationBackground(.clear)
             }
         #endif
     }

@@ -15,6 +15,13 @@ use super::{
 };
 use crate::terminal::{MOST_MESSAGE_FILES, TerminalFace};
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Route {
+    Message,
+    Command,
+    Terminal,
+}
+
 pub(super) trait Agent: Send {
     fn name(&self) -> &'static str;
 
@@ -30,8 +37,12 @@ pub(super) trait Agent: Send {
 
     fn retry(&mut self);
 
-    fn takes(&self, _text: &str) -> bool {
-        true
+    fn route(&self, text: &str, literal: bool) -> Result<Route, crate::text::Text> {
+        Ok(if !literal && is_command(text) {
+            Route::Command
+        } else {
+            Route::Message
+        })
     }
 
     fn has(&self, queued: &str) -> bool;
@@ -497,11 +508,19 @@ impl<'a> Place<'a> {
     }
 }
 
+pub(super) fn slash(text: &str) -> Option<(&str, &str)> {
+    let line = text.trim().strip_prefix('/')?;
+    let (name, args) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
+    (!name.is_empty() && !name.contains(['/', '\\'])).then(|| (name, args.trim_start()))
+}
+
 pub(super) fn is_command(text: &str) -> bool {
-    text.trim_start().starts_with('/')
+    slash(text).is_some()
 }
 
 pub(super) fn plan_command(text: &str) -> Option<&str> {
-    let rest = text.trim_start().strip_prefix("/plan")?;
-    (rest.is_empty() || rest.starts_with(char::is_whitespace)).then(|| rest.trim())
+    let ("plan", args) = slash(text)? else {
+        return None;
+    };
+    Some(args)
 }

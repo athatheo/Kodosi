@@ -261,26 +261,33 @@ Item {
                 }
                 Well {
                     Layout.fillWidth: true
-                    implicitHeight: Math.max(54, note.implicitHeight + 4)
+                    implicitHeight: Math.max(54, noteView.implicitHeight + 4)
                     radius: KodosiTheme.radiusMd
 
-                    TextArea {
-                        id: note
+                    EditorScrollView {
+                        id: noteView
                         anchors.fill: parent
-                        wrapMode: TextEdit.Wrap
-                        selectByMouse: true
-                        text: card.note
-                        onTextChanged: {
-                            if (text !== card.note)
-                                Models.Projects.setPresentation("note." + card.modelData.id, text);
+                        page: scroll
+                        editor: note
+
+                        TextArea {
+                            id: note
+                            wrapMode: TextEdit.Wrap
+                            rightPadding: 10
+                            selectByMouse: true
+                            text: card.note
+                            onTextChanged: {
+                                if (text !== card.note)
+                                    Models.Projects.setPresentation("note." + card.modelData.id, text);
+                            }
+                            placeholderText: qsTr("Result or pull request link")
+                            color: KodosiTheme.ink
+                            placeholderTextColor: KodosiTheme.inkFaint
+                            font.family: KodosiTheme.fontFamily
+                            font.pixelSize: KodosiTheme.fontBody
+                            background: null
+                            Accessible.name: qsTr("Result or pull request link")
                         }
-                        placeholderText: qsTr("Result or pull request link")
-                        color: KodosiTheme.ink
-                        placeholderTextColor: KodosiTheme.inkFaint
-                        font.family: KodosiTheme.fontFamily
-                        font.pixelSize: KodosiTheme.fontBody
-                        background: null
-                        Accessible.name: qsTr("Result or pull request link")
                     }
                 }
                 RowLayout {
@@ -454,29 +461,34 @@ Item {
                         visible: root.adding
                         spacing: 8
 
-                        TextArea {
-                            id: description
+                        EditorScrollView {
                             Layout.fillWidth: true
-                            leftPadding: 0
-                            rightPadding: 0
-                            text: root.presentation.taskDescription || ""
-                            onTextChanged: {
-                                if (text !== (root.presentation.taskDescription || ""))
-                                    Models.Projects.setPresentation("taskDescription", text);
+                            page: scroll
+                            editor: description
+
+                            TextArea {
+                                id: description
+                                leftPadding: 0
+                                rightPadding: 10
+                                text: root.presentation.taskDescription || ""
+                                onTextChanged: {
+                                    if (text !== (root.presentation.taskDescription || ""))
+                                        Models.Projects.setPresentation("taskDescription", text);
+                                }
+                                wrapMode: TextEdit.Wrap
+                                selectByMouse: true
+                                placeholderText: qsTr("Context for whoever picks it up")
+                                color: KodosiTheme.ink
+                                placeholderTextColor: KodosiTheme.inkFaint
+                                selectionColor: KodosiTheme.accent
+                                selectedTextColor: KodosiTheme.accentInk
+                                font.family: KodosiTheme.fontFamily
+                                font.pixelSize: KodosiTheme.fontBody
+                                background: null
+                                objectName: "project.task.description"
+                                Accessible.id: objectName
+                                Accessible.name: qsTr("Context for whoever picks it up")
                             }
-                            wrapMode: TextEdit.Wrap
-                            selectByMouse: true
-                            placeholderText: qsTr("Context for whoever picks it up")
-                            color: KodosiTheme.ink
-                            placeholderTextColor: KodosiTheme.inkFaint
-                            selectionColor: KodosiTheme.accent
-                            selectedTextColor: KodosiTheme.accentInk
-                            font.family: KodosiTheme.fontFamily
-                            font.pixelSize: KodosiTheme.fontBody
-                            background: null
-                            objectName: "project.task.description"
-                            Accessible.id: objectName
-                            Accessible.name: qsTr("Context for whoever picks it up")
                         }
                         Flow {
                             Layout.fillWidth: true

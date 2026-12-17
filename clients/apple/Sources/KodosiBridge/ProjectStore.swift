@@ -209,6 +209,15 @@ public final class ProjectStore {
         }
     }
 
+    public func readEarlier(_ projectId: String, before anchor: ProjectMessage) async -> Bool {
+        let state = view(projectId)
+        guard !state.loading else { return false }
+        await read(projectId, before: anchor.position)
+        guard !Task.isCancelled, !state.followsLatest, state.readFailure == nil,
+              let messages = snapshots[projectId]?.messages, let first = messages.first else { return false }
+        return first.position < anchor.position && messages.contains { $0.id == anchor.id }
+    }
+
     public func act(_ projectId: String, _ action: [String: JSONValue]) async throws {
         _ = try await commands.request("project.act", ["projectId": .string(projectId), "action": .object(action)])
     }

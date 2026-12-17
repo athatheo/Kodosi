@@ -117,6 +117,10 @@ class CanvasStore(private val commands: CommandSink, private val words: Words, p
     fun chat(session: String): SessionChat =
         chats.getOrPut(session) { SessionChat(this, session, scope) { unreadableChatFrame(it) } }
 
+    internal fun releaseIdleHistory() {
+        chats.values.forEach(SessionChat::releaseIdleHistory)
+    }
+
     internal fun desktop(session: RuntimeSession): DesktopControl {
         val current = desktops[session.id]
         if (current?.incarnation == session.incarnationId) return current
@@ -137,7 +141,8 @@ class CanvasStore(private val commands: CommandSink, private val words: Words, p
         text: String,
         pictures: List<File>,
         files: List<File>,
-        promptFor: Pair<String, String>? = null
+        promptFor: Pair<String, String>? = null,
+        literal: Boolean = false
     ) {
         val payload = buildList<Pair<String, Any?>> {
             add("pipe" to pipe)
@@ -146,6 +151,7 @@ class CanvasStore(private val commands: CommandSink, private val words: Words, p
             add("text" to text)
             add("pictures" to pictures.map(File::getAbsolutePath))
             add("files" to files.map(File::getAbsolutePath))
+            if (literal) add("literal" to true)
             if (promptFor != null) {
                 add("promptFor" to fields("agent" to promptFor.first, "incarnationId" to promptFor.second))
             }

@@ -69,6 +69,7 @@ data class ChatView(
     fun item(id: String): ChatItem? = chat?.items?.lastOrNull { it.id == id }
 
     fun control(draft: String): ChatControl? {
+        if (question != null) return null
         val text = draft.trim()
         if (!text.startsWith("/")) return null
         val name = text.drop(1)
@@ -140,17 +141,20 @@ class SessionChat internal constructor(
     val attempt: StateFlow<Attempt?>
         field = MutableStateFlow(null)
 
-    data class Attempt(val id: String, val words: String, val files: List<String>) {
-        fun saved(): List<String> = listOf(id, words) + files
+    data class Attempt(val id: String, val words: String, val files: List<String>, val literal: Boolean = false) {
+        fun saved(): List<String> = listOf(id, words, literal.toString()) + files
 
         companion object {
             fun of(saved: List<String>): Attempt? =
-                if (saved.size < 2) null else Attempt(saved[0], saved[1], saved.drop(2))
+                if (saved.size < 3) null else Attempt(saved[0], saved[1], saved.drop(3), saved[2].toBoolean())
         }
     }
 
     private var restored = false
     private var expectedFiles by mutableStateOf(emptyList<String>())
+    private var literalText by mutableStateOf<String?>(null)
+
+    internal val literalDraft: Boolean get() = literalText != null && draft.text.toString().trim() == literalText
 
     internal val missingFiles: List<String>
         get() {
@@ -166,6 +170,7 @@ class SessionChat internal constructor(
     }
 
     internal fun draftChanged(text: String) {
+        if (literalText != null && text.trim() != literalText) literalText = null
         val previous = attempt.value ?: return
         if (!sending.value && text.trim() != previous.words) {
             attempt.value = null
@@ -181,6 +186,7 @@ class SessionChat internal constructor(
         }
         if (attempt != null) {
             draft.setTextAndPlaceCursorAtEnd(attempt.words)
+            literalText = attempt.words.takeIf { attempt.literal }
             // SentFiles clears its private staging area at process start. Never reopen saved paths.
             expectedFiles = attempt.files
             this.attempt.value = attempt
@@ -191,7 +197,9 @@ class SessionChat internal constructor(
 
     internal fun keep(words: String) {
         if (words.isNotEmpty() && scope.isActive) {
-            draft.setTextAndPlaceCursorAtEnd(joinedWords(draft.text.toString(), words))
+            val next = joinedWords(draft.text.toString(), words)
+            draft.setTextAndPlaceCursorAtEnd(next)
+            literalText = next.trim().takeIf { it.startsWith("/") }
         }
     }
 
@@ -249,6 +257,29 @@ class SessionChat internal constructor(
     private fun release() {
         watchers--
         if (watchers == 0) disconnect()
+    }
+
+    internal fun releaseIdleHistory() {
+        if (watchers != 0) return
+        val previous = view.value
+        val chat = previous.chat ?: return
+        awaitsSnapshot = true
+        writings.clear()
+        // Only a matching question on the next snapshot may recover an unfinished answer.
+        val asks = chat.asks.filter { it in forms || it.id in previous.answers || it.id in previous.unconfirmed }
+        val retained = if (asks.isEmpty()) {
+            null
+        } else {
+            ChatSnapshot(
+                chat.destination,
+                revision,
+                ChatState.AWAY,
+                facts = ChatFacts(),
+                items = emptyList(),
+                asks = asks
+            )
+        }
+        view.value = previous.copy(chat = retained, linked = false)
     }
 
     private fun disconnect() {
@@ -339,7 +370,16 @@ class SessionChat internal constructor(
             ) {
                 throw RuntimeFailure(current.failure.orEmpty())
             }
-            store.sendMessage(pipe, destination, UuidV7.generate(), words, pictures, files, promptFor)
+            store.sendMessage(
+                pipe,
+                destination,
+                UuidV7.generate(),
+                words,
+                pictures,
+                files,
+                promptFor,
+                literal = promptFor == null && words.startsWith("/")
+            )
         } finally {
             release()
         }
@@ -366,7 +406,7 @@ class SessionChat internal constructor(
         if ((words.isEmpty() && sent.isEmpty()) || attachments.preparing > 0) return false
         val files = sent.map { it.name }
         val message = attempt.value?.takeIf { it.words == words && it.files == files }
-            ?: Attempt(UuidV7.generate(), words, files)
+            ?: Attempt(UuidV7.generate(), words, files, (literalDraft || spoken.isNotEmpty()) && words.startsWith("/"))
         attempt.value = message
         sending.value = true
         unsent.value = null
@@ -379,7 +419,8 @@ class SessionChat internal constructor(
                     message.id,
                     words,
                     sent.filterIsInstance<DraftPicture>().map { it.file },
-                    sent.filterIsInstance<DraftFile>().map { it.file }
+                    sent.filterIsInstance<DraftFile>().map { it.file },
+                    literal = message.literal
                 )
                 val currentText = draft.text
                 if (typed.isNotEmpty() && currentText.startsWith(typed)) {
@@ -393,6 +434,7 @@ class SessionChat internal constructor(
                 if (spoken.isNotEmpty() && draft.text.toString() == typed) {
                     // A retry must contain exactly the words paired with the previous message ID.
                     draft.setTextAndPlaceCursorAtEnd(words)
+                    literalText = words.takeIf { message.literal }
                 } else {
                     keep(spoken)
                 }

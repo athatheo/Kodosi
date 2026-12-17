@@ -15,7 +15,7 @@ use tokio::{
 
 use super::{
     ChatFrame, ChatPerson, ChatRequest, MOST_MESSAGE, MOST_QUEUED,
-    agent::{self, Agent, Stop},
+    agent::{self, Agent, Route, Stop},
     mention::{Message, Peer, Peers},
     state::Chat,
 };
@@ -478,7 +478,7 @@ impl Room {
             }
             Job::Prompt { agent, text, reply } => {
                 let result = self
-                    .message(None, &text, Attached::default(), Some(agent.name()))
+                    .message(None, &text, Attached::default(), Some(agent.name()), true)
                     .await;
                 drop(reply.send(result));
             }
@@ -636,6 +636,7 @@ impl Room {
             id,
             text,
             prompt_for,
+            literal,
             ..
         } = request
         {
@@ -654,6 +655,7 @@ impl Room {
                         &text,
                         attached,
                         prompt_for.map(crate::agents::Agent::name),
+                        literal,
                     )
                     .await
                 }
@@ -700,6 +702,7 @@ impl Room {
         text: &str,
         attached: Attached,
         prompt_for: Option<&str>,
+        literal: bool,
     ) -> Result<(), Text> {
         let full = || {
             text!(
@@ -707,16 +710,23 @@ impl Room {
                 most = MOST_QUEUED,
             )
         };
-        if !self.is_linked()
-            || prompt_for
-                .is_some_and(|name| self.agent.as_ref().is_none_or(|agent| agent.name() != name))
-        {
+        let Some(agent) = self.agent.as_ref().filter(|agent| {
+            agent.is_linked() && prompt_for.is_none_or(|name| agent.name() == name)
+        }) else {
             return Err(text!(
                 "The agent takes no messages now. Send it again once it is back."
             ));
-        }
+        };
         if self.chat.is_full() {
             return Err(full());
+        }
+        let route = agent.route(text, literal || prompt_for.is_some())?;
+        if (route != Route::Message || prompt_for.is_some())
+            && (!attached.pictures.is_empty() || !attached.files.is_empty())
+        {
+            return Err(text!(
+                "This command doesn't take attachments. Send them in a separate message."
+            ));
         }
         if prompt_for.is_some() {
             if text.trim().is_empty() || text.len() > MOST_MESSAGE {
@@ -751,11 +761,18 @@ impl Room {
         }
         let inline_text = message_text(text, self.files.as_deref(), &mut files).await?;
         let peers = self.peers();
-        let message = Message::naming(inline_text, &peers).with_files(&files);
-        let id = self.chat.queue(message, by, pictured).ok_or_else(full)?;
+        let message = if literal {
+            Message::from(inline_text)
+        } else {
+            Message::naming(inline_text, &peers)
+        };
+        let id = self
+            .chat
+            .enqueue(message.with_files(&files), by, pictured, literal)
+            .ok_or_else(full)?;
         self.resume = None;
         if let Some(agent) = &mut self.agent {
-            if !agent.takes(text) {
+            if route == Route::Terminal {
                 self.chat.in_terminal(&id);
             }
             agent.retry();
@@ -1061,6 +1078,7 @@ fn read_request(frame: &[u8]) -> Option<(ChatRequest, Result<Attached, Text>)> {
         id,
         text,
         prompt_for,
+        literal,
         pictures,
         files,
     } = request
@@ -1093,6 +1111,7 @@ fn read_request(frame: &[u8]) -> Option<(ChatRequest, Result<Attached, Text>)> {
         id,
         text,
         prompt_for,
+        literal,
         pictures: Vec::new(),
         files: Vec::new(),
     };

@@ -305,11 +305,19 @@ class TerminalView(
         if (connection.kernel.look(next)) changed()
     }
 
-    fun paste(content: String, enter: Boolean = false): Boolean {
+    fun paste(content: String, enter: Boolean = false): Boolean =
+        pasteBytes(content, enter)?.let(connection::send) == true
+
+    suspend fun submit(content: String): Boolean =
+        pasteBytes(content, enter = true)?.let { connection.submit(it) } == true
+
+    private fun pasteBytes(content: String, enter: Boolean): ByteArray? {
         typedAt = SystemClock.uptimeMillis()
-        val bytes = connection.kernel.encodePaste(content) ?: return false
-        val end = if (enter) connection.kernel.encodeKey(TerminalKernel.Key.ENTER) ?: return false else byteArrayOf()
-        return connection.send(bytes + end)
+        if (!connection.fitsInput(content.length)) return null
+        val bytes = connection.kernel.encodePaste(content) ?: return null
+        if (!enter) return bytes
+        val end = connection.kernel.encodeKey(TerminalKernel.Key.ENTER) ?: return null
+        return bytes + end
     }
 
     fun pasteClipboard() {

@@ -31,6 +31,29 @@ private func testApp(prefix: String) throws -> AppDependencies {
     return app
 }
 
+@Test func `a launch cannot turn a remote prompt into a local command or clear a newer draft`() throws {
+    let app = try testApp(prefix: "LaunchTarget")
+    defer { app.shutdownProcess() }
+    let bench = app.workbench
+    bench.launcherDraft.select("studio")
+    bench.launcherDraft.remoteFolders["studio"] = "/work"
+    bench.launcherDraft.prompt = "Work on Studio"
+    let revision = bench.launcherRevision
+    #expect(bench.launcherDraft.computer(preferred: nil, online: []) == "studio")
+    bench.launcherDraft.command = "pwd"
+    bench.finishLaunch(revision: revision, on: "studio", agent: true)
+    #expect(bench.launcherDraft.prompt == "Work on Studio" && bench.launcherDraft.command == "pwd")
+    bench.finishLaunch(revision: bench.launcherRevision, on: "studio", agent: false)
+    bench.launcherDraft.releaseEmptyTarget()
+    #expect(bench.launcherDraft.prompt == "Work on Studio" && bench.launcherDraft.command.isEmpty)
+    #expect(bench.launcherDraft.computer(preferred: nil, online: []) == "studio")
+    #expect(bench.launcherDraft.remoteFolders["studio"] == "/work")
+    bench.finishLaunch(revision: bench.launcherRevision, on: "studio", agent: true)
+    bench.launcherDraft.select("studio")
+    bench.launcherDraft.releaseEmptyTarget()
+    #expect(bench.launcherDraft.computer(preferred: "studio", online: []) == nil)
+}
+
 @Test func `a remote terminal that is not on the stage when it opens is disconnected`() async throws {
     let app = try testApp(prefix: "OpenedOffStage")
     defer { app.shutdownProcess() }

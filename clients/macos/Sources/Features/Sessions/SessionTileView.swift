@@ -64,7 +64,8 @@ struct SessionTileView: View, Equatable {
             SessionTileHeader(
                 session: session, isFocused: isFocused, projectEmbedded: projectEmbedded, inTitleBar: inTitleBar,
                 hover: hover, lit: lit, viewers: viewers, fill: headerFill, isClosing: isClosing,
-                renaming: $renaming, find: showsChat ? { finding.toggle() } : nil, select: select, close: askToClose,
+                renaming: $renaming, find: showsChat && !session.showsChatProgress ? { finding.toggle() } : nil,
+                select: select, close: askToClose,
             )
             .background {
                 if !joinsCanvas {
@@ -108,11 +109,11 @@ struct SessionTileView: View, Equatable {
             askToClose()
         }
         .onChange(of: deps.workbench.findRequest) { _, id in
-            guard id == session.id, showsChat,
+            guard id == session.id,
                   projectEmbedded ? deps.workbench.section == .projects : deps.workbench.section == .sessions
             else { return }
             deps.workbench.findRequest = nil
-            finding.toggle()
+            if showsChat, !session.showsChatProgress { finding.toggle() }
         }
         .onAppear {
             lit = isSelected
@@ -187,14 +188,17 @@ struct SessionTileView: View, Equatable {
                 screen(manager: manager, managed: managed, state: state)
                     .opacity(chatting ? 0 : 1).allowsHitTesting(!chatting).accessibilityHidden(chatting)
                     .environment(\.terminalTileVisible, tileVisible && !chatting)
-                if chatting {
+                if session.showsChatProgress {
+                    ProgressCaption(text: session.startingChat == true ? String(localized: "Starting…") : session.statusLabel)
+                } else if chatting {
                     let chat = deps.canvas.chat(session.id)
                     let openCanvas: (CanvasShown) -> Void = { deps.openCanvas($0, of: session) }
                     SessionChatView(chat: chat, agent: session.agent, me: deps.account.userId,
                                     otherComputer: session.otherComputer, canvas: session.canvas,
                                     openCanvas: openCanvas,
                                     names: [session.name, session.projectName, session.folderName].compactMap(\.self),
-                                    keys: chatKeys, openSession: openSession, finding: $finding)
+                                    keys: chatKeys, canChangeModel: session.canControl && session.programLive != nil,
+                                    openSession: openSession, finding: $finding)
                     {
                         deps.pickFace(.terminal, for: session.id)
                     } modelKey: { name, effort, open in

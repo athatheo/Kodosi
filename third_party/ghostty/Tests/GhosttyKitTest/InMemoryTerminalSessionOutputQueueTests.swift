@@ -96,7 +96,7 @@ struct InMemoryTerminalSessionOutputQueueTests {
                 }
             },
             surfaceRestore: { _, data, _ in
-                writes.append("restore:\(String(decoding: data, as: UTF8.self))")
+                writes.append("restore:\(data.withUnsafeBufferPointer { String(decoding: $0, as: UTF8.self) })")
                 return true
             }
         )
@@ -187,7 +187,7 @@ struct InMemoryTerminalSessionOutputQueueTests {
                 return false
             },
             surfaceRestore: { _, data, _ in
-                events.append("restore \(String(decoding: data, as: UTF8.self))")
+                events.append("restore \(data.withUnsafeBufferPointer { String(decoding: $0, as: UTF8.self) })")
                 return true
             }
         )
@@ -351,7 +351,7 @@ struct InMemoryTerminalSessionOutputQueueTests {
             },
             surfaceRestore: { _, data, _ in
                 attempts.append(1)
-                return String(decoding: data, as: UTF8.self) == "recovery"
+                return data.withUnsafeBufferPointer { $0.elementsEqual("recovery".utf8) }
             }
         )
         session.setSurface(testSurface(18))
@@ -366,14 +366,28 @@ struct InMemoryTerminalSessionOutputQueueTests {
     }
 
     @Test
-    func `oversized authoritative checkpoint is rejected visibly to caller`() {
-        let session = makeSession { _, _ in }
-        let oversized = Data(
-            repeating: 0x41,
-            count: InMemoryTerminalSurfaceAccess.maximumPendingWriteBytes + 1
+    func `only a checkpoint within the host budget resumes output after queue overflow`() {
+        let events = LockedValues<String>()
+        let session = makeSession(
+            surfaceWrite: { _, data in events.append(String(decoding: data, as: UTF8.self)) },
+            surfaceRestore: { _, bytes, _ in
+                events.append("restore \(bytes.count)")
+                return true
+            }
         )
+        session.setSurface(testSurface(19))
+        let size = InMemoryTerminalSurfaceAccess.maximumPendingWriteBytes + 1
+        let snapshot = Data(repeating: 0x41, count: size)
 
-        #expect(!session.restoreCheckpointSynchronously(oversized, console: false))
+        #expect(!session.receive(snapshot))
+        let overBudget = session.restoreCheckpointSynchronously(snapshot.span, console: false, maximumBytes: size - 1)
+        #expect(!overBudget)
+        #expect(!session.receive("stale"))
+        let restored = session.restoreCheckpointSynchronously(snapshot.span, console: false, maximumBytes: size)
+        #expect(restored)
+        #expect(session.receive("live"))
+        session.waitForPendingOutput()
+        #expect(events.values == ["restore \(size)", "live"])
     }
 
     @Test
@@ -468,7 +482,7 @@ private func makeSession(
         surfaceWrite: surfaceWrite,
         surfaceHostResize: surfaceHostResize,
         surfaceRestore: surfaceRestore ?? { surface, data, _ in
-            surfaceWrite(surface, data)
+            surfaceWrite(surface, data.withUnsafeBufferPointer { Data(buffer: $0) })
             return true
         }
     )

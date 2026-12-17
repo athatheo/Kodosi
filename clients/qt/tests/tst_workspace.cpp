@@ -177,13 +177,15 @@ private slots:
         f.workspace.apply(test::snapshot({ test::session(1) }), 0);
         QVERIFY(f.workspace.sessionActions().activate(test::id(1)));
         QVERIFY(f.workspace.sessionActions().close(test::id(1)));
-        f.desktop.setLauncherPrompt(QStringLiteral("fix the build"));
+        f.desktop.setLauncherPrompt(QStringLiteral("fix the build\nthen report back"));
+        f.desktop.setLauncherCommand(QStringLiteral("pwd"));
         f.desktop.setLauncherFolder(QStringLiteral("/work/atlas"));
         f.desktop.setLauncherRemoteFolder(QStringLiteral("studio"), QStringLiteral("/home/me/atlas"));
         f.workspace.apply({ { QStringLiteral("type"), QStringLiteral("auth.required") },
             { QStringLiteral("accountEpoch"), 2 } }, 2);
         QVERIFY(f.desktop.stagedSessionIds().isEmpty());
-        QVERIFY(f.desktop.launcherPrompt().isEmpty() && f.desktop.launcherFolder().isEmpty());
+        QVERIFY(f.desktop.launcherPrompt().isEmpty() && f.desktop.launcherCommand().isEmpty());
+        QVERIFY(f.desktop.launcherFolder().isEmpty());
         QVERIFY(f.desktop.launcherRemoteFolders().isEmpty());
         QVERIFY(!f.workspace.sessionActions().busy());
         QVERIFY(!f.workspace.account().signedIn());

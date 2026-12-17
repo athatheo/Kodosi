@@ -34,7 +34,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -59,11 +58,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.pluralStringResource
@@ -72,7 +66,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -143,17 +136,30 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
     val account by model.account.state.collectAsStateWithLifecycle()
     val catalog by model.sessions.state.collectAsStateWithLifecycle()
     var projectId by rememberSaveable(request.project) { mutableStateOf(request.project) }
-    var computer by rememberSaveable {
-        mutableStateOf(
-            request.computer ?: model.preferences.launchComputer ?: account.computers.firstOrNull()?.deviceId
-        )
+    val computers = account.computers
+    fun defaultComputer(): String? {
+        val last = model.preferences.launchComputer
+        return computers.firstOrNull { it.deviceId == last }?.deviceId ?: computers.firstOrNull()?.deviceId
     }
-    val chosen = account.computers.firstOrNull { it.deviceId == computer } ?: account.computers.firstOrNull()
+    var computer by rememberSaveable(request.computer) { mutableStateOf(request.computer ?: defaultComputer()) }
+    LaunchedEffect(computers) {
+        if (computer == null) computer = defaultComputer()
+    }
+    val chosen = computers.firstOrNull { it.deviceId == computer }
     val launcher = chosen?.let { model.launcher(it.deviceId) }
     val state = launcher?.state?.collectAsStateWithLifecycle()?.value
     val prompt = rememberTextFieldState()
-    var folder by rememberSaveable(chosen?.deviceId) {
-        mutableStateOf(request.folder ?: chosen?.deviceId?.let(model.preferences::launchFolder))
+    var folders by rememberSaveable(request.computer, request.folder) {
+        mutableStateOf(
+            if (request.computer != null && request.folder != null) {
+                mapOf(request.computer to request.folder)
+            } else {
+                emptyMap()
+            }
+        )
+    }
+    val folder = chosen?.deviceId?.let { id ->
+        folders[id] ?: model.preferences.launchFolder(id) ?: state?.folders?.recent?.firstOrNull()
     }
     var folderPage by remember(chosen?.deviceId) { mutableStateOf<FolderPage?>(null) }
     val browsing = folderPage != null
@@ -167,13 +173,41 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
     var attempt by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     val fading = fade<Float>()
+    val computerPicker: @Composable () -> Unit = {
+        val id = computer.orEmpty()
+        val label = chosen?.label
+            ?: account.otherDevice(id)?.let { stringResource(R.string.computer_offline, it.label) }
+            ?: stringResource(R.string.offline)
+        val options = buildList {
+            if (chosen == null) add(id to label)
+            computers.forEach { add(it.deviceId to it.label) }
+            account.asleep.forEach { device ->
+                val waking = account.power[device.deviceId]?.waking == true
+                val name = if (waking) R.string.waking_named else R.string.wake_named
+                add(WAKE + device.deviceId to stringResource(name, device.label))
+            }
+        }
+        MenuPicker(
+            stringResource(R.string.computer),
+            label,
+            options,
+            leading = { IconTile(computerSymbol(account.power[id]?.system), TileTint.graphite) },
+            enabled = !busy
+        ) { picked ->
+            val sleeper = picked.removePrefix(WAKE)
+            if (sleeper == picked) {
+                computer = picked
+            } else if (account.power[sleeper]?.waking != true) {
+                wakeGate.run { model.account.wakeComputer(sleeper) }
+            }
+        }
+    }
     LaunchedEffect(launcher, attempt, account.online) {
         if (launcher == null || !account.online) return@LaunchedEffect
         failure = null
         try {
             launcher.refresh()
             launcher.folders()
-            if (folder == null) folder = launcher.state.value.folders?.recent?.firstOrNull()
             launcher.usage()
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -193,7 +227,7 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
         BackHandler(enabled = browsing, onBack = ::back)
         val short = compactIme()
         Column(Modifier.fillMaxWidth().imePadding().fillMaxHeight(0.94f)) {
-            if (!short || browsing) {
+            if (!short) {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -248,6 +282,9 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
                         KodosiButton(stringResource(R.string.try_again), onClick = model.account::retryConnection)
                     }
 
+                    shown == LaunchStep.NO_COMPUTER && computer != null ->
+                        Box(Modifier.fillMaxSize().padding(20.dp)) { ListGroup { computerPicker() } }
+
                     shown == LaunchStep.NO_COMPUTER || chosen == null || launcher == null || state == null ->
                         EmptyState(
                             stringResource(R.string.no_computer),
@@ -278,7 +315,7 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
                                 browse = { folderPage = FolderPage.BROWSE },
                                 open = launcher::folders
                             ) {
-                                folder = it
+                                folders = folders + (launcher.computer to it)
                                 folderPage = null
                             }
                         } else if (failure != null) {
@@ -332,31 +369,9 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
                             }
                             item {
                                 ListGroup {
-                                    val sleepers = account.asleep.map { device ->
-                                        val waking = account.power[device.deviceId]?.waking == true
-                                        val name = if (waking) R.string.waking_named else R.string.wake_named
-                                        WAKE + device.deviceId to stringResource(name, device.label)
-                                    }
-                                    MenuPicker(
-                                        stringResource(R.string.computer),
-                                        chosen.label,
-                                        account.computers.map { it.deviceId to it.label } + sleepers,
-                                        leading = {
-                                            IconTile(
-                                                computerSymbol(account.power[chosen.deviceId]?.system),
-                                                TileTint.graphite
-                                            )
-                                        },
-                                        enabled = !busy
-                                    ) { picked ->
-                                        val sleeper = picked.removePrefix(WAKE)
-                                        if (sleeper == picked) {
-                                            computer = picked
-                                        } else if (account.power[sleeper]?.waking != true) {
-                                            wakeGate.run { model.account.wakeComputer(sleeper) }
-                                        }
-                                    }
+                                    computerPicker()
                                     ListButton(onClick = {
+                                        focus.clearFocus()
                                         folderPage = if (state.folders?.recent?.isEmpty() == true) {
                                             FolderPage.BROWSE
                                         } else {
@@ -392,11 +407,21 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
                             else -> stringResource(R.string.open_terminal)
                         }
                         fun begin() {
+                            if (busy) return
+                            val epoch = model.commands.accountEpoch
                             focus.clearFocus()
                             busy = true
                             failure = null
                             scope.launch {
                                 try {
+                                    val current = model.account.state.value
+                                    if (!current.isReady || !current.online || model.commands.accountEpoch != epoch ||
+                                        computer != launcher.computer || launcher.computer !in current.onlineHosts ||
+                                        current.otherDevice(launcher.computer) == null ||
+                                        launcher.state.value.agent != state.agent
+                                    ) {
+                                        return@launch
+                                    }
                                     launcher.start(
                                         folder,
                                         prompt.text.toString(),
@@ -417,30 +442,37 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
                                 }
                             }
                         }
-                        FlowRow(
-                            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = if (short) 4.dp else 12.dp),
-                            maxItemsInEachRow = if (short) 2 else 1,
-                            itemVerticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            if (agent != null && !request.chatOnly) {
-                                val known = catalog.sessions.firstOrNull { it.hostDeviceId == chosen.deviceId }
-                                FirstPrompt(
-                                    prompt,
-                                    !busy,
-                                    shownLook(known?.look ?: TerminalLook.DARK),
-                                    Modifier.weight(2f)
-                                )
-                            }
+                        val start: @Composable (Modifier) -> Unit = { modifier ->
                             KodosiButton(
                                 if (busy) stringResource(R.string.working) else startTitle,
                                 onClick = ::begin,
                                 enabled = !busy && state.loaded &&
                                     (if (agent == null) !request.chatOnly else state.modelsLoaded),
                                 size = ButtonSize.LARGE,
-                                modifier = Modifier.weight(1f)
+                                modifier = modifier
                             )
+                        }
+                        Column(
+                            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = if (short) 4.dp else 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            val hasPrompt = agent != null && !request.chatOnly
+                            if (hasPrompt) {
+                                val known = catalog.sessions.firstOrNull { it.hostDeviceId == chosen.deviceId }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    FirstPrompt(
+                                        prompt,
+                                        !busy,
+                                        shownLook(known?.look ?: TerminalLook.DARK),
+                                        Modifier.weight(2f)
+                                    )
+                                    if (short) start(Modifier.weight(1f))
+                                }
+                            }
+                            if (!hasPrompt || !short) start(Modifier.fillMaxWidth())
                         }
                     }
                 }
@@ -519,31 +551,25 @@ private fun ProgramChoice(kind: AgentKind, selected: Boolean, enabled: Boolean, 
 @Composable
 private fun FirstPrompt(prompt: TextFieldState, enabled: Boolean, look: TerminalLook, modifier: Modifier) {
     val ground = KodosiTheme.colors
+    val compact = compactIme()
     KodosiTheme(dark = look == TerminalLook.DARK) {
         val colors = KodosiTheme.colors
-        val focus = LocalFocusManager.current
         val label = stringResource(R.string.first_prompt)
         Row(
-            modifier.heightIn(min = 48.dp).terminalTile(ground, Radius.lg, look = colors).padding(14.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            modifier.heightIn(min = 48.dp).terminalTile(ground, Radius.lg, look = colors)
+                .padding(horizontal = 14.dp, vertical = if (compact) 6.dp else 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = if (compact) Alignment.CenterVertically else Alignment.Top
         ) {
             Text("\u276f", style = KodosiType.mono, color = colors.accent)
             BasicTextField(
                 prompt,
                 enabled = enabled,
-                inputTransformation = LineBreaksAsSpaces,
-                lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = if (compactIme()) 1 else 6),
+                lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = if (compact) 2 else 6),
                 textStyle = KodosiType.mono.copy(color = colors.ink),
                 cursorBrush = SolidColor(colors.accent),
-                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done),
-                onKeyboardAction = { focus.clearFocus() },
-                modifier = Modifier.weight(1f)
-                    .onPreviewKeyEvent { event ->
-                        val enter = event.key == Key.Enter || event.key == Key.NumPadEnter
-                        if (enter && event.type == KeyEventType.KeyDown) focus.clearFocus()
-                        enter
-                    }
-                    .semantics { contentDescription = label },
+                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+                modifier = Modifier.weight(1f).semantics { contentDescription = label },
                 decorator = { input ->
                     Box {
                         if (prompt.text.isEmpty()) {
@@ -558,12 +584,6 @@ private fun FirstPrompt(prompt: TextFieldState, enabled: Boolean, look: Terminal
                 }
             )
         }
-    }
-}
-
-private val LineBreaksAsSpaces = InputTransformation {
-    for (index in 0 until length) {
-        if (charAt(index) == '\n' || charAt(index) == '\r') replace(index, index + 1, " ")
     }
 }
 

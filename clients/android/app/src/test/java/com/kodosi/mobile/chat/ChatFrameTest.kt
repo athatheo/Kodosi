@@ -7,6 +7,7 @@ import com.kodosi.mobile.runtime.SentCommands
 import com.kodosi.mobile.runtime.TestWords
 import com.kodosi.mobile.runtime.answer
 import com.kodosi.mobile.runtime.event
+import com.kodosi.mobile.runtime.flag
 import com.kodosi.mobile.runtime.string
 import java.util.Base64
 import kotlinx.coroutines.CoroutineStart
@@ -30,10 +31,12 @@ class ChatFrameTest {
 
     @Test
     fun unfinishedAnswersSurviveReopeningOnlyTheirOriginalForm() = runTest {
-        val chat = CanvasStore(SentCommands().sink, TestWords, backgroundScope).chat("session")
+        val store = CanvasStore(SentCommands().sink, TestWords, backgroundScope)
+        val chat = store.chat("session")
         fun show(destination: String = "one", title: String = "Where?"): QuestionDraft {
             chat.receive(
-                """{"snapshot":{"destination":"$destination","revision":1,"state":"asking","facts":{},"items":[],"asks":[
+                """{"snapshot":{"destination":"$destination","revision":1,"state":"asking","facts":{},
+                    "items":[{"id":"a","at":1,"body":{"kind":"text","text":"Hi","live":true}}],"asks":[
                     {"id":"form","body":{"kind":"question","questions":[
                         {"question":"$title","options":[]},{"question":"Route","optional":true,"options":[{"label":"Rail"}]}
                     ]}}
@@ -48,6 +51,11 @@ class ChatFrameTest {
         assertTrue(draft.complete)
         assertEquals(ChatAnswer.Answers(listOf(listOf("Zürich 🚃"), emptyList())), draft.answers())
         draft.picked[1] = listOf("Rail")
+        chat.write("Keep this draft")
+        store.releaseIdleHistory()
+        assertTrue(chat.view.value.items.isEmpty())
+        assertNull(chat.writing("a"))
+        assertEquals("Keep this draft", chat.draft.text.toString())
         val restored = show()
         assertTrue(restored.complete)
         assertEquals(ChatAnswer.Answers(listOf(listOf("Zürich 🚃"), listOf("Rail"))), restored.answers())
@@ -160,11 +168,14 @@ class ChatFrameTest {
             """{"snapshot":{"destination":"one","revision":1,"state":"idle","facts":{},"items":[]}}"""
                 .encodeToByteArray()
         )
-        chat.draft.setTextAndPlaceCursorAtEnd("one message")
+        chat.write("/review a shared note")
         assertTrue(chat.submit(ChatTarget("one")))
+        assertTrue(sent.last("chat.send").flag("literal"))
         val saved = checkNotNull(chat.attempt.value)
         watching.cancel()
         testScheduler.runCurrent()
+        store.releaseIdleHistory()
+        assertEquals("one", chat.view.value.chat?.destination)
         assertTrue(chat.sending.value)
         assertTrue(!chat.submit(ChatTarget("one")))
         assertEquals(listOf("document.open", "chat.send"), sent.types)
@@ -219,14 +230,16 @@ class ChatFrameTest {
             """{"snapshot":{"destination":"one","revision":1,"state":"idle","facts":{},"items":[]}}"""
                 .encodeToByteArray()
         )
-        chat.draft.setTextAndPlaceCursorAtEnd("typed   ")
+        chat.draft.setTextAndPlaceCursorAtEnd("/review   ")
         assertTrue(chat.submit(ChatTarget("one"), "spoken"))
         val id = sent.last("chat.send").string("messageId")
+        assertTrue(sent.last("chat.send").flag("literal"))
         sent.sink.abandonPending()
         testScheduler.runCurrent()
         assertTrue(chat.submit(ChatTarget("one")))
         assertEquals(id, sent.last("chat.send").string("messageId"))
-        assertEquals("typed spoken", chat.draft.text.toString())
+        assertTrue(sent.last("chat.send").flag("literal"))
+        assertEquals("/review spoken", chat.draft.text.toString())
         chat.draft.setTextAndPlaceCursorAtEnd("new draft")
         sent.reply("chat.send")
         testScheduler.runCurrent()

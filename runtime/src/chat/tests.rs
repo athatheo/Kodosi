@@ -451,6 +451,26 @@ fn a_message_that_claude_code_held_waits_in_the_chat_again_when_it_ends() {
     );
 }
 
+#[test]
+fn claude_does_not_replay_a_command_on_exit_or_after_a_hook_drops_it() {
+    for end in [
+        json!({"k":"end","reason":"prompt_input_exit"}),
+        json!({"k":"did","n":1,"drop":"Blocked by a hook"}),
+    ] {
+        let hello = json!({"k":"hello","agent":"claude","session":"same"});
+        let mut play = Play::default();
+        play.take(&hello);
+        play.chat.queue("/compact".to_owned(), None, Vec::new());
+        assert_eq!(play.agent.commands(&mut play.chat)[0]["n"], 1);
+        play.take(&end);
+        play.take(&hello);
+        assert!(play.view.queued[0].refused.is_some());
+        play.chat.queue("Next".to_owned(), None, Vec::new());
+        play.agent.retry();
+        assert_eq!(play.agent.commands(&mut play.chat)[0]["text"], "Next");
+    }
+}
+
 fn events(record: &str) -> Vec<Value> {
     record
         .lines()
@@ -1219,10 +1239,18 @@ fn codex_can_finish_a_fragment_from_the_first_history_page() {
     let delta = |text| json!({"turnId":"work","itemId":"reply","delta":text});
     codex_note(&mut play, "item/agentMessage/delta", delta("files."));
     let row = play.view.items[0].id.clone();
+    let compact = json!({"id":"automatic","type":"contextCompaction"});
+    codex_note(
+        &mut play,
+        "item/completed",
+        json!({"turnId":"work","item":compact}),
+    );
     let history = |text| {
         json!({"k":"reply","tag":format!("history:{}", play.chat.destination()),"r":{"data":[
             {"id":"work","status":"inProgress","items":[
-                {"id":"reply","type":"agentMessage","text":text,"completedAtMs":123}
+                {"id":"request","type":"userMessage","content":[{"type":"text","text":"Count files."}]},
+                {"id":"reply","type":"agentMessage","text":text,"completedAtMs":123},
+                compact
             ]}
         ]}})
     };
@@ -1231,8 +1259,10 @@ fn codex_can_finish_a_fragment_from_the_first_history_page() {
     play.take(&done);
     play.take(&stale);
     codex_note(&mut play, "item/agentMessage/delta", delta("files."));
+    assert_eq!(play.people(), ["Count files."]);
     assert_eq!(play.answers(), ["Two files."]);
-    assert_eq!(play.view.items[0].id, row);
+    assert_eq!(play.view.items[1].id, row);
+    assert_eq!(play.view.items.len(), 3);
     assert_eq!(play.view.state, ChatState::Working);
 }
 
@@ -1444,6 +1474,315 @@ fn codex_restores_the_visible_prefix_without_replacing_a_live_reply() {
         assert_eq!(play.ends(), [TurnEnd::Done, TurnEnd::Done]);
         assert_eq!(play.view.state, ChatState::Idle);
     }
+}
+
+#[test]
+fn codex_native_commands_use_the_active_thread_and_never_repeat_after_link_loss() {
+    let mut play = Play::codex(&[], &[]);
+    let thread = play.agent.conversation().unwrap().to_owned();
+    play.more(r#"{"prompt":"/rename Two words"}"#, &[]);
+    let rename = play.calls.last().unwrap().clone();
+    assert_eq!(rename["m"], "thread/name/set");
+    assert_eq!(rename["p"], json!({"threadId":thread, "name":"Two words"}));
+    play.take(&json!({"k":"reply","tag":rename["tag"],"r":{}}));
+    assert!(play.view.queued.is_empty());
+    assert_eq!(play.people(), ["/rename Two words"]);
+    play.more(r#"{"prompt":"/review --base main"}"#, &[]);
+    let review = play.calls.last().unwrap().clone();
+    assert_eq!(review["m"], "review/start");
+    assert_eq!(
+        review["p"],
+        json!({"threadId":thread,"delivery":"inline","target":{"type":"baseBranch","branch":"main"}})
+    );
+    play.agent.lost(&mut play.chat);
+    play.take(&json!({"k":"hello","agent":"codex"}));
+    open_thread(&mut play, &thread);
+    play.take(
+        &json!({"k":"reply","tag":review["tag"],"r":{"turn":{"id":"old","status":"inProgress"}}}),
+    );
+    assert!(play.view.queued[0].refused.is_some());
+    assert!(
+        play.agent
+            .commands(&mut play.chat)
+            .iter()
+            .all(|call| call["m"] != "review/start")
+    );
+    assert_eq!(play.view.state, ChatState::Idle);
+}
+
+#[test]
+fn a_codex_review_can_start_before_its_receipt_and_literal_instructions_stay_text() {
+    let mut play = Play::codex(&[], &[]);
+    play.more(r#"{"prompt":"/review"}"#, &[]);
+    let review = play.calls.last().unwrap().clone();
+    assert_eq!(review["p"]["target"]["type"], "uncommittedChanges");
+    let turn = json!({"id":"review","status":"inProgress"});
+    codex_note(&mut play, "turn/started", json!({"turn":turn}));
+    codex_note(
+        &mut play,
+        "item/started",
+        json!({"turnId":"review","item":{
+            "type":"userMessage", "id":"r1", "content":[{"type":"text","text":"Review changes"}]
+        }}),
+    );
+    play.take(&json!({"k":"reply","tag":review["tag"],"r":{"turn":turn}}));
+    assert_eq!(play.people(), ["Review changes"]);
+    assert!(play.view.queued.is_empty());
+    play.stop();
+    assert!(calls(&play, "turn/interrupt").is_empty());
+    codex_note(
+        &mut play,
+        "turn/started",
+        json!({"turn":{"id":"worker","rootTurnId":"review","status":"inProgress"}}),
+    );
+    assert_eq!(
+        play.agent.commands(&mut play.chat)[0]["p"]["turnId"],
+        "worker"
+    );
+    codex_note(
+        &mut play,
+        "turn/completed",
+        json!({"turn":{"id":"review","status":"completed"}}),
+    );
+    play.chat
+        .queue_prompt("/rename not a command", None)
+        .unwrap();
+    let sent = play.agent.commands(&mut play.chat);
+    assert_eq!(sent[0]["m"], "turn/start");
+    assert_eq!(sent[0]["p"]["input"][0]["text"], "/rename not a command");
+}
+
+#[test]
+fn codex_queries_exclude_other_folders_and_late_replies_after_a_switch() {
+    let mut play = Play::codex(&[], &[]);
+    play.more(r#"{"prompt":"/skills"}"#, &[]);
+    let request = play.calls.last().unwrap().clone();
+    assert_eq!(request["m"], "skills/list");
+    assert_eq!(request["p"]["cwds"], json!(["/home/sam/shop"]));
+    play.take(&json!({"k":"reply","tag":request["tag"],"r":{"data":[
+        {"cwd":"/home/sam/shop","skills":[{"name":"visible","enabled":true},{"name":"hidden","enabled":false}]},
+        {"cwd":"/elsewhere","skills":[{"name":"other","enabled":true}]}
+    ]}}));
+    assert_eq!(play.answers(), ["`$visible`"]);
+    play.more(r#"{"prompt":"/goal"}"#, &[]);
+    let goal = play.calls.last().unwrap().clone();
+    assert_eq!(goal["m"], "thread/goal/get");
+    open_thread(&mut play, "second");
+    play.take(&json!({"k":"reply","tag":goal["tag"],"r":{"goal":{"objective":"old goal","status":"active"}}}));
+    assert!(play.answers().is_empty());
+}
+
+#[test]
+fn codex_waits_for_plan_metadata_then_moves_past_unavailable_commands() {
+    let mut play = Play::new(Box::new(Codex::default()));
+    play.take(&json!({"k":"hello","agent":"codex"}));
+    open_thread(&mut play, "current");
+    play.chat.queue("/plan Draft".to_owned(), None, Vec::new());
+    play.chat.queue("/skills".to_owned(), None, Vec::new());
+    play.chat.queue("Next".to_owned(), None, Vec::new());
+    assert!(
+        play.agent
+            .commands(&mut play.chat)
+            .iter()
+            .all(|call| call["m"] != "turn/start")
+    );
+    play.take(&json!({"k":"reply","tag":"modes","r":{"data":[]}}));
+    assert!(play.agent.commands(&mut play.chat).is_empty());
+    play.take(&json!({"k":"reply","tag":"follow:current","e":{"message":"Not available"}}));
+    let calls = play.agent.commands(&mut play.chat);
+    play.follow();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0]["p"]["input"][0]["text"], "Next");
+    assert_eq!(play.view.queued[0].text, "/plan Draft");
+    assert!(play.view.queued[0].refused.is_some());
+    assert!(play.view.queued[1].terminal);
+}
+
+#[test]
+fn entering_a_new_message_does_not_retry_a_rejected_plan_or_command() {
+    for mut play in [Play::codex(&[], &[]), Play::copilot("", &[])] {
+        let codex = play.agent.name() == Codex::NAME;
+        let line = if codex { "/plan" } else { "/compact" };
+        play.chat.queue(line.to_owned(), None, Vec::new());
+        let sent = play.agent.commands(&mut play.chat);
+        if codex {
+            assert_eq!(sent[0]["m"], "thread/settings/update");
+            play.take(&json!({"k":"reply","tag":sent[0]["tag"],"e":{"message":"Rejected"}}));
+        } else {
+            assert_eq!(sent[0]["do"], "command");
+            play.take(&json!({"k":"did","n":sent[0]["n"],"error":"Rejected"}));
+        }
+        assert_eq!(play.view.queued[0].refused.as_deref(), Some("Rejected"));
+        play.chat.queue("Next".to_owned(), None, Vec::new());
+        play.agent.retry();
+        let next = play.agent.commands(&mut play.chat);
+        let text = if codex {
+            &next[0]["p"]["input"][0]["text"]
+        } else {
+            &next[0]["text"]
+        };
+        assert_eq!(text, "Next");
+    }
+}
+
+#[test]
+fn codex_recovers_a_first_review_after_local_replies_and_stops_its_worker() {
+    let mut play = Play::codex(&[], &[]);
+    let thread = play.agent.conversation().unwrap().to_owned();
+    play.more(r#"{"prompt":"/goal"}"#, &[]);
+    let goal = play.calls.last().unwrap()["tag"].clone();
+    play.take(&json!({"k":"reply","tag":goal,"r":{"goal":null}}));
+    play.more(r#"{"prompt":"/compact"}"#, &[]);
+    let compact = play.calls.last().unwrap()["tag"].clone();
+    play.take(&json!({"k":"reply","tag":compact,"r":{}}));
+    codex_note(
+        &mut play,
+        "item/completed",
+        json!({"item":{"id":"compacted","type":"contextCompaction"}}),
+    );
+    let compacted = play.view.items.last().unwrap().id.clone();
+    play.more(r#"{"prompt":"/review"}"#, &[]);
+    let review = play.calls.last().unwrap()["tag"].clone();
+    play.take(&json!({"k":"reply","tag":review,"r":{
+        "reviewThreadId":thread,"turn":{"id":"review","rootTurnId":null,"status":"inProgress"}
+    }}));
+    codex_note(
+        &mut play,
+        "thread/status/changed",
+        json!({"status":{"type":"active"}}),
+    );
+    play.take(&json!({"k":"reply","tag":format!("follow:{thread}"),"r":{}}));
+    let page = json!({"k":"reply","tag":format!("history:{}", play.chat.destination()),"r":{"data":[
+        {"id":"worker","rootTurnId":"review","status":"inProgress","items":[
+            {"id":"request","type":"userMessage","content":[{"type":"text","text":"Review this."}]}
+        ]},
+        {"id":"old","status":"completed","items":[{"id":"first","type":"agentMessage","text":"Earlier."}]}
+    ]}});
+    play.take(&page);
+    play.take(&page);
+    assert_eq!(play.people(), ["/goal", "/compact", "Review this."]);
+    assert_eq!(play.view.items[5].id, compacted);
+    play.stop();
+    assert_eq!(play.calls.last().unwrap()["p"]["turnId"], "worker");
+    codex_note(
+        &mut play,
+        "turn/completed",
+        json!({"turn":{"id":"review","status":"interrupted"}}),
+    );
+    assert_eq!(play.view.state, ChatState::Idle);
+    assert_eq!(play.ends(), [TurnEnd::Done, TurnEnd::Stopped]);
+}
+
+#[test]
+fn codex_finds_the_review_worker_past_an_active_root_and_stale_history() {
+    for joining in [false, true] {
+        let mut play = Play::codex(&[], &[]);
+        let root = json!({"id":"root","status":"inProgress","items":[
+            {"id":"entered","type":"enteredReviewMode","review":"Check changes."}
+        ]});
+        if !joining {
+            play.more(r#"{"prompt":"/review"}"#, &[]);
+            let tag = play.calls.last().unwrap()["tag"].clone();
+            play.take(&json!({"k":"reply","tag":tag,"r":{"turn":root}}));
+            play.stop();
+        }
+        let page = json!({"k":"reply","tag":format!("history:{}", play.chat.destination()),"r":{"data":[
+            {"id":"worker","rootTurnId":"root","status":"inProgress","items":[
+                {"id":"request","type":"userMessage","content":[{"type":"text","text":"Review this."}]}
+            ]},
+            root,
+            {"id":"stale","status":"inProgress","items":[{"id":"old","type":"agentMessage","text":"Stale."}]}
+        ]}});
+        play.take(&page);
+        play.take(&page);
+        play.calls.extend(play.agent.commands(&mut play.chat));
+        if joining {
+            play.stop();
+        }
+        let interrupts = calls(&play, "turn/interrupt");
+        assert_eq!(interrupts.len(), 1);
+        assert_eq!(interrupts[0]["p"]["turnId"], "worker");
+        assert_eq!(play.people(), ["Review this."]);
+        assert!(play.answers().is_empty());
+        codex_note(
+            &mut play,
+            "turn/completed",
+            json!({"turn":{"id":"root","status":"interrupted"}}),
+        );
+        play.take(&page);
+        assert_eq!(play.view.state, ChatState::Idle);
+        assert_eq!(play.ends(), [TurnEnd::Stopped]);
+    }
+}
+
+#[test]
+fn codex_root_events_do_not_replace_the_interruptible_review_worker() {
+    let mut play = Play::codex(&[], &[]);
+    play.more(r#"{"prompt":"/review"}"#, &[]);
+    let review = play.calls.last().unwrap()["tag"].clone();
+    play.take(
+        &json!({"k":"reply","tag":review,"r":{"turn":{"id":"review","status":"inProgress"}}}),
+    );
+    codex_note(
+        &mut play,
+        "item/started",
+        json!({"turnId":"review","item":{
+            "id":"enter","type":"enteredReviewMode","review":"current changes"
+        }}),
+    );
+    codex_note(
+        &mut play,
+        "turn/started",
+        json!({"turn":{
+            "id":"worker","rootTurnId":"review","status":"inProgress"
+        }}),
+    );
+    let prompt = json!({"turnId":"review","item":{
+        "id":"request","type":"userMessage","content":[{"type":"text","text":"Review this."}]
+    }});
+    codex_note(&mut play, "item/started", prompt.clone());
+    codex_note(&mut play, "item/completed", prompt);
+    codex_note(
+        &mut play,
+        "error",
+        json!({"turnId":"review","willRetry":true}),
+    );
+    assert_eq!(play.people(), ["Review this."]);
+    assert_eq!(play.view.now, Some(ChatNow::Retrying));
+    play.stop();
+    assert_eq!(play.calls.last().unwrap()["p"]["turnId"], "worker");
+}
+
+#[test]
+fn an_early_stop_waits_for_the_matching_review_worker_and_reports_a_refusal() {
+    let mut play = Play::codex(&[], &[]);
+    play.more(r#"{"prompt":"/review"}"#, &[]);
+    let review = play.calls.last().unwrap()["tag"].clone();
+    play.take(&json!({"k":"reply","tag":review,"r":{"turn":{"id":"root","status":"inProgress"}}}));
+    play.stop();
+    assert!(calls(&play, "turn/interrupt").is_empty());
+    codex_note(
+        &mut play,
+        "turn/started",
+        json!({"turn":{"id":"root","rootTurnId":null,"status":"inProgress"}}),
+    );
+    let tag = format!("history:{}", play.chat.destination());
+    let worker = |id, root| json!({"id":id,"rootTurnId":root,"status":"inProgress","items":[]});
+    play.take(&json!({"k":"reply","tag":tag,"r":{"data":[worker("other","older")]}}));
+    assert!(play.agent.commands(&mut play.chat).is_empty());
+    codex_note(
+        &mut play,
+        "turn/started",
+        json!({"turn":worker("current","root")}),
+    );
+    let stop = play.agent.commands(&mut play.chat);
+    assert_eq!(stop.len(), 1);
+    assert_eq!(stop[0]["p"]["turnId"], "current");
+    play.take(&json!({"k":"reply","tag":stop[0]["tag"],"e":{"message":"Interrupt refused"}}));
+    assert!(matches!(&play.view.items.last().unwrap().body,
+        ChatBody::Note { note: ChatNote::Failed {error,..} } if error == "Interrupt refused"));
+    assert_eq!(play.view.state, ChatState::Working);
+    assert!(play.agent.commands(&mut play.chat).is_empty());
 }
 
 #[test]
@@ -1748,7 +2087,9 @@ fn codex_active_history_keeps_the_turn_controllable_and_the_live_suffix_bounded(
         "turn/completed",
         json!({"turn":{"id":"working","status":"interrupted","items":[]}}),
     );
-    play.take(&history);
+    play.take(&json!({"k":"reply","tag":tag,"r":{"data":[
+        history["r"]["data"][0], {"id":"stale","status":"inProgress","items":[]}
+    ]}}));
     assert_eq!(play.view.state, ChatState::Idle);
     assert_eq!(play.view.items.len(), MOST_ITEMS);
     assert_eq!(play.answers().last(), Some(&"Live."));
@@ -3432,6 +3773,94 @@ fn a_stop_takes_back_the_message_that_copilot_has_not_read_and_sends_it_after_th
 }
 
 #[test]
+fn copilot_dispatches_commands_without_waiting_for_a_prompt_echo() {
+    let mut play = Play::new(Box::new(Copilot::default()));
+    play.take(&json!({"k":"hello","agent":"copilot"}));
+    play.take(&json!({"k":"commands","commands":[
+        {"name":"compact","description":"Summarize","hint":"[focus]"},
+        {"name":"review","description":"Review changes"}
+    ]}));
+    for (n, line) in [(1, "/compact keep the checklist"), (2, "/review")] {
+        play.chat.queue(line.to_owned(), None, Vec::new()).unwrap();
+        assert_eq!(
+            play.agent.commands(&mut play.chat),
+            [json!({"do":"command","n":n,"text":line})]
+        );
+        play.take(&json!({"k":"did","n":n}));
+        assert!(play.view.queued.is_empty());
+    }
+    assert!(
+        play.view
+            .commands
+            .iter()
+            .any(|entry| entry.name == "review")
+    );
+    play.chat.queue_prompt("/compact", None).unwrap();
+    assert_eq!(
+        play.agent.commands(&mut play.chat),
+        [json!({"do":"prompt","n":3,"text":"/compact"})]
+    );
+}
+
+#[test]
+fn copilot_retires_the_unconfirmed_id_even_after_a_terminal_only_command() {
+    let mut play = Play::new(Box::new(Copilot::default()));
+    let hello = json!({"k":"hello","agent":"copilot","session":"same"});
+    play.take(&hello);
+    play.chat
+        .queue("/picker".to_owned(), None, Vec::new())
+        .unwrap();
+    let sent = play.agent.commands(&mut play.chat);
+    play.take(&json!({"k":"did","n":sent[0]["n"],"terminal":true}));
+    let uncertain = play
+        .chat
+        .queue("/review".to_owned(), None, Vec::new())
+        .unwrap();
+    let started = play.agent.commands(&mut play.chat);
+    assert_eq!(started[0]["text"], "/review");
+    play.chat
+        .queue("Next".to_owned(), None, Vec::new())
+        .unwrap();
+    play.agent.lost(&mut play.chat);
+    play.take(&hello);
+    assert!(
+        play.view
+            .queued
+            .iter()
+            .any(|q| q.terminal && q.text == "/picker")
+    );
+    assert!(
+        play.view
+            .queued
+            .iter()
+            .any(|q| q.id == uncertain && q.refused.is_some())
+    );
+    let sent = play.agent.commands(&mut play.chat);
+    assert_eq!(sent[0]["text"], "Next");
+}
+
+#[test]
+fn copilot_stop_and_error_release_manual_compaction_without_losing_the_next_message() {
+    for failed in [false, true] {
+        let mut play = Play::copilot("", &[]);
+        play.take(&json!({"k":"event","type":"session.compaction_start","data":{"trigger":"manual","compactionAttemptId":"one"}}));
+        play.chat
+            .queue("Later".to_owned(), None, Vec::new())
+            .unwrap();
+        assert!(play.agent.commands(&mut play.chat).is_empty());
+        if failed {
+            play.take(&json!({"k":"event","type":"session.error","data":{"message":"Failed"}}));
+        } else {
+            play.stop();
+            assert_eq!(play.calls.last().unwrap()["do"], "stop");
+            play.take(&json!({"k":"did","stop":true}));
+        }
+        assert_eq!(play.view.state, ChatState::Idle);
+        assert_eq!(play.agent.commands(&mut play.chat)[0]["text"], "Later");
+    }
+}
+
+#[test]
 fn copilot_s_link_changes_only_allowed_commands() {
     let mut play = Play::new(Box::new(Copilot::default()));
     assert_eq!(
@@ -3519,6 +3948,38 @@ async fn antigravity_ending_a_turn_releases_the_waiting_permission_and_question(
     assert_eq!(after.state, ChatState::Idle);
     assert!(matches!(command.try_recv(), Ok(Asked::Closed)));
     assert!(matches!(form.try_recv(), Ok(Asked::Closed)));
+}
+
+#[test]
+fn antigravity_applies_only_advertised_choices_and_does_not_shadow_provider_commands() {
+    let mut play = Play::antigravity(antigravity!("load"), &[]);
+    assert!(play.agent.route("/effort invalid", false).is_err());
+    assert!(play.agent.route("/compact", true).is_err());
+    let session = play.agent.conversation().unwrap().to_owned();
+    play.more(r#"{"prompt":"/effort high"}"#, &[]);
+    let call = play.calls.last().unwrap().clone();
+    assert_eq!(call["m"], "session/set_config_option");
+    assert_eq!(
+        call["p"],
+        json!({"sessionId":session, "configId":"thought_level","value":"high"})
+    );
+    play.take(&json!({"k":"reply","tag":call["tag"],"r":{}}));
+    assert!(play.view.queued.is_empty());
+    let mut offered = vec![json!({"name":"compact"}); MOST_COMMANDS];
+    offered.extend([json!({"name":"effort"}), json!({"name":"effort"})]);
+    play.take(
+        &json!({"k":"note","m":"session/update","p":{"sessionId":session,"update":{
+            "sessionUpdate":"available_commands_update","availableCommands":offered
+        }}}),
+    );
+    let mut choices = play
+        .view
+        .commands
+        .iter()
+        .filter(|command| command.name == "effort");
+    assert!(choices.next().unwrap().opens.is_none() && choices.next().is_none());
+    play.more(r#"{"prompt":"/effort provider action"}"#, &[]);
+    assert_eq!(play.calls.last().unwrap()["m"], "session/prompt");
 }
 
 #[test]
@@ -4199,6 +4660,7 @@ async fn a_saved_prompt_only_reaches_the_chosen_agent_as_text() {
                 id: id.into(),
                 text: text.into(),
                 prompt_for: Some(agent),
+                literal: false,
                 pictures: Vec::new(),
                 files: Vec::new(),
             },
@@ -4425,6 +4887,7 @@ async fn a_replacement_provider_cannot_receive_the_previous_providers_prompt() {
             id: "old".into(),
             text: "only for Copilot".into(),
             prompt_for: Some(crate::agents::Agent::Copilot),
+            literal: false,
             pictures: Vec::new(),
             files: Vec::new(),
         },
@@ -4686,6 +5149,7 @@ async fn a_full_chat_tells_the_viewer_and_keeps_no_picture_of_the_message() {
                 id: number.to_string(),
                 text,
                 prompt_for: None,
+                literal: false,
                 pictures: Vec::new(),
                 files: Vec::new(),
             },
@@ -4699,6 +5163,7 @@ async fn a_full_chat_tells_the_viewer_and_keeps_no_picture_of_the_message() {
             id: "command".to_owned(),
             text: "/compact".to_owned(),
             prompt_for: None,
+            literal: false,
             pictures: Vec::new(),
             files: Vec::new(),
         },
@@ -4711,6 +5176,7 @@ async fn a_full_chat_tells_the_viewer_and_keeps_no_picture_of_the_message() {
             id: "late".to_owned(),
             text: "What is on it?".to_owned(),
             prompt_for: None,
+            literal: false,
             pictures: vec![base64::engine::general_purpose::STANDARD.encode(PICTURE)],
             files: Vec::new(),
         },
@@ -4737,6 +5203,7 @@ fn message(destination: &str, id: &str, text: &str) -> ChatRequest {
         id: id.to_owned(),
         text: text.to_owned(),
         prompt_for: None,
+        literal: false,
         pictures: Vec::new(),
         files: Vec::new(),
     }
@@ -5129,6 +5596,63 @@ fn interleaved_reasoning_and_text_grow_once_each_per_update() {
         matches!(&update.changes[..], [ChatChange::Item {item}] if item.id == b &&
         matches!(&item.body, ChatBody::Text {text,live:false} if text == &("B".repeat(20)+"!")))
     );
+}
+
+#[tokio::test]
+async fn slash_inputs_preserve_real_files_or_refuse_before_keeping_them() {
+    for (text, literal, accepts) in [
+        ("/compact", false, false),
+        ("/plan read it", false, true),
+        ("/tmp/example.txt", false, true),
+        ("/review", true, true),
+    ] {
+        let folder = tempfile::tempdir().unwrap();
+        let kept = kodosi_os::fs::canonicalize(folder.path())
+            .unwrap()
+            .join("files");
+        let chat = ChatHandle::spawn("recipient".into(), None, Some(kept.clone()), None);
+        assert!(
+            report(
+                &chat,
+                "link",
+                1,
+                vec![json!({"k":"hello","agent":"copilot"})]
+            )
+            .await
+        );
+        let mut viewer = chat.attach("me".into(), "Me".into()).await.unwrap();
+        let destination = initial(&mut viewer).await.destination;
+        let request = ChatRequest::Send {
+            destination,
+            id: "file".into(),
+            text: text.into(),
+            prompt_for: None,
+            literal,
+            pictures: Vec::new(),
+            files: vec![ChatSentFile {
+                name: "notes.txt".into(),
+                data: "YWJj".into(),
+            }],
+        };
+        send(&viewer, &request).await;
+        let (answers, _) = answered_and_waiting(&mut viewer, 1, 0).await;
+        assert_eq!(answers[0].1.is_none(), accepts, "{text}");
+        if accepts {
+            let sent = commands_for(&chat, "link").await;
+            assert_eq!(sent[0]["do"], "prompt");
+            let path = sent[0]["text"]
+                .as_str()
+                .unwrap()
+                .split_once("The person sent a file: ")
+                .unwrap()
+                .1;
+            assert_eq!(std::fs::read(path).unwrap(), b"abc");
+            assert_eq!(snapshot(&chat).await.queued[0].files.len(), 1);
+        } else {
+            assert!(snapshot(&chat).await.queued.is_empty());
+            assert!(!kept.exists());
+        }
+    }
 }
 
 #[tokio::test]

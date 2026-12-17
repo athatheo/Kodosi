@@ -76,6 +76,7 @@
     <string name="session_could_not_connect">세션에 연결하지 못했어요.</string>
     <string name="session_ended">이 세션은 끝났어요.</string>
     <string name="session_fell_behind">이 세션이 처리 속도를 따라가지 못했어요. 다시 시도하세요.</string>
+    <string name="terminal_input_too_large">붙여넣을 텍스트가 너무 길어요. 아무것도 보내지 않았어요.</string>
     <string name="session_invalid_control">Kodosi가 이 세션의 데이터를 읽지 못했어요. 다시 시도해서 다시 연결하세요.</string>
     <string name="session_not_available">이 세션을 사용할 수 없어요</string>
     <string name="session_opens_when_back">컴퓨터가 다시 온라인이 되면 세션이 열려요.</string>
@@ -857,6 +858,7 @@
     <string name="dosi_act_other_doing_about">%1$s 사용 중</string>
     <string name="share_sign_in">Kodosi에 로그인한 다음 다시 공유하세요.</string>
     <string name="share_pending">Kodosi에 이미 열려 있는 공유를 마친 다음 다시 공유하세요.</string>
+    <string name="share_draft_full">초안에 이 파일을 모두 추가할 수 없어요. 다시 시도하거나 다른 전송 대상을 선택하세요.</string>
     <string name="share_unreadable">Kodosi에서 이 공유 항목을 열 수 없습니다. 항목 수를 줄이거나 Kodosi에서 직접 선택하세요.</string>
     <string name="share_text_too_long">텍스트가 한 메시지에 담기에는 너무 깁니다. 줄인 다음 다시 공유하세요.</string>
     <string name="share_send_title">Kodosi로 보내기</string>

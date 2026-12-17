@@ -12,7 +12,9 @@ struct ProjectConversationView: View {
     let workspace: ProjectWorkspace
     @State private var copied = false
     @State private var confirmingClear = false
-    @State private var scrollPhase = ScrollPhase.idle
+    @State private var position = ScrollPosition(idType: String.self, edge: .bottom)
+    @State private var touching = false
+    @State private var restoringEarlier = false
 
     private var messages: [ProjectMessage] {
         deps.projects.snapshots[projectId]?.messages ?? []
@@ -87,90 +89,98 @@ struct ProjectConversationView: View {
     private func transcript(_ targets: [ProjectMention]) -> some View {
         let messages = state.displayedMessages(messages)
         let pending = state.pendingPost?.id
-        return ScrollViewReader { proxy in
-            SteadyScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    if let snapshot = deps.projects.snapshots[projectId], snapshot.hasOlder, let first = snapshot.messages.first {
-                        ProjectEarlierKey(loading: state.loading, identifier: "project.messages.earlier") {
-                            state.followsLatest = false
-                            Task {
-                                await deps.projects.read(projectId, before: first.position)
-                                withTransaction(\.disablesAnimations, true) {
-                                    proxy.scrollTo(first.id, anchor: .top)
-                                }
+        return SteadyScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                if let snapshot = deps.projects.snapshots[projectId], snapshot.hasOlder, let first = snapshot.messages.first {
+                    ProjectEarlierKey(loading: state.loading, identifier: "project.messages.earlier") {
+                        state.followsLatest = false
+                        restoringEarlier = true
+                        Task {
+                            defer { restoringEarlier = false }
+                            guard await deps.projects.readEarlier(projectId, before: first), restoringEarlier else { return }
+                            withTransaction(\.disablesAnimations, true) {
+                                position.scrollTo(id: first.id, anchor: .top)
                             }
                         }
-                        .padding(.bottom, 10)
-                    } else if deps.projects.snapshots[projectId]?.historyTrimmed == true, !messages.isEmpty {
-                        ProjectTrimmedNote().padding(.bottom, 10)
                     }
-                    ForEach(messages.enumerated(), id: \.element.id) { index, message in
-                        let previous = index > 0 ? messages[index - 1] : nil
-                        ProjectMessageRow(
-                            projectId: projectId, message: message, pending: message.id == pending, previous: previous,
-                            targets: targets, state: state, workspace: workspace,
-                        )
-                        .id(message.id)
-                    }
-                    Color.clear.frame(height: 1).id("latest")
+                    .padding(.bottom, 10)
+                } else if deps.projects.snapshots[projectId]?.historyTrimmed == true, !messages.isEmpty {
+                    ProjectTrimmedNote().padding(.bottom, 10)
                 }
-                .scrollTargetLayout().padding(.horizontal, 14).padding(.vertical, 10)
+                ForEach(messages.enumerated(), id: \.element.id) { index, message in
+                    let previous = index > 0 ? messages[index - 1] : nil
+                    ProjectMessageRow(
+                        projectId: projectId, message: message, pending: message.id == pending, previous: previous,
+                        targets: targets, state: state, workspace: workspace,
+                    )
+                    .id(message.id)
+                }
             }
-            .defaultScrollAnchor(.bottom, for: .initialOffset)
-            .scrollPosition(id: $state.readingMessage, anchor: .bottom)
-            .onScrollPhaseChange { _, phase in
-                scrollPhase = phase
+            .scrollTargetLayout().padding(.horizontal, 14).padding(.vertical, 10)
+        }
+        .defaultScrollAnchor(.bottom, for: .initialOffset)
+        .defaultScrollAnchor(state.followsLatest ? .bottom : nil, for: .sizeChanges)
+        .scrollPosition($position)
+        .onAppear {
+            guard !state.followsLatest else { return }
+            guard let reading = state.readingMessage, messages.contains(where: { $0.id == reading }) else {
+                state.followsLatest = true
+                return
             }
-            .onScrollGeometryChange(for: ScrollGeometry.self, of: \.self) { old, new in
-                let visible = max(0, new.containerSize.height - new.contentInsets.top - new.contentInsets.bottom)
-                let end = max(0, new.contentSize.height - visible)
-                let offset = new.contentOffset.y + new.contentInsets.top
-                let latest = offset >= end - 36
-                if latest {
-                    if !state.followsLatest {
+            position.scrollTo(id: reading, anchor: .top)
+        }
+        .onDisappear {
+            restoringEarlier = false
+            state.readingMessage = state.followsLatest ? nil : position.viewID(type: String.self)
+        }
+        .onScrollPhaseChange { _, phase in
+            touching = phase == .tracking || phase == .interacting || phase == .decelerating
+            if touching { restoringEarlier = false }
+        }
+        .onScrollGeometryChange(for: ScrollGeometry.self) { $0 } action: { old, new in
+            // Scrollbar drags and wheel notches can move the viewport without a scroll phase.
+            let delta = new.contentOffset.y - old.contentOffset.y
+            guard abs(delta) > 0.5 else { return }
+            let sameViewport = new.containerSize == old.containerSize && new.contentInsets == old.contentInsets
+            guard touching || (sameViewport && (position.isPositionedByUser || new.contentSize == old.contentSize)) else { return }
+            if restoringEarlier { restoringEarlier = false }
+            let latest = new.visibleRect.maxY >= new.contentSize.height - 36
+            if latest != state.followsLatest, latest == (delta > 0) {
+                state.followsLatest = latest
+            }
+        }
+        .overlay {
+            if messages.isEmpty {
+                ProjectWelcome(name: detail.project.name, key: projectId, steps: [
+                    ProjectWelcome.Step(title: "Invite people", symbol: .personAdd, tint: TileTint.blue,
+                                        done: detail.members.count > 1) { workspace.peopleVisible = true },
+                    ProjectWelcome.Step(title: "Add a session", symbol: .terminal, tint: TileTint.graphite,
+                                        done: !deps.projectSessions(projectId).isEmpty) { deps.openLauncher(projectId: projectId) },
+                    ProjectWelcome.Step(title: copied ? "Copied. Paste it to your agent" : "Bring an agent in", symbol: .agent,
+                                        tint: TileTint.orange, done: copied, action: copyInvite),
+                ])
+            }
+        }
+        .overlay(alignment: .bottom) {
+            ZStack {
+                if !state.followsLatest {
+                    ProjectLatestKey(unread: state.unread, identifier: "project.messages.latest") {
+                        restoringEarlier = false
                         state.followsLatest = true
+                        withAnimation(theme.motion.soft) { position.scrollTo(edge: .bottom) }
                     }
-                } else {
-                    let sameSize = abs(old.contentSize.height - new.contentSize.height) < 1
-                        && abs(old.containerSize.height - new.containerSize.height) < 1
-                    let movedUp = old.contentOffset.y - new.contentOffset.y > (scrollPhase == .idle ? 8 : 0.5)
-                    let userDrag = scrollPhase == .tracking || scrollPhase == .interacting || scrollPhase == .decelerating
-                    if userDrag || (sameSize && movedUp), state.followsLatest {
-                        state.followsLatest = false
-                    }
+                    .padding(10)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
-            .overlay {
-                if messages.isEmpty {
-                    ProjectWelcome(name: detail.project.name, key: projectId, steps: [
-                        ProjectWelcome.Step(title: "Invite people", symbol: .personAdd, tint: TileTint.blue,
-                                            done: detail.members.count > 1) { workspace.peopleVisible = true },
-                        ProjectWelcome.Step(title: "Add a session", symbol: .terminal, tint: TileTint.graphite,
-                                            done: !deps.projectSessions(projectId).isEmpty) { deps.openLauncher(projectId: projectId) },
-                        ProjectWelcome.Step(title: copied ? "Copied. Paste it to your agent" : "Bring an agent in", symbol: .agent,
-                                            tint: TileTint.orange, done: copied, action: copyInvite),
-                    ])
-                }
-            }
-            .overlay(alignment: .bottom) {
-                ZStack {
-                    if !state.followsLatest {
-                        ProjectLatestKey(unread: state.unread, identifier: "project.messages.latest") {
-                            withAnimation(theme.motion.soft) { proxy.scrollTo("latest", anchor: .bottom) }
-                        }
-                        .padding(10)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                    }
-                }
-                .animation(theme.motion.spring, value: state.followsLatest)
-            }
-            .onChange(of: messages.last?.id) { _, _ in
-                guard state.followsLatest else { return }
-                if state.sending || state.returnedPost != nil || state.failure != nil {
-                    withTransaction(\.disablesAnimations, true) { proxy.scrollTo("latest", anchor: .bottom) }
-                } else {
-                    withAnimation(theme.motion.soft) { proxy.scrollTo("latest", anchor: .bottom) }
-                }
+            .animation(theme.motion.spring, value: state.followsLatest)
+        }
+        .onChange(of: messages.last?.id) { _, _ in
+            guard state.followsLatest else { return }
+            if state.sending || state.returnedPost != nil || state.failure != nil {
+                withTransaction(\.disablesAnimations, true) { position.scrollTo(edge: .bottom) }
+            } else {
+                withAnimation(theme.motion.soft) { position.scrollTo(edge: .bottom) }
             }
         }
     }

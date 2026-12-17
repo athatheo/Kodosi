@@ -102,7 +102,9 @@ private struct NotesHostView: View {
             onOpenUrl: { url in UIApplication.shared.open(url) },
         )
         .sheet(item: $starting) { request in
-            NewSessionSheet(request: request, online: model.account.computers.map(\.deviceId)) { startedChat = $0 }
+            NewSessionSheet(request: request, online: model.account.computers.map(\.deviceId)) { id in
+                if starting?.id == request.id { startedChat = id }
+            }
         }
         .onChange(of: model.account.userId) {
             starting = nil

@@ -23,7 +23,8 @@ public struct CanvasBrowserView: View {
     @Environment(\.onScreen) private var onScreen
     @Environment(\.scenePhase) private var scenePhase
     @State private var soundHint = false
-    @State private var address = ""
+    @State private var draft: String?
+    @State private var submitted: String?
     @State private var choice = 0
     @State private var signInHelp = false
     @State private var tries = 0
@@ -44,6 +45,11 @@ public struct CanvasBrowserView: View {
     }
 
     private static let blankPage = "about:blank"
+
+    private var address: String {
+        let page = browser.activeTab?.url
+        return draft ?? submitted ?? (page == Self.blankPage ? "" : page ?? "")
+    }
 
     private struct Watch: Equatable {
         let watching: Bool
@@ -197,10 +203,9 @@ public struct CanvasBrowserView: View {
                 soundHint = false
             }
         }
-        .onChange(of: browser.activeTab?.url, initial: true) { _, url in
-            if !editing {
-                address = url == Self.blankPage ? "" : url ?? ""
-            }
+        .onChange(of: browser.activeTab.map(TabPage.init)) { submitted = nil }
+        .onChange(of: editing) { _, active in
+            draft = active ? address : nil
         }
         .onChange(of: browser.tabs.map(TabPage.init)) { old, _ in
             let before = Set(old)
@@ -237,7 +242,7 @@ public struct CanvasBrowserView: View {
         let active = tabs.first(where: \.active)?.id
         let plus = IconButton(title: "New tab", bundle: .module, symbol: .add, identifier: "canvas.browser.newTab", size: control) {
             feed.send(.newTab)
-            address = ""
+            draft = ""
             editing = true
         }
         return ViewThatFits(in: .horizontal) {
@@ -387,7 +392,7 @@ public struct CanvasBrowserView: View {
         return HStack(spacing: 6) {
             Image(icon: editing ? .search : secure ? .lock.fill : .web).font(scaled: 9.5, weight: .semibold)
                 .foregroundStyle(theme.colors.inkFaint)
-            TextField(String(localized: "Search or enter an address", bundle: .module), text: $address)
+            TextField(String(localized: "Search or enter an address", bundle: .module), text: Binding(get: { address }, set: { draft = $0 }))
                 .textFieldStyle(.plain).appTextStyle(.footnote).foregroundStyle(site == nil ? theme.colors.ink : .clear)
                 .overlay(alignment: .leading) {
                     if let site {
@@ -406,7 +411,8 @@ public struct CanvasBrowserView: View {
                 .onKeyPress(.escape) {
                     guard editing else { return .ignored }
                     editing = false
-                    address = blank ? "" : browser.activeTab?.url ?? ""
+                    submitted = nil
+                    draft = nil
                     return .handled
                 }
                 .onChange(of: address) { choice = 0 }
@@ -546,7 +552,8 @@ public struct CanvasBrowserView: View {
         }
         guard !target.isEmpty else { return }
         editing = false
-        address = target
+        submitted = target
+        draft = nil
         feed.send(.open(target))
     }
 }

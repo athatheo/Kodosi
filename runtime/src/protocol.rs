@@ -32,7 +32,7 @@ fn validate_participants(users: &[String]) -> Result<()> {
     Ok(())
 }
 
-pub const VERSION: u32 = 152;
+pub const VERSION: u32 = 153;
 include!(concat!(env!("OUT_DIR"), "/protocol_contract.rs"));
 pub const MAX_COMMAND_BYTES: usize = 2 * 1024 * 1024;
 const MOST_WINDOW_WORDS: usize = 512;
@@ -801,6 +801,8 @@ pub enum Command {
         text: String,
         #[serde(rename = "promptFor", default, skip_serializing_if = "Option::is_none")]
         prompt_for: Option<PromptRecipient>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        literal: bool,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         pictures: Vec<String>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1414,6 +1416,8 @@ pub struct SessionEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub face: Option<crate::terminal::TerminalFace>,
     pub shown_face: crate::terminal::TerminalFace,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub starting_chat: bool,
     #[serde(default, skip_serializing_if = "crate::terminal::no_helpers")]
     pub helpers: u8,
     pub look: crate::terminal::TerminalLook,
@@ -1493,6 +1497,7 @@ impl SessionEntry {
             canvas: None,
             face: None,
             shown_face: crate::terminal::TerminalFace::Terminal,
+            starting_chat: false,
             helpers: 0,
             look,
             id: id.to_string(),

@@ -176,18 +176,19 @@ public final class InMemoryTerminalSession: @unchecked Sendable {
 
     @discardableResult
     public func restoreCheckpointSynchronously(_ data: Data, console: Bool) -> Bool {
-        guard surfaceAccess.restoreCheckpointSynchronously(data, console: console) else {
-            TerminalDebugLog.log(
-                .output,
-                "terminal checkpoint dropped \(TerminalDebugLog.describe(data))"
-            )
-            return false
-        }
+        restoreCheckpointSynchronously(data.span, console: console, maximumBytes: 8 * 1024 * 1024)
+    }
+
+    /// The host lends the snapshot until restore returns. Its image budget is independent of queued writes.
+    @discardableResult
+    public func restoreCheckpointSynchronously(_ snapshot: Span<UInt8>, console: Bool, maximumBytes: Int) -> Bool {
+        let restored = !snapshot.isEmpty && snapshot.count <= maximumBytes
+            && surfaceAccess.restoreCheckpointSynchronously(snapshot, console: console)
         TerminalDebugLog.log(
-            .output,
-            "terminal checkpoint queued \(TerminalDebugLog.describe(data))"
+            .lifecycle,
+            "terminal checkpoint \(restored ? "restored" : "rejected") bytes=\(snapshot.count)"
         )
-        return true
+        return restored
     }
 
     @discardableResult
@@ -312,16 +313,11 @@ public final class InMemoryTerminalSession: @unchecked Sendable {
 
     private static func restoreSurfaceCheckpoint(
         _ surface: ghostty_surface_t,
-        _ data: Data,
+        _ snapshot: Span<UInt8>,
         _ console: Bool
     ) -> Bool {
-        data.withUnsafeBytes { buffer in
-            ghostty_surface_checkpoint_restore(
-                surface,
-                buffer.baseAddress?.assumingMemoryBound(to: UInt8.self),
-                buffer.count,
-                !console
-            ) == GHOSTTY_RESULT_SUCCESS
+        snapshot.withUnsafeBufferPointer { buffer in
+            ghostty_surface_checkpoint_restore(surface, buffer.baseAddress, buffer.count, !console) == GHOSTTY_RESULT_SUCCESS
         }
     }
 }

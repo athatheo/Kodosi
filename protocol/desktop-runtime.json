@@ -6298,6 +6298,9 @@
             "id": {
               "type": "string"
             },
+            "literal": {
+              "type": "boolean"
+            },
             "pictures": {
               "items": {
                 "type": "string"
@@ -12467,6 +12470,9 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "literal": {
+            "type": "boolean"
           },
           "messageId": {
             "type": "string"
@@ -19667,6 +19673,9 @@
                   "type": "boolean"
                 },
                 "stalled": {
+                  "type": "boolean"
+                },
+                "startingChat": {
                   "type": "boolean"
                 },
                 "status": {
@@ -28331,6 +28340,9 @@
                 "stalled": {
                   "type": "boolean"
                 },
+                "startingChat": {
+                  "type": "boolean"
+                },
                 "status": {
                   "oneOf": [
                     {
@@ -30550,7 +30562,7 @@
     ]
   },
   "ffiAbiVersion": 19,
-  "protocolVersion": 152,
+  "protocolVersion": 153,
   "terminal": {
     "checkpointMaxBytes": 281018368,
     "checkpointSchema": 6,

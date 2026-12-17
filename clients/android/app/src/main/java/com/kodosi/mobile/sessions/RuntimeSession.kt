@@ -80,6 +80,7 @@ data class RuntimeSession(
     val canvas: Canvas? = null,
     val face: SessionFace? = null,
     val shownFace: SessionFace = SessionFace.TERMINAL,
+    val startingChat: Boolean = false,
     val helpers: Int = 0,
     val look: TerminalLook = TerminalLook.DARK,
     val stopped: Boolean = false,

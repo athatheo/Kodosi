@@ -560,11 +560,12 @@ Item {
                         editor.cursorPosition = editor.text.length;
                     }
                 }
-                ScrollView {
+                KScrollView {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
+                    contentWidth: availableWidth
 
-                    TextArea {
+                    ComposerInput {
                         id: editor
                         text: root.presentation.message || ""
                         onTextChanged: {
@@ -576,26 +577,24 @@ Item {
                         placeholderTextColor: KodosiTheme.inkFaint
                         selectionColor: KodosiTheme.accent
                         selectedTextColor: KodosiTheme.accentInk
-                        wrapMode: TextEdit.Wrap
                         selectByMouse: true
                         font.family: KodosiTheme.fontFamily
                         font.pixelSize: KodosiTheme.fontCallout
                         topPadding: 6
                         bottomPadding: 6
                         leftPadding: 2
-                        background: null
                         objectName: "project.message.input"
                         Accessible.id: objectName
                         Accessible.name: qsTr("Message the project")
+                        onSubmitted: {
+                            if (root.suggestions.length > 0)
+                                root.pick(root.suggestions[Math.min(root.highlighted, root.suggestions.length - 1)]);
+                            else if (root.canSend)
+                                root.send();
+                        }
                         Keys.onPressed: event => {
                             const choosing = root.suggestions.length > 0;
-                            if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && !(event.modifiers & Qt.ShiftModifier)) {
-                                if (choosing)
-                                    root.pick(root.suggestions[Math.min(root.highlighted, root.suggestions.length - 1)]);
-                                else if (root.canSend)
-                                    root.send();
-                                event.accepted = true;
-                            } else if (choosing && event.key === Qt.Key_Tab) {
+                            if (choosing && event.key === Qt.Key_Tab) {
                                 root.pick(root.suggestions[Math.min(root.highlighted, root.suggestions.length - 1)]);
                                 event.accepted = true;
                             } else if (choosing && (event.key === Qt.Key_Down || event.key === Qt.Key_Up)) {

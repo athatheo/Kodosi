@@ -62,6 +62,7 @@ public:
         QString look;
         QString face;
         QString shownFace;
+        bool startingChat = false;
         int helpers = 0;
         bool stalled = false;
         bool direct = false;

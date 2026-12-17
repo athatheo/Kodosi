@@ -705,6 +705,7 @@ impl Local {
 #[cfg(feature = "host")]
 struct StartedSession {
     terminal: Option<TerminalSession>,
+    opens_chat: bool,
     directory: PathBuf,
     repository_dir: Option<PathBuf>,
     worktree: Option<crate::worktree::Worktree>,
@@ -1511,6 +1512,7 @@ struct Reconnect {
 struct Starting {
     answer: Value,
     until: tokio::time::Instant,
+    opens_chat: bool,
 }
 
 impl Reconnect {
@@ -2222,7 +2224,7 @@ impl Runtime {
         for entry in &mut sessions {
             entry.attention = self.attention.signed(&entry.id);
             entry.unread = self.unread.contains(&entry.id);
-            entry.shown_face = self.faces.shown(self.scope.user.as_deref(), entry);
+            self.faces.present(self.scope.user.as_deref(), entry);
         }
         catalog::Listing {
             user: self.scope.user.clone(),
@@ -2603,6 +2605,9 @@ impl Runtime {
     }
 
     fn catch_up(&mut self) {
+        if self.faces.expire(tokio::time::Instant::now()) {
+            self.publish_catalog();
+        }
         self.prune_views();
         self.prune_answers();
         self.expire_approvals();
@@ -2645,6 +2650,7 @@ impl Runtime {
             self.project_unread.due(&self.project_looked),
             self.pipes_due(),
             self.catalog().due(),
+            self.faces.due(),
             self.approvals_due(),
             self.details_due(),
             self.dosi_due(),
@@ -3902,6 +3908,7 @@ impl Runtime {
         self.remotes.clear();
         self.reopen_pipes();
         self.starting.clear();
+        self.faces.forget_transitions();
         self.cached_events.clear();
         self.retell_dosi_canvases();
         #[cfg(feature = "host")]
@@ -4339,6 +4346,10 @@ impl Runtime {
             .collect::<Vec<_>>();
         for id in shown {
             if let Some(starting) = self.starting.remove(&id) {
+                if starting.opens_chat {
+                    self.faces.start_chat(&id.to_string());
+                    self.publish_catalog();
+                }
                 self.emit(starting.answer);
             }
         }
@@ -4592,6 +4603,7 @@ impl Runtime {
                 .and_then(|entry| entry.canvas.clone()),
             face,
             shown_face: crate::terminal::TerminalFace::Terminal,
+            starting_chat: false,
             helpers: previous
                 .filter(|_| remote.online)
                 .map_or(0, |entry| entry.helpers),

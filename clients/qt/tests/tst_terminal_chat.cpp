@@ -521,6 +521,20 @@ private slots:
         QVERIFY(!open.chat->handOff(QStringLiteral("other")));
     }
 
+    void replacingATypedCommandWithIdenticalQuotedWordsSendsOnlyText()
+    {
+        OpenChat open;
+        open.frame(QJsonDocument::fromJson(snapshot(1, QStringLiteral("idle"), {})).object());
+        const auto words = QStringLiteral("/review");
+        open.chat->setDraft(words);
+        open.chat->write(words, true);
+        open.chat->setDraft(words);
+        QVERIFY(open.chat->submit());
+        const auto sent = open.commands.of(QStringLiteral("chat.send")).last();
+        QCOMPARE(sent.value(QStringLiteral("text")).toString(), words);
+        QVERIFY(sent.value(QStringLiteral("literal")).toBool());
+    }
+
     void aRefusedAnswerKeepsTheWordsAndQuestion()
     {
         OpenChat open;

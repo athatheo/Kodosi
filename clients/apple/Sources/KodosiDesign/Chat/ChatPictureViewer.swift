@@ -49,7 +49,7 @@ struct ChatPictureViewer: View {
     @State private var fall = CGSize.zero
     @State private var swiping: Axis?
     #if os(iOS)
-        @State private var file: URL?
+        @State private var file: (name: String, url: URL)?
         @FocusState private var focused: Bool
     #else
         @State private var copied = false
@@ -254,26 +254,31 @@ struct ChatPictureViewer: View {
         let kept = Set(near.map(\.id))
         small = small.filter { kept.contains($0.key) }
         let entry = pictures[index]
-        await loadSmall(entry)
+        await loadSmall(entry, for: name)
+        guard !Task.isCancelled, current == name else { return }
         if whole?.name != name {
-            if let image = await chat.picture(entry.picture, small: false) {
+            let image = await chat.picture(entry.picture, small: false)
+            guard !Task.isCancelled, current == name else { return }
+            if let image {
                 whole = WholePicture(name: name, image: image)
-            } else if !Task.isCancelled {
+            } else {
                 lost.insert(name)
             }
         }
         #if os(iOS)
-            if whole?.name == name, let file = try? await chat.pictureFile(entry.picture), !Task.isCancelled {
-                self.file = file
+            if whole?.name == name, let url = try? await chat.pictureFile(entry.picture), !Task.isCancelled, current == name {
+                file = (name, url)
             }
         #endif
         for entry in near where entry.id != name {
-            await loadSmall(entry)
+            guard !Task.isCancelled, current == name else { return }
+            await loadSmall(entry, for: name)
         }
     }
 
-    private func loadSmall(_ entry: ViewerPicture) async {
-        guard small[entry.id] == nil, let image = await chat.picture(entry.picture, small: true) else { return }
+    private func loadSmall(_ entry: ViewerPicture, for name: String) async {
+        guard small[entry.id] == nil, let image = await chat.picture(entry.picture, small: true),
+              !Task.isCancelled, current == name else { return }
         small[entry.id] = image
     }
 
@@ -364,8 +369,8 @@ struct ChatPictureViewer: View {
     #if os(iOS)
         @ContentBuilder
         private func shareKey(_ entry: ViewerPicture?) -> some View {
-            if let file, let entry, let preview = small[entry.id] ?? whole?.image {
-                ShareLink(item: file, preview: SharePreview(
+            if let file, let entry, file.name == entry.id, let preview = small[entry.id] ?? image(of: entry) {
+                ShareLink(item: file.url, preview: SharePreview(
                     entry.caption.isEmpty ? Text("Picture", bundle: .module) : Text(verbatim: entry.caption),
                     image: Image(decorative: preview, scale: 1),
                 )) {

@@ -4,7 +4,7 @@ import GhosttyKit
 final class InMemoryTerminalSurfaceAccess: @unchecked Sendable {
     typealias Write = @Sendable (ghostty_surface_t, Data) -> Void
     typealias HostResize = @Sendable (ghostty_surface_t, InMemoryTerminalViewport) -> Bool
-    typealias Restore = @Sendable (ghostty_surface_t, Data, Bool) -> Bool
+    typealias Restore = @Sendable (ghostty_surface_t, Span<UInt8>, Bool) -> Bool
 
     // Bytes may be appended only while this is the queued tail, under condition.
     // Once the output queue takes it, the batch is immutable.
@@ -101,14 +101,12 @@ final class InMemoryTerminalSurfaceAccess: @unchecked Sendable {
         return surface
     }
 
-    func restoreCheckpointSynchronously(_ data: Data, console: Bool) -> Bool {
-        guard data.count <= Self.maximumPendingWriteBytes,
-              DispatchQueue.getSpecific(key: outputQueueKey) == nil
-        else { return false }
+    func restoreCheckpointSynchronously(_ snapshot: Span<UInt8>, console: Bool) -> Bool {
+        guard DispatchQueue.getSpecific(key: outputQueueKey) == nil else { return false }
 
         sealTail()
         return outputQueue.sync { [self] in
-            let accepted = withCurrentSurface { surface in restore(surface, data, console) } ?? false
+            let accepted = withCurrentSurface { surface in restore(surface, snapshot, console) } ?? false
             if accepted {
                 condition.lock()
                 discardsWritesUntilReplacement = false

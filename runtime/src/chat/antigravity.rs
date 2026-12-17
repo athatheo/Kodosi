@@ -7,12 +7,12 @@ use base64::Engine as _;
 use serde_json::{Value, json};
 
 use super::{
-    AskAlways, AskBody, ChatAnswer, ChatAsk, ChatBody, ChatCommand, ChatContext, ChatMode,
-    ChatNote, ChatNow, ChatPerson, ChatPicture, ChatTask, ChatTool, MOST_OPTIONS, MOST_OUTPUT,
-    MOST_TARGET, MOST_TEXT, TaskState, ToolDetail, ToolKind, ToolState, TurnEnd,
+    AskAlways, AskBody, ChatAnswer, ChatAsk, ChatBody, ChatCommand, ChatContext, ChatControl,
+    ChatMode, ChatNote, ChatNow, ChatPerson, ChatPicture, ChatTask, ChatTool, MOST_OPTIONS,
+    MOST_OUTPUT, MOST_TARGET, MOST_TEXT, TaskState, ToolDetail, ToolKind, ToolState, TurnEnd,
     agent::{
-        Agent, Places, Stop, answer, ask_name, list, pictured, reasoning, remember, show_state,
-        stop_open, text, visible_content, words,
+        Agent, Places, Route, Stop, answer, ask_name, list, native_command, pictured, reasoning,
+        remember, show_state, slash, stop_open, text, visible_content, words,
     },
     diff,
     form::Form,
@@ -48,6 +48,8 @@ pub(super) struct Antigravity {
     calls: VecDeque<Value>,
     sent: u64,
     options: Vec<Value>,
+    advertised: Vec<ChatCommand>,
+    configuring: Option<String>,
     modes: Vec<String>,
     models: Vec<String>,
     plan: Option<Arc<GroupedPlan>>,
@@ -192,6 +194,17 @@ impl Antigravity {
                 }
             }
             ("session", None) => self.not_started(chat, event, at),
+            ("configure", result) if self.configuring.as_deref() == Some(name) => {
+                self.configuring = None;
+                if let Some(result) = result {
+                    self.took(chat, result);
+                    chat.read_command(name, at);
+                } else {
+                    let reason = words(&event["e"], "message")
+                        .unwrap_or_else(|| invalid_choice().to_string());
+                    chat.return_message(name, reason);
+                }
+            }
             ("prompt", result) if self.is_latest(name) => {
                 if result.is_some_and(|r| text(r, "stopReason") != "cancelled") {
                     self.begin(chat, at);
@@ -325,6 +338,71 @@ impl Antigravity {
             .find(|option| text(option, "category") == "thought_level")
     }
 
+    fn option(&self, command: &str) -> Option<&Value> {
+        match command {
+            "model" => self.model_option(),
+            "effort" => self.effort_option(),
+            "mode" if !self.offers.unrestricted => self
+                .options
+                .iter()
+                .find(|option| text(option, "category") == "mode"),
+            _ => None,
+        }
+    }
+
+    fn publish_commands(&self, chat: &mut Chat) {
+        let controls = ["model", "effort", "mode"].into_iter().filter_map(|name| {
+            let values = if let Some(option) = self.option(name) {
+                choices(option)
+                    .filter_map(|entry| words(entry, "value"))
+                    .take(super::MOST_CHOICES)
+                    .collect::<Vec<_>>()
+            } else if name == "mode" && !self.offers.unrestricted {
+                self.modes.clone()
+            } else {
+                return None;
+            };
+            if values.is_empty() {
+                return None;
+            }
+            let mut command = native_command(name);
+            command.opens = (name != "mode").then_some(ChatControl::Model);
+            command.hint = start_of(&values.join(" | "), MOST_TARGET).to_owned();
+            Some(command)
+        });
+        chat.set_commands(self.advertised.iter().cloned().chain(controls));
+    }
+
+    fn configuration(&self, line: &str, literal: bool) -> Result<Option<Value>, crate::text::Text> {
+        let Some((name, value)) = slash(line) else {
+            return Ok(None);
+        };
+        if literal {
+            return Err(text!(
+                "This agent can't send a slash command as plain text."
+            ));
+        }
+        if !matches!(name, "model" | "mode" | "effort")
+            || self.advertised.iter().any(|command| command.name == name)
+        {
+            return Ok(None);
+        }
+        let session = self.conversation.as_deref().ok_or_else(invalid_choice)?;
+        if let Some(option) = self.option(name) {
+            if offers(option, value) {
+                return Ok(Some(Self::set_option("option", session, option, value)));
+            }
+        } else if name == "mode"
+            && !self.offers.unrestricted
+            && self.modes.iter().any(|mode| mode == value)
+        {
+            return Ok(Some(
+                json!({"m":"session/set_mode","p":{"sessionId":session,"modeId":value}}),
+            ));
+        }
+        Err(invalid_choice())
+    }
+
     fn took(&mut self, chat: &mut Chat, result: &Value) {
         if let Some(modes) = result.pointer("/modes/availableModes") {
             self.modes = list_of(modes, "id");
@@ -335,6 +413,9 @@ impl Antigravity {
         if let Some(options) = result.get("configOptions").and_then(Value::as_array) {
             self.options.clone_from(options);
             self.show_options(chat);
+            if let Some(option) = self.option("mode") {
+                self.show_mode(chat, text(option, "currentValue"));
+            }
         }
         if let Some(mode) = result
             .pointer("/modes/currentModeId")
@@ -342,6 +423,7 @@ impl Antigravity {
         {
             self.show_mode(chat, mode);
         }
+        self.publish_commands(chat);
     }
 
     fn show_options(&self, chat: &mut Chat) {
@@ -469,18 +551,21 @@ impl Antigravity {
             "current_mode_update" => self.show_mode(chat, text(update, "currentModeId")),
             "config_option_update" => self.took(chat, update),
             "available_commands_update" => {
-                chat.set_commands(list(update, "availableCommands").filter_map(|command| {
-                    Some(ChatCommand {
-                        name: words(command, "name")?,
-                        description: start_of(text(command, "description"), MOST_TARGET).to_owned(),
-                        origin: words(command, "origin")
-                            .or_else(|| words(command, "source"))
-                            .unwrap_or_default(),
-                        hint: words(&command["input"], "hint").unwrap_or_default(),
-                        opens: None,
-                        terminal: false,
-                    })
-                }));
+                self.advertised =
+                    ChatCommand::catalog(list(update, "availableCommands").filter_map(|command| {
+                        Some(ChatCommand {
+                            name: words(command, "name")?,
+                            description: start_of(text(command, "description"), MOST_TARGET)
+                                .to_owned(),
+                            origin: words(command, "origin")
+                                .or_else(|| words(command, "source"))
+                                .unwrap_or_default(),
+                            hint: words(&command["input"], "hint").unwrap_or_default(),
+                            opens: None,
+                            terminal: false,
+                        })
+                    }));
+                self.publish_commands(chat);
             }
             "usage_update" => {
                 if let (Some(tokens), Some(window)) = (
@@ -879,6 +964,9 @@ impl Agent for Antigravity {
     fn lost(&mut self, chat: &mut Chat) -> Vec<String> {
         self.linked = false;
         self.clear_plan(chat);
+        if let Some(id) = self.configuring.take() {
+            chat.return_unconfirmed(&id);
+        }
         if let Some(handed) = self.turn.take().and_then(|turn| turn.handed) {
             chat.return_unconfirmed(&handed.queued);
         }
@@ -914,11 +1002,22 @@ impl Agent for Antigravity {
 
     fn retry(&mut self) {}
 
+    fn route(&self, text: &str, literal: bool) -> Result<Route, crate::text::Text> {
+        self.configuration(text, literal)?;
+        Ok(if slash(text).is_some() {
+            Route::Command
+        } else {
+            Route::Message
+        })
+    }
+
     fn has(&self, queued: &str) -> bool {
-        self.turn
-            .as_ref()
-            .and_then(|turn| turn.handed.as_ref())
-            .is_some_and(|handed| handed.queued == queued)
+        self.configuring.as_deref() == Some(queued)
+            || self
+                .turn
+                .as_ref()
+                .and_then(|turn| turn.handed.as_ref())
+                .is_some_and(|handed| handed.queued == queued)
     }
 
     fn decision(
@@ -1007,12 +1106,36 @@ impl Agent for Antigravity {
             .turn
             .as_ref()
             .is_none_or(|turn| turn.handed.is_none() && !turn.stopped);
-        let ready = self.linked && !self.starting && chat.asks().is_empty() && steers;
+        let ready = self.linked
+            && !self.starting
+            && self.configuring.is_none()
+            && chat.asks().is_empty()
+            && steers;
         let (true, Some(conversation)) = (ready, self.conversation.clone()) else {
             return commands;
         };
-        let Some(next) = chat.queued().first() else {
-            return commands;
+        let next = loop {
+            let Some(next) = chat.queued().first() else {
+                return commands;
+            };
+            if self.turn.is_some() && slash(&next.said).is_some() {
+                return commands;
+            }
+            match self.configuration(&next.said, next.literal) {
+                Ok(None) => break next,
+                Ok(Some(mut call)) => {
+                    let id = next.id.clone();
+                    call["tag"] = json!(format!("configure:{id}"));
+                    chat.give(&id, super::ChatGiven::Turn);
+                    self.configuring = Some(id);
+                    commands.push(call);
+                    return commands;
+                }
+                Err(error) => {
+                    let id = next.id.clone();
+                    chat.return_message(&id, error.to_string());
+                }
+            }
         };
         let queued = next.id.clone();
         let by = next.by.clone();
@@ -1075,6 +1198,10 @@ impl Agent for Antigravity {
         }
         self.setting(line)
     }
+}
+
+fn invalid_choice() -> crate::text::Text {
+    text!("Choose one of the values offered by this agent.")
 }
 
 pub(super) fn restore_failure(event: &Value) -> Option<crate::text::Text> {

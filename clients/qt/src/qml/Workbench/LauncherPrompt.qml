@@ -3,9 +3,10 @@ pragma ComponentBehavior: Bound
 import Kodosi 1.0
 import QtQuick
 
-TextEdit {
+ComposerInput {
     id: root
 
+    required property bool command
     property Look look: KodosiTheme.terminalLook
     property string hint: ""
     property bool clearsOnEscape: true
@@ -14,8 +15,6 @@ TextEdit {
     readonly property bool shouldBlink: activeFocus && visible && !KodosiTheme.reduceMotion && KodosiTheme.shown
     readonly property real cell: cellMetrics.advanceWidth
     readonly property real fitWidth: Math.ceil(leftPadding + hintMetrics.advanceWidth + rightPadding)
-
-    signal submitted
 
     function wake(): void {
         lit = true
@@ -32,23 +31,23 @@ TextEdit {
     font.family: "monospace"
     font.pixelSize: KodosiTheme.fontBody
     font.weight: Font.Medium
-    wrapMode: TextEdit.WrapAnywhere
-    textFormat: TextEdit.PlainText
+    multiline: !command
+    wrapMode: command ? TextEdit.WrapAnywhere : TextEdit.Wrap
     selectByMouse: true
     cursorVisible: true
     topPadding: Math.max(0, (KodosiTheme.scaled(26) - lineMetrics.height) / 2)
     bottomPadding: topPadding
-    rightPadding: cell
+    leftPadding: 0
+    rightPadding: cell + 9
     activeFocusOnTab: true
     Accessible.role: Accessible.EditableText
     Accessible.description: hint
 
     onTextChanged: {
-        const line = text.replace(/[\r\n\t\u2028\u2029]+/g, " ")
-        if (line !== text) {
+        if (command && /[\r\n\t\u2028\u2029]/.test(text)) {
             const position = cursorPosition
-            text = line
-            cursorPosition = Math.min(position, line.length)
+            text = text.replace(/[\r\n\t\u2028\u2029]+/g, " ")
+            cursorPosition = Math.min(position, length)
         }
         wake()
     }
@@ -63,8 +62,6 @@ TextEdit {
         }
     }
 
-    Keys.onReturnPressed: root.submitted()
-    Keys.onEnterPressed: root.submitted()
     Keys.onTabPressed: nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason)
     Keys.onBacktabPressed: nextItemInFocusChain(false).forceActiveFocus(Qt.BacktabFocusReason)
     Keys.onEscapePressed: event => {

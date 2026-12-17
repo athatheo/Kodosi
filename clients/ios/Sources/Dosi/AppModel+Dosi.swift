@@ -2,9 +2,11 @@ import Foundation
 import KodosiBridge
 
 extension AppModel {
-    private func trustedDosiComputer(_ device: String) -> MyDeviceEntry? {
-        guard device != account.selfDeviceId else { return nil }
-        return account.devices.first { $0.deviceId == device && !$0.recoveryKey }
+    func trustedDosiComputer(_ device: String) -> DosiComputer? {
+        guard device != account.selfDeviceId,
+              let entry = account.devices.first(where: { $0.deviceId == device && !$0.recoveryKey })
+        else { return nil }
+        return DosiComputer(device: entry.deviceId, name: entry.label)
     }
 
     func checkDosiTalkAccess() {
@@ -16,10 +18,10 @@ extension AppModel {
 
     var dosiComputers: [DosiComputer] {
         var computers = account.computers.map { DosiComputer(device: $0.deviceId, name: $0.label) }
-        if let last = dosi.snapshot?.last, !computers.contains(where: { $0.device == last.device }),
-           let device = trustedDosiComputer(last.device)
-        {
-            computers.append(DosiComputer(device: device.deviceId, name: device.label))
+        for case let id? in [dosiDevice, dosi.snapshot?.last?.device] where !computers.contains(where: { $0.device == id }) {
+            if let computer = trustedDosiComputer(id) {
+                computers.append(computer)
+            }
         }
         return computers
     }
@@ -28,10 +30,11 @@ extension AppModel {
         if let current = dosiTalk.computer {
             return current
         }
+        if let dosiDevice {
+            return trustedDosiComputer(dosiDevice)
+        }
         let computers = dosiComputers
-        return computers.first { $0.device == dosiDevice }
-            ?? computers.first { $0.device == dosi.snapshot?.last?.device }
-            ?? computers.first
+        return computers.first { $0.device == dosi.snapshot?.last?.device } ?? computers.first
     }
 
     var dosiCanvas: RuntimeSession? {
@@ -78,7 +81,7 @@ extension AppModel {
         guard dosiConnected, let computer = dosiComputer else { return }
         let epoch = accountEpoch
         Task {
-            guard accountEpoch == epoch, !lock.locked, dosiConnected else { return }
+            guard accountEpoch == epoch, !lock.locked, dosiConnected, trustedDosiComputer(computer.device) != nil else { return }
             if text == nil, !dosi.attachments.isEmpty, !dosiTakesFiles(on: computer) {
                 return
             }

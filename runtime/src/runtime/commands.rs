@@ -639,6 +639,7 @@ impl Runtime {
                     super::Starting {
                         answer,
                         until: tokio::time::Instant::now() + super::STARTING,
+                        opens_chat: matches!(command, Command::CreateSession { agent: Some(agent), .. } if agent.chat == Some(true)),
                     },
                 );
                 self.started_remotes();
@@ -1339,6 +1340,15 @@ impl Runtime {
         self.job_capacity()?;
         let response = self.target(id)?.end(closing);
         if closing {
+            let key = id.to_string();
+            let chat = self.session_entries().any(|entry| {
+                entry.id == key
+                    && self.faces.shown(self.scope.user.as_deref(), entry)
+                        == crate::terminal::TerminalFace::Chat
+            });
+            if chat {
+                self.faces.close_chat(&key);
+            }
             #[cfg(feature = "host")]
             if let Some(local) = self.local.get_mut(&id) {
                 local.entry.status = SessionStatus::Closing;
@@ -2153,6 +2163,12 @@ impl Runtime {
                 }
             }
             Completion::Terminal { command, result } if current => {
+                if result.is_err()
+                    && let Command::CloseSession { session_id, .. } = &command
+                    && self.faces.finish(session_id)
+                {
+                    self.publish_catalog();
+                }
                 match result {
                     Ok(()) => self.result(&command),
                     Err(_) if self.closed_and_gone(&command) => self.result(&command),
@@ -2418,6 +2434,9 @@ impl Runtime {
                         self.look.now(),
                     )
                 };
+                if started.opens_chat {
+                    self.faces.start_chat(&entry.id);
+                }
                 let created = json!({"type":"session.result", "requestId":request_id, "sessionId":id, "operation":"session.create"});
                 if restored.is_none()
                     && let Some(folder) = &entry.working_dir
@@ -3030,15 +3049,15 @@ async fn create_session(
             return Err(error);
         }
     };
-    if let Some(agent) = start
+    let opens_chat = start
         .as_ref()
         .and_then(|start| start.opens_in)
         .or(restored_chat)
         .or_else(|| {
             let agent = resume.as_ref()?.provider.agent();
             launcher.choice().pick(agent).chat.then_some(agent)
-        })
-    {
+        });
+    if let Some(agent) = opens_chat {
         chat_handle.opens_in(Some(agent.name())).await;
     }
     if let Some(start) = start {
@@ -3059,6 +3078,7 @@ async fn create_session(
     let repository_dir = crate::worktree::main_repository(&directory);
     Ok(StartedSession {
         terminal: Some(terminal),
+        opens_chat: opens_chat.is_some(),
         repository_dir,
         directory,
         worktree,

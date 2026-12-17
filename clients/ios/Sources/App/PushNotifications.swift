@@ -27,7 +27,12 @@ final class PushNotifications: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
-    var opened: String?
+    struct Opening: Equatable {
+        let session: String
+        let id = UUID()
+    }
+
+    var opened: Opening?
 
     @ObservationIgnored private let commands: CommandSink
     @ObservationIgnored private var ready = false
@@ -172,7 +177,7 @@ final class PushNotifications: NSObject, UNUserNotificationCenterDelegate {
 
     func userNotificationCenter(_: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         guard let session = SessionAlert(response.notification.request.content.userInfo)?.session else { return }
-        opened = session
+        opened = Opening(session: session)
     }
 
     private static var environment: String {

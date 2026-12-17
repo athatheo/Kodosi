@@ -532,17 +532,26 @@ void SessionChat::pick(quint32 version, int index, const QStringList& values)
 
 void SessionChat::setDraft(const QString& draft)
 {
-    if (m_draft == draft)
+    // TextArea echoes programmatic writes. Only an actual edit makes a literal draft a command.
+    if (m_draft != draft)
+        changeDraft(draft, false);
+}
+
+void SessionChat::changeDraft(const QString& draft, bool literal)
+{
+    if (m_draft == draft && m_literalDraft == literal)
         return;
     m_recoveredDraft.clear();
     m_draft = draft;
+    m_literalDraft = literal;
     m_message.clear();
     emit draftChanged();
 }
 
-void SessionChat::write(const QString& words)
+void SessionChat::write(const QString& words, bool replace)
 {
-    setDraft(m_draft.isEmpty() || m_draft.back().isSpace() ? m_draft + words : m_draft + u' ' + words);
+    const auto next = replace || m_draft.isEmpty() ? words : m_draft.back().isSpace() ? m_draft + words : m_draft + u' ' + words;
+    changeDraft(next, next.trimmed().startsWith(u'/'));
 }
 
 void SessionChat::watch(bool shown)
@@ -626,6 +635,7 @@ bool SessionChat::submit()
         m_message = QUuid::createUuidV7().toString(QUuid::WithoutBraces);
     const QJsonObject message { { QStringLiteral("type"), QStringLiteral("chat.send") }, { QStringLiteral("requestId"), request },
         { QStringLiteral("destination"), m_chat->destination },
+        { QStringLiteral("literal"), m_literalDraft },
         { QStringLiteral("pipe"), m_documents->connection(m_pipe) }, { QStringLiteral("messageId"), m_message }, { QStringLiteral("text"), words },
         { QStringLiteral("pictures"), QJsonArray::fromStringList(pictures) }, { QStringLiteral("files"), QJsonArray::fromStringList(files) } };
     if (const auto sent = m_documents->commands().send(QJsonDocument(message).toJson(QJsonDocument::Compact)); !sent) {
@@ -2089,7 +2099,7 @@ void SessionChat::shape()
 QString SessionChat::control(const QString& draft) const
 {
     const auto words = draft.trimmed();
-    if (!words.startsWith(u'/'))
+    if (m_literalDraft || asking() || !words.startsWith(u'/'))
         return {};
     const auto name = words.sliced(1);
     for (const auto& command : m_commands) {

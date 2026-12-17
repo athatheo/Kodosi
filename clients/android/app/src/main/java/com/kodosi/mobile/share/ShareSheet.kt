@@ -39,6 +39,7 @@ import com.kodosi.mobile.dosi.DosiComputer
 import com.kodosi.mobile.dosi.computer
 import com.kodosi.mobile.dosi.computers
 import com.kodosi.mobile.sessions.RuntimeSession
+import com.kodosi.mobile.sessions.agentLabel
 import com.kodosi.mobile.ui.ActionIcon
 import com.kodosi.mobile.ui.AgentMark
 import com.kodosi.mobile.ui.AppIcon
@@ -68,15 +69,15 @@ internal fun ShareSheet(
     val account by model.account.state.collectAsStateWithLifecycle()
     val dosi by model.dosi.state.collectAsStateWithLifecycle()
     val catalog by model.sessions.state.collectAsStateWithLifecycle()
-    val computers = remember(dosi, account) { dosi.computers(account) }
-    var chosenDevice by remember(share) { mutableStateOf(dosi.computer(account)?.device) }
-    val computer = computers.firstOrNull { it.device == chosenDevice } ?: dosi.computer(account)
+    var chosenDevice by remember(share) { mutableStateOf(dosi.device ?: dosi.computer(account)?.device) }
+    val computers = dosi.computers(account, chosenDevice)
+    val computer = dosi.computer(account, chosenDevice)
     var choosingComputer by remember { mutableStateOf(false) }
     val note = rememberTextFieldState()
     val preferredSessionId = (share.directDestination as? ShareDestination.Session)?.id
     val sessions = remember(catalog.sessions, preferredSessionId) {
         catalog.sessions
-            .filter { !it.hidden && !it.dosi && it.canOpen && it.status != RuntimeSession.Status.OFFLINE }
+            .filter { it.shareable }
             .sortedWith(
                 compareByDescending<RuntimeSession> { it.id == preferredSessionId }
                     .thenByDescending { it.isOwner }
@@ -199,7 +200,7 @@ private fun DosiTargetRow(
             .fillMaxWidth()
             .raised(colors, shape, fill = colors.lifted)
             .clip(shape)
-            .clickable(enabled = enabled, onClick = onSend)
+            .clickable(enabled = enabled && computer != null, onClick = onSend)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -213,17 +214,18 @@ private fun DosiTargetRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            computer?.let {
-                Text(
-                    it.name,
-                    style = KodosiType.footnote,
-                    color = colors.inkMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+            Text(
+                computer?.name
+                    ?: stringResource(
+                        if (computers.isEmpty()) R.string.no_computer else R.string.share_choose_computer
+                    ),
+                style = KodosiType.footnote,
+                color = colors.inkMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
-        if (computers.size > 1) {
+        if (computers.size > 1 || (computer == null && computers.isNotEmpty())) {
             Box {
                 ActionIcon(AppSymbol.COMPUTER, R.string.share_choose_computer, { onChoose(true) }, enabled = enabled)
                 KodosiMenu(choosing, onDismissRequest = { onChoose(false) }) {
@@ -249,9 +251,10 @@ private fun SessionTargetRow(session: RuntimeSession, sending: Boolean, enabled:
     val colors = KodosiTheme.colors
     val shape = RoundedCornerShape(Radius.md)
     val subtitle = listOfNotNull(
-        session.program?.takeIf { session.agent.isAgent && it.isNotBlank() },
+        session.folderName?.takeIf { it.isNotBlank() },
+        if (session.agent.isAgent) agentLabel(session.agent) else null,
         session.hostName?.takeIf { it.isNotBlank() }
-    ).joinToString(" · ").ifEmpty { session.folderName.orEmpty() }
+    ).joinToString(" · ")
     Row(
         Modifier
             .fillMaxWidth()
@@ -280,7 +283,7 @@ private fun SessionTargetRow(session: RuntimeSession, sending: Boolean, enabled:
                     subtitle,
                     style = KodosiType.footnote,
                     color = colors.inkMuted,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }

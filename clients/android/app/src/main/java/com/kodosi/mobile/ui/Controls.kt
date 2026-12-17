@@ -78,12 +78,13 @@ fun KodosiButton(
     modifier: Modifier = Modifier,
     kind: ButtonKind = ButtonKind.PRIMARY,
     size: ButtonSize = ButtonSize.REGULAR,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    maxLines: Int = 1
 ) {
     KodosiButton(onClick, modifier, kind, size, enabled) {
         Text(
             text,
-            maxLines = 1,
+            maxLines = maxLines,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center
         )

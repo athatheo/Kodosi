@@ -28,6 +28,7 @@ struct PromptField: NSViewRepresentable {
         view.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         view.textContainer?.lineFragmentPadding = 0
         view.textContainer?.widthTracksTextView = false
+        view.textContainer?.heightTracksTextView = false
         view.allowsUndo = true
         view.isAutomaticQuoteSubstitutionEnabled = false
         view.isAutomaticDashSubstitutionEnabled = false
@@ -42,8 +43,10 @@ struct PromptField: NSViewRepresentable {
     func updateNSView(_ scroll: PromptScrollView, context: Context) {
         context.coordinator.parent = self
         let view = scroll.textView
-        if view.string != text {
+        let replaced = view.string != text
+        if replaced {
             view.string = text
+            view.setSelectedRange(NSRange(location: text.utf16.count, length: 0))
             context.coordinator.undo.removeAllActions()
         }
         view.monospaced = monospaced
@@ -58,7 +61,7 @@ struct PromptField: NSViewRepresentable {
         view.hint = hint
         view.setAccessibilityLabel(label)
         view.setAccessibilityPlaceholderValue(hint)
-        scroll.scheduleSizeSync()
+        scroll.scheduleSizeSync(reveal: replaced)
         if context.coordinator.focus != focus {
             context.coordinator.focus = focus
             DispatchQueue.main.async { scroll.window?.makeFirstResponder(view) }
@@ -66,11 +69,8 @@ struct PromptField: NSViewRepresentable {
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView scroll: PromptScrollView, context _: Context) -> CGSize? {
-        let width = proposal.width ?? 260
-        let view = scroll.textView
-        let content = view.height(forWidth: width)
-        let cap = view.maxHeight
-        return CGSize(width: width, height: min(content, cap))
+        let width = max(40, proposal.width ?? 260)
+        return CGSize(width: width, height: scroll.textView.height(forWidth: width))
     }
 
     final class Coordinator: NSObject, NSTextViewDelegate {
@@ -111,10 +111,7 @@ struct PromptField: NSViewRepresentable {
             guard let view = notification.object as? PromptTextView else { return }
             parent.text = view.string
             view.wake()
-            (view.enclosingScrollView as? PromptScrollView)?.syncDocumentSize()
-            DispatchQueue.main.async {
-                view.scrollRangeToVisible(view.selectedRange())
-            }
+            (view.enclosingScrollView as? PromptScrollView)?.scheduleSizeSync(reveal: true)
         }
 
         func textView(_ view: NSTextView, doCommandBy selector: Selector) -> Bool {
@@ -146,6 +143,7 @@ struct PromptField: NSViewRepresentable {
 final class PromptScrollView: NSScrollView {
     let textView = PromptTextView(usingTextLayoutManager: false)
     private var pendingSizeSync = false
+    private var revealSelection = false
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -172,31 +170,36 @@ final class PromptScrollView: NSScrollView {
         }
     }
 
-    func scheduleSizeSync() {
+    func scheduleSizeSync(reveal: Bool = false) {
+        if reveal { revealSelection = true }
         guard !pendingSizeSync else { return }
         pendingSizeSync = true
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             pendingSizeSync = false
             syncDocumentSize()
+            if revealSelection {
+                revealSelection = false
+                textView.scrollRangeToVisible(textView.selectedRange())
+            }
         }
     }
 
     func syncDocumentSize() {
+        if scrollerStyle != .overlay { scrollerStyle = .overlay }
         let width = contentSize.width
         guard width > 0 else { return }
-        let contentHeight = textView.height(forWidth: width)
-        let targetHeight = max(contentHeight, contentSize.height)
-        if abs(textView.frame.width - width) > 0.5 || abs(textView.frame.height - targetHeight) > 0.5 {
-            textView.frame = NSRect(origin: .zero, size: NSSize(width: width, height: targetHeight))
+        // Only the viewport is capped. AppKit owns the full height of the scrollable document.
+        if abs(textView.frame.width - width) > 0.5 || textView.frame.height < contentSize.height {
+            textView.setFrameSize(NSSize(width: width, height: max(textView.frame.height, contentSize.height)))
         }
     }
 }
 
 final class PromptTextView: NSTextView {
     static let rowHeight: CGFloat = 24
-    private static let maxPromptLines: CGFloat = 9
-    private static let maxCommandLines: CGFloat = 5
+    private lazy var measurement = ComposerMeasurement(self)
+    private var maxLines: Int { monospaced ? 5 : 9 }
 
     static func font(_ theme: AppTheme, monospaced: Bool = true) -> NSFont {
         if monospaced {
@@ -247,9 +250,9 @@ final class PromptTextView: NSTextView {
                height: layoutManager?.defaultLineHeight(for: promptFont) ?? 17)
     }
 
-    var maxHeight: CGFloat {
-        let lines = monospaced ? Self.maxCommandLines : Self.maxPromptLines
-        return ceil(cell.height * lines) + textContainerInset.height * 2
+    override func scrollToVisible(_ rect: NSRect) -> Bool {
+        guard frame.height > ceil(cell.height * CGFloat(maxLines)) + textContainerInset.height * 2 else { return false }
+        return super.scrollToVisible(rect)
     }
 
     private var focused: Bool {
@@ -261,45 +264,16 @@ final class PromptTextView: NSTextView {
         return max(cell.width, width - reserve)
     }
 
-    private var isCappedByLength: Bool {
-        let utf8 = string.utf8
-        if utf8.count > 2048 {
-            return true
-        }
-        let maxLines = Int(monospaced ? Self.maxCommandLines : Self.maxPromptLines)
-        var lines = 1
-        for byte in utf8 where byte == 0x0A {
-            lines += 1
-            if lines >= maxLines {
-                return true
-            }
-        }
-        return false
-    }
-
     func height(forWidth width: CGFloat) -> CGFloat {
-        if isCappedByLength {
-            return maxHeight
-        }
-        let inset = textContainerInset.height * 2
-        guard let layoutManager, let textContainer else { return cell.height + inset }
-        let previousSize = textContainer.containerSize
-        let targetWidth = containerWidth(for: width)
-        let changed = abs(previousSize.width - targetWidth) > 0.5 || previousSize.height != .greatestFiniteMagnitude
-        if changed {
-            textContainer.containerSize = NSSize(width: targetWidth, height: .greatestFiniteMagnitude)
-        }
-        layoutManager.ensureLayout(for: textContainer)
-        let measured = max(cell.height, ceil(layoutManager.usedRect(for: textContainer).height)) + inset
-        if changed, previousSize.width > 0 {
-            textContainer.containerSize = previousSize
-        }
-        return measured
+        measurement.height(width: containerWidth(for: width), lineHeight: cell.height, lines: maxLines) + textContainerInset.height * 2
     }
 
     override func setFrameSize(_ size: NSSize) {
         super.setFrameSize(size)
-        textContainer?.containerSize = NSSize(width: containerWidth(for: size.width), height: .greatestFiniteMagnitude)
+        let width = containerWidth(for: size.width)
+        if let textContainer, abs(textContainer.containerSize.width - width) > 0.5 {
+            textContainer.containerSize = NSSize(width: width, height: .greatestFiniteMagnitude)
+        }
     }
 
     func wake() {

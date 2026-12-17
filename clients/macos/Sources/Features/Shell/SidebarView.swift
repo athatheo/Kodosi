@@ -20,6 +20,7 @@ struct SidebarView: View {
     @Namespace private var pill
     @Namespace private var fold
     @State private var frames = FoldFrames()
+    @State private var moving: Set<FoldMark> = []
     @State private var pointer = SidebarPointer()
     @State private var collapsedFolders: Set<String> = []
     @State private var collapsedComputers: Set<String> = []
@@ -75,7 +76,7 @@ struct SidebarView: View {
         .clipped()
         .overlay(alignment: .topLeading) {
             if !theme.motion.reduced {
-                FoldFlights(place: workbench.foldPlace)
+                FoldFlights(place: workbench.foldPlace, moving: $moving)
             }
         }
         .coordinateSpace(.named(FoldFrames.space))
@@ -88,7 +89,7 @@ struct SidebarView: View {
         .environment(\.sidebarFold, fold)
         .environment(\.sidebarFrames, frames)
         .environment(\.sidebarPointer, pointer)
-        .environment(\.sidebarFolding, workbench.folding && !theme.motion.reduced)
+        .environment(\.sidebarFolding, theme.motion.reduced ? [] : moving)
         .onChange(of: shouldEndDictation) { _, shouldEnd in
             if shouldEnd {
                 deps.dosiDictation.end()

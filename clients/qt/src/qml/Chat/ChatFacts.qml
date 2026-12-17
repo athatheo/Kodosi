@@ -54,17 +54,23 @@ Item {
         if (launcher && agent.length > 0 && models === null)
             launcher.loadModels(agent)
     }
-    function openModel(): void {
-        if (modelKey.visible)
-            actions.open()
+    function openModel(): bool {
+        if (!modelKey.visible)
+            return false
+        actions.open()
+        return true
     }
-    function openUsage(): void {
-        if (usageKey.visible)
-            usage.open()
+    function openUsage(): bool {
+        if (!usageKey.visible)
+            return false
+        usage.open()
+        return true
     }
-    function openSettings(): void {
-        if (settingsKey.visible)
-            settings.open()
+    function openSettings(): bool {
+        if (!settingsKey.visible)
+            return false
+        settings.open()
+        return true
     }
 
     implicitHeight: 30

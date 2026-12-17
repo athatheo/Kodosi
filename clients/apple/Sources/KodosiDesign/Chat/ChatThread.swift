@@ -142,7 +142,8 @@ private struct ChatTranscript: View {
                     .chatColumn()
                     .scrollToChatLine($position, token: hit.map { "\($0.row):\($0.target):\(query)" })
                 }
-                .followsEnd($following, position: $position, atEnd: $endShown, holding: finding)
+                .followsEnd($following, position: $position, atEnd: $endShown, holding: $finding)
+                .defaultScrollAnchor(following && !finding ? .bottomLeading : nil, for: .sizeChanges)
                 .environment(\.chatFindTarget, hit?.target)
                 .scrollIndicators(.automatic)
                 .scrollDismissesKeyboard(.interactively)

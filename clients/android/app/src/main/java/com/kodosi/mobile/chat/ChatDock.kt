@@ -114,6 +114,9 @@ import kotlinx.coroutines.delay
 
 internal class KnownModels(val label: (String) -> String, val levels: (String?) -> List<String>)
 
+private val ChatFacts.hasUsage: Boolean
+    get() = context != null || limits.isNotEmpty() || (cost ?: 0.0) > 0 || credits != null
+
 @Composable
 internal fun ChatDock(
     chat: SessionChat,
@@ -142,6 +145,19 @@ internal fun ChatDock(
     val offersSettings = view.commands.any { it.opens == ChatControl.SETTINGS }
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
+    fun canOpen(control: ChatControl): Boolean {
+        if (!view.canCompose || view.question != null || chat.literalDraft ||
+            chat.attachments.items.isNotEmpty() ||
+            chat.attachments.preparing > 0 || chat.missingFiles.isNotEmpty()
+        ) {
+            return false
+        }
+        return when (control) {
+            ChatControl.MODEL -> changesAgent && view.facts.model != null
+            ChatControl.USAGE -> view.facts.hasUsage
+            ChatControl.SETTINGS -> offersSettings
+        }
+    }
     val open: (ChatControl) -> Unit = { control ->
         focus.clearFocus()
         keyboard?.hide()
@@ -151,22 +167,29 @@ internal fun ChatDock(
             ChatControl.SETTINGS -> settingsOpen = offersSettings
         }
     }
-    val choose: (ChatCommand) -> Unit = { command ->
+    val choose: (ChatCommand) -> Unit = choose@{ command ->
+        if (!view.canCompose || view.question != null || chat.literalDraft || command !in view.commands) return@choose
         val control = command.opens
-        if (control != null) {
+        if (control != null && canOpen(control)) {
             draft.clearText()
             open(control)
         } else {
             draft.setTextAndPlaceCursorAtEnd("/${command.name} ")
         }
     }
-    val suggestions by remember(draft, view.commands) {
-        derivedStateOf { ChatCommandMatch.commands(view.commands, draft.text) }
+    val suggestions by remember(draft, view.commands, view.question) {
+        derivedStateOf {
+            if (view.question == null && !chat.literalDraft) {
+                ChatCommandMatch.commands(view.commands, draft.text)
+            } else {
+                emptyList()
+            }
+        }
     }
     val shownSuggestions = remember { mutableStateOf(suggestions) }
     SideEffect { if (suggestions.isNotEmpty()) shownSuggestions.value = suggestions }
     var handedOff by remember { mutableStateOf<String?>(null) }
-    val query by remember(draft, view.commands) {
+    val query by remember(draft, view.commands, view.question) {
         derivedStateOf {
             val text = draft.text
             val caret = draft.selection.end
@@ -200,7 +223,7 @@ internal fun ChatDock(
     val refused = stringResource(R.string.did_not_work)
     val sendDraft = {
         val control = view.control(draft.text.toString())
-        if (control != null && view.canCompose) {
+        if (control != null && canOpen(control)) {
             draft.clearText()
             open(control)
         } else {
@@ -212,7 +235,7 @@ internal fun ChatDock(
     val unsent by chat.unsent.collectAsStateWithLifecycle()
     val missing = chat.missingFiles
     val ready = missing.isEmpty() && (attachments.preparing == 0 || view.question != null)
-    val away = view.chat != null && view.state == ChatState.AWAY
+    val away = view.linked && view.state == ChatState.AWAY
     val compact = compactIme()
     val ask = view.displayedQuestion
     val fading = fade<Float>()
@@ -793,8 +816,6 @@ private fun FactsLine(
 ) {
     val model = facts.model
     val mode = facts.mode
-    val hasUsage =
-        facts.context != null || facts.limits.isNotEmpty() || (facts.cost ?: 0.0) > 0 || facts.credits != null
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (model != null) {
             ChatModelKey(
@@ -814,7 +835,7 @@ private fun FactsLine(
                 FactKey(null, open = false) { ChatModeLabel(mode, form == FactsForm.WHOLE, FactWords) }
             }
         }
-        if (hasUsage) {
+        if (facts.hasUsage) {
             ChatUsageKey(facts, form, menus?.usage == true, menus?.setUsage ?: {}, menus != null)
         }
         if (openSettings != null) {

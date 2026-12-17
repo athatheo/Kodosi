@@ -2,7 +2,7 @@ import { joinSession } from '@microsoft/copilot-sdk/extension'
 import fs from 'node:fs'
 import http from 'node:http'
 
-import { MOST_BATCH, brief, display, mcpInput, nextBatch, optional } from './chat.mjs'
+import { MOST_BATCH, brief, commandList, display, mcpInput, nextBatch, optional } from './chat.mjs'
 
 const VERSION = 1
 const QUICK_MS = 200
@@ -31,7 +31,7 @@ const READ = {
   'assistant.server_tool_progress': ['kind', 'outputIndex', 'status'],
   'assistant.service_tier_wait': ['turnId', 'discardedMessageIds', 'discardedReasoningIds'],
   'session.compaction_start': ['compactionAttemptId', 'trigger'],
-  'session.compaction_complete': ['compactionAttemptId', 'trigger'],
+  'session.compaction_complete': ['compactionAttemptId', 'trigger', 'success', 'error'],
   'session.idle': ['aborted'],
   'session.error': ['errorType', 'message'],
   abort: [],
@@ -264,6 +264,13 @@ const readTasks = readings('tasks', async () => {
   return { rows: rows.slice(0, 64).map(row => ({ title: row.title, status: row.status })) }
 })
 
+const readCommands = readings('commands', async () => {
+  const { commands } = await session.rpc.commands.list()
+  return { commands: commandList(commands).map(({ name, description, input, kind }) => ({
+    name, description: display(description, 400), hint: display(input?.hint, 400), origin: display(kind, 400),
+  })) }
+})
+
 const readQuota = readings('quota', async () => {
   const known = await session.rpc.quota.get()
   const quota = known?.snapshots?.premium_interactions
@@ -353,6 +360,7 @@ async function restore(facts) {
   tell('history', { events: part, more: false })
   early = null
   for (const event of arriving) tell('event', event)
+  readCommands()
   readTasks()
   readQuota()
   readCredits()
@@ -397,6 +405,15 @@ async function change(command) {
 async function run(command) {
   const loadedHistory = restoring
   if (command.do === 'change') return change(command)
+  if (command.do === 'command') {
+    try {
+      const result = await session.rpc.commands.enqueue({ command: command.text })
+      if (loadedHistory === restoring) tell('did', { n: command.n, terminal: !result.queued })
+    } catch (error) {
+      if (loadedHistory === restoring) tell('did', { n: command.n, error: reason(error) })
+    }
+    return
+  }
   if (command.do === 'stop') {
     // Copilot's abort drops unread messages, so they are withdrawn first and resent after the stop.
     const before = idle

@@ -8,6 +8,7 @@ import Kodosi.Models 1.0 as Models
 ColumnLayout {
     id: root
 
+    required property KScrollView page
     readonly property var details: Models.Dosi.details
     readonly property var choice: details.setup || ({})
     readonly property var installed: details.agents || []
@@ -305,7 +306,7 @@ ColumnLayout {
         }
         Item {
             Layout.fillWidth: true
-            Layout.preferredHeight: Math.min(field.memory ? 360 : 420, Math.max(field.memory ? 180 : 240, editor.contentHeight + 22))
+            Layout.preferredHeight: Math.min(field.memory ? 360 : 420, Math.max(field.memory ? 180 : 240, input.implicitHeight + 22))
             visible: field.editing && field.loaded
             opacity: unfold.progress
             transform: Arrive { id: unfold; rise: 6 }
@@ -318,13 +319,16 @@ ColumnLayout {
                 anchors.fill: parent
                 radius: KodosiTheme.radiusLg
             }
-            ScrollView {
-                id: editor
+            EditorScrollView {
                 anchors.fill: parent
                 anchors.margins: 10
+                page: root.page
+                editor: input
 
                 TextArea {
+                    id: input
                     text: field.file.text
+                    rightPadding: 10
                     color: KodosiTheme.ink
                     selectionColor: KodosiTheme.accent
                     selectedTextColor: KodosiTheme.accentInk

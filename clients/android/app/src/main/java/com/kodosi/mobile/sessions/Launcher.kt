@@ -483,7 +483,7 @@ class Launcher(private val commands: CommandSink, val computer: String) {
                 it.chat && (chatOnly || pick?.chat == true)
             ).fields()
         }
-        val words = prompt.replace('\n', ' ').replace('\r', ' ').replace('\t', ' ').trim()
+        val words = prompt.trim()
         return commands.request(
             "session.create",
             fields(

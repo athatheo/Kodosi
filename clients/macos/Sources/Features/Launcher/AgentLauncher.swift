@@ -15,14 +15,21 @@ struct AgentLauncher: View {
     @State private var showsAll = false
     @State private var menu: LauncherMenu?
     @State private var adding = false
-    @State private var saving = false
+    @State private var saving: UUID?
     @State private var addError: String?
-    @State private var starting = false
+    @State private var launch: UUID?
+    @State private var pickingFolder: Task<Void, Never>?
     @State private var error: String?
     @State private var focusRequest = 1
 
     private static let bandHeight: CGFloat = 42
     private static let width: CGFloat = 680
+
+    private var starting: Bool { launch != nil }
+
+    private var active: Bool {
+        close != nil || (deps.workbench.section == .sessions && deps.workbench.stageTakesKeys)
+    }
 
     init(
         projectId: String? = nil, defaultFolder: String? = nil, centered: Bool = false, focus: Int = 0,
@@ -38,10 +45,12 @@ struct AgentLauncher: View {
     }
 
     private var computer: String? {
-        guard let wanted = deps.settings.lastComputer,
-              deps.account.computers.contains(where: { $0.deviceId == wanted })
-        else { return nil }
-        return wanted
+        draft.computer(preferred: deps.settings.lastComputer, online: deps.account.computers)
+    }
+
+    private var available: Bool {
+        guard let computer else { return true }
+        return deps.account.computers.contains { $0.deviceId == computer }
     }
 
     private var asleep: [MyDeviceEntry] {
@@ -49,11 +58,14 @@ struct AgentLauncher: View {
     }
 
     private var hasOtherComputers: Bool {
-        !deps.account.computers.isEmpty || !asleep.isEmpty
+        computer != nil || !deps.account.computers.isEmpty || !asleep.isEmpty
     }
 
     private var computerName: String {
-        deps.account.computers.first { $0.deviceId == computer }.map(deps.deviceLabels.device) ?? String(localized: "This Mac")
+        guard let computer else { return String(localized: "This Mac") }
+        guard let device = deps.account.devices.first(where: { $0.deviceId == computer }) else { return String(localized: "Offline") }
+        let name = deps.deviceLabels.device(device)
+        return available ? name : String(localized: "\(name) is offline")
     }
 
     private var launcher: LauncherState {
@@ -62,6 +74,16 @@ struct AgentLauncher: View {
 
     private var draft: LauncherDraft {
         deps.workbench.launcherDraft
+    }
+
+    private func input(_ field: WritableKeyPath<LauncherDraft, String>) -> Binding<String> {
+        let computer = computer
+        return Binding(get: { draft[keyPath: field] }, set: { words in
+            var next = draft
+            next.select(computer)
+            next[keyPath: field] = words
+            deps.workbench.launcherDraft = next
+        })
     }
 
     private var folder: String? {
@@ -97,6 +119,7 @@ struct AgentLauncher: View {
     }
 
     private var ready: Bool {
+        guard available else { return false }
         guard let info else { return choice.agent == nil }
         return !info.installed || plan.start != nil
     }
@@ -139,11 +162,24 @@ struct AgentLauncher: View {
         .animation(theme.motion.snappy, value: projectId)
         .animation(theme.motion.fade, value: computer == nil)
         .animation(theme.motion.fade, value: error)
-        .task(id: computer ?? "") {
+        .task(id: available ? computer ?? "" : nil) {
+            guard available else { return }
+            let launcher = launcher
             await launcher.refresh()
+            guard !Task.isCancelled else { return }
             _ = try? await launcher.folders()
         }
         .onChange(of: computer) { closeMenu() }
+        .onChange(of: focus, initial: true) {
+            if !available { deps.workbench.launcherDraft.releaseEmptyTarget() }
+        }
+        .onDisappear {
+            launch = nil
+            saving = nil
+            pickingFolder?.cancel()
+            pickingFolder = nil
+        }
+        .onChange(of: available) { closeMenu() }
         .onChange(of: initialProjectId) { _, next in projectId = next }
         .onChange(of: deps.projects.userId) { projectId = nil }
         .task(id: projectId) {
@@ -151,11 +187,11 @@ struct AgentLauncher: View {
                 try? await deps.projects.loadDetail(projectId)
             }
         }
-        .task(id: launcher.usageSourceID) {
-            await launcher.refreshUsage()
+        .task(id: available ? launcher.usageSourceID : nil) {
+            if available { await launcher.refreshUsage() }
         }
-        .task(id: "\(computer ?? "")|\(choice.agent ?? "")|\(info?.installed == true)") {
-            if let agent = choice.agent {
+        .task(id: available ? "\(computer ?? "")|\(choice.agent ?? "")|\(info?.installed == true)" : nil) {
+            if available, let agent = choice.agent {
                 await launcher.loadModels(agent)
             }
         }
@@ -190,7 +226,7 @@ struct AgentLauncher: View {
             VStack(alignment: .leading, spacing: 10) {
                 commandLine
                 promptBody
-                footer
+                footer.disabled(!available)
             }
             .padding(.horizontal, 16)
             .padding(.top, 14)
@@ -214,6 +250,7 @@ struct AgentLauncher: View {
                 choose(.tab(id == "shell" ? nil : id))
                 closeMenu()
             }
+            .disabled(!available)
             .layoutPriority(1)
             Spacer(minLength: 6)
             if showsProjectControl {
@@ -239,7 +276,7 @@ struct AgentLauncher: View {
                     .foregroundStyle(ink.inkFaint.opacity(0.6))
                     .accessibilityHidden(true)
             }
-            folderKey
+            folderKey.disabled(!available)
             if let info, info.installed {
                 Text(verbatim: "❯")
                     .font(Font(PromptTextView.font(terminalTheme) as CTFont))
@@ -277,7 +314,7 @@ struct AgentLauncher: View {
                 .font(Font(PromptTextView.font(terminalTheme) as CTFont))
             } else if let info {
                 PromptField(
-                    text: Bindable(deps.workbench).launcherDraft.prompt,
+                    text: input(\.prompt),
                     hint: String(localized: "Ask \(info.kind.label)…"),
                     label: String(localized: "First prompt"),
                     monospaced: false,
@@ -293,7 +330,7 @@ struct AgentLauncher: View {
                         .controlHeight(PromptTextView.rowHeight)
                         .accessibilityHidden(true)
                     PromptField(
-                        text: Bindable(deps.workbench).launcherDraft.prompt,
+                        text: input(\.command),
                         hint: String(localized: "Type a command"),
                         label: String(localized: "Command"),
                         monospaced: true,
@@ -359,7 +396,7 @@ struct AgentLauncher: View {
     }
 
     private var bottomStrip: some View {
-        let offline = !deps.account.online && deps.account.hasOtherDevices
+        let offline = !available || (!deps.account.online && deps.account.hasOtherDevices)
         let shared = projectName != nil && !sharedMembers.isEmpty
         let separate = plan.offersBothViews
         return VStack(spacing: 0) {
@@ -509,6 +546,8 @@ struct AgentLauncher: View {
             }
             .kodosiPopover(isPresented: presented(.folder), alignment: .leading) {
                 RemoteFolders(launcher: launcher, computer: computerName, system: deps.power.system(of: computer), current: directory) { path in
+                    guard self.computer == computer, available else { return }
+                    deps.workbench.launcherDraft.select(computer)
                     deps.workbench.launcherDraft.remoteFolders[computer] = path
                     closeMenu()
                 } close: {
@@ -567,6 +606,7 @@ struct AgentLauncher: View {
         withAnimation(theme.motion.snappy) {
             menu = nil
             adding = false
+            saving = nil
             addError = nil
         }
         focusRequest += 1
@@ -576,18 +616,27 @@ struct AgentLauncher: View {
         guard let menu else { return }
         switch menu.pick(id) {
         case let .computer(id):
+            deps.workbench.launcherDraft.select(id)
             deps.settings.lastComputer = id
             deps.settings.save()
         case let .wake(id):
             deps.power.wake(id)
             return
         case let .folder(path):
+            deps.workbench.launcherDraft.select(computer)
             deps.workbench.launcherDraft.folder = path
         case .anotherFolder:
             closeMenu()
-            let directory = directory
-            Task {
-                if let selected = await pickWorkingDirectory(initialDirectory: directory) {
+            let epoch = deps.accountEpoch
+            let revision = deps.workbench.launcherRevision
+            let request = deps.workbench.launcher
+            pickingFolder?.cancel()
+            pickingFolder = Task { [directory] in
+                if let selected = await pickWorkingDirectory(initialDirectory: directory),
+                   !Task.isCancelled, epoch == deps.accountEpoch, active,
+                   deps.workbench.launcher == request, deps.workbench.launcherRevision == revision, computer == nil
+                {
+                    deps.workbench.launcherDraft.select(nil)
                     deps.workbench.launcherDraft.folder = selected
                 }
             }
@@ -612,16 +661,25 @@ struct AgentLauncher: View {
     }
 
     private func add(_ name: String, to info: AgentInfo) {
-        guard !saving else { return }
-        saving = true
+        guard saving == nil, available else { return }
+        let attempt = UUID()
+        let request = deps.workbench.launcher
+        let epoch = deps.accountEpoch
+        let owner = launcher
+        saving = attempt
         addError = nil
         Task {
-            defer { saving = false }
+            defer { if saving == attempt { saving = nil } }
+            guard epoch == deps.accountEpoch, saving == attempt else { return }
             do {
-                let account = try await launcher.addAccount(info.agent, name: name)
+                let account = try await owner.addAccount(info.agent, name: name)
+                guard saving == attempt, epoch == deps.accountEpoch, request == deps.workbench.launcher,
+                      owner === launcher, choice.agent == info.agent, available else { return }
                 choosePick { $0.account = account.name }
                 closeMenu()
             } catch {
+                guard saving == attempt, epoch == deps.accountEpoch, request == deps.workbench.launcher,
+                      owner === launcher, choice.agent == info.agent, available else { return }
                 withAnimation(theme.motion.fade) { addError = error.localizedDescription }
             }
         }
@@ -633,6 +691,8 @@ struct AgentLauncher: View {
     }
 
     private func choose(_ change: AgentChoiceChange) {
+        guard available else { return }
+        deps.workbench.launcherDraft.select(computer)
         launcher.choose(change)
         focusRequest += 1
     }
@@ -644,9 +704,10 @@ struct AgentLauncher: View {
     }
 
     private func start() {
-        guard !starting, ready else { return }
+        guard !starting, ready, active else { return }
         let agent = plan.start
-        let words = draft.prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        let info = info
+        let words = (info == nil ? draft.command : draft.prompt).trimmingCharacters(in: .whitespacesAndNewlines)
         let installed = info?.installed == true
         let command: String? = if let info {
             info.installed ? nil : info.install
@@ -654,20 +715,34 @@ struct AgentLauncher: View {
             words.isEmpty ? nil : words
         }
         let first = installed && !words.isEmpty ? words : nil
-        starting = true
+        let request = deps.workbench.launcher
+        let revision = deps.workbench.launcherRevision
+        let choice = choice
+        let epoch = deps.accountEpoch
+        let attempt = UUID()
+        launch = attempt
         error = nil
         Task { [directory, computer, launcher, projectId] in
-            defer { starting = false }
+            defer { if launch == attempt { launch = nil } }
+            guard epoch == deps.accountEpoch else { return }
             do {
-                try await deps.createSession(
+                let id = try await deps.createSession(
                     directory: directory, computer: computer, projectId: projectId,
-                    command: command, agent: agent, prompt: first,
+                    command: command, agent: agent, prompt: first, activate: false,
                 )
-                deps.workbench.launcherDraft = LauncherDraft()
+                guard let id, launch == attempt, epoch == deps.accountEpoch, request == deps.workbench.launcher,
+                      revision == deps.workbench.launcherRevision, launcher.choice == choice, self.projectId == projectId else { return }
+                if installed || info == nil {
+                    deps.workbench.finishLaunch(revision: revision, on: computer, agent: agent != nil)
+                }
                 self.projectId = nil
+                guard active else { return }
                 started()
+                deps.activateSession(id, inProject: projectId)
             } catch RuntimeError.refused {
             } catch {
+                guard launch == attempt, epoch == deps.accountEpoch, request == deps.workbench.launcher,
+                      revision == deps.workbench.launcherRevision, launcher.choice == choice, self.projectId == projectId, active else { return }
                 withAnimation(theme.motion.fade) { self.error = error.localizedDescription }
                 await launcher.refresh(force: true)
             }
@@ -700,7 +775,7 @@ private extension AgentLauncher {
         .kodosiPopover(isPresented: presented(.account), alignment: .leading) {
             if adding {
                 NewAccountForm(
-                    agent: info.kind.label, folder: info.accounts.first?.folder ?? "~/.\(info.program)", error: addError, saving: saving,
+                    agent: info.kind.label, folder: info.accounts.first?.folder ?? "~/.\(info.program)", error: addError, saving: saving != nil,
                 ) { add($0, to: info) }
             } else {
                 PickerList(

@@ -48,7 +48,7 @@ struct TerminalControls: View {
                     .transition(.opacity)
             }
             if parts.contains(.keys) {
-                TerminalKeyBar(enabled: controller.canType, compact: compact, press: controller.press, actions: actions, menu: menu)
+                TerminalKeyBar(enabled: controller.canType, press: controller.press, actions: actions, menu: menu)
                     .layoutValue(key: TerminalControlPart.self, value: .keys)
                     .transition(.opacity.animation(theme.motion.fade))
             } else {
@@ -170,32 +170,53 @@ private struct TerminalAsk: View {
 
 private struct TerminalKeyBar: View {
     let enabled: Bool
-    let compact: Bool
     let press: (TerminalKey) -> Void
     let actions: TerminalInputActions
     let menu: SessionMenu?
 
     var body: some View {
-        TerminalKeyRow(height: compact ? 40 : 42) {
-            ForEach(TerminalKey.groups, id: \.self) { group in
-                ForEach(group) { key in
-                    TerminalKeyCap(key: key, fills: true) { press(key) }
-                        .disabled(!enabled)
-                        .layoutValue(key: StartsKeyGroup.self, value: key == group.first)
+        ViewThatFits(in: .horizontal) {
+            TerminalKeyRow {
+                keys(TerminalKey.controls)
+                keys(TerminalKey.arrows)
+                compose
+                menu
+                hide
+            }
+            VStack(spacing: 4) {
+                TerminalKeyRow {
+                    keys(TerminalKey.controls)
+                    compose
+                    menu
+                }
+                TerminalKeyRow {
+                    keys(TerminalKey.arrows)
+                    hide.layoutValue(key: StartsKeyGroup.self, value: true)
                 }
             }
-            TerminalActionCap(title: "Write a message", symbol: .compose, fills: true, action: actions.compose)
-                .accessibilityIdentifier("terminal.keys.compose")
-                .layoutValue(key: StartsKeyGroup.self, value: true)
-            if let menu {
-                menu
-            }
-            TerminalActionCap(title: "Hide keyboard", symbol: .hideKeyboard, fills: true, action: actions.hide)
-                .accessibilityIdentifier("terminal.keys.hide")
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Terminal keys"))
         .accessibilityIdentifier("terminal.keys")
+    }
+
+    private func keys(_ group: [TerminalKey]) -> some View {
+        ForEach(group) { key in
+            TerminalKeyCap(key: key, fills: true) { press(key) }
+                .disabled(!enabled)
+                .layoutValue(key: StartsKeyGroup.self, value: key == group.first)
+        }
+    }
+
+    private var compose: some View {
+        TerminalActionCap(title: "Write a message", symbol: .compose, fills: true, action: actions.compose)
+            .accessibilityIdentifier("terminal.keys.compose")
+            .layoutValue(key: StartsKeyGroup.self, value: true)
+    }
+
+    private var hide: some View {
+        TerminalActionCap(title: "Hide keyboard", symbol: .hideKeyboard, fills: true, action: actions.hide)
+            .accessibilityIdentifier("terminal.keys.hide")
     }
 }
 
@@ -203,7 +224,7 @@ nonisolated struct TerminalKeyRow: Layout {
     static let gap: CGFloat = 3
     static let groupGap: CGFloat = 8
     static let widestKey: CGFloat = 64
-    let height: CGFloat
+    static let minimumKey: CGFloat = 44
 
     static func frames(groups: [Int], width: CGFloat, height: CGFloat) -> [CGRect] {
         let count = groups.reduce(0, +)
@@ -226,7 +247,10 @@ nonisolated struct TerminalKeyRow: Layout {
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
-        CGSize(width: proposal.width ?? CGFloat(subviews.count) * Self.widestKey, height: height)
+        let count = CGFloat(subviews.count)
+        let breaks = CGFloat(subviews.dropFirst().count { $0[StartsKeyGroup.self] })
+        let minimum = count * Self.minimumKey + (count - 1 - breaks) * Self.gap + breaks * Self.groupGap
+        return CGSize(width: max(minimum, proposal.width ?? minimum), height: Self.minimumKey)
     }
 
     func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {

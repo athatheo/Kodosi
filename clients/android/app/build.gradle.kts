@@ -21,6 +21,8 @@ plugins {
 }
 
 val productVersion = rootDir.resolve("../../VERSION").readText().trim()
+val protocol = JsonSlurper().parse(rootDir.resolve("../../protocol/desktop-runtime.json")) as Map<*, *>
+val terminalLimits = protocol["terminal"] as Map<*, *>
 val buildNumber = providers.environmentVariable("KODOSI_BUILD").orElse("1").get().toIntOrNull()?.takeIf { it in 1..99 }
     ?: error("KODOSI_BUILD must be a number from 1 to 99.")
 val ghostty = rootDir.resolve("../../third_party/ghostty")
@@ -82,6 +84,7 @@ android {
 
     defaultConfig {
         applicationId = "com.kodosi.mobile"
+        buildConfigField("int", "TERMINAL_INPUT_MAX_BYTES", terminalLimits["rawInputMaxBytes"].toString())
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

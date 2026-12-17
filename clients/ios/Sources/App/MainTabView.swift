@@ -55,6 +55,7 @@ struct MainTabView: View {
     @State private var machines = NavigationPath()
     @State private var settings = NavigationPath()
     @State private var more = NavigationPath()
+    @State private var screens = PresentedScreens()
 
     private var narrow: Bool {
         !wide
@@ -71,6 +72,20 @@ struct MainTabView: View {
         layout.endsWithSettings ? .place(.settings) : .more
     }
 
+    private var pendingAlert: PushNotifications.Opening? {
+        model.inFront && model.account.isReady ? model.push.opened : nil
+    }
+
+    private var alertTarget: String? {
+        pendingAlert.flatMap { model.sessions.entries.notificationTarget($0.session)?.id }
+    }
+
+    private func openAlert(_ target: String?) {
+        model.push.opened = nil
+        screens.close()
+        show(.sessions, pages: target.map { [SessionRoute(sessionId: $0)] } ?? [])
+    }
+
     var body: some View {
         TabView(selection: chosen) {
             ForEach(keys, id: \.self) { key in
@@ -79,21 +94,27 @@ struct MainTabView: View {
         }
         .tabViewStyle(.sidebarAdaptable)
         .tint(theme.colors.accentStrong)
+        .background(screens)
         .onChange(of: model.notes.raised) { _, raised in
-            if !raised, key == .notes {
+            if raised {
+                model.push.opened = nil
+            } else if key == .notes {
                 show(.sessions)
             }
         }
         .onChange(of: narrow) { _, _ in settle() }
         .onChange(of: layout) { _, _ in settle() }
         .onChange(of: model.sessions.entries, initial: true) { _, sessions in model.push.remember(sessions) }
-        .task(id: model.push.opened) {
-            guard let opened = model.push.opened else { return }
-            let target = await model.sessions.notificationTarget(opened)
-            guard !Task.isCancelled else { return }
-            model.push.opened = nil
-            PresentedScreens.close()
-            show(.sessions, pages: target.map { [SessionRoute(sessionId: $0.id)] } ?? [])
+        .onChange(of: alertTarget, initial: true) { _, target in
+            if let target, target == alertTarget { openAlert(target) }
+        }
+        .task(id: pendingAlert) {
+            guard let opened = pendingAlert, alertTarget == nil else { return }
+            model.sessions.list()
+            // A list result can precede the remote snapshot. Bound the wait for a session that has ended.
+            try? await Task.sleep(for: .seconds(10))
+            guard !Task.isCancelled, pendingAlert == opened else { return }
+            openAlert(alertTarget)
         }
         .onChange(of: model.openedInvite != nil, initial: true) { _, opened in
             guard opened else { return }
@@ -101,16 +122,16 @@ struct MainTabView: View {
         }
         .onChange(of: model.talkWanted, initial: true) { _, wanted in
             guard wanted else { return }
-            PresentedScreens.close()
+            screens.close()
             show(.dosi)
             if keyed(.dosi) {
                 dosi = NavigationPath()
             }
         }
-        .onChange(of: model.shareRoute, initial: true) { _, route in
-            guard let route, model.inFront else { return }
+        .onChange(of: model.inFront ? model.shareRoute : nil, initial: true) { _, route in
+            guard let route else { return }
             model.shareRoute = nil
-            PresentedScreens.close()
+            screens.close()
             switch route {
             case .dosi:
                 show(.dosi)
@@ -127,6 +148,7 @@ struct MainTabView: View {
         Binding(
             get: { key },
             set: { next in
+                model.push.opened = nil
                 if next != key {
                     UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
                 }
@@ -181,10 +203,14 @@ struct MainTabView: View {
     }
 
     private func stack(_ key: BarKey, _ path: Binding<NavigationPath>, @ContentBuilder first: () -> some View) -> some View {
-        NavigationStack(path: path) {
+        let navigation = Binding(get: { path.wrappedValue }, set: { next in
+            if next != path.wrappedValue { model.push.opened = nil }
+            path.wrappedValue = next
+        })
+        return NavigationStack(path: navigation) {
             first().navigationDestination(for: MainTab.self) { home($0) }
         }
-        .environment(\.openRoute, OpenRouteAction(in: key) { path.wrappedValue.append($0) })
+        .environment(\.openRoute, OpenRouteAction(in: key) { navigation.wrappedValue.append($0) })
         .tint(theme.colors.ink)
     }
 
@@ -269,11 +295,24 @@ extension AppModel {
     }
 }
 
-private enum PresentedScreens {
-    static func close() {
-        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
-        for window in windows where window.windowLevel == .normal && window.rootViewController?.presentedViewController != nil {
-            window.rootViewController?.dismiss(animated: false)
-        }
+private struct PresentedScreens: UIViewRepresentable {
+    private final class Anchor {
+        weak var view: UIView?
+    }
+
+    private let anchor = Anchor()
+
+    func makeUIView(context _: Context) -> UIView {
+        let view = UIView()
+        view.isUserInteractionEnabled = false
+        anchor.view = view
+        return view
+    }
+
+    func updateUIView(_: UIView, context _: Context) {}
+
+    func close() {
+        guard let root = anchor.view?.window?.rootViewController, root.presentedViewController != nil else { return }
+        root.dismiss(animated: false)
     }
 }

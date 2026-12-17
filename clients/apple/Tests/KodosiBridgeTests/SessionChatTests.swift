@@ -32,22 +32,24 @@ import Testing
     chat.receive(Data("""
     {"snapshot":{"destination":"\(first)","revision":1,"state":"idle","facts":{},"items":[]}}
     """.utf8))
-    chat.draft = "Read the first file"
+    chat.write("/review Read the first file")
     try #require(chat.submit())
     chat.receive(Data("""
     {"update":{"revision":2,"changes":[{"change":"reset","destination":"\(second)"}]}}
     """.utf8))
     let sent = try await log.next("chat.send")
     #expect(sent["destination"] as? String == first)
+    #expect(sent["literal"] as? Bool == true)
     let refusal = try documentEvent("chat.error", [
         "requestId": #require(sent["requestId"]), "operation": "chat.send", "message": "Conversation changed",
     ])
     #expect(commands.receive(refusal) == .caller)
     try await waitForUpdate { !chat.sending }
-    #expect(chat.draft == "Read the first file")
+    #expect(chat.draft == "/review Read the first file")
     try #require(chat.submit())
     let retry = try await log.next("chat.send")
     #expect(retry["destination"] as? String == second)
+    #expect(retry["literal"] as? Bool == true)
     chat.draft += "  indented"
     watching.cancel()
     await watching.value
@@ -134,7 +136,8 @@ private final class PendingSpeech: TalkInput {
     defer { watching.cancel() }
     _ = try await opened(log.next("document.open"), on: commands, in: store)
     chat.receive(Data("""
-    {"snapshot":{"destination":"01927cb7-97ae-727d-a720-751ee686bbc3","revision":1,"state":"asking","facts":{},"items":[],"asks":[
+    {"snapshot":{"destination":"01927cb7-97ae-727d-a720-751ee686bbc3","revision":1,"state":"asking","facts":{},"items":[],
+     "commands":[{"name":"model","opens":"model"}],"asks":[
         {"id":"first","body":{"kind":"plan","text":"Read","choices":["go"]}},
         {"id":"second","body":{"kind":"plan","text":"Write","choices":["go"]}}
     ]}}
@@ -144,10 +147,12 @@ private final class PendingSpeech: TalkInput {
     #expect(chat.answer(first, .deny(nil)))
     #expect(chat.displayedQuestion?.id == "second" && chat.displayedQuestion == chat.question)
     #expect(!chat.answer(first, .plan(.go)))
-    chat.draft = "Only read"
+    chat.draft = "/model"
+    #expect(chat.control(of: chat.draft) == nil)
     #expect(chat.submit())
-    #expect(chat.answers["second"] == .deny("Only read"))
+    #expect(chat.answers["second"] == .deny("/model"))
     #expect(chat.displayedQuestion?.id == "second" && chat.question == nil)
+    #expect(chat.control(of: "/model") == .model)
     chat.receive(Data("""
     {"update":{"revision":2,"changes":[{"change":"asks","asks":[{"id":"native","body":{"kind":"terminal"}}]}]}}
     """.utf8))

@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { MOST_BATCH, brief, display, nextBatch } from './chat.mjs'
+import { MOST_BATCH, brief, commandList, display, nextBatch } from './chat.mjs'
+
+test('duplicate provider commands cannot displace a later plugin command or change its first definition', () => {
+  const first = { name: 'plan', description: 'Plan' }
+  const plugin = { name: 'docs:review' }
+  const repeated = Array.from({ length: 300 }, () => ({ name: 'plan' }))
+  assert.deepEqual(commandList([first, ...repeated, plugin]), [first, plugin])
+})
 
 test('a long reply keeps its middle and a tool preview cannot split an emoji at either cut', () => {
   const text = 'a'.repeat(3999) + '🙂' + 'a middle passage'.repeat(100) + '🌱' + 'z'.repeat(3599)

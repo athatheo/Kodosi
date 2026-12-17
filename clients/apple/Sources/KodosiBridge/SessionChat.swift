@@ -54,10 +54,12 @@ public final class SessionChat {
             if draft != oldValue {
                 recoveredDraft = nil
                 draftMessage = nil
+                if literalDraft { literalDraft = false }
             }
         }
     }
 
+    public private(set) var literalDraft = false
     public var drafted = 0
     public var quote: String? {
         didSet {
@@ -101,6 +103,7 @@ public final class SessionChat {
     }
 
     public func control(of draft: String) -> ChatControl? {
+        guard question == nil, quote == nil, attachments.isEmpty, !literalDraft else { return nil }
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard text.hasPrefix("/") else { return nil }
         let name = text.dropFirst()
@@ -243,6 +246,7 @@ public final class SessionChat {
         let sentFiles = attachments.files
         let ids = sentPictures.map(\.id) + sentFiles.map(\.id)
         let message = draftMessage.flatMap { $0.attachments == ids ? $0.id : nil } ?? UUIDv7.generate()
+        let literal = literalDraft && words.hasPrefix("/")
         draftMessage = (message, ids)
         sending = true
         attach()
@@ -253,7 +257,8 @@ public final class SessionChat {
                 detach()
             }
             do {
-                try await link.sendMessage(message, words, destination: destination, pictures: sentPictures.map(\.data), files: sentFiles.map(\.url))
+                try await link.sendMessage(message, words, destination: destination, pictures: sentPictures.map(\.data),
+                                           files: sentFiles.map(\.url), literal: literal)
                 if quote == sentQuote {
                     quote = nil
                 }
@@ -309,12 +314,15 @@ public final class SessionChat {
         if let promptFor, facts.agent != promptFor.agent {
             throw RuntimeError.unavailable
         }
-        try await link.sendMessage(UUIDv7.generate(), text, destination: destination, pictures: pictures, files: files, promptFor: promptFor)
+        try await link.sendMessage(UUIDv7.generate(), text, destination: destination, pictures: pictures, files: files,
+                                   literal: promptFor == nil && text.hasPrefix("/"), promptFor: promptFor)
     }
 
-    public func write(_ words: String) {
+    public func write(_ words: String, focus: Bool = true) {
+        guard !words.isEmpty else { return }
         draft = TalkWords.joined(draft, words)
-        drafted += 1
+        literalDraft = draft.drop(while: \.isWhitespace).first == "/"
+        if focus { drafted += 1 }
     }
 
     public func picture(_ picture: ChatPicture, small: Bool, filling pixels: CGSize? = nil) async -> CGImage? {

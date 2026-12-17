@@ -94,6 +94,7 @@ import com.kodosi.mobile.ui.AppSymbol
 import com.kodosi.mobile.ui.ButtonKind
 import com.kodosi.mobile.ui.ButtonSize
 import com.kodosi.mobile.ui.ConfirmDialog
+import com.kodosi.mobile.ui.EmptyState
 import com.kodosi.mobile.ui.HelperMarks
 import com.kodosi.mobile.ui.KodosiButton
 import com.kodosi.mobile.ui.KodosiMenu
@@ -103,6 +104,7 @@ import com.kodosi.mobile.ui.KodosiType
 import com.kodosi.mobile.ui.LocalScreenRefresh
 import com.kodosi.mobile.ui.MarkActivity
 import com.kodosi.mobile.ui.MessageComposer
+import com.kodosi.mobile.ui.PageHeader
 import com.kodosi.mobile.ui.ProgressCaption
 import com.kodosi.mobile.ui.Radius
 import com.kodosi.mobile.ui.ReconnectingNotice
@@ -122,7 +124,6 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -148,6 +149,30 @@ fun SessionScreen(
 ) {
     val colors = KodosiTheme.colors
     val scope = rememberCoroutineScope()
+    val session = remember(sessionId) {
+        model.sessions.state.map { catalog -> catalog.sessions.firstOrNull { it.id == sessionId } }
+    }.collectAsStateWithLifecycle(model.sessions.session(sessionId)).value
+    val draft = rememberSaveable(sessionId, saver = TextFieldState.Saver) { TextFieldState() }
+    var closingChat by remember(sessionId) { mutableStateOf(false) }
+    if (session == null) {
+        Column(Modifier.fillMaxSize().background(colors.surface).navigationBarsPadding()) {
+            PageHeader(stringResource(R.string.sessions), back)
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                if (closingChat) {
+                    ProgressCaption(stringResource(R.string.closing))
+                } else {
+                    EmptyState(stringResource(R.string.session_ended), symbol = AppSymbol.SESSIONS) {
+                        KodosiButton(
+                            stringResource(R.string.back_to_sessions),
+                            onClick = back,
+                            kind = ButtonKind.SECONDARY
+                        )
+                    }
+                }
+            }
+        }
+        return
+    }
     val wakeGate = rememberLocalNetworkGate(
         model.preferences,
         R.string.local_network_wake_title,
@@ -159,25 +184,19 @@ fun SessionScreen(
     val keptScreen by connection.showsKeptScreen.collectAsStateWithLifecycle()
     val openResults by model.sessions.openResults.collectAsStateWithLifecycle()
     val account by model.account.state.collectAsStateWithLifecycle()
-    val session = remember(sessionId) {
-        model.sessions.state.map { catalog -> catalog.sessions.firstOrNull { it.id == sessionId } }
-    }.collectAsStateWithLifecycle(model.sessions.session(sessionId)).value
-    val hostLook by remember(sessionId) {
-        model.sessions.state.mapNotNull { catalog -> catalog.sessions.firstOrNull { it.id == sessionId }?.look }
-    }.collectAsStateWithLifecycle(model.sessions.session(sessionId)?.look ?: TerminalLook.DARK)
     val epaper = colors.paper
-    val look = shownLook(hostLook)
+    val look = shownLook(session.look)
     var view by remember { mutableStateOf<TerminalView?>(null) }
     var control by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf(false) }
     BackHandler(selected) { view?.endSelection() }
     val preferences by model.preferences.state.collectAsStateWithLifecycle()
-    val chatting = session?.shownFace == SessionFace.CHAT
+    val chatting = session.shownFace == SessionFace.CHAT
     val chatShown = chatting && session.isConnected
     var finding by rememberSaveable(sessionId, chatShown) { mutableStateOf(false) }
     val news by model.canvas.news.collectAsStateWithLifecycle()
     var composing by rememberSaveable(sessionId) { mutableStateOf(false) }
-    val draft = rememberSaveable(sessionId, saver = TextFieldState.Saver) { TextFieldState() }
+    var submitting by remember(sessionId) { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     var closing by remember { mutableStateOf(false) }
     var sharing by remember { mutableStateOf(false) }
@@ -242,11 +261,9 @@ fun SessionScreen(
                         if (composing && !chatShown) closeComposer else back,
                         rename = { renaming = true },
                         showChanges = {
-                            session?.let { shown ->
-                                scope.launch { model.runAction { model.sessions.act("session.changes", shown) } }
-                            }
+                            scope.launch { model.runAction { model.sessions.act("session.changes", session) } }
                         },
-                        system = session?.hostDeviceId?.let { account.power[it]?.system }
+                        system = session.hostDeviceId?.let { account.power[it]?.system }
                     )
                 }
                 if (typing && !landscape && !composing && !chatShown) {
@@ -254,10 +271,10 @@ fun SessionScreen(
                         AppSymbol.COMPOSE,
                         R.string.compose,
                         { composing = true },
-                        enabled = session?.canControl == true
+                        enabled = session.canControl
                     )
                 }
-                if (session != null && (session.face != null || chatting)) {
+                if (session.face != null || chatting) {
                     FaceSwitch(chatting) { shown ->
                         composing = false
                         focus.clearFocus()
@@ -265,7 +282,7 @@ fun SessionScreen(
                         model.sessions.pick(if (shown) SessionFace.CHAT else SessionFace.TERMINAL, sessionId)
                     }
                 }
-                if (!session?.canvas?.partChanges().isNullOrEmpty()) {
+                if (!session.canvas?.partChanges().isNullOrEmpty()) {
                     ActionIcon(AppSymbol.CANVAS, R.string.canvas, { canvas(null) })
                 }
                 SessionActions(
@@ -277,16 +294,24 @@ fun SessionScreen(
                     { renaming = true },
                     { sharing = true },
                     { closing = true },
-                    find = if (chatShown) ({ finding = true }) else null
+                    find = if (chatShown && !session.startingChat && !closingChat &&
+                        session.status != RuntimeSession.Status.CLOSING
+                    ) {
+                        ({ finding = true })
+                    } else {
+                        null
+                    }
                 )
             }
         }
         news[sessionId]?.let { key ->
-            session?.let { terminal ->
-                CanvasNotice(terminal, key, open = { canvas(key) }, dismiss = { model.canvas.saw(terminal) })
-            }
+            CanvasNotice(session, key, open = { canvas(key) }, dismiss = { model.canvas.saw(session) })
         }
-        if (chatShown) {
+        if (closingChat || (chatting && session.status == RuntimeSession.Status.CLOSING)) {
+            ProgressCaption(stringResource(R.string.closing), Modifier.weight(1f).fillMaxWidth())
+        } else if (chatShown && session.startingChat) {
+            ProgressCaption(stringResource(R.string.loading), Modifier.weight(1f).fillMaxWidth())
+        } else if (chatShown) {
             SessionChatView(model, session, terminal, canvas, finding, {
                 finding = false
             }, Modifier.weight(1f).fillMaxWidth())
@@ -313,72 +338,78 @@ fun SessionScreen(
                     update = {
                         it.fontSize(textSize)
                         it.look(look)
-                        it.onLink = { address -> links.open(address, session?.hostName) }
+                        it.onLink = { address -> links.open(address, session.hostName) }
                         it.onPasteFiles = { items ->
-                            val target = session
-                            if (target?.canControl == true) {
-                                scope.launch { model.runAction { pasteFiles(model, context, target, items) } }
+                            if (session.canControl) {
+                                scope.launch { model.runAction { pasteFiles(model, context, session, items) } }
                             }
                         }
                     },
                     modifier = Modifier.fillMaxSize().padding(8.dp)
                 )
                 KodosiTheme(dark = look == TerminalLook.DARK) {
-                    val cover = session?.let {
-                        val power = it.hostDeviceId?.let { computer -> account.power[computer] }
-                        coverOf(it, online, state, openResults[sessionId], power, keptScreen)
-                    }
+                    val power = session.hostDeviceId?.let { account.power[it] }
+                    val cover = coverOf(session, online, state, openResults[sessionId], power, keptScreen)
                     val leaving =
                         LocalNavAnimatedContentScope.current.transition.targetState == EnterExitState.PostExit
                     val kept = remember(leaving) { cover }
                     val shown = if (leaving) kept else cover
-                    if (session == null) {
-                        StateCard(stringResource(R.string.session_ended), null, working = false) {
-                            KodosiButton(
-                                stringResource(R.string.back_to_sessions),
-                                onClick = back,
-                                kind = ButtonKind.SECONDARY
-                            )
+                    CoverLayer(
+                        shown as? Cover.Card,
+                        connect = connection::retry,
+                        reconnect = model.account::retryConnection,
+                        wake = {
+                            session.hostDeviceId?.let { id -> wakeGate.run { model.account.wakeComputer(id) } }
                         }
-                    } else {
-                        CoverLayer(
-                            shown as? Cover.Card,
-                            connect = connection::retry,
-                            reconnect = model.account::retryConnection,
-                            wake = {
-                                session.hostDeviceId?.let { id -> wakeGate.run { model.account.wakeComputer(id) } }
-                            }
-                        )
-                    }
+                    )
                     ReconnectingNotice(
                         shown == Cover.KeptScreen ||
-                            (session?.waitsForConnection == true && state == TerminalConnection.State.Rendered),
+                            (session.waitsForConnection && state == TerminalConnection.State.Rendered),
                         Modifier.align(Alignment.TopCenter).padding(top = 10.dp)
                     )
                 }
             }
-            if (session != null) WindowControls(model, session)
+            WindowControls(model, session)
             if (composing) {
-                MessageComposer(
-                    draft,
-                    false,
-                    send = {
-                        if (view?.paste(draft.text.toString(), enter = true) == true) {
-                            draft.clearText()
-                            composing = false
-                            focus.clearFocus()
-                            keyboard?.hide()
-                        }
-                    },
-                    enabled = session?.canControl == true && state == TerminalConnection.State.Rendered,
-                    focusRequester = composerFocus
-                )
-                Row(Modifier.fillMaxWidth().navigationBarsPadding(), horizontalArrangement = Arrangement.End) {
+                val inline = compactIme()
+                val controls: @Composable () -> Unit = {
                     ActionIcon(AppSymbol.KEYBOARD, R.string.keyboard, {
                         composing = false
                         view?.showKeyboard()
                     })
                     ActionIcon(AppSymbol.CLOSE, R.string.close, closeComposer)
+                }
+                MessageComposer(
+                    draft,
+                    submitting,
+                    send = {
+                        if (!submitting) {
+                            val text = draft.text.toString()
+                            submitting = true
+                            scope.launch {
+                                try {
+                                    if (view?.submit(text) == true && draft.text.toString() == text) {
+                                        draft.clearText()
+                                        if (composing) {
+                                            composing = false
+                                            focus.clearFocus()
+                                            keyboard?.hide()
+                                        }
+                                    }
+                                } finally {
+                                    submitting = false
+                                }
+                            }
+                        }
+                    },
+                    enabled = session.canControl && state == TerminalConnection.State.Rendered,
+                    focusRequester = composerFocus,
+                    leading = if (inline) controls else null
+                )
+                if (!inline) {
+                    Row(Modifier.fillMaxWidth().navigationBarsPadding(), horizontalArrangement = Arrangement.End) {
+                        controls()
+                    }
                 }
             } else if (typing) {
                 KeyRow(view, control, look) {
@@ -395,14 +426,14 @@ fun SessionScreen(
                     Modifier.fillMaxWidth().navigationBarsPadding().padding(10.dp),
                     horizontalArrangement = Arrangement.End
                 ) {
-                    if (session?.needsUser == true && session.agent.isAgent &&
+                    if (session.needsUser && session.agent.isAgent &&
                         state == TerminalConnection.State.Rendered
                     ) {
                         listOf("1", "2", "3").forEach { answer ->
                             KeyCap(answer, look = look) { view?.paste(answer, enter = true) }
                         }
                         Spacer(Modifier.weight(1f))
-                    } else if (session?.offersContinue == true) {
+                    } else if (session.offersContinue) {
                         KodosiButton(
                             stringResource(R.string.continue_task),
                             onClick = {
@@ -417,8 +448,7 @@ fun SessionScreen(
                         AppSymbol.COMPOSE,
                         R.string.compose,
                         { composing = true },
-                        enabled =
-                            session?.canControl == true
+                        enabled = session.canControl
                     )
                     ActionIcon(
                         AppSymbol.KEYBOARD,
@@ -436,7 +466,7 @@ fun SessionScreen(
             if (!answer(text) && text.isNotEmpty()) model.notify(model.words.didNotWork)
         }
         ConfirmDialog(
-            session?.name.orEmpty(),
+            session.name,
             stringResource(R.string.clipboard_request),
             stringResource(R.string.approve),
             { reply("") },
@@ -446,7 +476,7 @@ fun SessionScreen(
             }
         )
     }
-    if (renaming && session?.isOwner == true) {
+    if (renaming && session.isOwner) {
         TextEntryDialog(
             stringResource(R.string.rename),
             stringResource(R.string.name),
@@ -454,17 +484,23 @@ fun SessionScreen(
             dismiss = { renaming = false }
         ) { model.sessions.act("session.rename", session, fields("name" to it.trim())) }
     }
-    if (closing && session != null) {
+    if (closing) {
         ConfirmDialog(
             stringResource(R.string.close_session),
             stringResource(R.string.close_session_message),
             stringResource(R.string.close_session),
             { closing = false },
             {
+                closing = false
+                closingChat = chatting
                 scope.launch {
                     model.runAction {
-                        model.sessions.act("session.close", session)
-                        closing = false
+                        try {
+                            model.sessions.act("session.close", session)
+                        } catch (error: Exception) {
+                            closingChat = false
+                            throw error
+                        }
                         back()
                     }
                 }
@@ -472,7 +508,7 @@ fun SessionScreen(
             destructive = true
         )
     }
-    if (sharing && session != null) {
+    if (sharing) {
         SharingSheet(model, session, dismiss = { sharing = false }, addFriend = {
             sharing = false
             addFriend()
@@ -508,7 +544,7 @@ private suspend fun pasteFiles(model: AppModel, context: Context, session: Runti
 @Composable
 private fun SessionActions(
     model: AppModel,
-    session: RuntimeSession?,
+    session: RuntimeSession,
     view: TerminalView?,
     back: () -> Unit,
     canvas: (String?) -> Unit,
@@ -528,22 +564,20 @@ private fun SessionActions(
                     find()
                 })
             }
-            if (session?.canControl == true || session?.canvas?.browser != null) {
+            if (session.canControl || session.canvas?.browser != null) {
                 KodosiMenuItem(text = { Text(stringResource(R.string.wake_browser)) }, onClick = {
                     menu = false
                     canvas("browser")
                 })
             }
-            if (session != null) {
-                KodosiMenuItem(
-                    text = { Text(stringResource(if (session.isOwner) R.string.share_menu else R.string.sharing)) },
-                    onClick = {
-                        menu = false
-                        share()
-                    }
-                )
-            }
-            if (session?.isOwner == true) {
+            KodosiMenuItem(
+                text = { Text(stringResource(if (session.isOwner) R.string.share_menu else R.string.sharing)) },
+                onClick = {
+                    menu = false
+                    share()
+                }
+            )
+            if (session.isOwner) {
                 KodosiMenuItem(text = { Text(stringResource(R.string.rename)) }, onClick = {
                     menu = false
                     rename()
@@ -569,7 +603,7 @@ private fun SessionActions(
                         }
                     })
                 }
-            } else if (session != null) {
+            } else {
                 KodosiMenuItem(text = { Text(stringResource(R.string.leave_session)) }, onClick = {
                     menu = false
                     scope.launch {
@@ -589,7 +623,7 @@ private fun SessionActions(
             if (view != null) {
                 KodosiMenuItem(text = {
                     Text(stringResource(R.string.paste))
-                }, enabled = session?.canControl == true, onClick = {
+                }, enabled = session.canControl, onClick = {
                     menu = false
                     view.pasteClipboard()
                 })
@@ -632,7 +666,7 @@ private sealed interface HeaderLine {
 
 @Composable
 private fun Header(
-    session: RuntimeSession?,
+    session: RuntimeSession,
     online: Boolean,
     retryConnection: () -> Unit,
     back: () -> Unit,
@@ -646,93 +680,91 @@ private fun Header(
         modifier = Modifier.fillMaxWidth().padding(end = 4.dp)
     ) {
         ActionIcon(AppSymbol.BACK, R.string.back, back)
-        if (session != null) {
-            AgentMark(
-                session.agent,
-                24.dp,
-                account = session.programAccount,
-                activity = if (session.isWorking) MarkActivity.WORKING else MarkActivity.AWAKE
-            )
-            Spacer(Modifier.width(8.dp))
-            Column(
-                Modifier.weight(1f).heightIn(min = 48.dp).clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    enabled = session.isOwner,
-                    role = Role.Button,
-                    onClickLabel = stringResource(R.string.rename),
-                    onClick = rename
-                ),
-                verticalArrangement = Arrangement.Center
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Crossfade(session.name, Modifier.weight(1f, fill = false), fade(), label = "name") { name ->
-                        Text(
-                            name,
-                            style = KodosiType.headline,
-                            color = colors.ink,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    NameSign(session.helpers.takeIf { it > 0 }, "helpers") { count ->
-                        HelperMarks(session.agent, count, account = session.programAccount)
-                    }
-                    NameSign(session.sign(), "sign") { sign -> StatusSign(sign, 13.dp) }
-                }
-                val line = if (session.unreachable(online)) {
-                    captionOf(session, online).let { (words, color) -> HeaderLine.Caption(words, color) }
-                } else {
-                    val host = session.hostName ?: stringResource(R.string.remote_computer)
-                    HeaderLine.Place(
-                        if (session.direct) "$host · ${stringResource(R.string.straight_connection)}" else host,
-                        session.folderName,
-                        system
+        AgentMark(
+            session.agent,
+            24.dp,
+            account = session.programAccount,
+            activity = if (session.isWorking) MarkActivity.WORKING else MarkActivity.AWAKE
+        )
+        Spacer(Modifier.width(8.dp))
+        Column(
+            Modifier.weight(1f).heightIn(min = 48.dp).clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                enabled = session.isOwner,
+                role = Role.Button,
+                onClickLabel = stringResource(R.string.rename),
+                onClick = rename
+            ),
+            verticalArrangement = Arrangement.Center
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Crossfade(session.name, Modifier.weight(1f, fill = false), fade(), label = "name") { name ->
+                    Text(
+                        name,
+                        style = KodosiType.headline,
+                        color = colors.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-                Crossfade(line, animationSpec = fade(), label = "line") { shown ->
-                    when (shown) {
-                        is HeaderLine.Caption -> Text(
-                            shown.words,
-                            style = KodosiType.footnote,
-                            color = shown.color,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                NameSign(session.helpers.takeIf { it > 0 }, "helpers") { count ->
+                    HelperMarks(session.agent, count, account = session.programAccount)
+                }
+                NameSign(session.sign(), "sign") { sign -> StatusSign(sign, 13.dp) }
+            }
+            val line = if (session.unreachable(online)) {
+                captionOf(session, online).let { (words, color) -> HeaderLine.Caption(words, color) }
+            } else {
+                val host = session.hostName ?: stringResource(R.string.remote_computer)
+                HeaderLine.Place(
+                    if (session.direct) "$host · ${stringResource(R.string.straight_connection)}" else host,
+                    session.folderName,
+                    system
+                )
+            }
+            Crossfade(line, animationSpec = fade(), label = "line") { shown ->
+                when (shown) {
+                    is HeaderLine.Caption -> Text(
+                        shown.words,
+                        style = KodosiType.footnote,
+                        color = shown.color,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
 
-                        is HeaderLine.Place -> Row(
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            AppIcon(computerSymbol(shown.system), Modifier.size(10.dp), tint = colors.inkFaint)
+                    is HeaderLine.Place -> Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        AppIcon(computerSymbol(shown.system), Modifier.size(10.dp), tint = colors.inkFaint)
+                        Text(
+                            shown.host,
+                            style = KodosiType.caption,
+                            color = colors.inkFaint,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        shown.folder?.let {
+                            AppIcon(AppSymbol.FORWARD, Modifier.size(7.dp), tint = colors.inkFaint)
+                            AppIcon(AppSymbol.FOLDER, Modifier.size(10.dp))
                             Text(
-                                shown.host,
+                                it,
                                 style = KodosiType.caption,
-                                color = colors.inkFaint,
+                                color = colors.inkMuted,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                                overflow = TextOverflow.MiddleEllipsis,
                                 modifier = Modifier.weight(1f, fill = false)
                             )
-                            shown.folder?.let {
-                                AppIcon(AppSymbol.FORWARD, Modifier.size(7.dp), tint = colors.inkFaint)
-                                AppIcon(AppSymbol.FOLDER, Modifier.size(10.dp))
-                                Text(
-                                    it,
-                                    style = KodosiType.caption,
-                                    color = colors.inkMuted,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.MiddleEllipsis,
-                                    modifier = Modifier.weight(1f, fill = false)
-                                )
-                            }
                         }
                     }
                 }
             }
-            session.changes?.let { changes -> BranchChangesKey(changes, showChanges) }
-            if (session.isConnected && session.unreachable(online)) {
-                KodosiButton(stringResource(R.string.try_again), onClick = retryConnection, kind = ButtonKind.GHOST)
-            }
+        }
+        session.changes?.let { changes -> BranchChangesKey(changes, showChanges) }
+        if (session.isConnected && session.unreachable(online)) {
+            KodosiButton(stringResource(R.string.try_again), onClick = retryConnection, kind = ButtonKind.GHOST)
         }
     }
 }

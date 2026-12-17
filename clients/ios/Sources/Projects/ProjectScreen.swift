@@ -6,6 +6,7 @@ struct ProjectScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.verticalSizeClass) private var height
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openRoute) private var openRoute
     let projectId: String
@@ -32,8 +33,8 @@ struct ProjectScreen: View {
             .toolbar { toolbar(screen) }
             .toolbarVisibility(wide ? .automatic : .hidden, for: .tabBar)
             .safeAreaBar(edge: .top) {
-                if !wide, kind != .departed {
-                    dock(sections: [.conversation, .tasks, .sessions], selection: screen.section) { screen.section = $0 }
+                if !wide, height != .compact, kind != .departed {
+                    sectionPicker(screen)
                         .background(screen.section == .conversation ? theme.colors.sheet : theme.colors.surface)
                 }
             }
@@ -143,6 +144,10 @@ struct ProjectScreen: View {
         .animation(theme.motion.snappy, value: section)
     }
 
+    private func sectionPicker(_ screen: ProjectScreenState) -> some View {
+        dock(sections: [.conversation, .tasks, .sessions], selection: screen.section) { screen.section = $0 }
+    }
+
     private func dock(sections: [ProjectSection], selection: ProjectSection, select: @escaping (ProjectSection) -> Void) -> some View {
         let state = projects.view(projectId)
         let sessions = model.sessions.entries.count(where: { $0.projectId == projectId })
@@ -162,7 +167,7 @@ struct ProjectScreen: View {
                 select(section)
             }
         }
-        .padding(.vertical, 8)
+        .padding(.vertical, height == .compact ? 0 : 8)
         .frame(maxWidth: .infinity)
     }
 
@@ -170,10 +175,15 @@ struct ProjectScreen: View {
     private func toolbar(_ screen: ProjectScreenState) -> some ToolbarContent {
         if let project = projects.project(projectId) {
             ToolbarItem(placement: .principal) {
-                Button { screen.showsInfo = true } label: { ProjectHeader(project: project) }
-                    .buttonStyle(PressScaleStyle(scale: 0.97))
-                    .accessibilityHint(Text("Shows the people and settings of this project"))
-                    .accessibilityIdentifier("projects.header")
+                HStack(spacing: 12) {
+                    Button { screen.showsInfo = true } label: { ProjectHeader(project: project) }
+                        .buttonStyle(PressScaleStyle(scale: 0.97))
+                        .accessibilityHint(Text("Shows the people and settings of this project"))
+                        .accessibilityIdentifier("projects.header")
+                    if !wide, height == .compact {
+                        sectionPicker(screen).fixedSize()
+                    }
+                }
             }
             .sharedBackgroundVisibility(.hidden)
             ToolbarItem(placement: .topBarTrailing) {

@@ -73,7 +73,7 @@ public struct DeviceTrustChoices: View {
                 if let scan = actions.scan {
                     Button(action: scan) {
                         Label {
-                            Text("Scan the code on your computer", bundle: .module)
+                            Text("Scan the code on your computer", bundle: .module).trustLabel()
                         } icon: {
                             Image(icon: .scan)
                         }
@@ -83,7 +83,7 @@ public struct DeviceTrustChoices: View {
                     .accessibilityIdentifier("deviceTrust.scan")
                 }
                 Button(action: actions.request) {
-                    Text("Approve from another device", bundle: .module).frame(maxWidth: .infinity)
+                    Text("Approve from another device", bundle: .module).trustLabel().frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.kodosi(actions.scan == nil ? .primary : .secondary, size: .large))
                 .accessibilityIdentifier("deviceTrust.request")
@@ -96,13 +96,13 @@ public struct DeviceTrustChoices: View {
                             enteringRecoveryKey = true
                             keyFocused = true
                         } label: {
-                            Text("Use my recovery key", bundle: .module).frame(maxWidth: .infinity)
+                            Text("Use my recovery key", bundle: .module).trustLabel().frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.kodosi(.secondary, size: .large))
                         .accessibilityIdentifier("deviceTrust.useRecoveryKey")
                     }
                 }
-                Button { confirmingReset = true } label: { Text("I have no other device", bundle: .module) }
+                Button { confirmingReset = true } label: { Text("I have no other device", bundle: .module).trustLabel() }
                     .buttonStyle(.kodosi(.ghost))
                     .accessibilityIdentifier("deviceTrust.reset")
             }
@@ -231,5 +231,14 @@ public struct DeviceTrustChoices: View {
         guard !key.isEmpty else { return }
         actions.recover(key)
         recoveryKey = ""
+    }
+}
+
+private extension Text {
+    func trustLabel() -> some View {
+        lineLimit(nil)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.vertical, 8)
     }
 }

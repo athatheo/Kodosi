@@ -76,6 +76,7 @@
     <string name="session_could_not_connect">La session n\'a pas pu se connecter.</string>
     <string name="session_ended">Cette session est terminée.</string>
     <string name="session_fell_behind">Cette session n\'arrive plus à suivre. Réessayez.</string>
+    <string name="terminal_input_too_large">Le texte à coller est trop long. Rien n’a été envoyé.</string>
     <string name="session_invalid_control">Kodosi n\'a pas pu lire les données de cette session. Réessayez pour la reconnecter.</string>
     <string name="session_not_available">Cette session n\'est pas disponible</string>
     <string name="session_opens_when_back">La session s\'ouvrira quand son ordinateur sera de nouveau en ligne.</string>
@@ -901,6 +902,7 @@
     <string name="dosi_act_other_doing_about">utilise %1$s</string>
     <string name="share_sign_in">Connectez-vous à Kodosi, puis partagez à nouveau.</string>
     <string name="share_pending">Terminez le partage déjà ouvert dans Kodosi, puis partagez à nouveau.</string>
+    <string name="share_draft_full">Il n’y a pas assez de place dans le brouillon pour ces fichiers. Réessayez ou choisissez une autre destination.</string>
     <string name="share_unreadable">Kodosi ne peut pas ouvrir ces éléments partagés. Essayez d’en partager moins ou de les choisir dans Kodosi.</string>
     <string name="share_text_too_long">Ce texte est trop long pour un seul message. Raccourcissez-le et partagez à nouveau.</string>
     <string name="share_send_title">Envoyer à Kodosi</string>

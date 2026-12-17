@@ -33,7 +33,10 @@ final class AppModel {
     var shareOwner: ShareInbox.Owner?
     var sendingShare: UUID?
     var requestedShare: UUID?
-    var shareRoute: ShareRoute?
+    var shareRoute: ShareRoute? {
+        didSet { if shareRoute != nil { push.opened = nil } }
+    }
+
     @ObservationIgnored var lastShareTargets: ShareTargets?
     var dosiDevice: String? {
         didSet {
@@ -43,7 +46,10 @@ final class AppModel {
         }
     }
 
-    var openedInvite: String?
+    var openedInvite: String? {
+        didSet { if openedInvite != nil { push.opened = nil } }
+    }
+
     private(set) var talkWanted = false
     @ObservationIgnored private var talkWish: Task<Void, Never>?
     @ObservationIgnored private var openedJoin: String?
@@ -306,7 +312,6 @@ final class AppModel {
         sendingShare = nil
         shareRoute = nil
         lastShareTargets = nil
-        push.opened = nil
         MessageReader.shared.stop()
         approvals.reset()
         dosiDevice = nil
@@ -331,6 +336,7 @@ final class AppModel {
                 reportLifecycle()
             }
             if let before, before != event.accountUserId {
+                push.opened = nil
                 push.forgetDelivered()
             }
         }
@@ -353,6 +359,7 @@ final class AppModel {
     }
 
     func open(join code: String) {
+        push.opened = nil
         openedJoin = code
         joinOpened()
     }
@@ -362,6 +369,7 @@ final class AppModel {
     }
 
     func wantTalk() {
+        push.opened = nil
         talkWish?.cancel()
         talkWanted = true
         talkWish = Task { [weak self] in
@@ -401,7 +409,7 @@ final class AppModel {
         case "auth": try receiveAuth(event)
         case "devices":
             try account.receiveDevices(event)
-            if event.type == "devices.list" {
+            if event.type == "devices.list" || event.type == "devices.hosts" {
                 checkDosiTalkAccess()
                 syncShareTargets()
                 dispatchPendingShares()
@@ -472,6 +480,7 @@ final class AppModel {
             commands.perform("devices.refresh")
             commands.perform("project.list")
         case "auth.required":
+            push.opened = nil
             endDosiTalk()
             bindShares(to: nil)
             sessions.list()

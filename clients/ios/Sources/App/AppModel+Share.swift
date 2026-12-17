@@ -26,7 +26,7 @@ extension AppModel {
         }
         let computers = dosiComputers.map { ShareTargets.Computer(device: $0.device, name: $0.name) }
         let sessions = sessions.entries
-            .filter { !$0.hidden && !$0.isDosi && $0.canOpen && $0.status != .offline }
+            .filter { !$0.hidden && !$0.isDosi && $0.startingChat != true && $0.canOpen && $0.status != .offline }
             .sorted { left, right in
                 if left.isOwner != right.isOwner {
                     return left.isOwner
@@ -37,10 +37,10 @@ extension AppModel {
                 return left.name.localizedCaseInsensitiveCompare(right.name) == .orderedAscending
             }
             .map { session in
-                let parts = [session.agent.isAgent ? session.agent.label : nil, session.hostLabel]
+                let subtitle = [session.folderName, session.agent.isAgent ? session.agent.label : nil, session.hostLabel]
                     .compactMap(\.self)
                     .filter { !$0.isEmpty }
-                let subtitle = parts.isEmpty ? (session.folderName ?? "") : parts.joined(separator: " · ")
+                    .joined(separator: " · ")
                 return ShareTargets.Session(
                     id: session.id,
                     name: session.name,
@@ -63,6 +63,7 @@ extension AppModel {
     }
 
     func openShare(_ id: UUID) {
+        push.opened = nil
         requestedShare = id
         dispatchPendingShares()
     }
@@ -109,25 +110,25 @@ extension AppModel {
         guard stillValid() else { return }
         switch item.destination {
         case let .dosi(device):
-            await deliverShareToDosi(item, device: device, owner: owner, inbox: inbox, stillValid: stillValid)
+            await deliverShareToDosi(item, device: device, inbox: inbox, stillValid: stillValid)
         case let .session(sessionId):
-            await deliverShareToSession(item, sessionId: sessionId, owner: owner, inbox: inbox, stillValid: stillValid)
+            await deliverShareToSession(item, sessionId: sessionId, inbox: inbox, stillValid: stillValid)
         }
     }
 
     private func deliverShareToDosi(
         _ item: ShareInbox.Item,
         device: String?,
-        owner _: ShareInbox.Owner,
         inbox: ShareInbox,
         stillValid: () -> Bool,
     ) async {
-        let ready = await waitUntil(seconds: 10) {
-            stillValid() && dosiConnected && dosiTargetComputer(preferred: device) != nil
+        let ready = await waitUntil(seconds: 10, while: stillValid) {
+            dosiConnected && dosiTargetComputer(device) != nil
         }
         guard stillValid() else { return }
-        guard ready, let computer = dosiTargetComputer(preferred: device) else {
-            await fallbackToDosiComposer(item, inbox: inbox, message: String(localized: "No computer is online"))
+        guard ready, let computer = dosiTargetComputer(device) else {
+            let message = device == nil ? String(localized: "No computer is online") : String(localized: "Choose a computer", table: "Share")
+            await fallbackToDosiComposer(item, inbox: inbox, message: message)
             return
         }
         dosiDevice = computer.device
@@ -139,7 +140,7 @@ extension AppModel {
             return
         }
         if !attachments.isEmpty {
-            let connected = await connectDosiCanvas(on: computer)
+            let connected = await connectDosiCanvas(on: computer, stillValid: stillValid)
             guard stillValid() else { return }
             if !connected {
                 await fallbackToDosiComposer(
@@ -148,6 +149,10 @@ extension AppModel {
                 )
                 return
             }
+        }
+        guard trustedDosiComputer(computer.device) != nil else {
+            await fallbackToDosiComposer(item, inbox: inbox, message: String(localized: "Choose a computer", table: "Share"))
+            return
         }
         do {
             try await dosi.send(
@@ -167,15 +172,14 @@ extension AppModel {
     private func deliverShareToSession(
         _ item: ShareInbox.Item,
         sessionId: String,
-        owner _: ShareInbox.Owner,
         inbox: ShareInbox,
         stillValid: () -> Bool,
     ) async {
         if !sessions.loaded {
             sessions.list()
         }
-        let found = await waitUntil(seconds: 10) {
-            stillValid() && (sessions.entries.notificationTarget(sessionId) ?? sessions.session(sessionId)) != nil
+        let found = await waitUntil(seconds: 10, while: stillValid) {
+            (sessions.entries.notificationTarget(sessionId) ?? sessions.session(sessionId)) != nil
         }
         guard stillValid() else { return }
         guard found, var session = sessions.entries.notificationTarget(sessionId) ?? sessions.session(sessionId) else {
@@ -183,11 +187,11 @@ extension AppModel {
             notices.show(String(localized: "This session is not available."))
             return
         }
-        shareRoute = .session(session.id)
+        if session.id != sessionId { shareRoute = .session(session.id) }
         if !session.isConnected, session.canOpen {
             try? await sessions.open(session.id)
-            _ = await waitUntil(seconds: 8) {
-                stillValid() && sessions.session(session.id)?.isConnected == true
+            _ = await waitUntil(seconds: 8, while: stillValid) {
+                sessions.session(session.id)?.isConnected == true
             }
             guard stillValid() else { return }
             if let updated = sessions.session(session.id) {
@@ -199,6 +203,11 @@ extension AppModel {
         guard let attachments else {
             try? inbox.remove(item)
             notices.show(ShareInbox.Failure.unreadable.localizedDescription)
+            return
+        }
+        guard session.startingChat != true, session.canOpen else {
+            try? inbox.remove(item)
+            notices.show(String(localized: "This session is not available."))
             return
         }
         if session.face != nil, session.agent.isAgent {
@@ -269,26 +278,26 @@ extension AppModel {
         }
     }
 
-    private func dosiTargetComputer(preferred device: String?) -> DosiComputer? {
-        if let device, let matched = dosiComputers.first(where: { $0.device == device }) {
-            return matched
-        }
-        return dosiComputer
+    private func dosiTargetComputer(_ device: String?) -> DosiComputer? {
+        guard let device else { return dosiComputer }
+        return trustedDosiComputer(device)
     }
 
-    private func connectDosiCanvas(on computer: DosiComputer) async -> Bool {
+    private func connectDosiCanvas(on computer: DosiComputer, stillValid: () -> Bool) async -> Bool {
         if dosi.canvas(on: computer.device) == nil {
-            _ = await waitUntil(seconds: 5) { dosi.canvas(on: computer.device) != nil }
+            _ = await waitUntil(seconds: 5, while: stillValid) { dosi.canvas(on: computer.device) != nil }
         }
-        guard let canvas = dosi.canvas(on: computer.device), canvas.isOwner else { return false }
+        guard stillValid(), trustedDosiComputer(computer.device) != nil,
+              let canvas = dosi.canvas(on: computer.device), canvas.isOwner else { return false }
         if canvas.isConnected {
             return true
         }
         guard canvas.canOpen else { return false }
         try? await sessions.open(canvas.id)
-        return await waitUntil(seconds: 8) {
+        let ready = await waitUntil(seconds: 8, while: stillValid) {
             dosi.canvas(on: computer.device)?.isConnected == true
         }
+        return ready && stillValid()
     }
 
     private func prepareAttachments(for item: ShareInbox.Item, inbox: ShareInbox) async -> DraftAttachments? {
@@ -329,9 +338,9 @@ extension AppModel {
         notices.show(message)
     }
 
-    private func waitUntil(seconds: Int, _ condition: () -> Bool) async -> Bool {
+    private func waitUntil(seconds: Int, while stillValid: () -> Bool, _ condition: () -> Bool) async -> Bool {
         let deadline = ContinuousClock.now + .seconds(seconds)
-        while !Task.isCancelled {
+        while !Task.isCancelled, stillValid() {
             if condition() {
                 return true
             }

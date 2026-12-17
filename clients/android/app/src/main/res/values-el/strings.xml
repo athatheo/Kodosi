@@ -76,6 +76,7 @@
     <string name="session_could_not_connect">Η συνεδρία δεν μπόρεσε να συνδεθεί.</string>
     <string name="session_ended">Αυτή η συνεδρία τερματίστηκε.</string>
     <string name="session_fell_behind">Αυτή η συνεδρία δεν πρόλαβε τις ενημερώσεις. Δοκιμάστε ξανά.</string>
+    <string name="terminal_input_too_large">Το κείμενο για επικόλληση είναι πολύ μεγάλο. Δεν στάλθηκε τίποτα.</string>
     <string name="session_invalid_control">Το Kodosi δεν μπόρεσε να διαβάσει τα δεδομένα αυτής της συνεδρίας. Δοκιμάστε ξανά για επανασύνδεση.</string>
     <string name="session_not_available">Αυτή η συνεδρία δεν είναι διαθέσιμη</string>
     <string name="session_opens_when_back">Η συνεδρία θα ανοίξει όταν επιστρέψει ο υπολογιστής της.</string>
@@ -879,6 +880,7 @@
     <string name="dosi_act_other_doing_about">χρησιμοποιεί %1$s</string>
     <string name="share_sign_in">Συνδέσου στο Kodosi και δοκίμασε ξανά να μοιραστείς.</string>
     <string name="share_pending">Ολοκλήρωσε την κοινοποίηση που είναι ήδη ανοιχτή στο Kodosi και δοκίμασε ξανά.</string>
+    <string name="share_draft_full">Αυτά τα αρχεία δεν χώρεσαν στο πρόχειρο μήνυμα. Δοκίμασε ξανά ή διάλεξε άλλον προορισμό.</string>
     <string name="share_unreadable">Το Kodosi δεν μπορεί να ανοίξει αυτά τα στοιχεία. Δοκίμασε λιγότερα στοιχεία ή επίλεξέ τα μέσα από το Kodosi.</string>
     <string name="share_text_too_long">Αυτό το κείμενο είναι πολύ μεγάλο για ένα μήνυμα. Μίκρυνέ το και δοκίμασε ξανά.</string>
     <string name="share_send_title">Αποστολή στο Kodosi</string>

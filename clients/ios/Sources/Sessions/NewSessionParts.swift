@@ -5,31 +5,27 @@ struct FirstPrompt: View {
     @Environment(\.theme) private var theme
     @Binding var prompt: String
     var typing: FocusState<Bool>.Binding
+    let inline: Bool
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
             Text(verbatim: "❯").foregroundStyle(theme.colors.accent).accessibilityHidden(true)
             TextField("First prompt", text: $prompt, prompt: Text("Type a task").foregroundStyle(theme.colors.inkFaint), axis: .vertical)
                 .textFieldStyle(.plain)
-                .lineLimit(1 ... 6)
+                .lineLimit(1 ... (inline ? 2 : 6))
                 .focused(typing)
-                .submitLabel(.done)
                 .foregroundStyle(theme.colors.ink)
                 .tint(theme.colors.accent)
                 .accessibilityLabel(Text("First prompt"))
                 .accessibilityIdentifier("terminals.new.prompt")
         }
         .appTextStyle(.mono)
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 14)
+        .padding(.vertical, inline ? 6 : 14)
+        .frame(maxWidth: .infinity, minHeight: inline ? theme.scaled(KodosiButtonStyle.Size.large.height) : nil, alignment: .leading)
         .contentShape(Rectangle())
         .onTapGesture { typing.wrappedValue = true }
         .sessionTile(radius: Radius.lg)
-        .onChange(of: prompt) { _, words in
-            guard words.contains(where: \.isNewline) else { return }
-            prompt = String(words.map { $0.isNewline ? " " : $0 }).trimmingCharacters(in: .whitespaces)
-            typing.wrappedValue = false
-        }
     }
 }
 

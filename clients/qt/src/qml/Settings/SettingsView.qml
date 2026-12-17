@@ -106,6 +106,7 @@ Item {
             DosiSettings {
                 Layout.fillWidth: true
                 visible: root.section === 4
+                page: scroll
             }
             BrowserSettings {
                 Layout.fillWidth: true

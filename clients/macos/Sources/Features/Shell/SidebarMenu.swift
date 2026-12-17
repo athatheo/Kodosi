@@ -145,6 +145,7 @@ private struct SidebarMenuList: View {
 
     private func start(_ info: AgentInfo, _ account: AgentAccount) {
         close()
+        deps.workbench.launcherDraft.select(nil)
         if deps.settings.lastComputer != nil {
             deps.settings.lastComputer = nil
             deps.settings.save()

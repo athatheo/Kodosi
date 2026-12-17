@@ -1,5 +1,6 @@
 package com.kodosi.mobile.sessions
 
+import com.kodosi.mobile.BuildConfig
 import com.kodosi.mobile.runtime.CommandSink
 import com.kodosi.mobile.runtime.Ffi
 import com.kodosi.mobile.runtime.RuntimeJson
@@ -27,6 +28,7 @@ data class Viewport(val cols: Int, val rows: Int, val cellWidth: Int, val cellHe
 
 interface TerminalWords {
     val fellBehind: String
+    val inputTooLarge: String
     val couldNotConnect: String
     val invalidControl: String
 }
@@ -83,14 +85,25 @@ class TerminalConnection(
     private var sizedTo: Viewport? = null
     private var resizing: Job? = null
     private var surfaceGeneration = 0L
-    private data class Input(val bytes: ByteArray, val link: Link, val incarnation: String)
+    private data class Input(
+        val bytes: ByteArray,
+        val link: Link,
+        val incarnation: String,
+        val accepted: CompletableDeferred<Boolean>?
+    )
+
     private val input = Channel<Input>(INPUT_CAPACITY)
+
+    @Volatile
     private var shown = false
     private var acceptsFocus = true
 
     init {
         scope.launch(Dispatchers.Default) {
-            for (input in input) deliver(input)
+            for (input in input) {
+                val accepted = deliver(input)
+                input.accepted?.complete(accepted)
+            }
         }
     }
 
@@ -132,7 +145,20 @@ class TerminalConnection(
         scheduleResize()
     }
 
-    fun send(bytes: ByteArray): Boolean {
+    fun send(bytes: ByteArray): Boolean = enqueue(bytes, null)
+
+    suspend fun submit(bytes: ByteArray): Boolean {
+        val accepted = CompletableDeferred<Boolean>()
+        return enqueue(bytes, accepted) && accepted.await()
+    }
+
+    internal fun fitsInput(size: Int): Boolean {
+        if (size <= BuildConfig.TERMINAL_INPUT_MAX_BYTES) return true
+        commands.onFailure(words.inputTooLarge)
+        return false
+    }
+
+    private fun enqueue(bytes: ByteArray, accepted: CompletableDeferred<Boolean>?): Boolean {
         val current = link ?: return false
         val status = state.value
         if (bytes.isEmpty() || (status != State.Connecting && status != State.Rendered) || !shown || !current.active ||
@@ -140,7 +166,8 @@ class TerminalConnection(
         ) {
             return false
         }
-        if (input.trySend(Input(bytes, current, incarnation)).isFailure) {
+        if (!fitsInput(bytes.size)) return false
+        if (input.trySend(Input(bytes, current, incarnation, accepted)).isFailure) {
             fail(current, words.fellBehind)
             return false
         }
@@ -320,18 +347,19 @@ class TerminalConnection(
         )
     }
 
-    private suspend fun deliver(input: Input) {
-        if (!input.link.ready.await()) return
+    private suspend fun deliver(input: Input): Boolean {
+        if (!input.link.ready.await()) return false
         for (wait in INPUT_BACKOFF_MS + listOf(0L)) {
-            if (link !== input.link || !input.link.active || incarnation != input.incarnation || !shown) return
+            if (link !== input.link || !input.link.active || incarnation != input.incarnation || !shown) return false
             val result = runtime.input(sessionId, input.incarnation, input.link, input.bytes)
-            if (result == Ffi.OK) return
-            if (result != Ffi.BUSY || wait == 0L) {
-                state.value = State.Failed(words.fellBehind)
-                return
-            }
+            if (result == Ffi.OK) return true
+            if (result != Ffi.BUSY || wait == 0L) break
             delay(wait)
         }
+        // Invalidate the rest of this input stream before the worker reads the next key.
+        input.link.active = false
+        scope.launch { fail(input.link, words.fellBehind) }
+        return false
     }
 
     private fun control(current: Link, fields: JsonObject) {
@@ -374,9 +402,9 @@ class TerminalConnection(
             if (link !== this || !active || !checkpointInstalled || !connected) return
             restored = true
             showsKeptScreen.value = false
-            ready.complete(true)
             state.value = State.Rendered
             refresh()
+            ready.complete(true)
         }
 
         override fun onData(sequence: Long, bytes: ByteBuffer) {

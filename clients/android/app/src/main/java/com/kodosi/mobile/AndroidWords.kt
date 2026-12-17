@@ -17,6 +17,7 @@ class AndroidWords(private val context: Context) :
     override val accountDeleted: String get() = context.getString(R.string.account_deleted)
     override val outcomeUnknown: String get() = context.getString(R.string.outcome_unknown)
     override val fellBehind: String get() = context.getString(R.string.session_fell_behind)
+    override val inputTooLarge: String get() = context.getString(R.string.terminal_input_too_large)
     override val couldNotConnect: String get() = context.getString(R.string.session_could_not_connect)
     override val invalidControl: String get() = context.getString(R.string.session_invalid_control)
     val storage: String get() = context.getString(R.string.storage_failed)

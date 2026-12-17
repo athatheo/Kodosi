@@ -415,7 +415,7 @@ QVariantMap SessionCatalogModel::fields(const Session& session) const
         { QStringLiteral("connectionState"), s->connectionState }, { QStringLiteral("stalled"), !local && s->stalled },
         { QStringLiteral("direct"), !local && s->direct }, { QStringLiteral("look"), s->look },
         { QStringLiteral("face"), s->face }, { QStringLiteral("shownFace"), s->shownFace },
-        { QStringLiteral("helpers"), s->helpers },
+        { QStringLiteral("startingChat"), s->startingChat }, { QStringLiteral("helpers"), s->helpers },
         { QStringLiteral("stopped"), s->stopped }, { QStringLiteral("offersContinue"), s->stopped && p.canType && !s->working },
         { QStringLiteral("added"), s->added }, { QStringLiteral("removed"), s->removed },
         { QStringLiteral("isOwner"), s->isOwner }, { QStringLiteral("showsScreen"), s->showsScreen },
@@ -537,6 +537,10 @@ std::optional<SessionCatalogModel::Session> SessionCatalogModel::decode(const QJ
     if (!shownFace.isUndefined() && shownFace != QJsonValue(QStringLiteral("terminal")) && shownFace != QJsonValue(QStringLiteral("chat")))
         return std::nullopt;
     s.shownFace = shownFace.toString(QStringLiteral("terminal"));
+    const auto startingChat = o.value(QStringLiteral("startingChat"));
+    if (!startingChat.isUndefined() && !startingChat.isBool())
+        return std::nullopt;
+    s.startingChat = startingChat.toBool();
     const auto helpers = o.value(QStringLiteral("helpers"));
     if (!helpers.isUndefined() && !helpers.isNull()) {
         const auto count = helpers.toInt(-1);

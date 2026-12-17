@@ -241,7 +241,8 @@ public final class ChatTalk {
             end()
             return
         }
-        chat.draft = TalkWords.joined(chat.draft.trimmingCharacters(in: .whitespacesAndNewlines), message)
+        chat.draft = chat.draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        chat.write(message, focus: false)
         if chat.submit() {
             sent += 1
         }
@@ -252,7 +253,7 @@ public final class ChatTalk {
         if let append {
             append(words)
         } else if let chat {
-            chat.draft = TalkWords.joined(chat.draft, words)
+            chat.write(words, focus: false)
         }
     }
 

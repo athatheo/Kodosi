@@ -452,7 +452,7 @@ final class AppDependencies {
     func createSession(
         name: String? = nil, directory: String?, computer: String? = nil, projectId: String? = nil,
         resume: ProviderConversationIdentity? = nil, branch: String? = nil, command: String? = nil,
-        agent: AgentStart? = nil, like: String? = nil, prompt: String? = nil,
+        agent: AgentStart? = nil, like: String? = nil, prompt: String? = nil, activate: Bool = true,
     ) async throws -> String? {
         let name = name?.trimmingCharacters(in: .whitespacesAndNewlines)
         if let name, !ProductInput.validName(name) {
@@ -475,7 +475,7 @@ final class AppDependencies {
             settings.save()
         }
         guard let id = created.string("sessionId") else { return nil }
-        activateSession(id, inProject: projectId)
+        if activate { activateSession(id, inProject: projectId) }
         return id
     }
 

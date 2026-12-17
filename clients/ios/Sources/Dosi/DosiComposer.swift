@@ -40,7 +40,7 @@ struct DosiComposer: View {
                     if !connected {
                         DosiConnectionNote(dosi, account: model.account, connecting: String(localized: "Connecting…"))
                             .transition(.opacity)
-                    } else if let computer {
+                    } else if computer != nil || !model.dosiComputers.isEmpty {
                         DosiComputerMenu(computer: computer)
                             .disabled(talks || dosi.sending)
                             .transition(.opacity)
@@ -142,12 +142,16 @@ private struct DosiTalking: View {
 private struct DosiComputerMenu: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
-    let computer: DosiComputer
+    let computer: DosiComputer?
 
     var body: some View {
-        let away = model.dosiAway(computer)
+        let away = computer.map(model.dosiAway) ?? false
+        let choose = Text("Choose a computer", tableName: "Share")
         Menu {
-            Picker(selection: Binding(get: { computer.device }, set: { model.dosiDevice = $0 })) {
+            Picker(selection: Binding(get: { computer?.device }, set: { model.dosiDevice = $0 })) {
+                if computer == nil {
+                    choose.tag(nil as String?).disabled(true)
+                }
                 ForEach(model.dosiComputers) { choice in
                     let away = model.dosiAway(choice)
                     Label {
@@ -155,15 +159,19 @@ private struct DosiComputerMenu: View {
                     } icon: {
                         Image(icon: away ? .offline : .computer(model.power.system(of: choice.device)))
                     }
-                    .tag(choice.device)
+                    .tag(choice.device as String?)
                 }
             } label: {
                 EmptyView()
             }
         } label: {
             HStack(spacing: 6) {
-                Image(icon: .computer(model.power.system(of: computer.device))).imageScale(.small)
-                Text(verbatim: computer.name).lineLimit(1)
+                if let computer {
+                    Image(icon: .computer(model.power.system(of: computer.device))).imageScale(.small)
+                    Text(verbatim: computer.name).lineLimit(1)
+                } else {
+                    choose
+                }
                 if away {
                     Image(icon: .offline).imageScale(.small).foregroundStyle(theme.colors.inkFaint)
                 }
@@ -178,7 +186,7 @@ private struct DosiComputerMenu: View {
         .menuStyle(.button)
         .buttonStyle(PressScaleStyle())
         .accessibilityLabel(Text("Computer"))
-        .accessibilityValue(name(computer, away: away))
+        .accessibilityValue(computer.map { name($0, away: away) } ?? choose)
         .accessibilityIdentifier("dosi.computer")
     }
 

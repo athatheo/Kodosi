@@ -28,7 +28,7 @@ KMenu {
     onAboutToShow: agentChanges.loadModels()
 
     KMenuItem {
-        visible: root.chatting
+        visible: root.chatting && root.session.startingChat !== true && root.session.status !== "closing"
         iconName: "search"
         text: qsTranslate("ChatThread", "Find in chat")
         hint: "Ctrl+Shift+F"

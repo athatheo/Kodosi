@@ -15,7 +15,7 @@ public struct SignInTrack: View {
     }
 
     public var body: some View {
-        HStack(spacing: 0) {
+        HStack(alignment: .top, spacing: 0) {
             node(symbol: .person.fill, label: Text("You", bundle: .module), index: 0)
             line(0)
             node(symbol: .about.fill, label: Text(verbatim: "Kodosi"), index: 1)
@@ -60,15 +60,15 @@ public struct SignInTrack: View {
             label
                 .appTextStyle(.caption)
                 .foregroundStyle(reached || active ? theme.colors.ink : theme.colors.inkFaint)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .frame(width: 86)
     }
 
     private func line(_ index: Int) -> some View {
         LightLine(completed >= index + 2 ? .done : completed == index + 1 ? .flowing : .waiting)
-            .padding(.bottom, 26)
+            .frame(height: 48)
             .padding(.horizontal, -10)
     }
 }

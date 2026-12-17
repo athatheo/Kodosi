@@ -2,7 +2,47 @@
     import AppKit
     import SwiftUI
 
+    /// SwiftUI can propose several widths per edit. Measuring must not rewrap or scroll the live editor.
+    @MainActor
+    public final class ComposerMeasurement {
+        private let container = NSTextContainer(size: .zero)
+
+        public init(_ view: NSTextView) {
+            container.lineFragmentPadding = 0
+            let layout = NSLayoutManager()
+            layout.backgroundLayoutEnabled = false
+            layout.addTextContainer(container)
+            view.textStorage?.addLayoutManager(layout)
+        }
+
+        public func height(width: CGFloat, lineHeight: CGFloat, lines: Int) -> CGFloat {
+            let limit = ceil(lineHeight * CGFloat(lines))
+            guard let layout = container.layoutManager, let text = layout.textStorage?.string else { return lineHeight }
+            if text.utf8.count > 2048 { return limit }
+            let size = NSSize(width: min(width, .greatestFiniteMagnitude), height: .greatestFiniteMagnitude)
+            if container.containerSize != size { container.containerSize = size }
+            container.maximumNumberOfLines = lines
+            layout.ensureLayout(for: container)
+            let bottom = max(layout.usedRect(for: container).maxY, layout.extraLineFragmentRect.maxY)
+            return min(limit, max(lineHeight, ceil(bottom)))
+        }
+    }
+
     public struct ComposerTextField: NSViewRepresentable {
+        public struct FocusRequest: Equatable, Sendable {
+            private var sequence: Int
+            private(set) var take = true
+
+            public init(_ sequence: Int = 0) {
+                self.sequence = sequence
+            }
+
+            mutating func request(_ take: Bool) {
+                sequence += 1
+                self.take = take
+            }
+        }
+
         @Environment(\.theme) private var theme
         @Binding public var text: String
         public let placeholder: String
@@ -11,8 +51,7 @@
         public let identifier: String
         public let accessibilityLabelText: String?
         public let isFocused: Bool
-        public let focusRequest: Int
-        public let blurRequest: Int
+        public let focusRequest: FocusRequest
         public let caretRequest: (utf16: Int, token: Int)?
         public let onFocusChange: (Bool) -> Void
         public let onCaretChange: (Int?) -> Void
@@ -29,8 +68,7 @@
             identifier: String,
             accessibilityLabel: String? = nil,
             isFocused: Bool = false,
-            focusRequest: Int = 0,
-            blurRequest: Int = 0,
+            focusRequest: FocusRequest = .init(),
             caretRequest: (utf16: Int, token: Int)? = nil,
             onFocusChange: @escaping (Bool) -> Void = { _ in },
             onCaretChange: @escaping (Int?) -> Void = { _ in },
@@ -47,7 +85,6 @@
             accessibilityLabelText = accessibilityLabel
             self.isFocused = isFocused
             self.focusRequest = focusRequest
-            self.blurRequest = blurRequest
             self.caretRequest = caretRequest
             self.onFocusChange = onFocusChange
             self.onCaretChange = onCaretChange
@@ -114,23 +151,23 @@
                 let clamped = max(0, min(caretRequest.utf16, (view.string as NSString).length))
                 coordinator.updatingFromBinding = true
                 view.setSelectedRange(NSRange(location: clamped, length: 0))
-                view.scrollRangeToVisible(NSRange(location: clamped, length: 0))
+                scroll.scheduleLayoutSync(remeasure: true)
                 coordinator.updatingFromBinding = false
                 coordinator.reportCaret(view, async: true)
             }
 
-            if coordinator.lastFocusRequest != focusRequest {
+            if coordinator.lastFocusRequest != focusRequest || (!enabled && coordinator.viewFocused) {
                 coordinator.lastFocusRequest = focusRequest
-                if enabled {
+                if enabled, focusRequest.take {
                     scroll.requestFocusWhenAttached()
-                }
-            }
-            if coordinator.lastBlurRequest != blurRequest || (!enabled && coordinator.viewFocused) {
-                coordinator.lastBlurRequest = blurRequest
-                scroll.cancelPendingFocus()
-                DispatchQueue.main.async {
-                    if let window = scroll.window, window.firstResponder === view {
-                        window.makeFirstResponder(nil)
+                } else {
+                    scroll.cancelPendingFocus()
+                    DispatchQueue.main.async { [weak coordinator] in
+                        guard let coordinator, coordinator.lastFocusRequest == focusRequest,
+                              !coordinator.parent.focusRequest.take || !coordinator.parent.enabled else { return }
+                        if let window = scroll.window, window.firstResponder === view {
+                            window.makeFirstResponder(nil)
+                        }
                     }
                 }
             }
@@ -150,8 +187,7 @@
             var updatingFromView = false
             var updatingFromBinding = false
             var viewFocused = false
-            var lastFocusRequest = 0
-            var lastBlurRequest = 0
+            var lastFocusRequest = FocusRequest()
             var lastCaretToken = -1
             private var lastReportedCaret: Int? = -1
             /// Dedicated undo manager avoids crashes if AppKit's window undo stack outlives this view.
@@ -220,15 +256,7 @@
                 updatingFromView = false
                 reportCaret(view)
                 view.needsDisplay = true
-                if let scroll = view.enclosingScrollView as? ComposerScrollView {
-                    scroll.syncDocumentWidth()
-                    if scroll.needsSwiftUIRemeasure() {
-                        scroll.invalidateIntrinsicContentSize()
-                    }
-                }
-                DispatchQueue.main.async {
-                    view.scrollRangeToVisible(view.selectedRange())
-                }
+                (view.enclosingScrollView as? ComposerScrollView)?.scheduleLayoutSync(remeasure: true)
             }
 
             public func textViewDidChangeSelection(_ notification: Notification) {
@@ -277,6 +305,7 @@
             hasHorizontalScroller = false
             hasVerticalScroller = true
             autohidesScrollers = true
+            scrollerStyle = .overlay
             textView.autoresizingMask = [.width]
             documentView = textView
         }
@@ -326,8 +355,11 @@
                 pendingWidthSync = false
                 pendingRemeasure = false
                 syncDocumentWidth()
-                if shouldRemeasure, needsSwiftUIRemeasure() {
-                    invalidateIntrinsicContentSize()
+                if shouldRemeasure {
+                    if needsSwiftUIRemeasure() {
+                        invalidateIntrinsicContentSize()
+                    }
+                    textView.scrollRangeToVisible(textView.selectedRange())
                 }
             }
         }
@@ -392,15 +424,7 @@
         private var fittedFont: NSFont?
         private var lineHeight: CGFloat = 18
 
-        private lazy var measuringContainer: NSTextContainer = {
-            let container = NSTextContainer(size: .zero)
-            container.lineFragmentPadding = 0
-            let layout = NSLayoutManager()
-            layout.backgroundLayoutEnabled = false
-            layout.addTextContainer(container)
-            textStorage?.addLayoutManager(layout)
-            return container
-        }()
+        private lazy var measurement = ComposerMeasurement(self)
 
         func fit(_ theme: AppTheme) {
             let next = KodosiFont.native(theme.appFont, size: theme.scaled(14), weight: .regular)
@@ -421,37 +445,8 @@
             return super.scrollToVisible(rect)
         }
 
-        var isCappedByLength: Bool {
-            let utf8 = string.utf8
-            if utf8.count > 2048 {
-                return true
-            }
-            var lines = 1
-            for byte in utf8 {
-                if byte == 0x0A {
-                    lines += 1
-                    if lines >= maxLines {
-                        return true
-                    }
-                }
-            }
-            return false
-        }
-
         func measuredHeight(forWidth width: CGFloat) -> CGFloat {
-            if isCappedByLength {
-                return maxHeight
-            }
-            return min(exactHeight(forWidth: width), maxHeight)
-        }
-
-        func exactHeight(forWidth width: CGFloat) -> CGFloat {
-            let inset = textContainerInset.height * 2
-            let container = measuringContainer
-            guard let layout = container.layoutManager else { return lineHeight + inset }
-            container.containerSize = NSSize(width: min(width, .greatestFiniteMagnitude), height: .greatestFiniteMagnitude)
-            layout.ensureLayout(for: container)
-            return max(lineHeight, ceil(layout.usedRect(for: container).height)) + inset
+            measurement.height(width: width, lineHeight: lineHeight, lines: maxLines) + textContainerInset.height * 2
         }
 
         override public func becomeFirstResponder() -> Bool {
