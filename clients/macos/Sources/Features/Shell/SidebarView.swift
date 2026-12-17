@@ -141,9 +141,21 @@ struct SidebarView: View {
             }
             .padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 6)
             SteadyScrollView {
+                let listing = deps.sidebarListing
                 VStack(alignment: .leading, spacing: 16) {
                     projects
-                    terminals
+                    if !listing.unreads.isEmpty {
+                        VStack(alignment: .leading, spacing: 2) {
+                            SidebarSectionHeader(title: "Unreads", identifier: "sidebar.unreads")
+                            ForEach(listing.unreads) { session in
+                                SidebarSessionRow(session: session, selected: selection == .session(session.id), pill: pill)
+                                    .transition(AnyTransition.rise)
+                            }
+                        }
+                    }
+                    if listing.unreads.isEmpty || !listing.pinned.isEmpty || !listing.computers.isEmpty {
+                        terminals(listing)
+                    }
                 }
                 .padding(.horizontal, 8).padding(.vertical, 8)
             }
@@ -210,8 +222,7 @@ struct SidebarView: View {
         }
     }
 
-    private var terminals: some View {
-        let listing = deps.sidebarListing
+    private func terminals(_ listing: SessionListing) -> some View {
         let pinned = listing.pinned
         let computers = listing.computers
         let titled = computers.contains { $0.computer != nil }
@@ -417,7 +428,7 @@ struct SidebarSectionHeader<Trail: View, Accessory: View>: View {
 }
 
 extension SidebarSectionHeader where Trail == EmptyView, Accessory == EmptyView {
-    init(title: LocalizedStringKey, identifier: String, open: @escaping () -> Void) {
+    init(title: LocalizedStringKey, identifier: String, open: (() -> Void)? = nil) {
         self.init(title: title, identifier: identifier, open: open, trail: { EmptyView() }, accessory: { EmptyView() })
     }
 }

@@ -6,11 +6,16 @@ matches its behavior.
 
 ## Window and navigation
 
-The app lives in one window, and Notes has a second one. A sidebar lists your sessions grouped by computer and folder,
-followed by shared sessions from friends, and then projects. Dragging a session up or down in its
-folder, or among the pinned sessions, gives it another place, and the sidebar keeps that order on
-this Mac. A right click on a session or a project in the sidebar marks it unread or read. The main
-stage shows one session at a time or all open sessions as a grid, and the app remembers which. A
+The sidebar lists projects above sessions. It groups your sessions by computer and folder.
+Sessions that friends share with you follow your own.
+Drag sessions within a folder or within **Pinned** to set their order on this Mac. Right-click
+a session or project to mark it read or unread.
+
+In **Settings > General**, turn on **Group unread sessions below Projects** to collect unread
+sessions in **Unreads**. A session stays there while you read it. When you select another session,
+the one you read returns to its folder or its place in **Pinned**. The section hides when empty.
+
+The main stage remembers your choice of a single session or a grid of open sessions. A
 keyboard command palette (**Go to**) jumps to any session, project, person, or action. When an agent
 or the `kodosi` command shows a session or a project while you work in another app, Kodosi shows it
 in its window and bounces its Dock icon instead of taking the focus. Closing the window leaves

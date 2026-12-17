@@ -16,6 +16,13 @@ pub enum Layout {
     Grid,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum Reading {
+    Unread,
+    Read,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Stage {
@@ -24,6 +31,8 @@ pub struct Stage {
     pub focused: Option<String>,
     pub layout: Layout,
     pub canvas: Option<String>,
+    pub unreads: BTreeSet<String>,
+    reading: Option<Reading>,
     pub pins: Vec<String>,
     pub folder_order: Vec<String>,
     looks: Vec<String>,
@@ -93,6 +102,10 @@ pub enum Action {
     Account(Saved),
     Sessions {
         sessions: Vec<Listed>,
+    },
+    Unreads {
+        ids: Option<BTreeSet<String>>,
+        viewing: Option<String>,
     },
     #[serde(rename_all = "camelCase")]
     Show {
@@ -207,6 +220,7 @@ pub fn step(mut stage: Stage, action: Action) -> Step {
             };
         }
         Action::Sessions { sessions } => stage.follow_list(&sessions, &mut effects),
+        Action::Unreads { ids, viewing } => stage.group_unreads(ids, viewing),
         Action::Show {
             id,
             origin,
@@ -273,7 +287,18 @@ impl Stage {
         self.staged.iter().any(|staged| staged == id)
     }
 
+    fn leave_unreads(&mut self) {
+        if self.reading.take() == Some(Reading::Read)
+            && let Some(previous) = &self.selected
+        {
+            self.unreads.remove(previous);
+        }
+    }
+
     fn select(&mut self, id: Option<String>) {
+        if self.selected != id {
+            self.leave_unreads();
+        }
         if let Some(id) = &id {
             self.looks.retain(|looked| looked != id);
             self.looks.push(id.clone());
@@ -289,6 +314,9 @@ impl Stage {
 
     fn choose(&mut self, id: &str) {
         self.select(Some(id.to_owned()));
+        if self.reading.is_none() && self.unreads.contains(id) {
+            self.reading = Some(Reading::Unread);
+        }
         self.keep_shown();
     }
 
@@ -458,14 +486,17 @@ impl Stage {
     }
 
     fn arrange_pins(&mut self, ids: &[String]) {
-        let mut arranged = Vec::new();
-        for id in ids {
-            if self.pins.contains(id) && !arranged.contains(id) {
-                arranged.push(id.clone());
-            }
+        let mut seen = BTreeSet::new();
+        let arranged = ids
+            .iter()
+            .filter(|id| self.pins.contains(id) && seen.insert(id.as_str()))
+            .collect::<Vec<_>>();
+        self.pins
+            .sort_by_key(|id| seen.contains(id.as_str()) || self.unreads.contains(id));
+        let slots = self.pins.iter_mut().filter(|id| seen.contains(id.as_str()));
+        for (slot, moved) in slots.zip(arranged) {
+            slot.clone_from(moved);
         }
-        self.pins.retain(|pin| !arranged.contains(pin));
-        self.pins.extend(arranged);
     }
 
     fn arrange_folders(&mut self, keys: &[String]) {
@@ -478,32 +509,29 @@ impl Stage {
         if arranged.is_empty() {
             return;
         }
-        let place = self
-            .folder_order
-            .iter()
-            .position(|existing| arranged.contains(existing))
-            .unwrap_or(self.folder_order.len());
-        let mut next = Vec::with_capacity(self.folder_order.len() + arranged.len());
-        for existing in self.folder_order.iter().take(place) {
-            if !arranged.contains(existing) {
-                next.push(existing.clone());
+        let mut moved = arranged.iter();
+        let mut insert = self.folder_order.len();
+        for (at, slot) in self.folder_order.iter_mut().enumerate() {
+            if arranged.contains(slot)
+                && let Some(key) = moved.next()
+            {
+                slot.clone_from(key);
+                insert = at + 1;
             }
         }
-        next.extend(arranged.iter().cloned());
-        for existing in self.folder_order.iter().skip(place) {
-            if !arranged.contains(existing) {
-                next.push(existing.clone());
-            }
-        }
-        while next.len() > MOST_SAVED_FOLDERS {
-            if let Some(victim) = next.iter().rposition(|key| !arranged.contains(key)) {
-                next.remove(victim);
+        self.folder_order.splice(insert..insert, moved.cloned());
+        while self.folder_order.len() > MOST_SAVED_FOLDERS {
+            if let Some(victim) = self
+                .folder_order
+                .iter()
+                .rposition(|key| !arranged.contains(key))
+            {
+                self.folder_order.remove(victim);
             } else {
-                next.truncate(MOST_SAVED_FOLDERS);
+                self.folder_order.truncate(MOST_SAVED_FOLDERS);
                 break;
             }
         }
-        self.folder_order = next;
     }
 
     fn move_tile(&mut self, id: &str, target: &str) {
@@ -517,6 +545,25 @@ impl Stage {
         let moved = self.staged.remove(from);
         self.staged.insert(to, moved);
         self.pick(id);
+    }
+
+    fn group_unreads(&mut self, ids: Option<BTreeSet<String>>, viewing: Option<String>) {
+        let Some(mut unreads) = ids else {
+            self.unreads.clear();
+            self.reading = None;
+            return;
+        };
+        if let Some(id) = &self.selected
+            && (self.reading.is_some() || self.selected == viewing)
+            && self.unreads.contains(id)
+        {
+            self.reading = Some(if unreads.insert(id.clone()) {
+                Reading::Read
+            } else {
+                Reading::Unread
+            });
+        }
+        self.unreads = unreads;
     }
 
     fn follow_list(&mut self, sessions: &[Listed], effects: &mut Vec<Effect>) {
@@ -633,6 +680,9 @@ impl Stage {
     }
 
     fn depart(&mut self, id: &str, place: usize) {
+        if self.selected.as_deref() == Some(id) {
+            self.leave_unreads();
+        }
         if self.closing.remove(id) {
             self.dismiss(id);
             return;

@@ -254,6 +254,24 @@ ColumnLayout {
             }
         }
         ListRow {
+            iconName: "sidebar"
+            tint: KodosiTheme.tileBlue
+            title: qsTr("Group unread sessions below Projects")
+
+            KSwitch {
+                Accessible.id: objectName
+                Accessible.name: qsTr("Group unread sessions below Projects")
+                checked: Models.DesktopState.groupUnreads
+                objectName: "settings.groupUnreads"
+
+                onToggled: {
+                    const wanted = checked;
+                    checked = Qt.binding(() => Models.DesktopState.groupUnreads);
+                    Models.DesktopState.groupUnreads = wanted;
+                }
+            }
+        }
+        ListRow {
             iconName: "canvas"
             tint: KodosiTheme.tileOrange
             title: qsTr("Open the canvas by itself")

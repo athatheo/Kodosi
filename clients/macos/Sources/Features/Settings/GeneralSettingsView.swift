@@ -99,6 +99,18 @@ struct GeneralSettingsView: View {
                 .padding(.horizontal, 14).frame(minHeight: 52)
                 .accessibilityIdentifier("settings.keepRunning")
             }
+            ListGroup {
+                Toggle(isOn: Binding(get: { deps.workbench.groupUnreads }, set: {
+                    deps.workbench.setGroupUnreads($0, sessions: deps.sessions)
+                })) {
+                    HStack(spacing: 12) {
+                        IconTile(symbol: .sidebar, tint: TileTint.blue, size: 28)
+                        Text("Group unread sessions below Projects")
+                    }
+                }
+                .padding(.horizontal, 14).frame(minHeight: 52)
+                .accessibilityIdentifier("settings.groupUnreads")
+            }
             ListGroup(footer: canvasFooter) {
                 Toggle(isOn: $settings.opensCanvas) {
                     HStack(spacing: 12) {

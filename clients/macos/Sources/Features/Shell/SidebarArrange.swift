@@ -7,11 +7,16 @@ private let rowSpacing: CGFloat = 2
 
 extension AppDependencies {
     var sidebarListing: SessionListing {
-        SessionListing(listedSessions, pins: workbench.pinnedSessionIds, folderOrder: workbench.folderOrder, hostLabel: deviceLabels.host)
+        SessionListing(listedSessions, unreadSection: workbench.unreadSection, pins: workbench.pinnedSessionIds,
+                       folderOrder: workbench.folderOrder, hostLabel: deviceLabels.host)
     }
 }
 
 extension [RuntimeSession] {
+    var unseenIds: [String] {
+        compactMap { $0.unseen ? $0.id : nil }
+    }
+
     func arranging(_ ids: [String]) -> [RuntimeSession] {
         var seen: Set<String> = []
         let order = ids.filter { seen.insert($0).inserted }

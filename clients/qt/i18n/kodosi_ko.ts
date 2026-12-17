@@ -2856,6 +2856,10 @@
         <translation>에이전트가 나를 필요로 하거나, 끝나거나, 실패할 때</translation>
     </message>
     <message>
+        <source>Group unread sessions below Projects</source>
+        <translation>프로젝트 아래에 읽지 않은 세션 모아 보기</translation>
+    </message>
+    <message>
         <source>Open the canvas by itself</source>
         <translation>캔버스 자동으로 열기</translation>
     </message>
@@ -4883,6 +4887,10 @@
     <message>
         <source>More projects exist. Use Go to… to find them.</source>
         <translation>다른 프로젝트도 있어요. &apos;이동…&apos;으로 찾아보세요.</translation>
+    </message>
+    <message>
+        <source>Unreads</source>
+        <translation>읽지 않음</translation>
     </message>
     <message>
         <source>Sessions</source>

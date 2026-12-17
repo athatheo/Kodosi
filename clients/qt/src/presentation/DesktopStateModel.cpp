@@ -73,6 +73,7 @@ DesktopStateModel::DesktopStateModel(std::unique_ptr<QSettings> settings, QObjec
 {
     m_sidebarOpen = m_settings->value(QStringLiteral("window/sidebar"), true).toBool();
     m_projectsCollapsed = m_settings->value(QStringLiteral("window/projectsCollapsed"), false).toBool();
+    m_groupUnreads = m_settings->value(QStringLiteral("window/groupUnreads"), false).toBool();
     m_dosiOpen = m_settings->value(QStringLiteral("window/dosi"), false).toBool();
     m_listWidth = std::clamp(m_settings->value(QStringLiteral("window/sidebarWidth"), 252.0).toDouble(), 220.0, 380.0);
     m_dosiWidth = std::clamp(m_settings->value(QStringLiteral("window/dosiWidth"), 420.0).toDouble(), 340.0, 640.0);
@@ -116,6 +117,25 @@ void DesktopStateModel::setProjectsCollapsed(bool value)
     m_projectsCollapsed = value;
     m_settings->setValue(QStringLiteral("window/projectsCollapsed"), value);
     emit projectsCollapsedChanged();
+}
+void DesktopStateModel::setGroupUnreads(bool value)
+{
+    if (m_groupUnreads == value)
+        return;
+    m_groupUnreads = value;
+    m_settings->setValue(QStringLiteral("window/groupUnreads"), value);
+    updateUnreads();
+    emit groupUnreadsChanged();
+}
+void DesktopStateModel::updateUnreads()
+{
+    auto action = act(QLatin1StringView("unreads"));
+    if (m_groupUnreads && m_sessions) {
+        action.insert(QStringLiteral("ids"), QJsonArray::fromStringList(m_sessions->unseen()));
+        if (watching() && m_sessions->visible().contains(m_selected))
+            action.insert(QStringLiteral("viewing"), m_selected);
+    }
+    step(action);
 }
 void DesktopStateModel::setDosiOpen(bool value)
 {
@@ -197,6 +217,10 @@ void DesktopStateModel::attachSessionCatalog(SessionCatalogModel* sessions)
         sessions->setFolderOrder(m_folderOrder);
         connect(sessions, &SessionCatalogModel::authoritativeSnapshotApplied, this,
             &DesktopStateModel::reconcile);
+        connect(sessions, &SessionCatalogModel::attentionChanged, this, [this] {
+            if (m_groupUnreads)
+                updateUnreads();
+        });
     }
 }
 void DesktopStateModel::attachCanvas(CanvasModel* canvas)
@@ -318,6 +342,7 @@ void DesktopStateModel::show(const QJsonObject& next)
     const auto selected = next[QStringLiteral("selected")].toString();
     const auto canvas = next[QStringLiteral("canvas")].toString();
     const auto pins = next[QStringLiteral("pins")].toVariant().toStringList();
+    const auto unreads = next[QStringLiteral("unreads")].toVariant().toStringList();
     const auto folders = next[QStringLiteral("folderOrder")].toVariant().toStringList();
     const auto mode = layout == QStringLiteral("grid") && next[QStringLiteral("focused")].isNull() ? Grid : Focus;
     const bool stagedChanged = std::exchange(m_staged, staged) != staged;
@@ -326,6 +351,7 @@ void DesktopStateModel::show(const QJsonObject& next)
     const bool wideEnded = canvas.isEmpty() && std::exchange(m_canvasWide, false);
     const bool modeChanged = std::exchange(m_mode, mode) != mode;
     const bool pinsChanged = std::exchange(m_pins, pins) != pins;
+    const bool unreadsChanged = std::exchange(m_unreadSection, unreads) != unreads;
     const bool foldersChanged = std::exchange(m_folderOrder, folders) != folders;
     if (foldersChanged && m_sessions)
         m_sessions->setFolderOrder(m_folderOrder);
@@ -339,6 +365,8 @@ void DesktopStateModel::show(const QJsonObject& next)
         emit stageLayoutModeChanged();
     if (pinsChanged)
         emit pinnedSessionIdsChanged();
+    if (unreadsChanged)
+        emit unreadSectionChanged();
     if (foldersChanged)
         emit folderOrderChanged();
 }
