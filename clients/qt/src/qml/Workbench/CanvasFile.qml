@@ -34,7 +34,7 @@ Item {
             variant: KButton.Primary
             objectName: "canvas.file.open"
             Accessible.id: objectName
-            onClicked: Models.DesktopFiles.openPath(root.item.key)
+            onClicked: Models.DesktopFiles.openPath(root.item.recoveredPath || root.item.key)
         }
         KButton {
             text: qsTr("Save a copy")

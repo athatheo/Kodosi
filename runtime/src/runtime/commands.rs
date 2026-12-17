@@ -2426,9 +2426,12 @@ impl Runtime {
                 }
                 if let Some(saved) = &restored {
                     terminal.canvas.restore(
-                        saved.canvas.iter().map(PathBuf::from).collect(),
-                        saved.browser.clone(),
-                        saved.screen,
+                        crate::canvas::SavedCanvas {
+                            paths: saved.canvas.clone(),
+                            preferred: saved.canvas_pick,
+                            browser: saved.browser.clone(),
+                            screen: saved.screen,
+                        },
                         saved.id,
                     );
                 }
@@ -2998,7 +3001,7 @@ async fn create_session(
             Some(crate::agents::notes_folder(&config.data_root)),
             screen,
             grid,
-            crate::canvas::CanvasHandle::spawn(id, &config.data_root, services),
+            crate::canvas::CanvasHandle::spawn(id, &super::canvas_folder(&files), services),
             chat,
             look,
             files,

@@ -365,7 +365,7 @@ struct CanvasPanel: View {
             Button("Save a Copy…", icon: .save) { save(item) }
             if session.kind == .local {
                 Button("Show in Finder", icon: .folder) {
-                    NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: item.key)])
+                    NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: item.filePath)])
                 }
             }
         }

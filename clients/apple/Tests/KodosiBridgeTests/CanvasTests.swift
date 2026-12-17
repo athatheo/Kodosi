@@ -65,6 +65,20 @@ private let canvasNotes = CanvasItem(key: "notes.txt", name: "notes.txt", kind: 
     #expect(canvas.shown(by: tool("/one/notes.md", .failed)) == nil)
 }
 
+@Test func `a recovered page keeps its chat link while Finder opens the saved copy`() throws {
+    let key = "/tmp/report.html"
+    let file: JSONValue = .object([
+        "key": .string(key), "name": .string("report.html"), "kind": .string("page"), "recoveredPath": .string("/saved/page.html"),
+        "revision": .uint(1), "bytes": .uint(120), "changed": .uint(1),
+    ])
+    let canvas = try #require(try canvasTerminal(canvas: ["items": .array([file])]).canvas)
+    let tool = DosiTool(action: .show, target: DosiTarget(kind: .file, value: key), text: nil, status: .done, output: nil)
+    #expect(canvas.shown(by: tool)?.key == key)
+    #expect(canvas.shown(key)?.key == key)
+    #expect(canvas.items.first?.filePath == "/saved/page.html")
+    #expect(canvasNotes.filePath == canvasNotes.key)
+}
+
 @Test func `editing an agent mention preserves the rest of the draft`() throws {
     let draft = "Ask 🧭 @Ma about @Other and café."
     let caret = try #require(draft.range(of: "@Ma")?.upperBound)

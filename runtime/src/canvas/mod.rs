@@ -32,7 +32,9 @@ mod tests;
 mod viewers;
 
 #[cfg(feature = "host")]
-pub(crate) use actor::{CanvasHandle, CanvasServices, Show, close_left, keep_profiles};
+pub(crate) use actor::{
+    CanvasHandle, CanvasServices, SavedCanvas, Show, close_left, keep_profiles,
+};
 #[cfg(feature = "host")]
 pub(crate) use browser::{BrowserCommand, answer_alone, answers_alone};
 #[cfg(feature = "host")]
@@ -118,6 +120,8 @@ pub struct CanvasOpen {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CanvasItem {
     pub key: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recovered_path: Option<String>,
     pub name: String,
     pub kind: CanvasKind,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -386,7 +390,13 @@ impl Canvas {
 
 impl CanvasItem {
     fn is_valid(&self) -> bool {
-        bounded(&self.key, MOST_KEY) && bounded(&self.name, MOST_NAME) && !self.name.is_empty()
+        bounded(&self.key, MOST_KEY)
+            && self
+                .recovered_path
+                .as_ref()
+                .is_none_or(|path| bounded(path, MOST_KEY))
+            && bounded(&self.name, MOST_NAME)
+            && !self.name.is_empty()
     }
 }
 

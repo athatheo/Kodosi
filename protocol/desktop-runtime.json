@@ -18916,6 +18916,16 @@
                               "name": {
                                 "type": "string"
                               },
+                              "recoveredPath": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "revision": {
                                 "format": "u64",
                                 "type": "integer"
@@ -27567,6 +27577,16 @@
                               },
                               "name": {
                                 "type": "string"
+                              },
+                              "recoveredPath": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
                               },
                               "revision": {
                                 "format": "u64",

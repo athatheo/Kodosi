@@ -2272,6 +2272,7 @@ async fn the_files_sent_to_a_session_stay_where_its_agent_read_them_while_it_com
     let (first, again, closed) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
     for folder in [first, closed] {
         std::fs::create_dir_all(files.join(folder.to_string())).unwrap();
+        std::fs::create_dir_all(super::canvas_folder(&files.join(folder.to_string()))).unwrap();
     }
     let mut host = restore::Restore::load(root.path());
     let path = "/long-directory".repeat(58);
@@ -2287,6 +2288,7 @@ async fn the_files_sent_to_a_session_stay_where_its_agent_read_them_while_it_com
         canvas: (0..crate::canvas::MOST_ITEMS)
             .map(|index| format!("{path}/document-{index}.md"))
             .collect(),
+        canvas_pick: Some(0),
         browser: None,
         screen: false,
         chat: None,
@@ -2298,7 +2300,11 @@ async fn the_files_sent_to_a_session_stay_where_its_agent_read_them_while_it_com
 
     let mut loaded = restore::Restore::load(root.path());
     loaded.keep_returning(root.path()).await;
-    assert_eq!(loaded.take().len(), MAX_SESSIONS);
+    let returning = loaded.take();
+    assert_eq!(returning.len(), MAX_SESSIONS);
+    assert_eq!(returning[0].canvas_pick, Some(0));
+    assert!(super::canvas_folder(&files.join(first.to_string())).is_dir());
+    assert!(!super::canvas_folder(&files.join(closed.to_string())).exists());
     let kept = files.join(first.to_string()).is_dir();
     let left = files.join(closed.to_string()).exists();
     drop(std::fs::remove_dir_all(&files));

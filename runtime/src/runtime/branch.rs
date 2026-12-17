@@ -56,7 +56,7 @@ impl Runtime {
         };
         local.counting = true;
         let shown = diff_file(&self.config.data_root, &worktree)
-            .filter(|file| local.terminal.canvas.paths().contains(file));
+            .filter(|file| local.terminal.canvas.shows(file));
         self.spawn(async move {
             let changes = worktree.changes().await;
             if let (Some(file), Ok(_)) = (shown, &changes) {

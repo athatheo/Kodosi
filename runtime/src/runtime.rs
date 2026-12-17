@@ -603,7 +603,7 @@ impl Local {
                 crate::worktree::remove_unchanged(worktree).await;
             }
             if let Some(files) = files {
-                remove_files(files).await;
+                remove_session_files(files).await;
             }
         }
     }
@@ -2988,6 +2988,7 @@ impl Runtime {
                     .filter(|_| local.entry.face == Some(crate::terminal::TerminalFace::Chat))
                     .and(local.entry.program.as_deref())
                     .and_then(crate::agents::Agent::named);
+                let canvas = local.terminal.canvas.saved();
                 restore::Saved {
                     id,
                     name: local.entry.name.clone(),
@@ -3003,15 +3004,10 @@ impl Runtime {
                     line,
                     worktree: local.worktree.clone(),
                     files: (local.files.0 != id).then_some(local.files.0),
-                    canvas: local
-                        .terminal
-                        .canvas
-                        .paths()
-                        .into_iter()
-                        .filter_map(|path| path.into_string().ok())
-                        .collect(),
-                    browser: local.terminal.canvas.address(),
-                    screen: local.terminal.canvas.holds_screen(),
+                    canvas: canvas.paths,
+                    canvas_pick: canvas.preferred,
+                    browser: canvas.browser,
+                    screen: canvas.screen,
                     chat,
                     quiet_settings,
                     busy: local
@@ -4655,7 +4651,7 @@ impl Runtime {
             let files = local.files.1;
             tokio::spawn(async move {
                 canvas.end(true).await;
-                remove_files(files).await;
+                remove_session_files(files).await;
             });
             (local.published, local.worktree)
         });
@@ -5268,6 +5264,17 @@ impl Runtime {
 }
 
 #[cfg(feature = "host")]
+fn canvas_folder(files: &Path) -> PathBuf {
+    files.with_extension("canvas")
+}
+
+#[cfg(feature = "host")]
+async fn remove_session_files(files: PathBuf) {
+    remove_files(canvas_folder(&files)).await;
+    remove_files(files).await;
+}
+
+#[cfg(feature = "host")]
 async fn keep_files(data_root: &Path, returning: HashSet<Uuid>) {
     let root = crate::terminal::files_root(data_root);
     drop(
@@ -5276,7 +5283,9 @@ async fn keep_files(data_root: &Path, returning: HashSet<Uuid>) {
                 let kept = folder
                     .file_name()
                     .to_str()
-                    .and_then(|name| Uuid::parse_str(name).ok())
+                    .and_then(|name| {
+                        Uuid::parse_str(name.strip_suffix(".canvas").unwrap_or(name)).ok()
+                    })
                     .is_some_and(|id| returning.contains(&id));
                 if !kept {
                     drop(std::fs::remove_dir_all(folder.path()));

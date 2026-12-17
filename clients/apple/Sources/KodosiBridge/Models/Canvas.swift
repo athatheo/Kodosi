@@ -164,6 +164,7 @@ public struct CanvasItem: Decodable, Equatable, Identifiable, Sendable {
     public enum View: String, Decodable, Sendable { case docx, xlsx, pptx, pdf, text }
 
     public let key: String
+    public let filePath: String
     public let name: String
     public let kind: Kind
     public let view: View?
@@ -180,6 +181,7 @@ public struct CanvasItem: Decodable, Equatable, Identifiable, Sendable {
                 missing: Bool = false)
     {
         self.key = key
+        filePath = key
         self.name = name
         self.kind = kind
         self.view = view
@@ -192,6 +194,7 @@ public struct CanvasItem: Decodable, Equatable, Identifiable, Sendable {
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         key = try container.decode(String.self, forKey: .key)
+        filePath = try container.decodeIfPresent(String.self, forKey: .recoveredPath) ?? key
         name = try container.decode(String.self, forKey: .name)
         kind = try container.decode(Kind.self, forKey: .kind)
         view = try container.decodeIfPresent(View.self, forKey: .view)
@@ -201,7 +204,7 @@ public struct CanvasItem: Decodable, Equatable, Identifiable, Sendable {
         missing = try container.decodeIfPresent(Bool.self, forKey: .missing) ?? false
     }
 
-    private enum CodingKeys: String, CodingKey { case key, name, kind, view, revision, bytes, changed, missing }
+    private enum CodingKeys: String, CodingKey { case key, recoveredPath, name, kind, view, revision, bytes, changed, missing }
 }
 
 public struct CanvasBrowser: Decodable, Equatable, Sendable {

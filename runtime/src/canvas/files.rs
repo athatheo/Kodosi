@@ -21,6 +21,10 @@ const NAME_CHARACTERS: usize = 128;
 const SNAPSHOT_KEPT: std::time::Duration = std::time::Duration::from_mins(1);
 
 static FORMATS: LazyLock<documents::Formats> = LazyLock::new(documents_cli::formats);
+static TEMP: LazyLock<PathBuf> = LazyLock::new(|| {
+    let folder = std::env::temp_dir();
+    kodosi_os::fs::canonicalize(&folder).unwrap_or(folder)
+});
 
 #[derive(Clone, Default)]
 pub(super) struct Stamp(Arc<AtomicU64>);
@@ -39,6 +43,7 @@ impl Stamp {
 struct Seen {
     bytes: u64,
     modified: Option<SystemTime>,
+    recovered: bool,
 }
 
 impl From<std::fs::Metadata> for Seen {
@@ -46,18 +51,112 @@ impl From<std::fs::Metadata> for Seen {
         Self {
             bytes: metadata.len(),
             modified: metadata.modified().ok(),
+            recovered: false,
         }
     }
 }
 
 struct Item {
     path: PathBuf,
+    copy: Option<PathBuf>,
+    saved_digest: Option<String>,
     listed: CanvasItem,
     seen: Option<Seen>,
     digest: Option<String>,
 }
 
 impl Item {
+    fn recovered(&self) -> bool {
+        self.seen.as_ref().is_some_and(|seen| seen.recovered)
+    }
+
+    fn source(&self) -> &Path {
+        self.copy
+            .as_deref()
+            .filter(|_| self.recovered())
+            .unwrap_or(&self.path)
+    }
+
+    async fn update(&mut self, seen: Seen, view: Option<DocumentView>) {
+        self.listed.view = view;
+        self.listed.bytes = seen.bytes;
+        self.listed.missing = false;
+        self.seen = Some(seen);
+        self.listed.recovered_path = self.recovered().then(|| key_of(self.source()));
+        if self.copy.is_some()
+            && !self.recovered()
+            && let Ok((_, digest, _)) = self.load().await
+        {
+            self.digest.get_or_insert(digest);
+        }
+    }
+
+    async fn inspect(&self) -> Option<Seen> {
+        match tokio::fs::metadata(&self.path).await {
+            Ok(metadata) => metadata.is_file().then(|| metadata.into()),
+            Err(error)
+                if error.kind() == std::io::ErrorKind::NotFound
+                    && (self.seen.is_none() || self.recovered()) =>
+            {
+                let metadata = tokio::fs::symlink_metadata(self.copy.as_ref()?)
+                    .await
+                    .ok()?;
+                (metadata.is_file() && metadata.len() <= MOST_FILE_BYTES).then(|| Seen {
+                    recovered: true,
+                    ..metadata.into()
+                })
+            }
+            Err(_) => None,
+        }
+    }
+
+    async fn save(path: PathBuf, bytes: Bytes) -> bool {
+        let saved = tokio::task::spawn_blocking(move || {
+            let existing = std::fs::symlink_metadata(&path)
+                .is_ok_and(|meta| meta.is_file() && meta.len() <= MOST_FILE_BYTES);
+            if existing
+                && let Some(previous) = kodosi_os::fs::read_private(&path)?
+                && previous.as_slice() == bytes.as_ref()
+            {
+                return Ok(());
+            }
+            kodosi_os::fs::write_private(&path, &bytes).inspect_err(|_| {
+                if existing {
+                    drop(std::fs::remove_file(path));
+                }
+            })
+        })
+        .await
+        .map_err(std::io::Error::other)
+        .flatten();
+        if let Err(error) = saved {
+            tracing::warn!(%error, "could not keep a temporary canvas page");
+            return false;
+        }
+        true
+    }
+
+    async fn load(&mut self) -> Result<(Bytes, String, Seen), Text> {
+        let (bytes, digest, mut seen) =
+            load(self.source().to_owned(), self.listed.name.clone()).await?;
+        seen.recovered = self.recovered();
+        if !seen.recovered
+            && let Some(copy) = &self.copy
+            && self.saved_digest.as_ref() != Some(&digest)
+        {
+            self.saved_digest = Self::save(copy.clone(), bytes.clone())
+                .await
+                .then(|| digest.clone());
+        }
+        Ok((bytes, digest, seen))
+    }
+
+    async fn forget(&self) {
+        if let Some(copy) = &self.copy {
+            drop(tokio::fs::remove_file(copy).await);
+        }
+    }
+
     fn changed(&self, seen: &Seen) -> bool {
         self.listed.missing || self.seen.as_ref() != Some(seen)
     }
@@ -112,8 +211,8 @@ pub(super) struct Showing {
     pub dropped: Vec<String>,
 }
 
-#[derive(Default)]
 pub(super) struct Files {
+    pages: PathBuf,
     items: Vec<Item>,
     snapshot: Option<Snapshot>,
 }
@@ -127,6 +226,47 @@ pub(super) async fn examine_all(paths: Vec<PathBuf>) -> Result<Vec<Examined>, Te
 }
 
 impl Files {
+    pub(super) fn new(folder: &Path) -> Self {
+        Self {
+            pages: folder.to_owned(),
+            items: Vec::new(),
+            snapshot: None,
+        }
+    }
+
+    async fn item(&self, path: PathBuf, key: String, kind: CanvasKind, changed: u64) -> Item {
+        let copy = if is_html(&path) {
+            let copy = self
+                .pages
+                .join(crate::hex::sha256_hex(key.as_bytes()))
+                .with_extension("html");
+            let temporary = path.starts_with(&*TEMP)
+                || cfg!(unix) && path.starts_with("/tmp")
+                || cfg!(target_os = "macos") && path.starts_with("/private/tmp");
+            (temporary || tokio::fs::try_exists(&copy).await.unwrap_or(false)).then_some(copy)
+        } else {
+            None
+        };
+        Item {
+            listed: CanvasItem {
+                key,
+                recovered_path: None,
+                name: name_of(&path),
+                kind,
+                view: None,
+                revision: changed,
+                bytes: 0,
+                changed,
+                missing: false,
+            },
+            path,
+            copy,
+            saved_digest: None,
+            seen: None,
+            digest: None,
+        }
+    }
+
     pub(super) fn is_empty(&self) -> bool {
         self.items.is_empty()
     }
@@ -139,94 +279,123 @@ impl Files {
         self.items.iter().map(|item| item.listed.clone()).collect()
     }
 
-    pub(super) fn take(&mut self, key: &str) -> Option<(PathBuf, String)> {
-        let at = self.items.iter().position(|item| item.listed.key == key)?;
-        let item = self.items.remove(at);
-        self.forget_unlisted_snapshot();
-        Some((item.path, item.listed.name))
+    pub(super) fn file(&self, key: &str) -> Option<(PathBuf, String)> {
+        let item = self.items.iter().find(|item| item.listed.key == key)?;
+        Some((item.source().to_owned(), item.listed.name.clone()))
     }
 
-    pub(super) fn show(&mut self, files: Vec<Examined>, stamp: &Stamp) -> Showing {
+    pub(super) fn saved(&self) -> (Vec<String>, Option<usize>) {
+        let paths = self
+            .items
+            .iter()
+            .map(|item| item.listed.key.clone())
+            .collect();
+        let preferred = self
+            .items
+            .iter()
+            .enumerate()
+            .filter(|(_, item)| !item.listed.missing)
+            .max_by_key(|(_, item)| item.listed.changed)
+            .map(|(index, _)| index);
+        (paths, preferred)
+    }
+
+    pub(super) async fn show(&mut self, files: Vec<Examined>, stamp: &Stamp) -> Showing {
         let mut shown = Vec::new();
         for Examined {
             path,
             kind,
             view,
-            seen,
+            mut seen,
             loads,
         } in files
         {
             let key = key_of(&path);
-            let name = name_of(&path);
             let changed = stamp.next();
-            let item = match self.items.iter().position(|item| item.listed.key == key) {
+            let mut item = match self
+                .items
+                .iter()
+                .position(|item| item.listed.key == key || item.source() == path)
+            {
                 Some(at) => {
                     let mut item = self.items.remove(at);
+                    seen.recovered = item.path != path;
                     if item.changed(&seen) {
                         item.revise(changed);
                     }
-                    item.listed.view = view;
-                    item.listed.bytes = seen.bytes;
-                    item.listed.missing = false;
-                    item.listed.changed = changed;
-                    item.seen = Some(seen);
                     item
                 }
-                None => Item {
-                    listed: CanvasItem {
-                        key,
-                        name: name.clone(),
-                        kind,
-                        view,
-                        revision: changed,
-                        bytes: seen.bytes,
-                        changed,
-                        missing: false,
-                    },
-                    path,
-                    seen: Some(seen),
-                    digest: None,
-                },
+                None => self.item(path, key, kind, changed).await,
             };
+            item.listed.changed = changed;
+            item.update(seen, view).await;
             shown.push(Shown {
                 key: item.listed.key.clone(),
-                name,
+                name: item.listed.name.clone(),
                 loads,
             });
             self.items.insert(0, item);
         }
-        let dropped = self
-            .items
-            .drain(MOST_ITEMS.min(self.items.len())..)
-            .map(|item| item.listed.name)
-            .collect();
+        let mut dropped = Vec::new();
+        for item in self.items.drain(MOST_ITEMS.min(self.items.len())..) {
+            item.forget().await;
+            dropped.push(item.listed.name);
+        }
+        if shown.len() > 1
+            && let Some(item) = self
+                .items
+                .iter_mut()
+                .find(|item| item.listed.key == shown[0].key)
+        {
+            item.listed.changed = stamp.next();
+        }
         self.forget_unlisted_snapshot();
         Showing { shown, dropped }
     }
 
-    pub(super) fn restore(&mut self, paths: Vec<PathBuf>, stamp: &Stamp) {
-        for path in paths.into_iter().take(MOST_ITEMS) {
+    pub(super) async fn restore(
+        &mut self,
+        paths: Vec<String>,
+        preferred: Option<usize>,
+        stamp: &Stamp,
+    ) {
+        for key in paths.into_iter().take(MOST_ITEMS).rev() {
+            let path = PathBuf::from(&key);
             let Some(kind) = kind_of(&path) else { continue };
-            let key = key_of(&path);
-            if self.items.iter().any(|item| item.listed.key == key) {
-                continue;
+            if !self.contains(&key) {
+                let item = self.item(path, key, kind, stamp.next()).await;
+                self.items.insert(0, item);
             }
-            let changed = stamp.next();
-            self.items.push(Item {
-                listed: CanvasItem {
-                    key,
-                    name: name_of(&path),
-                    kind,
-                    view: super::view_of(&path),
-                    revision: changed,
-                    bytes: 0,
-                    changed,
-                    missing: false,
-                },
-                path,
-                seen: None,
-                digest: None,
-            });
+        }
+        self.check(stamp).await;
+        self.prune().await;
+        if let Some(index) = preferred
+            && let Some(item) = self.items.get_mut(index)
+            && !item.listed.missing
+        {
+            item.listed.changed = stamp.next();
+        }
+    }
+
+    async fn prune(&self) {
+        let Ok(mut entries) = tokio::fs::read_dir(&self.pages).await else {
+            return;
+        };
+        while let Ok(Some(entry)) = entries.next_entry().await {
+            let path = entry.path();
+            if path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .and_then(|name| name.strip_suffix(".html"))
+                .and_then(crate::hex::hash_from_hex)
+                .is_some()
+                && !self
+                    .items
+                    .iter()
+                    .any(|item| item.copy.as_ref() == Some(&path))
+            {
+                drop(tokio::fs::remove_file(path).await);
+            }
         }
     }
 
@@ -234,15 +403,10 @@ impl Files {
         let mut any = false;
         let mut changed = Vec::new();
         for item in &mut self.items {
-            let seen = tokio::fs::metadata(&item.path)
-                .await
-                .ok()
-                .filter(std::fs::Metadata::is_file)
-                .map(Seen::from);
-            match seen {
+            match item.inspect().await {
                 None if !item.listed.missing => {
                     item.listed.missing = true;
-                    item.listed.changed = stamp.next();
+                    item.listed.changed = if item.seen.is_some() { stamp.next() } else { 0 };
                     any = true;
                 }
                 Some(seen) if item.changed(&seen) => {
@@ -250,10 +414,8 @@ impl Files {
                         item.revise(stamp.next());
                         changed.push(item.listed.key.clone());
                     }
-                    item.listed.view = view_of(&item.path, seen.bytes).await;
-                    item.listed.bytes = seen.bytes;
-                    item.listed.missing = false;
-                    item.seen = Some(seen);
+                    let view = view_of(&item.path, seen.bytes).await;
+                    item.update(seen, view).await;
                     any = true;
                 }
                 _ => {}
@@ -269,12 +431,13 @@ impl Files {
         Checked { any, changed }
     }
 
-    pub(super) fn remove(&mut self, keys: &[String]) -> usize {
-        let before = self.items.len();
-        self.items
-            .retain(|item| !keys.is_empty() && !keys.contains(&item.listed.key));
+    pub(super) async fn remove(&mut self, keys: &[String]) {
+        for item in self.items.extract_if(.., |item| {
+            keys.is_empty() || keys.contains(&item.listed.key)
+        }) {
+            item.forget().await;
+        }
         self.forget_unlisted_snapshot();
-        before - self.items.len()
     }
 
     fn forget_unlisted_snapshot(&mut self) {
@@ -307,7 +470,7 @@ impl Files {
             .as_ref()
             .is_some_and(|snapshot| snapshot.key == key && snapshot.revision == revision);
         if item.listed.revision == revision && !fresh {
-            let (bytes, digest, seen) = load(item.path.clone(), item.listed.name.clone()).await?;
+            let (bytes, digest, seen) = item.load().await?;
             if item
                 .digest
                 .as_ref()

@@ -10,7 +10,7 @@ use super::{
 use crate::text::Text;
 
 async fn show(files: &mut Files, paths: Vec<PathBuf>, stamp: &Stamp) -> Result<Showing, Text> {
-    Ok(files.show(examine_all(paths).await?, stamp))
+    Ok(files.show(examine_all(paths).await?, stamp).await)
 }
 
 #[test]
@@ -125,12 +125,12 @@ async fn the_browser_of_a_session_that_becomes_shared_says_it_keeps_its_own_sign
             tokio::sync::watch::channel(None).1,
         ),
     );
-    canvas.restore(
-        Vec::new(),
-        Some("https://example.com".to_owned()),
-        false,
-        uuid::Uuid::now_v7(),
-    );
+    let saved = super::SavedCanvas {
+        browser: Some("https://example.com".to_owned()),
+        ..Default::default()
+    };
+    canvas.restore(saved.clone(), uuid::Uuid::now_v7());
+    assert_eq!(canvas.saved(), saved);
     let mut state = canvas.state();
     let own = |canvas: &Canvas| canvas.browser.as_ref().map(|browser| browser.own_sign_ins);
     state
@@ -155,7 +155,7 @@ async fn a_large_file_comes_in_parts_of_one_revision() {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("big.pdf");
     let stamp = Stamp::default();
-    let mut files = Files::default();
+    let mut files = Files::new(folder.path());
     let mut previous = 0;
     for size in [
         1,
@@ -215,7 +215,7 @@ async fn interleaving_files_cannot_splice_different_versions_of_one_page() {
     std::fs::write(&page, vec![b'a'; PART_BYTES + 1]).unwrap();
     std::fs::write(&other, b"other").unwrap();
     let stamp = Stamp::default();
-    let mut files = Files::default();
+    let mut files = Files::new(folder.path());
     show(&mut files, vec![page.clone(), other], &stamp)
         .await
         .unwrap();
@@ -258,12 +258,164 @@ async fn interleaving_files_cannot_splice_different_versions_of_one_page() {
 }
 
 #[tokio::test]
+async fn reopening_the_canvas_keeps_the_first_page_of_a_show_without_reordering_tabs() {
+    let folder = tempfile::tempdir().unwrap();
+    let first = folder.path().join("one.html");
+    let second = folder.path().join("two.html");
+    std::fs::write(&first, b"one").unwrap();
+    std::fs::write(&second, b"two").unwrap();
+    let stamp = Stamp::default();
+    let mut files = Files::new(folder.path());
+    show(&mut files, vec![first, second], &stamp).await.unwrap();
+    let (paths, preferred) = files.saved();
+    let mut reopened = Files::new(folder.path());
+    reopened.restore(paths, preferred, &stamp).await;
+    let items = reopened.items();
+    assert_eq!(items[0].name, "two.html");
+    assert_eq!(items[1].name, "one.html");
+    assert!(items[1].changed > items[0].changed);
+}
+
+#[tokio::test]
+async fn a_restored_canvas_recovers_the_latest_temporary_html_until_the_original_returns() {
+    let folder = tempfile::tempdir().unwrap();
+    let page = folder.path().join("report.html");
+    let other = folder.path().join("old.html");
+    std::fs::write(&other, b"older").unwrap();
+    std::fs::write(&page, b"first").unwrap();
+    let stamp = Stamp::default();
+    let mut files = Files::new(folder.path());
+    show(&mut files, vec![other, page.clone()], &stamp)
+        .await
+        .unwrap();
+    std::fs::write(&page, b"edited").unwrap();
+    files.check(&stamp).await;
+    let (paths, preferred) = files.saved();
+    drop(files);
+    std::fs::remove_file(&page).unwrap();
+
+    let stamp = Stamp::default();
+    let mut restored = Files::new(folder.path());
+    restored.restore(paths.clone(), preferred, &stamp).await;
+    let read = async |files: &mut Files, item: &super::CanvasItem| {
+        let CanvasAnswer::Part { data, .. } = files
+            .read(&item.key, item.revision, 0, &stamp)
+            .await
+            .unwrap()
+        else {
+            panic!("expected the page");
+        };
+        super::BASE64.decode(data).unwrap()
+    };
+    let item = restored
+        .items()
+        .into_iter()
+        .max_by_key(|item| item.changed)
+        .unwrap();
+    assert_eq!(item.name, "report.html");
+    assert_eq!(item.key, paths[0]);
+    assert_eq!(
+        std::fs::read(item.recovered_path.as_ref().unwrap()).unwrap(),
+        b"edited"
+    );
+    assert_eq!(restored.saved().0, paths);
+    assert_eq!(read(&mut restored, &item).await, b"edited");
+    assert!(!page.exists());
+    std::fs::write(&page, b"newest").unwrap();
+    let changed = restored.check(&stamp).await;
+    let current = &restored.items()[0];
+    assert_eq!(changed.changed, [item.key]);
+    assert!(current.recovered_path.is_none());
+    assert!(current.revision > item.revision);
+    assert_eq!(read(&mut restored, current).await, b"newest");
+}
+
+#[tokio::test]
+async fn a_temporary_page_belongs_only_to_the_canvas_that_kept_it() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("report.html");
+    let first = folder.path().join("first");
+    let second = folder.path().join("second");
+    let stamp = Stamp::default();
+    let mut files = Files::new(&first);
+    std::fs::write(&path, b"private").unwrap();
+    show(&mut files, vec![path.clone()], &stamp).await.unwrap();
+    let key = files.items()[0].key.clone();
+    std::fs::remove_file(&path).unwrap();
+    let mut other = Files::new(&second);
+    other.restore(vec![key.clone()], None, &stamp).await;
+    assert!(other.items()[0].missing);
+
+    files.remove(std::slice::from_ref(&key)).await;
+    let mut restored = Files::new(&first);
+    restored.restore(vec![key], None, &stamp).await;
+    assert!(restored.items()[0].missing);
+}
+
+#[tokio::test]
+async fn restoration_removes_copies_left_by_an_interrupted_save() {
+    let folder = tempfile::tempdir().unwrap();
+    let pages = folder.path().join("pages");
+    let path = folder.path().join("report.html");
+    std::fs::write(&path, b"only on the first canvas").unwrap();
+    let stamp = Stamp::default();
+    let mut files = Files::new(&pages);
+    show(&mut files, vec![path.clone()], &stamp).await.unwrap();
+    let (paths, preferred) = files.saved();
+    std::fs::remove_file(path).unwrap();
+    let mut restored = Files::new(&pages);
+    restored.restore(Vec::new(), None, &stamp).await;
+    restored.restore(paths, preferred, &stamp).await;
+    assert!(restored.items()[0].missing);
+}
+
+#[tokio::test]
+async fn a_new_read_retries_a_failed_save_even_if_the_page_has_not_changed() {
+    let folder = tempfile::tempdir().unwrap();
+    let pages = folder.path().join("pages");
+    let path = folder.path().join("report.html");
+    std::fs::write(&path, b"report").unwrap();
+    std::fs::write(&pages, b"occupied").unwrap();
+    let mut files = Files::new(&pages);
+    let stamp = Stamp::default();
+    show(&mut files, vec![path.clone()], &stamp).await.unwrap();
+    let item = &files.items()[0];
+    files
+        .read(&item.key, item.revision, 0, &stamp)
+        .await
+        .unwrap();
+    std::fs::remove_file(&pages).unwrap();
+    let other = folder.path().join("other.txt");
+    std::fs::write(&other, b"other").unwrap();
+    show(&mut files, vec![other], &stamp).await.unwrap();
+    let other = &files.items()[0];
+    files
+        .read(&other.key, other.revision, 0, &stamp)
+        .await
+        .unwrap();
+    files
+        .read(&item.key, item.revision, 0, &stamp)
+        .await
+        .unwrap();
+    std::fs::remove_file(path).unwrap();
+    let (paths, preferred) = files.saved();
+    let mut restored = Files::new(&pages);
+    restored.restore(paths, preferred, &stamp).await;
+    let restored = &restored.items()[1];
+    assert_eq!(restored.key, item.key);
+    assert_eq!(
+        std::fs::read(restored.recovered_path.as_ref().unwrap()).unwrap(),
+        b"report"
+    );
+}
+
+#[tokio::test]
 async fn a_file_that_returns_with_unchanged_metadata_becomes_readable_again() {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("report.html");
     let away = folder.path().join("away.html");
     std::fs::write(&path, b"report").unwrap();
-    let mut files = Files::default();
+    let mut files = Files::new(folder.path());
     let stamp = Stamp::default();
     show(&mut files, vec![path.clone()], &stamp).await.unwrap();
     let before = &files.items()[0];
