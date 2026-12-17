@@ -831,7 +831,7 @@ Item {
             text: qsTr("Show in folder")
             iconName: "folder"
             visible: root.local && !!fileMenu.item && fileMenu.item.missing !== true
-            onTriggered: Models.DesktopFiles.showInFolder(fileMenu.item.key)
+            onTriggered: Models.DesktopFiles.showInFolder(fileMenu.item.recoveredPath || fileMenu.item.key)
         }
         KMenuItem {
             text: root.askTitle

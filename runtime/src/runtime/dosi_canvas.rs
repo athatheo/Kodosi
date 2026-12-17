@@ -1,48 +1,19 @@
-use std::{
-    collections::BTreeSet,
-    path::{Path, PathBuf},
-};
+use std::{collections::BTreeSet, path::Path};
 
-use serde::{Deserialize, Serialize};
 use tokio::sync::{broadcast, mpsc, watch};
 use uuid::Uuid;
 
 use super::{Runtime, saver::Saver};
 use crate::{
-    canvas::{CanvasHandle, Place},
+    canvas::{CanvasHandle, Place, SavedCanvas},
     network::{HostRequest, LocalPublication, PublishedFrame, PublishedMark},
     protocol::SessionEntry,
 };
 
 const NAME: &str = "Dosi";
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Shown {
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    paths: Vec<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    browser: Option<String>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    screen: bool,
-}
-
-impl Shown {
-    fn of(canvas: &CanvasHandle) -> Self {
-        Self {
-            paths: canvas
-                .paths()
-                .into_iter()
-                .filter_map(|path| path.into_string().ok())
-                .collect(),
-            browser: canvas.address(),
-            screen: canvas.holds_screen(),
-        }
-    }
-}
-
 pub(super) struct Kept {
-    shown: Shown,
+    shown: SavedCanvas,
     saver: Saver,
 }
 
@@ -59,7 +30,7 @@ impl Kept {
         }
     }
 
-    fn keep(&mut self, shown: Shown) {
+    fn keep(&mut self, shown: SavedCanvas) {
         if self.shown == shown {
             return;
         }
@@ -71,7 +42,13 @@ impl Kept {
 
     pub(super) fn forget(&mut self, file: &Path) {
         let mut shown = self.shown.clone();
-        shown.paths.retain(|path| Path::new(path) != file);
+        if let Some(at) = shown.paths.iter().position(|path| Path::new(path) == file) {
+            shown.paths.remove(at);
+            shown.preferred = shown
+                .preferred
+                .filter(|&i| i != at)
+                .map(|i| i - usize::from(at < i));
+        }
         self.keep(shown);
     }
 
@@ -132,17 +109,15 @@ impl Runtime {
             }
         };
         let id = Uuid::now_v7();
-        let canvas = CanvasHandle::spawn(id, &self.config.data_root, self.services.clone());
+        let canvas = CanvasHandle::spawn(
+            id,
+            &self.config.data_root.join("dosi").join("canvas"),
+            self.services.clone(),
+        );
         canvas
             .desktop
             .copilot(&self.launcher, self.dosi.desktop_decisions());
-        let shown = self.dosi_shown.shown.clone();
-        canvas.restore(
-            shown.paths.into_iter().map(PathBuf::from).collect(),
-            shown.browser,
-            shown.screen,
-            id,
-        );
+        canvas.restore(self.dosi_shown.shown.clone(), id);
         let place = Place::open(id, folder.clone(), canvas, self.changes.clone());
         let mut entry = SessionEntry {
             dosi: true,
@@ -194,7 +169,7 @@ impl Runtime {
         let Some(canvas) = self.dosi_canvas.as_mut().filter(|canvas| canvas.id == id) else {
             return false;
         };
-        self.dosi_shown.keep(Shown::of(&canvas.place.canvas));
+        self.dosi_shown.keep(canvas.place.canvas.saved());
         let current = canvas.place.canvas.current();
         if canvas.entry.canvas != current {
             canvas.entry.canvas = current;

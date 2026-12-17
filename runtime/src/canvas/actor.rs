@@ -7,6 +7,7 @@ use std::{
 };
 
 use documents_cli::Command;
+use serde::{Deserialize, Serialize};
 use tokio::sync::{mpsc, oneshot, watch};
 use uuid::Uuid;
 
@@ -36,6 +37,7 @@ pub(crate) struct ShowResult {
 
 #[derive(Clone)]
 pub(crate) struct CanvasServices {
+    data_root: PathBuf,
     pub(crate) documents: DocumentHost,
     pub(crate) browsers: Arc<BrowserHost>,
     pub(crate) agent_browser: PathBuf,
@@ -51,6 +53,7 @@ impl CanvasServices {
     ) -> Self {
         let screen = ScreenHost::new(data_root, screen_owner);
         Self {
+            data_root: data_root.to_owned(),
             documents: DocumentHost::new(data_root),
             browsers: BrowserHost::new(data_root, isolated),
             agent_browser: browser::agent_browser(),
@@ -67,6 +70,19 @@ impl CanvasServices {
         self.browsers.close().await;
         self.screen.close().await;
     }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SavedCanvas {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub paths: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preferred: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub browser: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub screen: bool,
 }
 
 enum Job {
@@ -115,9 +131,7 @@ enum Job {
         path: PathBuf,
     },
     Restore {
-        paths: Vec<PathBuf>,
-        address: Option<String>,
-        screen: bool,
+        saved: SavedCanvas,
         from: Uuid,
     },
     End {
@@ -140,8 +154,7 @@ pub(crate) struct Show {
 pub(crate) struct CanvasHandle {
     jobs: mpsc::Sender<Job>,
     state: watch::Receiver<Canvas>,
-    page: watch::Receiver<Option<String>>,
-    screen_kept: watch::Receiver<bool>,
+    saved: watch::Sender<SavedCanvas>,
     folder: watch::Sender<PathBuf>,
     pub(crate) desktop: crate::desktop::Session,
     documents: DocumentHost,
@@ -149,22 +162,20 @@ pub(crate) struct CanvasHandle {
 }
 
 impl CanvasHandle {
-    pub(crate) fn spawn(id: Uuid, data_root: &Path, services: CanvasServices) -> Self {
+    pub(crate) fn spawn(id: Uuid, pages: &Path, services: CanvasServices) -> Self {
         let (jobs, receiver) = mpsc::channel(JOBS);
         let (published, state) = watch::channel(Canvas::default());
-        let (last_page, page) = watch::channel(None);
-        let (kept, screen_kept) = watch::channel(false);
+        let saved = watch::Sender::new(SavedCanvas::default());
         let (folder, current_folder) = watch::channel(PathBuf::new());
         let desktop = services.desktop.session();
         let actor = Actor {
             id,
-            data_root: data_root.to_owned(),
+            data_root: services.data_root,
             jobs: receiver,
             published,
-            page: last_page,
-            screen_kept: kept,
+            saved: saved.clone(),
             stamp: Stamp::default(),
-            files: Files::default(),
+            files: Files::new(pages),
             folder: current_folder,
             own_jobs: jobs.downgrade(),
             sharing: desktop.sharing(),
@@ -190,8 +201,7 @@ impl CanvasHandle {
         Self {
             jobs,
             state,
-            page,
-            screen_kept,
+            saved,
             folder,
             desktop,
             documents: services.documents,
@@ -224,13 +234,16 @@ impl CanvasHandle {
         Some(self.state.borrow().clone()).filter(|canvas| !canvas.is_empty())
     }
 
-    pub(crate) fn paths(&self) -> Vec<PathBuf> {
-        self.state
+    pub(crate) fn saved(&self) -> SavedCanvas {
+        self.saved.borrow().clone()
+    }
+
+    pub(crate) fn shows(&self, file: &Path) -> bool {
+        self.saved
             .borrow()
-            .items
+            .paths
             .iter()
-            .map(|item| PathBuf::from(&item.key))
-            .collect()
+            .any(|path| Path::new(path) == file)
     }
 
     pub(crate) async fn show(&self, show: Show) -> Result<ShowResult, Text> {
@@ -426,27 +439,9 @@ impl CanvasHandle {
         self.ask(|reply| Job::Attach { file, page, reply }).await
     }
 
-    pub(crate) fn address(&self) -> Option<String> {
-        self.page.borrow().clone()
-    }
-
-    pub(crate) fn holds_screen(&self) -> bool {
-        *self.screen_kept.borrow()
-    }
-
-    pub(crate) fn restore(
-        &self,
-        paths: Vec<PathBuf>,
-        address: Option<String>,
-        screen: bool,
-        from: Uuid,
-    ) {
-        drop(self.jobs.try_send(Job::Restore {
-            paths,
-            address,
-            screen,
-            from,
-        }));
+    pub(crate) fn restore(&self, saved: SavedCanvas, from: Uuid) {
+        self.saved.send_replace(saved.clone());
+        drop(self.jobs.try_send(Job::Restore { saved, from }));
     }
 
     pub(crate) fn end(&self, remove: bool) -> impl Future<Output = ()> + use<> {
@@ -477,8 +472,7 @@ struct Actor {
     data_root: PathBuf,
     jobs: mpsc::Receiver<Job>,
     published: watch::Sender<Canvas>,
-    page: watch::Sender<Option<String>>,
-    screen_kept: watch::Sender<bool>,
+    saved: watch::Sender<SavedCanvas>,
     stamp: Stamp,
     files: Files,
     folder: watch::Receiver<PathBuf>,
@@ -566,13 +560,16 @@ impl Actor {
     }
 
     fn publish(&self) {
-        self.page.send_replace(
-            self.browser
+        let (paths, preferred) = self.files.saved();
+        self.saved.send_replace(SavedCanvas {
+            paths,
+            preferred,
+            browser: self
+                .browser
                 .as_ref()
                 .and_then(|(browser, _)| browser.page()),
-        );
-        self.screen_kept
-            .send_replace(self.screen_shown || self.screen_back);
+            screen: self.screen_shown || self.screen_back,
+        });
         let shows = |mark: &&CanvasOpen| match mark.key.as_str() {
             BROWSER_PIPE => self.browser.is_some(),
             SCREEN_PIPE => self.screen_shown,
@@ -661,7 +658,7 @@ impl Actor {
             },
             Job::Downloaded { path } => {
                 match files::examine_all(vec![path]).await {
-                    Ok(files) => drop(self.files.show(files, &self.stamp)),
+                    Ok(files) => drop(self.files.show(files, &self.stamp).await),
                     Err(problem) => {
                         tracing::debug!(%problem, "the canvas does not show this download");
                     }
@@ -683,14 +680,11 @@ impl Actor {
                     self.publish();
                 }
             }
-            Job::Restore {
-                paths,
-                address,
-                screen,
-                from,
-            } => {
-                self.files.restore(paths, &self.stamp);
-                self.screen_back = screen;
+            Job::Restore { saved, from } => {
+                self.files
+                    .restore(saved.paths, saved.preferred, &self.stamp)
+                    .await;
+                self.screen_back = saved.screen;
                 self.bring_back_screen();
                 let earlier = browser::own_profile(&self.data_root, from);
                 let profile = browser::own_profile(&self.data_root, self.id);
@@ -712,8 +706,8 @@ impl Actor {
                     })
                     .await,
                 );
-                if address.is_some() {
-                    self.browser().reopen_at(address);
+                if saved.browser.is_some() {
+                    self.browser().reopen_at(saved.browser);
                 }
                 self.publish();
             }
@@ -756,7 +750,7 @@ impl Actor {
         let (pages, kept): (Vec<_>, Vec<_>) = examined
             .into_iter()
             .partition(|file| can_browse && file.loads.is_some() && file.address().is_some());
-        let showing = self.files.show(kept, &self.stamp);
+        let showing = self.files.show(kept, &self.stamp).await;
         let mut lines = shown(&showing, &session);
         lines.extend(also_on_canvas(&showing, &self.files));
         let screen = screen_line.is_some();
@@ -869,7 +863,7 @@ impl Actor {
                     .filter(|key| key != BROWSER_PIPE && key != SCREEN_PIPE)
                     .collect::<Vec<_>>();
                 if !((browser || screen) && files.is_empty()) {
-                    self.files.remove(&files);
+                    self.files.remove(&files).await;
                 }
                 self.publish();
                 drop(reply.send(Ok(CanvasAnswer::Done)));
@@ -897,9 +891,8 @@ impl Actor {
     async fn trash(&mut self, key: String) -> Result<CanvasAnswer, Text> {
         let (path, name) = self
             .files
-            .take(&key)
+            .file(&key)
             .ok_or_else(|| text!("This item is no longer on the canvas."))?;
-        self.publish();
         self.documents.close_for_removal(&path).await;
         let moved = tokio::task::spawn_blocking(move || kodosi_os::fs::move_to_trash(&path))
             .await
@@ -911,6 +904,8 @@ impl Actor {
                 name = &name
             ));
         }
+        self.files.remove(&[key]).await;
+        self.publish();
         Ok(CanvasAnswer::Done)
     }
 
@@ -936,11 +931,10 @@ impl Actor {
                 .ok_or_else(|| text!("The canvas did not take the file."));
         }
         let key = key_of(&path);
-        let showing = files::examine_all(vec![path])
-            .await
-            .map(|files| self.files.show(files, &self.stamp));
+        let files = files::examine_all(vec![path]).await?;
+        self.files.show(files, &self.stamp).await;
         self.publish();
-        showing.map(|_| key)
+        Ok(key)
     }
 
     fn last_tab_closed(&mut self, closed: &Weak<Browser>) {
