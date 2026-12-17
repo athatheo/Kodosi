@@ -123,6 +123,43 @@ pub fn open_dir(path: &Path) -> io::Result<File> {
     imp::open_dir(path)
 }
 
+#[cfg(target_os = "macos")]
+pub fn clone_dir(source: &Path, target: &Path, max_entries: usize) -> io::Result<()> {
+    use rustix::fs::{CloneFlags, fclonefileat};
+
+    let mut folders = vec![(source.to_owned(), target.to_owned())];
+    let mut count = 0;
+    while let Some((from, to)) = folders.pop() {
+        let source = open_dir(&from)?;
+        let destination = open_dir(&to)?;
+        for entry in std::fs::read_dir(from)? {
+            let entry = entry?;
+            count += 1;
+            if count > max_entries {
+                return Err(invalid("too many entries to clone"));
+            }
+            let name = entry.file_name();
+            let name = name.to_str().ok_or_else(|| invalid("invalid file name"))?;
+            let kind = entry.file_type()?;
+            if kind.is_dir() {
+                let subfolder = to.join(name);
+                std::fs::create_dir(&subfolder)?;
+                folders.push((entry.path(), subfolder));
+            } else if kind.is_file() {
+                fclonefileat(
+                    open_file_beneath(&source, name)?,
+                    &destination,
+                    name,
+                    CloneFlags::NOOWNERCOPY,
+                )?;
+            } else {
+                return Err(invalid("expected a regular file or folder"));
+            }
+        }
+    }
+    Ok(())
+}
+
 pub fn open_dir_beneath(parent: &File, name: &str) -> io::Result<File> {
     imp::open_beneath(parent, component(name)?, true)
 }

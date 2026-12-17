@@ -7,6 +7,9 @@ use std::{
     time::Duration,
 };
 
+#[cfg(target_os = "macos")]
+use std::sync::{Arc, Mutex, PoisonError, Weak};
+
 use futures_util::{SinkExt as _, StreamExt as _};
 use serde_json::{Value, json};
 use tokio::{
@@ -76,9 +79,15 @@ async fn end_left(server: u32, socket: &Path) {
     }
 }
 
+pub(super) struct ServerAddress {
+    pub(super) socket: PathBuf,
+    #[cfg(target_os = "macos")]
+    pub(super) packages: Arc<Packages>,
+}
+
 pub(super) async fn serve(
     endpoint: kodosi_os::ipc::Endpoint,
-    server: PathBuf,
+    server: ServerAddress,
     room: mpsc::WeakSender<Job>,
     mut chat: watch::Receiver<Option<crate::terminal::ChatAgent>>,
     stop: CancellationToken,
@@ -113,7 +122,7 @@ pub(super) async fn serve(
 async fn session(
     first: kodosi_os::ipc::Stream,
     listener: &mut kodosi_os::ipc::Listener,
-    socket: &Path,
+    address: &ServerAddress,
     room: mpsc::Sender<Job>,
     pictures: Option<PathBuf>,
     stop: &CancellationToken,
@@ -123,7 +132,7 @@ async fn session(
     };
     let server = tokio::select! {
         () = stop.cancelled() => return,
-        started = Server::start(&start, socket) => match started {
+        started = Server::start(&start, address) => match started {
             Ok(server) => server,
             Err(error) => {
                 tracing::warn!(%error, "Codex's server did not start for a session");
@@ -131,6 +140,7 @@ async fn session(
             }
         }
     };
+    let socket = &address.socket;
     let mut relays = JoinSet::new();
     let (codex_ready, ready) = oneshot::channel();
     relays.spawn(relay(first, socket.to_owned(), Some(codex_ready)));
@@ -235,14 +245,90 @@ struct Server {
     child: tokio::process::Child,
     group: kodosi_os::process::Group,
     socket: PathBuf,
+    #[cfg(target_os = "macos")]
+    _package: Option<Arc<Package>>,
+}
+
+#[cfg(target_os = "macos")]
+struct Package {
+    installed: (u64, u64),
+    folder: tempfile::TempDir,
+}
+
+#[cfg(target_os = "macos")]
+impl Package {
+    fn program(&self) -> PathBuf {
+        self.folder.path().join("bin/codex")
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub(super) struct Packages {
+    folder: PathBuf,
+    current: Mutex<Weak<Package>>,
+}
+
+#[cfg(target_os = "macos")]
+impl Packages {
+    pub(super) async fn open(root: &Path) -> Arc<Self> {
+        let folder = root.join("codex-packages");
+        drop(tokio::fs::remove_dir_all(&folder).await);
+        Arc::new(Self {
+            folder,
+            current: Mutex::new(Weak::new()),
+        })
+    }
+
+    async fn for_server(self: &Arc<Self>, program: &Path) -> Option<Arc<Package>> {
+        let source = program.parent()?.parent()?;
+        if !program.ends_with("bin/codex") || !source.parent()?.ends_with("Caskroom/codex") {
+            return None;
+        }
+        let source = source.to_owned();
+        let packages = Arc::clone(self);
+        tokio::task::spawn_blocking(move || packages.keep(&source))
+            .await
+            .ok()?
+            .inspect_err(
+                |error| tracing::warn!(%error, "could not keep Codex's package for this session"),
+            )
+            .ok()
+    }
+
+    fn keep(&self, source: &Path) -> std::io::Result<Arc<Package>> {
+        use std::os::unix::fs::MetadataExt as _;
+
+        const MOST_ENTRIES: usize = 128;
+
+        let mut current = self.current.lock().unwrap_or_else(PoisonError::into_inner);
+        let metadata = source.join("bin/codex").metadata()?;
+        let installed = (metadata.dev(), metadata.ino());
+        if let Some(package) = current.upgrade()
+            && package.installed == installed
+        {
+            return Ok(package);
+        }
+        kodosi_os::fs::create_private_dir(&self.folder)?;
+        let folder = tempfile::tempdir_in(&self.folder)?;
+        kodosi_os::fs::clone_dir(source, folder.path(), MOST_ENTRIES)?;
+        if !folder.path().join("bin/codex-code-mode-host").is_file() {
+            return Err(std::io::Error::other(
+                "the Codex package has no tool runner",
+            ));
+        }
+        let package = Arc::new(Package { installed, folder });
+        *current = Arc::downgrade(&package);
+        Ok(package)
+    }
 }
 
 impl Server {
-    async fn start(start: &kodosi_pty::ProcessStart, socket: &Path) -> std::io::Result<Self> {
-        if socket.symlink_metadata().is_ok() {
-            std::fs::remove_file(socket)?;
-        }
-        let mut command = tokio::process::Command::new(&start.program);
+    fn spawn(
+        start: &kodosi_pty::ProcessStart,
+        socket: &Path,
+        program: &Path,
+    ) -> std::io::Result<tokio::process::Child> {
+        let mut command = tokio::process::Command::new(program);
         command
             .arg("app-server")
             .arg("--listen")
@@ -261,7 +347,30 @@ impl Server {
             .stderr(Stdio::null())
             .kill_on_drop(true);
         kodosi_os::process::without_terminal(command.as_std_mut());
-        let child = command.spawn()?;
+        command.spawn()
+    }
+
+    async fn start(
+        start: &kodosi_pty::ProcessStart,
+        address: &ServerAddress,
+    ) -> std::io::Result<Self> {
+        let socket = &address.socket;
+        if socket.symlink_metadata().is_ok() {
+            std::fs::remove_file(socket)?;
+        }
+        let spawn = |program: &Path| Self::spawn(start, socket, program);
+        #[cfg(target_os = "macos")]
+        let (child, package) = if let Some(package) =
+            address.packages.for_server(&start.program).await
+            && let Ok(child) = spawn(&package.program()).inspect_err(
+                |error| tracing::warn!(%error, "starting Codex from the installed package"),
+            ) {
+            (child, Some(package))
+        } else {
+            (spawn(&start.program)?, None)
+        };
+        #[cfg(not(target_os = "macos"))]
+        let child = spawn(&start.program)?;
         let pid = child
             .id()
             .ok_or_else(|| std::io::Error::other("the server ended as it started"))?;
@@ -270,6 +379,8 @@ impl Server {
             child,
             group,
             socket: socket.to_owned(),
+            #[cfg(target_os = "macos")]
+            _package: package,
         };
         let begun = tokio::time::Instant::now();
         loop {
@@ -604,6 +715,50 @@ async fn wait_for_decision(
 
 #[cfg(test)]
 mod tests {
+    #[cfg(target_os = "macos")]
+    #[tokio::test]
+    async fn codex_tools_survive_upgrade_until_the_last_server_stops() {
+        use std::fs;
+
+        let temp = tempfile::tempdir().unwrap();
+        let root = kodosi_os::fs::canonicalize(temp.path()).unwrap();
+        let packages = super::Packages::open(&root).await;
+        let cask = root.join("Caskroom/codex");
+        let tool = "codex-code-mode-host";
+        let install = |version: &str| {
+            let bin = cask.join(version).join("bin");
+            fs::create_dir_all(&bin).unwrap();
+            fs::write(bin.join("codex"), "server").unwrap();
+            fs::write(bin.join(tool), version).unwrap();
+            bin.join("codex")
+        };
+        let old = install("first");
+        let first = packages.for_server(&old).await.unwrap();
+        let second = packages.for_server(&old).await.unwrap();
+        assert_eq!(first.program(), second.program());
+        let kept = first.program().with_file_name(tool);
+        drop(first);
+
+        let new = install("second");
+        fs::remove_dir_all(cask.join("first")).unwrap();
+        let next = packages.for_server(&new).await.unwrap();
+        assert_eq!(fs::read_to_string(&kept).unwrap(), "first");
+        assert_eq!(
+            fs::read_to_string(next.program().with_file_name(tool)).unwrap(),
+            "second"
+        );
+        drop(second);
+        assert!(!kept.exists());
+        let left = std::sync::Arc::into_inner(next).unwrap().folder.keep();
+
+        drop(super::Packages::open(&root).await);
+        assert!(!left.exists());
+        assert_eq!(
+            fs::read_to_string(new.with_file_name(tool)).unwrap(),
+            "second"
+        );
+    }
+
     #[test]
     fn codex_keeps_prompt_text_out_of_server_settings() {
         let arguments = [
