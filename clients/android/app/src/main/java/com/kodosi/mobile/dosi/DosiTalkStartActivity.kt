@@ -24,6 +24,7 @@ class DosiTalkStartActivity : Activity() {
     companion object {
         private const val SHORTCUT = "talk"
         private var offered: String? = null
+        private var checked = false
 
         private fun intent(context: Context): Intent = Intent(context, DosiTalkStartActivity::class.java)
             .setAction(Intent.ACTION_VIEW)
@@ -34,7 +35,8 @@ class DosiTalkStartActivity : Activity() {
 
         fun offer(context: Context, can: Boolean) {
             val label = context.getString(R.string.dosi_talk_start).takeIf { can }
-            if (label == offered) return
+            if (checked && label == offered) return
+            checked = true
             offered = label
             val shortcuts = context.getSystemService(ShortcutManager::class.java)
             if (label == null) {

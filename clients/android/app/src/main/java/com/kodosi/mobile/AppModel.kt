@@ -441,6 +441,7 @@ class AppModel(
 
     private fun catchUp() {
         commands.abandonPending()
+        speech.interruptStreams()
         canvas.renewPipes()
         video.renewPipes()
         notes.renewAfterLoss()
@@ -464,6 +465,7 @@ class AppModel(
 
     private fun resetStores(userId: String?, restoring: Boolean = false) {
         speech.reset()
+        DosiTalkStartActivity.offer(application, dosiTalk.available)
         if (!restoring) incomingShare?.takeIf { it.account != userId }?.let(::dismissShare)
         releaseKeptTerminals()
         terminals.clear()
@@ -618,6 +620,7 @@ class AppModel(
         dosiTalk.end()
         dosiTalk.runtime = null
         speech.reset()
+        DosiTalkStartActivity.offer(application, dosiTalk.available)
         MessageReader.stop()
         documents.reset()
         canvas.reset()

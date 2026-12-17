@@ -286,7 +286,7 @@ Region des Projekts an. Erlaube die Spracherkennung und Sprachausgabe in Echtzei
 Auflisten der Modelle. Wähle **Prüfen und aktivieren**. Dein Schlüssel und deine Auswahl werden
 verschlüsselt mit deinen bestätigten Geräten synchronisiert. Soniox erhält den Ton zum Diktieren
 oder Transkribieren und den Text zum Vorlesen, auch Dosis Antworten, und rechnet direkt mit dir
-ab. Schalte die Option aus, um Sprache wieder lokal zu verarbeiten. Takeover bleibt lokal.
+ab. Schalte die Option aus, um Sprache wieder lokal zu verarbeiten. Die **Live-Steuerung** verarbeitet Sprache immer auf dem Gerät.
 
 ## 4. Sehen, was ein Agent auf dem Canvas zeigt
 

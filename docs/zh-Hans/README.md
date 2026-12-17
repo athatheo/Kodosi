@@ -47,7 +47,7 @@
   </a>
 </p>
 
-<p align="center"><sub>即使手机锁屏，也能用英语交谈 &emsp; <a href="../../LICENSE">免费开源</a> &emsp; <a href="SECURITY.md">端到端加密</a></sub></p>
+<p align="center"><sub>手机锁屏时也能交谈。默认使用英语，启用 Soniox 后还可使用其他语言。 &emsp; <a href="../../LICENSE">免费开源</a> &emsp; <a href="SECURITY.md">端到端加密</a></sub></p>
 
 ## 一起编辑
 
@@ -180,7 +180,7 @@ Kodosi 对会话、笔记和项目进行端到端加密。AI 服务商会收到�
 </details>
 
 <details>
-<summary>从源码构建的版本</summary>
+<summary>窗口控制、手写笔记和会议</summary>
 
 在私有会话中，你可以[让 Agent 操作桌面应用](GETTING_STARTED.md#使用原生应用)。在另一台设备上观看操作，在窗口中点击或输入即可暂停 Agent，需要时再让它继续。在支持的 Mac 上，无需启动 Agent 就能通过**实时操控**用语音或文字指挥指针。
 

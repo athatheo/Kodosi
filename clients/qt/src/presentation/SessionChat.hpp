@@ -107,6 +107,7 @@ public:
     Q_INVOKABLE bool submit();
     void sendAlone(const QString& words, const QString& agent, const QString& incarnation, std::function<void(bool)> done);
     Q_INVOKABLE bool pasteFiles();
+    Q_INVOKABLE bool canAddInk(const QString& encoded) const;
     Q_INVOKABLE bool addInk(const QString& encoded);
     Q_INVOKABLE void addFiles(const QList<QUrl>& files);
     Q_INVOKABLE void removePicture(int index);
@@ -236,6 +237,7 @@ private:
     void attach(const QFileInfo& file);
     [[nodiscard]] qsizetype attached() const;
     [[nodiscard]] qint64 attachedBytes() const;
+    [[nodiscard]] QByteArray inkForDraft(const QString& encoded) const;
     [[nodiscard]] static std::optional<Picture> ready(QIODevice& source, const QString& file);
     bool request(const QJsonObject& request);
     bool sendAnswer(const QString& ask, const QVariantMap& answer);

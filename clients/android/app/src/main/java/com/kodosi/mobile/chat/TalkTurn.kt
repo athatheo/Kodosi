@@ -25,7 +25,8 @@ internal class TalkTurn(now: Long, private val requireFinal: Boolean = false) {
 
     fun hearing(heard: String, now: Long, holding: Boolean): Step = heard(words.hearing(heard), now, holding)
 
-    fun settling(heard: String, now: Long, holding: Boolean): Step = heard(words.settling(heard), now, holding)
+    fun settling(heard: String, now: Long, holding: Boolean): Step =
+        heard(words.settling(heard, requireFinal), now, holding)
 
     fun stopping(now: Long, holding: Boolean): Step = heard(words.stopping(), now, holding)
 

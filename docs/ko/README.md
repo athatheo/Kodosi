@@ -47,7 +47,7 @@
   </a>
 </p>
 
-<p align="center"><sub>휴대폰 화면을 잠근 상태에서도 영어로 대화할 수 있어요 &emsp; <a href="../../LICENSE">무료 오픈 소스</a> &emsp; <a href="SECURITY.md">종단 간 암호화</a></sub></p>
+<p align="center"><sub>휴대폰 화면을 잠근 상태에서도 대화할 수 있어요. 기본 언어는 영어이며 Soniox를 사용하면 다른 언어로도 대화할 수 있어요. &emsp; <a href="../../LICENSE">무료 오픈 소스</a> &emsp; <a href="SECURITY.md">종단 간 암호화</a></sub></p>
 
 ## 함께 편집하기
 
@@ -182,7 +182,7 @@ Kodosi에 로그인하지 않아도 로컬 세션을 실행할 수 있어요. �
 </details>
 
 <details>
-<summary>소스에서 빌드한 버전</summary>
+<summary>창 제어, 손글씨, 회의</summary>
 
 비공개 세션에서 [에이전트에게 데스크톱 앱을 사용해 달라고
 요청](GETTING_STARTED.md#네이티브-앱-사용하기)하세요. 다른 기기에서 창을 보다가

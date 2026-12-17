@@ -78,6 +78,7 @@ void BrowserVideo::toggleSound()
             m_listener->quiet.stop();
             m_listener->output->reset();
             m_listener->output.reset();
+            m_listener->sound->discardBuffered();
         }
     });
     listen(m_listener->sound);

@@ -144,6 +144,11 @@ EditorWebView {
                 Models.Chats.sendAlone(request, session.id, session.incarnationId, session.program, words);
                 return;
             }
+            const chat = Models.Chats.chat(session.id);
+            if (ink.length && !chat.canAddInk(ink)) {
+                bridge.sendAnswered(request, false);
+                return;
+            }
             const projectId = session.projectId || "";
             if (projectId.length > 0) {
                 if (!Models.SessionActions.activateInProject(session.id)) {
@@ -159,7 +164,6 @@ EditorWebView {
                 }
                 Models.DesktopState.activeView = Models.DesktopState.Sessions;
             }
-            const chat = Models.Chats.chat(session.id);
             if (ink.length && !chat.addInk(ink)) {
                 bridge.sendAnswered(request, false);
                 return;

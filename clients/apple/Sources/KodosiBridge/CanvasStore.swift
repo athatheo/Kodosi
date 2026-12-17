@@ -65,7 +65,7 @@ public final class CanvasStore {
     @ObservationIgnored private var reading: [Stored: Task<(UInt64, Data), any Error>] = [:]
     @ObservationIgnored private var feeds: [String: BrowserFeed] = [:]
     @ObservationIgnored private var screens: [String: ScreenFeed] = [:]
-    @ObservationIgnored private var desktops: [String: DesktopControl] = [:]
+    private var desktops: [String: DesktopControl] = [:]
     @ObservationIgnored private var seen: [String: FeedState] = [:]
     @ObservationIgnored private var chats: [String: SessionChat] = [:]
     @ObservationIgnored private let documents = NSHashTable<DocumentLink>.weakObjects()
@@ -426,6 +426,10 @@ public final class CanvasStore {
         seen[session].map(feed.see)
         screens[session] = feed
         return feed
+    }
+
+    public var usingMicrophone: Bool {
+        desktops.values.contains(where: \.usingMicrophone)
     }
 
     public func desktop(_ session: RuntimeSession) -> DesktopControl {

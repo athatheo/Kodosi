@@ -428,6 +428,7 @@ private struct DesktopRequests {
     await host.wait { !control.changing }
     let voice = try #require(control.takeover)
     voice.listen(Input())
+    #expect(store.usingMicrophone)
     let button = JSONValue.object(["reference": .string("a"), "label": .string("Play"), "kind": .string("button")])
     for (index, words) in ["Play", "Start the video"].enumerated() {
         let now = Date()
@@ -455,7 +456,7 @@ private struct DesktopRequests {
         await host.wait { voice.feedback == .sent("Play") }
     }
     voice.close()
-    #expect(!voice.listening)
+    #expect(!voice.listening && !store.usingMicrophone)
     try await host.answer(host.next("resume", host.turn(2)), phase: "agent", generation: 3)
     await host.wait { control.state?.generation == 3 }
     #expect(control.state?.phase == .agent && control.takeover == nil)

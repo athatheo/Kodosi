@@ -22,25 +22,30 @@ public final class MessageReader: NSObject {
     }
 
     func read(_ text: String) {
-        let words = ProseBlock.blocks(of: text).spoken
-        guard !words.isEmpty else { return }
+        let words = ProseBlock.blocks(of: text).spoken.replacingOccurrences(of: "\0", with: "")
+        guard !words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         request &+= 1
         let mine = request
-        let speech = SpeechAccount.shared.active
         if TalkMicrophone.busy {
             reading = text
             Task {
                 guard self.request == mine else { return }
                 await TalkMicrophone.releaseCurrent()
                 guard self.request == mine else { return }
-                self.startSpeaking(words, text: text, speech: speech)
+                self.startSpeaking(words, text: text)
             }
         } else {
-            startSpeaking(words, text: text, speech: speech)
+            startSpeaking(words, text: text)
         }
     }
 
-    private func startSpeaking(_ words: String, text: String, speech: UInt64?) {
+    private func report(_ problem: any Error) {
+        if !(problem is CancellationError), (problem as? RuntimeError) != .accountChanged {
+            SpeechAccount.shared.report(problem.localizedDescription)
+        }
+    }
+
+    private func startSpeaking(_ words: String, text: String) {
         soniox?.stop()
         soniox = nil
         #if os(iOS)
@@ -52,7 +57,7 @@ public final class MessageReader: NSObject {
             try? session.setActive(true)
         #endif
         let language = NLLanguageRecognizer.dominantLanguage(for: words)
-        if let speech {
+        if let speech = SpeechAccount.shared.active {
             current = nil
             voice.stopSpeaking(at: .immediate)
             reading = text
@@ -61,14 +66,14 @@ public final class MessageReader: NSObject {
                 soniox = sound
                 let code = language?.rawValue ?? Locale.current.language.languageCode?.identifier ?? "en"
                 let mine = request
-                try sound.start(words, language: code, revision: speech) { [weak self] problem in
+                try sound.start(ProductInput.clip(words, bytes: 256 * 1024), language: code, revision: speech) { [weak self] problem in
                     guard let self, request == mine else { return }
-                    if let problem { SpeechAccount.shared.report(problem.localizedDescription) }
+                    if let problem { report(problem) }
                     stop()
                 }
             } catch {
                 stop()
-                SpeechAccount.shared.report(error.localizedDescription)
+                report(error)
             }
             return
         }

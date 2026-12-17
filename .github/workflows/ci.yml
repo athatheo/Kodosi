@@ -24,6 +24,7 @@ on:
       - libs/desktop/worker/Cargo.toml
       - libs/desktop/worker/Cargo.lock
       - third_party/CuaDriver.*
+      - scripts/dev/build-desktop-helper.py
       - libs/browser/crate/Cargo.toml
       - .cargo/config.toml
       - rust-toolchain.toml
@@ -47,6 +48,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       rust: ${{ steps.paths.outputs.rust }}
+      desktop_worker: ${{ steps.paths.outputs.desktop_worker }}
       contracts: ${{ steps.paths.outputs.contracts }}
       backend: ${{ steps.paths.outputs.backend }}
       advisories: ${{ steps.paths.outputs.advisories }}
@@ -83,8 +85,10 @@ jobs:
               *) exit "$status" ;;
             esac >> "$GITHUB_OUTPUT"
           }
+          changed desktop_worker libs/desktop third_party/CuaDriver.lock third_party/CuaDriver.dispatch.patch \
+            scripts/dev/build-desktop-helper.py scripts/dev/worktree.py .cargo/config.toml rust-toolchain.toml .github/workflows/ci.yml
           changed rust runtime VERSION .cargo/config.toml rust-toolchain.toml \
-            libs/desktop third_party/CuaDriver.lock third_party/CuaDriver.dispatch.patch scripts/dev/build-desktop-helper.py \
+            libs/desktop/Cargo.toml libs/desktop/Cargo.lock libs/desktop/src \
             libs/documents/Cargo.toml libs/documents/crates libs/notes/Cargo.toml libs/notes/crates/notes \
             libs/stream/Cargo.toml libs/stream/crates/stream libs/screen/Cargo.toml libs/screen/crates/screen \
             libs/browser/crate/Cargo.toml libs/browser/crate/src ':(exclude,glob)libs/**/README.md' \
@@ -158,6 +162,33 @@ jobs:
         run: |
           scripts/ci/check-ghostty.sh
           scripts/ci/check-rust-deps.sh
+
+  desktop-worker:
+    name: Desktop worker
+    needs: fast
+    if: >-
+      ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' ||
+          github.event.schedule == '7 3 * * *' || needs.fast.outputs.desktop_worker == 'true') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CARGO_BUILD_WARNINGS: deny
+    steps:
+      - *checkout
+      - run: rustup toolchain install
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libxi-dev libxtst-dev libwayland-dev libxkbcommon-dev
+          python3 scripts/dev/build-desktop-helper.py --prepare
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: libs/desktop/worker
+          key: desktop-${{ hashFiles('third_party/CuaDriver.*', 'libs/desktop/worker/Cargo.lock', 'scripts/dev/build-desktop-helper.py') }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: |
+          cargo fmt --manifest-path libs/desktop/worker/Cargo.toml -p kodosi-desktop -- --check
+          cargo clippy --manifest-path libs/desktop/worker/Cargo.toml --locked -p kodosi-desktop --tests --no-deps -- -D warnings
+          cargo test --manifest-path libs/desktop/worker/Cargo.toml --locked -p kodosi-desktop
 
   backend:
     name: Backend

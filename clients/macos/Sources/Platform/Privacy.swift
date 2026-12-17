@@ -85,15 +85,12 @@ final class PrivacyGuide {
     private var panel: GuidePanel?
     private var pane: Privacy.Pane?
     private var dropped = false
+    private var visitedSettings = false
     private var activation: any NSObjectProtocol?
     private var workspaceActivation: any NSObjectProtocol?
 
     var isActive: Bool {
-        guard panel != nil else { return false }
-        guard !dropped else {
-            return NSWorkspace.shared.frontmostApplication?.bundleIdentifier == Self.systemSettingsBundleID
-        }
-        return true
+        panel != nil && NSWorkspace.shared.frontmostApplication?.bundleIdentifier == Self.systemSettingsBundleID
     }
 
     func show(_ pane: Privacy.Pane, theme: AppTheme) {
@@ -104,6 +101,7 @@ final class PrivacyGuide {
         self.panel = panel
         self.pane = pane
         dropped = false
+        visitedSettings = isActive
         let card = PrivacyCard(pane: pane, close: { [weak self] in self?.close() }, onDrop: { [weak self] in
             self?.acceptedDrop()
         })
@@ -130,8 +128,12 @@ final class PrivacyGuide {
                 let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
                 let bundleID = app?.bundleIdentifier
                 MainActor.assumeIsolated {
-                    guard let self, self.dropped, bundleID != Self.systemSettingsBundleID else { return }
-                    self.close()
+                    guard let self else { return }
+                    if bundleID == Self.systemSettingsBundleID {
+                        self.visitedSettings = true
+                    } else if self.visitedSettings || self.dropped {
+                        self.close()
+                    }
                 }
             }
         }

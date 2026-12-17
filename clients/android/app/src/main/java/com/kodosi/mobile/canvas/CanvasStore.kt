@@ -99,7 +99,7 @@ class CanvasStore(private val commands: CommandSink, private val words: Words, p
     }
 
     fun renewPipes() {
-        desktops.values.forEach(DesktopControl::endTakeover)
+        desktops.values.forEach(DesktopControl::renew)
         links.toList().forEach(DocumentLink::renewAfterLoss)
     }
 

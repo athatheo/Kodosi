@@ -13,9 +13,9 @@ internal data class HeardWords(
 
     fun hearing(words: String): HeardWords = if (segmentSent) this else copy(tentative = opening(words))
 
-    fun settling(words: String): HeardWords {
+    fun settling(words: String, requireFinal: Boolean = false): HeardWords {
         if (segmentSent) return copy(tentative = "", segmentSent = false)
-        val heard = opening(words).takeIf { spokenOf(it).isNotEmpty() } ?: tentative
+        val heard = opening(words).takeIf { spokenOf(it).isNotEmpty() } ?: if (requireFinal) "" else tentative
         return copy(settled = joinedWords(settled, heard), tentative = "")
     }
 

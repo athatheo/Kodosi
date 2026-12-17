@@ -47,7 +47,7 @@
   </a>
 </p>
 
-<p align="center"><sub>Talk in English, even with your phone locked &emsp; <a href="LICENSE">Free and open source</a> &emsp; <a href="docs/SECURITY.md">End-to-end encryption</a></sub></p>
+<p align="center"><sub>Talk even with your phone locked. English by default, more languages with Soniox. &emsp; <a href="LICENSE">Free and open source</a> &emsp; <a href="docs/SECURITY.md">End-to-end encryption</a></sub></p>
 
 ## Edit together
 
@@ -182,7 +182,7 @@ and use projects.
 </details>
 
 <details>
-<summary>In the source build</summary>
+<summary>Window control, handwriting and meetings</summary>
 
 In a private session, [ask an agent to use a desktop app](docs/GETTING_STARTED.md#use-a-native-app).
 Watch the window from another device. Click or type in it to pause the agent, then let it

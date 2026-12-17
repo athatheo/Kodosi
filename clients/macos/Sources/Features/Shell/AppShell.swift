@@ -282,10 +282,7 @@ private struct VisibleReporter: View {
             }
             .onChange(of: deps.frontSessionId) { _, _ in deps.followCanvas() }
             .onChange(of: deps.viewedDosiCanvas, initial: true) { _, _ in deps.viewDosiCanvas() }
-            .onChange(of: deps.dosi.canvases) { _, _ in
-                deps.observeCanvases()
-                deps.followDosiCanvas()
-            }
+            .onChange(of: deps.dosi.canvases) { _, _ in deps.followDosiCanvas() }
             .onChange(of: deps.workbench.dosiComposing) { _, _ in deps.followDosiCanvas() }
     }
 }

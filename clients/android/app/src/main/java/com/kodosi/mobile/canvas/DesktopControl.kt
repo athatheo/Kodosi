@@ -90,7 +90,7 @@ internal class DesktopControl(
     private var launch = 0
     private var starting: Int? = null
     private val available get() = !closed && canvas.account == account && entry.hasPrivateDesktop
-    private val needsState get() = (revision ?: 0) > (state.value?.revision ?: 0)
+    val needsState get() = (revision ?: 0) > (state.value?.revision ?: 0)
 
     fun observe(session: RuntimeSession) {
         val changed = session.program != entry.program || session.programAccount != entry.programAccount ||
@@ -245,6 +245,16 @@ internal class DesktopControl(
         if (takeover.value != null && !answer.watchable) endTakeover()
     }
 
+    fun renew() {
+        endTakeover()
+        if (!available || changing.value || !needsState) return
+        if (reading) operation++ else refresh()
+    }
+
+    fun retryState() {
+        if (!changing.value && needsState) refresh()
+    }
+
     private fun refresh(retry: Boolean = true) = request(fields("do" to "state"), refresh = true, retry = retry)
 
     private fun request(
@@ -261,7 +271,9 @@ internal class DesktopControl(
             try {
                 if (action != operation) return@launch
                 val answer = ask(intent)
-                if (action != operation || (refresh && (answer.revision ?: 0) < (revision ?: 0))) {
+                if (action != operation) return@launch
+                if (refresh && (answer.revision ?: 0) < (revision ?: 0)) {
+                    if (!retry && wanted == revision) failure.value = canvas.unavailable
                     return@launch
                 }
                 accept(answer)

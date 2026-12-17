@@ -161,7 +161,10 @@ struct CanvasPanel: View {
                 }
                 ZStack {
                     if deps.canvas.watchingWindow(session) {
+                        let control = deps.canvas.desktop(session)
                         DesktopWatch(DesktopTools(session, store: deps.canvas), close: hide)
+                            .onDisappear { control.hide() }
+                            .id(session.id)
                     } else if shelf {
                         CanvasShelf(session: session, store: deps.canvas) { key in
                             deps.canvas.pick(key, in: session.id)

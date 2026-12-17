@@ -78,15 +78,21 @@ private struct SidebarMenuList: View {
     @State private var usage = false
     let signOut: () -> Void
 
+    private var takeoverSession: RuntimeSession? {
+        func eligible(_ session: RuntimeSession) -> Bool {
+            session.kind == .local && session.hasPrivateDesktop && !deps.canvas.watchingWindow(session)
+        }
+        if let selected = deps.workbench.selectedSessionId.flatMap(deps.session), eligible(selected) { return selected }
+        return deps.dosi.canvases.first(where: eligible)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             PanelMenuRow(Text("Machines"), icon: .symbol(.machines), identifier: "sidebar.machines") {
                 deps.workbench.showMachines()
             }
             .closesFlyout($usage)
-            if let session = deps.workbench.selectedSessionId.flatMap(deps.session) ?? deps.dosiCanvas,
-               session.kind == .local, session.hasPrivateDesktop, !deps.canvas.watchingWindow(session)
-            {
+            if let session = takeoverSession {
                 TakeoverKey(DesktopTools(session, store: deps.canvas), inMenu: true)
                     .closesFlyout($usage)
             }

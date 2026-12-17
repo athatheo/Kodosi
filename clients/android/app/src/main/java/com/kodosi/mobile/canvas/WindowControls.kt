@@ -38,7 +38,9 @@ import com.kodosi.mobile.ui.AppSymbol
 import com.kodosi.mobile.ui.ButtonSize
 import com.kodosi.mobile.ui.DosiFace
 import com.kodosi.mobile.ui.DosiMood
+import com.kodosi.mobile.ui.ErrorNote
 import com.kodosi.mobile.ui.KodosiButton
+import com.kodosi.mobile.ui.KodosiTextButton
 import com.kodosi.mobile.ui.KodosiTheme
 import com.kodosi.mobile.ui.KodosiType
 import com.kodosi.mobile.ui.bezel
@@ -52,7 +54,7 @@ internal fun WindowControls(model: AppModel, session: RuntimeSession, microphone
     val current by control.state.collectAsStateWithLifecycle()
     val watching by control.watching.collectAsStateWithLifecycle()
     val host = session.hostName ?: stringResource(R.string.remote_computer)
-    if (!watching) failure?.let { Text(it, style = KodosiType.footnote, color = KodosiTheme.colors.caution) }
+    if (!watching) failure?.let { WindowFailure(it, control) }
     val state = current ?: return
     val run = state.run ?: return
     if (!watching) {
@@ -63,9 +65,20 @@ internal fun WindowControls(model: AppModel, session: RuntimeSession, microphone
         val feed = remember(session.id, run) { model.video.window(session.id, run) }
         Column(Modifier.fillMaxSize().background(KodosiTheme.colors.surface).imePadding()) {
             WindowActions(model, session, control, state, microphoneBusy, feed)
-            failure?.let { Text(it, style = KodosiType.footnote, color = KodosiTheme.colors.caution) }
+            failure?.let { WindowFailure(it, control) }
             ScreenView(model, session.id, state.computer?.name ?: host, state.watchable, !session.isConnected, state)
         }
+    }
+}
+
+@Composable
+private fun WindowFailure(message: String, control: DesktopControl) {
+    if (control.needsState) {
+        ErrorNote(message) {
+            KodosiTextButton(onClick = control::retryState) { Text(stringResource(R.string.try_again)) }
+        }
+    } else {
+        Text(message, style = KodosiType.footnote, color = KodosiTheme.colors.caution)
     }
 }
 

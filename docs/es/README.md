@@ -47,7 +47,7 @@
   </a>
 </p>
 
-<p align="center"><sub>Habla en inglés incluso con la pantalla bloqueada &emsp; <a href="../../LICENSE">Gratis y de código abierto</a> &emsp; <a href="SECURITY.md">Cifrado de extremo a extremo</a></sub></p>
+<p align="center"><sub>Habla incluso con la pantalla bloqueada. En inglés de forma predeterminada y en más idiomas con Soniox. &emsp; <a href="../../LICENSE">Gratis y de código abierto</a> &emsp; <a href="SECURITY.md">Cifrado de extremo a extremo</a></sub></p>
 
 ## Edita en equipo
 
@@ -182,7 +182,7 @@ equipos, añadir amigos y usar proyectos.
 </details>
 
 <details>
-<summary>En la versión compilada desde el código fuente</summary>
+<summary>Control de ventanas, escritura a mano y reuniones</summary>
 
 En una sesión privada, [pide a un agente que use una aplicación de
 escritorio](GETTING_STARTED.md#usar-una-aplicación-nativa). Observa la ventana desde otro

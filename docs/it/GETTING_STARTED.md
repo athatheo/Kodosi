@@ -279,7 +279,7 @@ trascrizione e la sintesi vocale in tempo reale e la consultazione dell’elenco
 Scegli **Verifica e attiva**. La chiave e la tua scelta vengono sincronizzate in forma cifrata
 con i dispositivi approvati. Soniox riceve l’audio che detti o trascrivi e il testo da leggere ad
 alta voce, incluse le risposte di Dosi, e ti addebita direttamente i costi. Disattiva l’opzione
-per tornare all’elaborazione locale. Takeover resta locale.
+per tornare all’elaborazione locale. Il **Controllo in tempo reale** elabora sempre la voce sul dispositivo.
 
 ## 4. Guarda cosa mostra l'agente sul canvas
 

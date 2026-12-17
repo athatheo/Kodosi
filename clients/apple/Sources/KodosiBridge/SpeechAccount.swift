@@ -1,5 +1,7 @@
 import Foundation
+import KodosiKit
 import Observation
+import Synchronization
 
 @MainActor
 @Observable
@@ -51,7 +53,7 @@ public final class SpeechAccount {
             "voice": .string(voice.isEmpty ? "Emma" : voice), "remove": .bool(remove),
         ]
         let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmed.isEmpty { fields["key"] = .string(trimmed) }
+        if enabled, !remove, !trimmed.isEmpty { fields["key"] = .string(trimmed) }
         _ = try await commands.request("speech.save", fields)
     }
 
@@ -82,6 +84,7 @@ public final class SpeechStream {
     private let source: [String: JSONValue]
     private let frames: AsyncStream<JSONValue>
     private nonisolated let feed: AsyncStream<JSONValue>.Continuation
+    private nonisolated let queued = Mutex((count: 0, flushed: false))
     private var writing: Task<Void, Never>?
     private var closed: Result<Void, any Error>?
     private var waiter: CheckedContinuation<Void, any Error>?
@@ -97,7 +100,8 @@ public final class SpeechStream {
         self.revision = revision
         account = commands.account
         self.source = source
-        (frames, feed) = AsyncStream.makeStream(bufferingPolicy: .bufferingOldest(64))
+        // Reserve one place for flush. Finishing closes the queue and drains it in order.
+        (frames, feed) = AsyncStream.makeStream(bufferingPolicy: .bufferingOldest(65))
     }
 
     public static var languages: JSONValue {
@@ -106,7 +110,8 @@ public final class SpeechStream {
 
     public func open() async throws {
         try Task.checkCancellation()
-        guard closed == nil, SpeechAccount.shared.active == revision, account == commands.account else { throw RuntimeError.accountChanged }
+        guard closed == nil, SpeechAccount.shared.commands === commands, SpeechAccount.shared.active == revision,
+              account == commands.account else { throw RuntimeError.accountChanged }
         SpeechAccount.shared.streams[id] = self
         do {
             _ = try await commands.request("speech.open", [
@@ -122,35 +127,57 @@ public final class SpeechStream {
         writing = Task.detached(priority: .userInitiated) { [weak self, frames, commands, account, id] in
             for await frame in frames {
                 guard !Task.isCancelled else { return }
-                let status = commands.post("speech.feed", ["stream": .string(id), "feed": frame], for: account)
-                if !CommandSink.didAcceptSynchronously(status) {
-                    await self?.failed()
+                self?.queued.withLock { pending in
+                    pending.count -= 1
+                    if pending.count == 0 { pending.flushed = false }
+                }
+                if await !(Self.post(frame, to: id, commands: commands, account: account)) {
+                    if !Task.isCancelled { await self?.failed() }
                     return
                 }
+            }
+            let finish = JSONValue.object(["kind": .string("finish")])
+            if await !(Self.post(finish, to: id, commands: commands, account: account)), !Task.isCancelled {
+                await self?.failed()
             }
         }
     }
 
-    public nonisolated func audio(_ data: Data) throws {
-        guard !data.isEmpty else { return }
-        try write(["kind": .string("audio"), "data": .string(data.base64EncodedString())])
+    private nonisolated static func post(_ frame: JSONValue, to id: String, commands: CommandSink, account: CommandSink.Account) async -> Bool {
+        let fields = ["stream": JSONValue.string(id), "feed": frame]
+        for delay in [0, 5, 10, 20, 40, 80, 160] {
+            if delay > 0 { try? await Task.sleep(for: .milliseconds(delay)) }
+            guard !Task.isCancelled else { return false }
+            let status = commands.post("speech.feed", fields, for: account)
+            if status != Int32(KODOSI_FFI_BUSY) { return CommandSink.didAcceptSynchronously(status) }
+        }
+        return false
     }
 
-    private nonisolated func write(_ fields: [String: JSONValue]) throws {
-        guard case .enqueued = feed.yield(.object(fields)) else { throw RuntimeError.unavailable }
+    public nonisolated func audio(_ data: Data) throws {
+        guard !data.isEmpty else { return }
+        let frame = JSONValue.object(["kind": .string("audio"), "data": .string(data.base64EncodedString())])
+        try queued.withLock { pending in
+            guard pending.count < 64, case .enqueued = feed.yield(frame) else { throw RuntimeError.unavailable }
+            pending.count += 1
+            pending.flushed = false
+        }
     }
 
     public func flush() {
-        do { try write(["kind": .string("flush")]) }
-        catch { failed() }
+        queued.withLock { pending in
+            guard !pending.flushed, case .enqueued = feed.yield(.object(["kind": .string("flush")])) else { return }
+            pending.count += 1
+            pending.flushed = true
+        }
     }
 
     public func finish() async throws {
         if let closed { return try closed.get() }
-        do { try write(["kind": .string("finish")]) }
-        catch {
-            failed()
-            throw error
+        guard waiter == nil, writing != nil else { throw RuntimeError.unavailable }
+        if Task.isCancelled {
+            cancel()
+            throw CancellationError()
         }
         feed.finish()
         let timeout = Task { [weak self] in
@@ -159,21 +186,31 @@ public final class SpeechStream {
             self?.failed()
         }
         defer { timeout.cancel() }
-        try await withCheckedThrowingContinuation { waiter = $0 }
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { waiter = $0 }
+        } onCancel: {
+            Task { @MainActor [weak self] in self?.cancel() }
+        }
     }
 
     public func cancel() {
         guard closed == nil else { return }
         onClose = nil
-        failed()
+        abort(CancellationError())
     }
 
     public func failed() {
+        abort(RuntimeError.unavailable)
+    }
+
+    private func abort(_ error: any Error) {
         guard closed == nil else { return }
-        if account == commands.account {
-            commands.send("speech.feed", ["stream": .string(id), "feed": .object(["kind": .string("cancel")])])
+        let writer = writing
+        close(error)
+        Task.detached(priority: .userInitiated) { [id, commands, account] in
+            await writer?.value
+            _ = await Self.post(.object(["kind": .string("cancel")]), to: id, commands: commands, account: account)
         }
-        close(RuntimeError.unavailable)
     }
 
     fileprivate func receive(_ frame: [String: JSONValue]) {
@@ -194,8 +231,8 @@ public final class SpeechStream {
 
     fileprivate func close(_ error: any Error?) {
         guard closed == nil else { return }
-        feed.finish()
         writing?.cancel()
+        feed.finish()
         SpeechAccount.shared.streams[id] = nil
         let result: Result<Void, any Error> = error.map { .failure($0) } ?? .success(())
         closed = result

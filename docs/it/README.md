@@ -47,7 +47,7 @@
   </a>
 </p>
 
-<p align="center"><sub>Parla in inglese anche con lo schermo bloccato &emsp; <a href="../../LICENSE">Gratis e open source</a> &emsp; <a href="SECURITY.md">Crittografia end-to-end</a></sub></p>
+<p align="center"><sub>Parla anche con lo schermo bloccato. In inglese per impostazione predefinita, in altre lingue con Soniox. &emsp; <a href="../../LICENSE">Gratis e open source</a> &emsp; <a href="SECURITY.md">Crittografia end-to-end</a></sub></p>
 
 ## Scrivete insieme
 
@@ -182,7 +182,7 @@ computer, aggiungere amici e usare i progetti.
 </details>
 
 <details>
-<summary>Nella versione compilata dal codice sorgente</summary>
+<summary>Controllo delle finestre, scrittura a mano e riunioni</summary>
 
 In una sessione privata, [chiedi a un agente di usare un’app
 desktop](GETTING_STARTED.md#usare-unapp-nativa). Guarda la finestra da un altro

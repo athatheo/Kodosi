@@ -47,7 +47,7 @@
   </a>
 </p>
 
-<p align="center"><sub>Parlez en anglais, même lorsque l’écran est verrouillé &emsp; <a href="../../LICENSE">Gratuit et open source</a> &emsp; <a href="SECURITY.md">Chiffrement de bout en bout</a></sub></p>
+<p align="center"><sub>Parlez même lorsque l’écran est verrouillé. En anglais par défaut, dans d’autres langues avec Soniox. &emsp; <a href="../../LICENSE">Gratuit et open source</a> &emsp; <a href="SECURITY.md">Chiffrement de bout en bout</a></sub></p>
 
 ## Écrire ensemble
 
@@ -182,7 +182,7 @@ relier vos ordinateurs, ajouter des amis et utiliser les projets.
 </details>
 
 <details>
-<summary>Dans la version compilée à partir des sources</summary>
+<summary>Contrôle des fenêtres, écriture manuscrite et réunions</summary>
 
 Dans une session privée, [demandez à un agent de piloter une application de
 bureau](GETTING_STARTED.md#utiliser-une-application-native). Observez la fenêtre depuis un

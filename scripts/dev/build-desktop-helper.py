@@ -123,10 +123,10 @@ def main() -> None:
     if not args.debug:
         command.append("--release")
     env = os.environ.copy()
-    for name in ("SDKROOT", "DEVELOPER_DIR", "TOOLCHAINS", "CC", "CXX", "LD", "AR", "CFLAGS",
-                 "CXXFLAGS", "LDFLAGS", "CPATH", "IPHONEOS_DEPLOYMENT_TARGET"):
-        env.pop(name, None)
     if args.target.endswith("-apple-darwin"):
+        for name in ("SDKROOT", "DEVELOPER_DIR", "TOOLCHAINS", "CC", "CXX", "LD", "AR", "CFLAGS",
+                     "CXXFLAGS", "LDFLAGS", "CPATH", "IPHONEOS_DEPLOYMENT_TARGET"):
+            env.pop(name, None)
         env["PATH"] = os.pathsep.join(part for part in env["PATH"].split(os.pathsep) if "/Contents/Developer/" not in part)
     subprocess.run(command, check=True, cwd=ROOT, env=env)
     name = "kodosi-desktop.exe" if args.target.endswith("-windows-msvc") else "kodosi-desktop"

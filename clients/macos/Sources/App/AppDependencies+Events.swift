@@ -102,7 +102,9 @@ extension AppDependencies {
     private func receiveDosi(_ event: RuntimeEvent) throws {
         let conversation = dosi.snapshot?.conversation?.id
         try dosi.receive(event)
-        if event.type == "dosi.item" {
+        if event.type == "dosi.canvases" {
+            observeCanvases()
+        } else if event.type == "dosi.item" {
             try touch(by: event.value("item"))
         } else if event.type == "dosi.snapshot" {
             if conversation != dosi.snapshot?.conversation?.id {

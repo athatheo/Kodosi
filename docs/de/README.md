@@ -47,7 +47,7 @@
   </a>
 </p>
 
-<p align="center"><sub>Sprich auf Englisch mit Dosi, auch bei gesperrtem Handy &emsp; <a href="../../LICENSE">Kostenlos und Open Source</a> &emsp; <a href="SECURITY.md">Ende-zu-Ende-Verschlüsselung</a></sub></p>
+<p align="center"><sub>Sprich auch bei gesperrtem Handy mit Dosi. Standardmäßig auf Englisch, mit Soniox auch in anderen Sprachen. &emsp; <a href="../../LICENSE">Kostenlos und Open Source</a> &emsp; <a href="SECURITY.md">Ende-zu-Ende-Verschlüsselung</a></sub></p>
 
 ## Gemeinsam bearbeiten
 
@@ -182,7 +182,7 @@ zu verbinden, Freunde hinzuzufügen und Projekte zu nutzen.
 </details>
 
 <details>
-<summary>In der Version aus dem Quellcode</summary>
+<summary>Fenstersteuerung, Handschrift und Besprechungen</summary>
 
 In einer privaten Session kannst du [einen Agent eine Desktop-App bedienen
 lassen](GETTING_STARTED.md#eine-app-bedienen). Verfolge das Fenster auf einem anderen

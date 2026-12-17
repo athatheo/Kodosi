@@ -290,7 +290,7 @@ de la liste des modèles. Choisissez **Vérifier et activer**. La clé et votre 
 synchronisés sous forme chiffrée avec vos appareils approuvés. Soniox reçoit le son à transcrire,
 y compris les dictées, et le texte à lire à voix haute, notamment les réponses de Dosi. Soniox
 vous facture directement. Désactivez cette option pour revenir au traitement local de la voix.
-Takeover reste local.
+Le **Contrôle en direct** traite toujours la voix sur l’appareil.
 
 ## 4. Voir ce qu'un agent affiche sur le canvas
 

@@ -95,6 +95,26 @@ class DesktopControlTest {
         assertNull(control.state.value)
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun restoringPipesRechecksTheSameRevisionWithoutRestoringAnOldWriter() = runTest {
+        val store = CanvasStore(sent.sink, TestWords, backgroundScope)
+        val active = session.copy(canvas = Canvas(desktopRevision = 1))
+        sent.result = Ffi.BUSY
+        val control = store.desktop(active)
+        testScheduler.advanceTimeBy(5000)
+        assertEquals(2, sent.commands.size)
+        sent.result = Ffi.OK
+        store.renewPipes()
+        store.observe(listOf(active))
+        assertEquals(fields("do" to "state"), lastIntent())
+        assertEquals(3, sent.commands.size)
+        reply(human.copy(mine = false, inputGeneration = null, canResume = false))
+        assertNull(control.failure.value)
+        assertFalse(control.state.value!!.mine)
+        assertFalse(control.watching.value)
+    }
+
     @Test
     fun windowRevisionsCoalesceWithoutAcceptingAnOutdatedWriter() = runTest {
         val store = CanvasStore(sent.sink, TestWords, backgroundScope)

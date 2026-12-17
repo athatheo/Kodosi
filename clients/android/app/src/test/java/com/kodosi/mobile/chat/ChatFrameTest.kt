@@ -30,6 +30,17 @@ class ChatFrameTest {
     }
 
     @Test
+    fun discardedSpeechPreviewsCannotReplaceConfirmedWords() {
+        for (final in listOf("", "…")) {
+            val turn = TalkTurn(0, requireFinal = true)
+            turn.settling("Confirmed", 10, false)
+            turn.hearing("guess", 20, false)
+            assertEquals(TalkTurn.Step.Wait, turn.askToSend(30, false))
+            assertEquals(TalkTurn.Step.Send("Confirmed"), turn.settling(final, 40, false))
+        }
+    }
+
+    @Test
     fun unfinishedAnswersSurviveReopeningOnlyTheirOriginalForm() = runTest {
         val store = CanvasStore(SentCommands().sink, TestWords, backgroundScope)
         val chat = store.chat("session")

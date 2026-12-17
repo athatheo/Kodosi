@@ -220,7 +220,14 @@ package final class Takeover {
             feedback = .checking
             let read = preview
             preview = nil
-            decision = Task { [weak self] in await self?.resolve(text, preview: read) }
+            decision = Task { [weak self] in
+                defer { read?.read.cancel() }
+                await withTaskCancellationHandler {
+                    await self?.resolve(text, preview: read)
+                } onCancel: {
+                    read?.read.cancel()
+                }
+            }
         }
     }
 

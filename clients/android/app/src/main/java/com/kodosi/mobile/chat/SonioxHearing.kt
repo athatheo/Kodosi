@@ -32,11 +32,7 @@ internal class SonioxHearing(
         revision,
         frame = { frame ->
             val text = frame.string("text").orEmpty()
-            if (frame.flag("settled")) {
-                if (text.codePoints().anyMatch(Character::isLetterOrDigit)) hears.segment(text)
-            } else {
-                hears.partial(text)
-            }
+            if (frame.flag("settled")) hears.segment(text) else hears.partial(text)
         },
         ended = { problem ->
             if (!stopped) {

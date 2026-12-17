@@ -145,10 +145,10 @@ def host_target() -> str:
     return next(line.split(": ", 1)[1] for line in about.splitlines() if line.startswith("host: "))
 
 
-def crates() -> list[dict]:
+def crates(target: str) -> list[dict]:
     metadata = json.loads(
         subprocess.run(
-            ["cargo", "metadata", "--locked", "--format-version", "1", "--filter-platform", host_target(), "--manifest-path", str(ENGINE / "Cargo.toml")],
+            ["cargo", "metadata", "--locked", "--format-version", "1", "--filter-platform", target, "--manifest-path", str(ENGINE / "Cargo.toml")],
             cwd=ROOT,
             check=True,
             capture_output=True,
@@ -185,7 +185,11 @@ def notices(cef: Path, folder: Path) -> None:
     (folder / "CEF-LICENSE.txt").write_bytes(cef_license(cef))
     shutil.copy2(ROOT / "LICENSE", folder / "LICENSE.txt")
     shutil.copy2(HERE / "filter-lists.txt", folder / "filter-lists.txt")
-    for package in crates():
+    crate_notices(host_target(), folder)
+
+
+def crate_notices(target: str, folder: Path) -> None:
+    for package in crates(target):
         name = f"{package['name']}-{package['version']}"
         source = Path(package["manifest_path"]).parent
         texts = [path for path in source.rglob("*") if path.is_file() and LICENSE_TEXT.match(path.name)]
@@ -344,7 +348,12 @@ def main() -> None:
     parser.add_argument("--output-dir", type=Path)
     parser.add_argument("--debug", action="store_true", help="a quick build for development, not for release")
     parser.add_argument("--check", action="store_true", help="format, lint and test the engine, and build nothing")
+    parser.add_argument("--check-crate-licenses", metavar="TARGET", help="verify packaged Rust notices without downloading CEF")
     arguments = parser.parse_args()
+    if arguments.check_crate_licenses:
+        with tempfile.TemporaryDirectory() as folder:
+            crate_notices(arguments.check_crate_licenses, Path(folder))
+        return
     if arguments.check:
         check()
         return

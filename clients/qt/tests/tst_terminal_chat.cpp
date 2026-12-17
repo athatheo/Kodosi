@@ -775,7 +775,12 @@ private slots:
         initial.insert(QStringLiteral("facts"), QJsonObject { { QStringLiteral("agent"), QStringLiteral("codex") } });
         open.frame({ { QStringLiteral("snapshot"), initial } });
         chat->write(QStringLiteral("Sketch"));
-        QVERIFY(chat->addInk(QString::fromLatin1(kodosi::pngBytes(shot()).toBase64())));
+        const auto ink = QString::fromLatin1(kodosi::pngBytes(shot()).toBase64());
+        QVERIFY(!chat->canAddInk(QStringLiteral("not ink")));
+        QVERIFY(chat->canAddInk(ink));
+        QCOMPARE(chat->preparing(), 0);
+        QVERIFY(chat->addInk(ink));
+        QVERIFY(!chat->canAddInk(ink));
         QTRY_COMPARE(chat->pictures().size(), 1);
         QVERIFY(open.commands.of(QStringLiteral("chat.send")).isEmpty());
         chat->sendAlone(QStringLiteral("Just words"), QStringLiteral("codex"), test::id(2), [](bool) {});

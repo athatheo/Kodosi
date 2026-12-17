@@ -16,6 +16,7 @@ import com.kodosi.mobile.runtime.string
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 
 internal val Context.speechAccount: SpeechAccount
@@ -92,9 +93,9 @@ internal class SpeechAccount(
                 "enabled" to enabled,
                 "region" to region,
                 "voice" to voice.trim().ifBlank { "Emma" },
-                "key" to key.trim().takeIf { it.isNotEmpty() && enabled },
+                "key" to key.trim().takeIf { it.isNotEmpty() && enabled && !remove },
                 "remove" to remove
-            )
+            ).filterValues { it != JsonNull }
         )
     }
 
@@ -107,14 +108,20 @@ internal class SpeechAccount(
         private val epoch = commands.accountEpoch
         private val user = commands.accountUserId
 
+        @Volatile
+        private var feeding = false
+
         fun open(source: JsonObject, ready: () -> Unit = {}) {
             streams[id] = this
             scope.launch {
                 if (streams[id] !== this@Stream) return@launch
                 if (revision != active || !current()) return@launch close(null)
                 try {
+                    feeding = true
                     commands.request("speech.open", fields("revision" to revision, "stream" to id, "source" to source))
-                    if (streams[id] === this@Stream) ready()
+                    if (streams[id] === this@Stream) {
+                        if (current() && revision == active) ready() else close(null)
+                    }
                 } catch (cancelled: CancellationException) {
                     cancel()
                     throw cancelled
@@ -130,13 +137,15 @@ internal class SpeechAccount(
         private fun current() = user != null && commands.accountUserId == user && commands.accountEpoch == epoch
 
         fun send(feed: JsonObject) =
-            current() && commands.send("speech.feed", fields("stream" to id, "feed" to feed)) == Ffi.OK
+            feeding && current() && commands.send("speech.feed", fields("stream" to id, "feed" to feed)) == Ffi.OK
 
         fun cancel() {
             if (streams.remove(id) != null) send(fields("kind" to "cancel"))
+            feeding = false
         }
 
         fun close(problem: String?) {
+            feeding = false
             if (streams.remove(id) != null) ended(problem)
         }
     }

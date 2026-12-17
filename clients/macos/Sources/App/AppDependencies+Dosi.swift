@@ -137,8 +137,7 @@ extension AppDependencies {
     }
 
     var talkingToWindow: Bool {
-        guard let session = dosiCanvas, session.hasDesktopRun else { return false }
-        return canvas.desktop(session).usingMicrophone
+        canvas.usingMicrophone
     }
 
     var showsDosiCanvas: Bool {

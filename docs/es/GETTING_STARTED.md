@@ -278,7 +278,7 @@ Permite la transcripción y la síntesis de voz en tiempo real y la consulta de 
 modelos. Elige **Comprobar y activar**. La clave y tu elección se sincronizan de forma cifrada
 con tus dispositivos aprobados. Soniox recibe el audio que dictas o transcribes y el texto que
 lee en voz alta, incluidas las respuestas de Dosi, y te cobra directamente. Desactiva la opción
-para volver a procesar la voz en el dispositivo. Takeover sigue siendo local.
+para volver a procesar la voz en el dispositivo. **Control en vivo** siempre procesa la voz en el dispositivo.
 
 ## 4. Mira lo que muestra un agente en el lienzo
 

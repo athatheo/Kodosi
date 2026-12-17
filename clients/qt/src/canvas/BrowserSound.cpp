@@ -21,6 +21,14 @@ bool BrowserSound::idle() noexcept
     return m_ticks.fetch_sub(1) == 1;
 }
 
+void BrowserSound::discardBuffered() noexcept
+{
+    // Only after the sink is gone: its callback normally owns the read position.
+    m_offset = 0;
+    m_priming = true;
+    m_read.store(m_written.load(std::memory_order_acquire), std::memory_order_release);
+}
+
 void BrowserSound::pull(std::span<std::int16_t> output, Clock::time_point now) noexcept
 {
     auto read = m_read.load(std::memory_order_relaxed);

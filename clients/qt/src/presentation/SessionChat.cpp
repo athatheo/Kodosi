@@ -758,12 +758,23 @@ bool SessionChat::pasteFiles()
     return mime != nullptr && addFilesOf(*mime);
 }
 
-bool SessionChat::addInk(const QString& encoded)
+QByteArray SessionChat::inkForDraft(const QString& encoded) const
 {
     if (sending() || preparing() || attached() >= KODOSI_MESSAGE_MAX_FILES)
-        return false;
+        return {};
     const auto png = inkPicture(encoded);
-    if (png.isEmpty() || attachedBytes() + png.size() > KODOSI_MESSAGE_MAX_BYTES)
+    return attachedBytes() + png.size() <= KODOSI_MESSAGE_MAX_BYTES ? png : QByteArray {};
+}
+
+bool SessionChat::canAddInk(const QString& encoded) const
+{
+    return !inkForDraft(encoded).isEmpty();
+}
+
+bool SessionChat::addInk(const QString& encoded)
+{
+    const auto png = inkForDraft(encoded);
+    if (png.isEmpty())
         return false;
     QMimeData image;
     image.setData(QStringLiteral("image/png"), png);

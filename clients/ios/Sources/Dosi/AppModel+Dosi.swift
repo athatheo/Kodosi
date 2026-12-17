@@ -108,7 +108,6 @@ extension AppModel {
     }
 
     var talkingToWindow: Bool {
-        guard let session = dosiCanvas, session.hasDesktopRun else { return false }
-        return sessions.canvas.desktop(session).usingMicrophone
+        sessions.canvas.usingMicrophone
     }
 }

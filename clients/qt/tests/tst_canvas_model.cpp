@@ -670,10 +670,18 @@ private slots:
         sound.pull(out, now + 100ms);
         QVERIFY(std::ranges::all_of(out, [](auto value) { return value == 0; }));
         QVERIFY(!sound.push(packet, now + 110ms));
+        for (int i = 0; i < 7; ++i)
+            QVERIFY(!sound.push(packet, now + 110ms));
+        QVERIFY(!sound.idle());
+        QVERIFY(sound.idle());
+        sound.discardBuffered();
+        QVERIFY(sound.push(packet, now + 700ms));
+        sound.pull(out, now + 720ms);
+        QCOMPARE(out.front(), -11);
         sound.mute();
-        sound.pull(out, now + 110ms);
+        sound.pull(out, now + 720ms);
         QVERIFY(std::ranges::all_of(out, [](auto value) { return value == 0; }));
-        QVERIFY(!sound.push(packet, now + 110ms));
+        QVERIFY(!sound.push(packet, now + 730ms));
     }
 
     void movingBrowserPointersLeaveTheWindowAndChooserAlone()
