@@ -57,7 +57,13 @@ struct Receiving {
     _memory: tokio::sync::SemaphorePermit<'static>,
 }
 type Inputs = FuturesOrdered<std::pin::Pin<Box<dyn Future<Output = (u64, bool)> + Send>>>;
-type Controls = FuturesUnordered<std::pin::Pin<Box<dyn Future<Output = Frame> + Send>>>;
+type Controls = FuturesUnordered<std::pin::Pin<Box<dyn Future<Output = ControlReply> + Send>>>;
+
+enum ControlReply {
+    Result(ControlResult),
+    Value(Uuid, Value),
+    Read(Uuid, Bytes),
+}
 
 #[derive(Clone)]
 struct Admitted {
@@ -765,7 +771,15 @@ impl<'a, T: Transport> Stream<'a, T> {
                     self.send(&Frame::InputAck { offset }).await?;
                 }
                 Some(answer) = self.controls.next(), if !self.controls.is_empty() => {
-                    self.send(&answer).await?;
+                    match answer {
+                        ControlReply::Result(result) => {
+                            self.send(&Frame::ControlResult(result)).await?;
+                        }
+                        ControlReply::Value(request_id, value) => {
+                            self.send(&Frame::ControlValue { request_id, value }).await?;
+                        }
+                        ControlReply::Read(id, data) => self.pipes.answers.push_back((id, data)),
+                    }
                 }
                 Some(frame) = self.finder.next() => {
                     self.send(&frame).await?;
@@ -890,7 +904,11 @@ impl<'a, T: Transport> Stream<'a, T> {
             let typing = self
                 .typed_at
                 .is_some_and(|at| at.elapsed() < crate::terminal::TYPING);
-            let frame = if canvas && (!typing || self.pacer.beside_typing()) {
+            let frame = if canvas
+                && self
+                    .pacer
+                    .canvas_ready(typing, !self.pipes.answers.is_empty())
+            {
                 self.terminal_run = 0;
                 self.pipes.take()
             } else if terminal {
@@ -1177,10 +1195,16 @@ impl<'a, T: Transport> Stream<'a, T> {
                 request_id,
                 control,
             } => {
-                if self.controls.len() >= 64 {
+                if self.controls.len() + self.pipes.answers.len() >= 64 {
                     return Err(Error::Busy);
                 }
                 let answers = matches!(control, TerminalControl::Canvas { .. });
+                let read = matches!(
+                    control,
+                    TerminalControl::Canvas {
+                        request: crate::canvas::CanvasRequest::Read { .. }
+                    }
+                );
                 let response = self.submit(control).await?;
                 let authorization = self.controller.authorization.clone();
                 self.controls.push(Box::pin(async move {
@@ -1194,21 +1218,20 @@ impl<'a, T: Transport> Stream<'a, T> {
                             "The session did not confirm the operation, and Kodosi did not send it again."
                         )),
                     };
-                    match result {
-                        Ok(value) if answers && wire::answer_fits(&value) => {
-                            Frame::ControlValue { request_id, value }
-                        }
-                        Ok(_) if answers => Frame::ControlResult(ControlResult {
-                            request_id,
-                            accepted: false,
-                            message: Some(text!("The answer does not fit one message.")),
-                        }),
-                        result => Frame::ControlResult(ControlResult {
-                            request_id,
-                            accepted: result.is_ok(),
-                            message: result.err(),
-                        }),
-                    }
+                    let message = match result {
+                        Ok(value) if read => match wire::pack_canvas_read(&value) {
+                            Ok(body) => return ControlReply::Read(request_id, body),
+                            Err(_) => Some(text!("The answer does not fit one message.")),
+                        },
+                        Ok(value) if answers && wire::answer_fits(&value) => return ControlReply::Value(request_id, value),
+                        Ok(_) if answers => Some(text!("The answer does not fit one message.")),
+                        result => result.err(),
+                    };
+                    ControlReply::Result(ControlResult {
+                        request_id,
+                        accepted: message.is_none(),
+                        message,
+                    })
                 }));
             }
             Frame::PipeOpen { pipe, key, name } => {

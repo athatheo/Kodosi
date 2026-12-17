@@ -62,9 +62,19 @@ impl Pacer {
         false
     }
 
-    pub(super) fn beside_typing(&self) -> bool {
+    pub(super) fn canvas_ready(&mut self, typing: bool, reading: bool) -> bool {
+        // Two full file parts can already exceed the stall threshold on an unmeasured link.
+        if !typing && (!reading || self.rate > 0.0) {
+            return true;
+        }
         let moment = ((self.rate * TYPING_SECONDS) as u64).clamp(MINIMUM_WINDOW, self.window());
-        self.in_transit() < moment
+        if self.in_transit() < moment {
+            return true;
+        }
+        if reading {
+            self.blocked();
+        }
+        false
     }
 
     pub(super) const fn blocked(&mut self) {

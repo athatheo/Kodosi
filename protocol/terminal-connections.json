@@ -1,7 +1,7 @@
 {
   "terminalConnectionProtocolVersion": 28,
   "oldestTerminalConnectionProtocolVersion": 28,
-  "channelProtocolVersion": 27,
+  "channelProtocolVersion": 28,
   "compatibilityPolicy": {
     "deviceConnection": "the server admits each device whose hello protocolVersion is from oldestTerminalConnectionProtocolVersion to terminalConnectionProtocolVersion; it refuses others with refused, reason version",
     "channel": "each side offers the ALPN protocols kodosi-channel/ with each version from its channelProtocolVersion down to 1, and the host selects the newest that both have; a side whose own version is not the selected one, or that has no selected protocol, closes the channel and shows that the other computer must update Kodosi. The accept frame carries the host's channelProtocolVersion; a host that selected an older version sends only the accept frame and closes, and a viewer whose version differs from it closes the channel and shows which side must update Kodosi"
@@ -140,7 +140,7 @@
       "ack": {
         "type": 10,
         "direction": "viewer",
-        "body": "received:u64be, the total bytes of keyframe and output frames received"
+        "body": "received:u64be, the total bytes of keyframe, output, pipeData and canvasPart frames received from the host"
       },
       "input": {
         "type": 11,
@@ -152,7 +152,7 @@
         "direction": "viewer",
         "body": "requestId:16 bytes, JSON control (resize, focus, message, interrupt, close, canvas, agent, seen); at most 32768 bytes of JSON",
         "agent": "a change of the agent in front: change, with the model, effort, fast mode, permissions or output to change; the host accepts it at once and types the agent's own commands when the agent waits for its next prompt",
-        "canvas": "a request to the canvas of the terminal (read, remove, trash, act); the host answers it with controlValue, or with controlResult when it refuses; a file for the canvas goes as a file",
+        "canvas": "the host answers a file read with canvasPart frames, other canvas controls with controlValue and refusals with controlResult; a file for the canvas goes as a file",
         "seen": "the person of the viewer looks at the terminal: an app in the state kodosi shows it; the viewer sends it when the status of the terminal has attention, and the host ends the attention only for a device of the terminal's owner"
       },
       "refresh": {
@@ -183,7 +183,7 @@
       "controlValue": {
         "type": 18,
         "direction": "host",
-        "body": "requestId:16 bytes, the JSON answer of a canvas control: a part of a file, a picture of the browser or done; at most 524288 bytes"
+        "body": "requestId:16 bytes, the JSON answer of a canvas control other than a file read; at most 524288 bytes"
       },
       "file": {
         "type": 19,
@@ -230,6 +230,13 @@
         "type": 27,
         "direction": "host",
         "body": "pipe (16 bytes), flow:u16be; the video frames (and browser audio) of a browser, screen, or desktop-window pipe go as datagrams of that flow on the QUIC connection under the channel's lane, as media describes"
+      },
+      "canvasPart": {
+        "type": 28,
+        "direction": "host",
+        "body": "requestId:16 bytes, more:u8 (0 or 1), a nonempty part of one raw DEFLATE stream of the JSON answer to a canvas read. Parts for each request arrive in order and finish with more 0; different requests may interleave. The host sends them through the output window alongside pipeData. The answer limit applies both before and after compression.",
+        "partMaxBytes": 32768,
+        "answerMaxBytes": 524288
       }
     }
   },
@@ -299,7 +306,7 @@
       "canvas",
       "seen"
     ],
-    "result": "controlResult for each requestId, or controlValue for a canvas request that the host answers; a refused control closes no channel",
+    "result": "controlResult for each requestId, or controlValue or canvasPart for a canvas request that the host answers; a refused control closes no channel",
     "timeoutSeconds": 12
   },
   "freshness": {

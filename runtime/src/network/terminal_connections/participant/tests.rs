@@ -300,6 +300,55 @@ async fn input_goes_at_once_in_order_and_waits_only_when_too_much_is_not_confirm
     ));
 }
 
+#[cfg(feature = "host")]
+#[tokio::test(start_paused = true)]
+async fn interleaved_canvas_reads_complete_only_their_own_request() {
+    let mut view = view_of(false).await;
+    let mut reads = Vec::new();
+    for key in ["cedar.png", "dune.png"] {
+        let (reply, response) = oneshot::channel();
+        view.commands
+            .send(RemoteRequest::Control {
+                control: TerminalControl::Canvas {
+                    request: crate::canvas::CanvasRequest::Read {
+                        key: key.into(),
+                        revision: 1,
+                        offset: 0,
+                    },
+                },
+                reply,
+            })
+            .await
+            .unwrap();
+        let Frame::Control { request_id, .. } = view.sent_by_view().await else {
+            panic!("expected a read")
+        };
+        let value = json!({"answer":"stale","key":key,"revision":2});
+        let mut packed = wire::pack_canvas_read(&value).unwrap();
+        let first = packed.split_to(packed.len() / 2);
+        view.host
+            .send(&Frame::CanvasPart {
+                request_id,
+                more: true,
+                part: first,
+            })
+            .await
+            .unwrap();
+        reads.push((request_id, packed, value, response));
+    }
+    for (request_id, part, value, response) in reads.into_iter().rev() {
+        view.host
+            .send(&Frame::CanvasPart {
+                request_id,
+                more: false,
+                part,
+            })
+            .await
+            .unwrap();
+        assert_eq!(response.await.unwrap().unwrap(), value);
+    }
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_control_without_an_answer_fails_in_time_and_a_silent_host_ends_the_view() {
     let mut view = view().await;

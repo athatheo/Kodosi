@@ -17,6 +17,8 @@ use crate::canvas::{BROWSER_PIPE, SCREEN_PIPE};
 pub(super) struct Pipes {
     open: VecDeque<Open>,
     pub(super) queued: VecDeque<Frame>,
+    pub(super) answers: VecDeque<(Uuid, Bytes)>,
+    answer_turn: bool,
 }
 
 struct Open {
@@ -166,7 +168,9 @@ impl Pipes {
         if self.listening() {
             let _ = self.read().now_or_never();
         }
-        !self.queued.is_empty() || self.open.iter().any(|open| !open.pending.is_empty())
+        !self.queued.is_empty()
+            || !self.answers.is_empty()
+            || self.open.iter().any(|open| !open.pending.is_empty())
     }
 
     pub(super) async fn read(&mut self) {
@@ -202,13 +206,26 @@ impl Pipes {
         if let Some(control) = self.queued.pop_front() {
             return Some(control);
         }
-        for (index, open) in self.open.iter_mut().enumerate() {
-            if let Some((more, part)) = pipe::take_part(&mut open.pending) {
-                let pipe = open.id;
-                self.open.rotate_left(index + 1);
-                return Some(Frame::PipeData { pipe, more, part });
+        if !self.answer_turn || self.answers.is_empty() {
+            for (index, open) in self.open.iter_mut().enumerate() {
+                if let Some((more, part)) = pipe::take_part(&mut open.pending) {
+                    let pipe = open.id;
+                    self.open.rotate_left(index + 1);
+                    self.answer_turn = true;
+                    return Some(Frame::PipeData { pipe, more, part });
+                }
             }
         }
-        None
+        let (request_id, mut body) = self.answers.pop_front()?;
+        let (more, part) = pipe::take_part(&mut body)?;
+        if more {
+            self.answers.push_back((request_id, body));
+        }
+        self.answer_turn = false;
+        Some(Frame::CanvasPart {
+            request_id,
+            more,
+            part,
+        })
     }
 }

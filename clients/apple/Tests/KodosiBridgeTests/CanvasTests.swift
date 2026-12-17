@@ -126,6 +126,41 @@ private let canvasNotes = CanvasItem(key: "notes.txt", name: "notes.txt", kind: 
 }
 
 @MainActor
+@Test(.timeLimit(.minutes(1))) func `closing a canvas stops its file read but leaves a concurrent copy alive`() async throws {
+    let log = ProjectCommandLog()
+    let commands = CommandSink { data in
+        log.append(data)
+        return 0
+    }
+    let store = CanvasStore(commands: commands)
+    let session = "01992e43-53db-7040-8e02-f6ebf4149b28"
+    let closed = Task { try await store.content(of: canvasNotes, in: session) }
+    let cancelled = try await log.next("canvas.request")
+    closed.cancel()
+    await #expect(throws: CancellationError.self) { try await closed.value }
+
+    let viewer = Task.immediate { @MainActor in try await store.content(of: canvasNotes, in: session) }
+    let request = try await log.next("canvas.request")
+    let copy = Task.immediate { @MainActor in try await store.content(of: canvasNotes, in: session) }
+    viewer.cancel()
+    try commands.receive(canvasEvent("canvas.error", fields: [
+        "operation": .string("canvas.request"), "requestId": .string(#require(cancelled["requestId"] as? String)),
+        "message": .string("Old read failed"),
+    ]))
+    let data = Data("copy".utf8)
+    try commands.receive(canvasEvent("canvas.result", fields: [
+        "operation": .string("canvas.request"), "requestId": .string(#require(request["requestId"] as? String)),
+        "answer": .object([
+            "answer": .string("part"), "key": .string(canvasNotes.key), "revision": .uint(1),
+            "offset": .uint(0), "total": .uint(4), "data": .string(data.base64EncodedString()),
+        ]),
+    ]))
+    #expect(try await copy.value.data == data)
+    await #expect(throws: CancellationError.self) { try await viewer.value }
+    #expect(log.take("canvas.request") == nil)
+}
+
+@MainActor
 @Test func `copying sign-ins specifies one domain or an explicit choice of all sites`() async throws {
     let commands = CommandSink()
     var sent: [JSONValue] = []

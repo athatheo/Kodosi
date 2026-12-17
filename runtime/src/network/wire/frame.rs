@@ -23,7 +23,7 @@ pub(crate) const MOST_DIRECT_ADDRESSES: usize = 16;
 pub(crate) const OUTPUT_FRAME: usize = 32 * 1024;
 pub(crate) const FILE_PART: usize = 32 * 1024 - HEADER - 24;
 const CALL_REQUEST: usize = 64 * 1024;
-const CALL_ANSWER: usize = 512 * 1024;
+pub(crate) const CALL_ANSWER: usize = 512 * 1024;
 const CONTROL_LIMIT: usize = 32 * 1024;
 const HEADER: usize = 7;
 const OUTPUT_HEADER: usize = HEADER + 9;
@@ -154,6 +154,11 @@ pub(crate) enum Frame {
         request_id: Uuid,
         value: Value,
     },
+    CanvasPart {
+        request_id: Uuid,
+        more: bool,
+        part: Bytes,
+    },
     File(FileOffer),
     FilePart {
         id: Uuid,
@@ -199,7 +204,10 @@ impl Frame {
     pub(crate) const fn carries_output(&self) -> bool {
         matches!(
             self,
-            Self::Keyframe { .. } | Self::Output { .. } | Self::PipeData { .. }
+            Self::Keyframe { .. }
+                | Self::Output { .. }
+                | Self::PipeData { .. }
+                | Self::CanvasPart { .. }
         )
     }
 
@@ -278,6 +286,16 @@ impl Frame {
                 18,
                 &[request_id.as_bytes(), &call_json(value, CALL_ANSWER)?],
             ),
+            Self::CanvasPart {
+                request_id,
+                more,
+                part,
+            } => {
+                if part.is_empty() || part.len() > PIPE_PART {
+                    return Err(invalid("A canvas answer part is invalid."));
+                }
+                framed(28, &[request_id.as_bytes(), &[u8::from(*more)], part])
+            }
             Self::File(offer) => framed(19, &[&serde_json::to_vec(offer)?]),
             Self::FilePart { id, offset, bytes } => {
                 if bytes.is_empty() || bytes.len() > FILE_PART {
@@ -479,6 +497,17 @@ impl Frame {
                     flow: u16::from_be_bytes([body[16], body[17]]),
                 }
             }
+            28 => {
+                if body.len() <= 17 || body.len() > 17 + PIPE_PART || body[16] > 1 {
+                    return Err(invalid("A canvas answer part is invalid."));
+                }
+                Self::CanvasPart {
+                    request_id: Uuid::from_slice(&body[..16])
+                        .map_err(|_| invalid("Terminal control answer is invalid."))?,
+                    more: body[16] == 1,
+                    part: Bytes::copy_from_slice(&body[17..]),
+                }
+            }
             _ => return Err(invalid("Unsupported terminal frame.")),
         })
     }
@@ -497,6 +526,20 @@ fn read_path_addresses(body: &[u8]) -> Result<Vec<SocketAddr>> {
         return Err(invalid("Direct path frame is invalid."));
     }
     Ok(addresses)
+}
+
+#[cfg(feature = "host")]
+pub(crate) fn pack_canvas_read(value: &Value) -> Result<Bytes> {
+    let json = call_json(value, CALL_ANSWER)?;
+    let mut packed = vec![0; CALL_ANSWER];
+    let size = packing::pack_output(&json, &mut packed)?
+        .ok_or_else(|| invalid("A canvas answer exceeds its bound."))?;
+    packed.truncate(size);
+    Ok(packed.into_boxed_slice().into())
+}
+
+pub(crate) fn unpack_canvas_read(packed: &[u8]) -> Result<Value> {
+    call_value(&packing::unpack(packed, CALL_ANSWER)?)
 }
 
 fn call_json(value: &Value, limit: usize) -> Result<Vec<u8>> {

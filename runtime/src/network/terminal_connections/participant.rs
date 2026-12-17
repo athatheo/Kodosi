@@ -126,6 +126,7 @@ struct Pending {
     reply: ControlReply,
     deadline: tokio::time::Instant,
     closes: bool,
+    read: Option<Vec<u8>>,
 }
 
 pub(super) async fn connect(
@@ -666,6 +667,12 @@ impl<T: Transport> Viewer<T> {
                 }
                 let request_id = Uuid::now_v7();
                 let closes = matches!(control, TerminalControl::Close);
+                let read = matches!(
+                    control,
+                    TerminalControl::Canvas {
+                        request: crate::canvas::CanvasRequest::Read { .. }
+                    }
+                );
                 let frame = Frame::Control {
                     request_id,
                     control,
@@ -679,6 +686,7 @@ impl<T: Transport> Viewer<T> {
                         reply,
                         deadline: tokio::time::Instant::now() + CONTROL_TIMEOUT,
                         closes,
+                        read: read.then(Vec::new),
                     },
                 );
             }
@@ -849,7 +857,33 @@ impl<T: Transport> Viewer<T> {
             }
             Frame::ControlValue { request_id, value } => {
                 if let Some(pending) = self.pending.remove(&request_id) {
+                    if pending.read.is_some() {
+                        return Err(invalid("A canvas read requires a complete stream."));
+                    }
                     drop(pending.reply.send(Ok(value)));
+                }
+            }
+            Frame::CanvasPart {
+                request_id,
+                more,
+                part,
+            } => {
+                if let std::collections::btree_map::Entry::Occupied(mut entry) =
+                    self.pending.entry(request_id)
+                {
+                    let read = entry
+                        .get_mut()
+                        .read
+                        .as_mut()
+                        .ok_or_else(|| invalid("Unexpected canvas answer part."))?;
+                    if part.len() > wire::CALL_ANSWER - read.len() {
+                        return Err(invalid("A canvas answer exceeds its bound."));
+                    }
+                    read.extend_from_slice(&part);
+                    if !more {
+                        let value = wire::unpack_canvas_read(read)?;
+                        drop(entry.remove().reply.send(Ok(value)));
+                    }
                 }
             }
             Frame::PipeData { pipe, more, part } => self.pipe_part(pipe, more, part).await?,

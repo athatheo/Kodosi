@@ -13,11 +13,10 @@ mod packing;
 pub(crate) use frame::KEYFRAME_PART;
 pub(crate) use frame::MOST_DIRECT_ADDRESSES;
 #[cfg(feature = "host")]
-pub(crate) use frame::answer_fits;
-#[cfg(feature = "host")]
-pub(crate) use frame::{Accept, OUTPUT_FRAME, Refuse};
+pub(crate) use frame::{Accept, OUTPUT_FRAME, Refuse, answer_fits, pack_canvas_read};
 pub(crate) use frame::{
-    ControlResult, End, FILE_PART, FileArrival, FileOffer, FileStep, FileUse, Frame, PIPE_PART,
+    CALL_ANSWER, ControlResult, End, FILE_PART, FileArrival, FileOffer, FileStep, FileUse, Frame,
+    PIPE_PART, unpack_canvas_read,
 };
 
 pub(crate) const RAW_CHUNK_LIMIT: usize = 64 * 1024;

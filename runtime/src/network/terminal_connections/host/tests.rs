@@ -334,6 +334,93 @@ async fn a_browser_opened_during_a_route_change_offers_only_the_current_media_fl
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_canvas_file_reply_yields_to_terminal_input_and_output_between_parts() {
+    use base64::Engine as _;
+
+    let (requests, mut commands) = mpsc::channel(4);
+    let (mut viewer, output, mut stream) = stream_pair(&requests).await;
+    stream.live = true;
+    let request_id = Uuid::now_v7();
+    viewer
+        .send(&Frame::Control {
+            request_id,
+            control: TerminalControl::Canvas {
+                request: crate::canvas::CanvasRequest::Read {
+                    key: "plot.png".into(),
+                    revision: 1,
+                    offset: 0,
+                },
+            },
+        })
+        .await
+        .unwrap();
+    let mut serving = std::pin::pin!(stream.serve());
+    assert!(futures_util::poll!(&mut serving).is_pending());
+    let HostRequest::Control { reply, .. } = commands.try_recv().unwrap() else {
+        panic!("expected a canvas read")
+    };
+    let data = base64::engine::general_purpose::STANDARD.encode(
+        super::super::channel::tests::noise(crate::canvas::PART_BYTES),
+    );
+    reply
+        .send(Ok(json!({"answer":"part","data":data})))
+        .unwrap();
+    assert!(futures_util::poll!(&mut serving).is_pending());
+    let mut received = 0;
+    while let std::task::Poll::Ready(frame) = futures_util::poll!(std::pin::pin!(viewer.receive()))
+    {
+        let (frame, size) = frame.unwrap().unwrap();
+        if matches!(frame, Frame::Heartbeat { .. }) {
+            continue;
+        }
+        assert!(
+            matches!(frame, Frame::CanvasPart { request_id: id, more: true, .. } if id == request_id)
+        );
+        assert!(
+            frame.carries_output(),
+            "file bytes must use the output window"
+        );
+        received += size as u64;
+    }
+    assert!(received > 0 && received < data.len() as u64);
+    viewer
+        .send(&Frame::Input {
+            offset: 0,
+            heartbeat: 0,
+            bytes: Bytes::from_static(b"x"),
+        })
+        .await
+        .unwrap();
+    assert!(futures_util::poll!(&mut serving).is_pending());
+    let HostRequest::Control {
+        control: TerminalControl::Input { bytes },
+        reply,
+        ..
+    } = commands.try_recv().unwrap()
+    else {
+        panic!("expected a keystroke before the file finished")
+    };
+    assert!(
+        output
+            .send(PublishedFrame::Raw {
+                sequence: 0,
+                bytes: bytes.into()
+            })
+            .is_ok()
+    );
+    reply.send(Ok(Value::Null)).unwrap();
+    assert!(futures_util::poll!(&mut serving).is_pending());
+    assert!(matches!(
+        viewer.receive().await.unwrap().unwrap().0,
+        Frame::InputAck { offset: 1 }
+    ));
+    viewer.send(&Frame::Ack { received }).await.unwrap();
+    assert!(futures_util::poll!(&mut serving).is_pending());
+    assert!(matches!(viewer.receive().await.unwrap().unwrap().0,
+        Frame::Output { chunks, .. } if chunks == [Bytes::from_static(b"x")]));
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_busy_canvas_allows_a_due_terminal_snapshot_to_drain() {
     for live in [false, true] {
         let (requests, mut commands) = mpsc::channel(4);
