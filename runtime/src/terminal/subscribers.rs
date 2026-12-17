@@ -241,11 +241,16 @@ impl Subscriber {
     }
 
     fn caught_up(&self) -> bool {
-        self.behind && self.is_active() && self.data.capacity() == self.data.max_capacity()
+        self.behind
+            && self.is_active()
+            && self.data.capacity() == self.data.max_capacity()
+            && self.control.capacity() > 1
     }
 
     fn reading_behind(&self) -> bool {
-        self.behind && self.is_active() && self.data.capacity() < self.data.max_capacity()
+        self.behind
+            && self.is_active()
+            && (self.data.capacity() < self.data.max_capacity() || self.control.capacity() <= 1)
     }
 
     fn deliver(&mut self, frame: ControlFrame) -> bool {
@@ -401,9 +406,12 @@ impl Subscribers {
             .entries
             .values()
             .filter(|entry| entry.reading_behind())
-            .map(|entry| entry.data.reserve_many(entry.data.max_capacity()))
+            .map(|entry| async {
+                drop(entry.data.reserve_many(entry.data.max_capacity()).await);
+                drop(entry.control.reserve_many(2).await);
+            })
             .collect::<FuturesUnordered<_>>();
-        drop(reading.next().await);
+        let _ = reading.next().await;
     }
 
     pub(crate) fn refresh(&mut self, checkpoint: &Checkpoint, next_sequence: u64) {

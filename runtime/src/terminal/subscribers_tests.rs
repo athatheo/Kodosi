@@ -196,12 +196,15 @@ async fn a_view_with_a_full_control_queue_stays_open_and_gets_a_snapshot_when_it
     assert!(!authorization.is_cancelled());
     assert!(subscribers.contains(subscriber.connection_id));
 
+    assert!(!subscribers.caught_up());
+    assert!(subscribers.reading_behind());
     subscribers.refresh(&checkpoint(), 20);
-    assert!(subscribers.caught_up());
+    assert!(!subscribers.caught_up());
     assert!(matches!(
         subscriber.control.recv().await,
         Some(ControlFrame::Resize { at_sequence: 0, .. })
     ));
+    assert!(subscribers.caught_up());
     subscribers.refresh(&checkpoint(), 20);
     assert!(!subscribers.caught_up());
     let mut last = None;

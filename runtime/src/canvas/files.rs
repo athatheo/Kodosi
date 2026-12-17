@@ -85,7 +85,7 @@ impl Item {
         self.listed.recovered_path = self.recovered().then(|| key_of(self.source()));
         if self.copy.is_some()
             && !self.recovered()
-            && let Ok((_, digest, _)) = self.load().await
+            && let Ok((_, digest, _, _)) = self.load().await
         {
             self.digest.get_or_insert(digest);
         }
@@ -136,8 +136,8 @@ impl Item {
         true
     }
 
-    async fn load(&mut self) -> Result<(Bytes, String, Seen), Text> {
-        let (bytes, digest, mut seen) =
+    async fn load(&mut self) -> Result<(Bytes, String, Seen, Option<DocumentView>), Text> {
+        let (bytes, digest, mut seen, view) =
             load(self.source().to_owned(), self.listed.name.clone()).await?;
         seen.recovered = self.recovered();
         if !seen.recovered
@@ -148,7 +148,7 @@ impl Item {
                 .await
                 .then(|| digest.clone());
         }
-        Ok((bytes, digest, seen))
+        Ok((bytes, digest, seen, view))
     }
 
     async fn forget(&self) {
@@ -470,7 +470,7 @@ impl Files {
             .as_ref()
             .is_some_and(|snapshot| snapshot.key == key && snapshot.revision == revision);
         if item.listed.revision == revision && !fresh {
-            let (bytes, digest, seen) = item.load().await?;
+            let (bytes, digest, seen, view) = item.load().await?;
             if item
                 .digest
                 .as_ref()
@@ -478,10 +478,7 @@ impl Files {
             {
                 item.revise(stamp.next());
                 item.listed.bytes = seen.bytes;
-                item.listed.view = super::view_of(&item.path).filter(|view| {
-                    *view != DocumentView::Text
-                        || (seen.bytes <= MOST_PAGE_SOURCE && FORMATS.opens(&item.path, &bytes))
-                });
+                item.listed.view = view;
                 item.seen = Some(seen);
             }
             item.digest = Some(digest);
@@ -582,7 +579,10 @@ async fn view_of(path: &Path, bytes: u64) -> Option<DocumentView> {
     FORMATS.opens(path, &file).then_some(view)
 }
 
-async fn load(path: PathBuf, name: String) -> Result<(Bytes, String, Seen), Text> {
+async fn load(
+    path: PathBuf,
+    name: String,
+) -> Result<(Bytes, String, Seen, Option<DocumentView>), Text> {
     tokio::task::spawn_blocking(move || {
         let most = if page_source(&path) {
             MOST_PAGE_SOURCE
@@ -604,13 +604,17 @@ async fn load(path: PathBuf, name: String) -> Result<(Bytes, String, Seen), Text
                 most = most / 1024 / 1024
             ));
         }
+        let view = super::view_of(&path).filter(|view| {
+            *view != DocumentView::Text
+                || (source.len() as u64 <= MOST_PAGE_SOURCE && FORMATS.opens(&path, &source))
+        });
         let bytes = if page_source(&path) {
             page::page(&name, &source)
         } else {
             source
         };
         let digest = crate::hex::sha256_hex(&bytes);
-        Ok((Bytes::from(bytes), digest, seen.into()))
+        Ok((Bytes::from(bytes), digest, seen.into(), view))
     })
     .await
     .map_err(|_| text!("The canvas could not read the file."))?

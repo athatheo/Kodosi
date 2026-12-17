@@ -1046,6 +1046,11 @@ impl Copilot {
                     && !self.helpers.values().any(|helper| helper.item == id)
             },
         );
+        if (turn.stopped || turn.failed)
+            && let Some(handed) = &mut self.handed
+        {
+            handed.uncertain = true;
+        }
         if !self.stopping {
             self.retire_handed(chat);
         }
@@ -1097,7 +1102,7 @@ impl Copilot {
         if event["stop"] == true {
             self.stopping = false;
             if let Some(handed) = &mut self.handed {
-                handed.uncertain = error.is_some();
+                handed.uncertain |= error.is_some();
             }
             if let Some(turn) = &mut self.turn {
                 if error.is_some() {

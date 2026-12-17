@@ -10,6 +10,7 @@ use crate::{
 
 const KEY: &str = "window.v1";
 const SILENCE: Duration = Duration::from_secs(6);
+const TRUST_CHECK: Duration = Duration::from_mins(5);
 const MAX_PACKET: usize = 12 * 1024 * 1024;
 
 impl BackendClient {
@@ -55,10 +56,12 @@ impl BackendClient {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) async fn accept(
     network: &BackendClient,
     credentials: &Credentials,
     device: String,
+    peer_key: &[u8],
     channel: &mut Channel<Pipe>,
     pipe: Uuid,
     key: &str,
@@ -72,13 +75,33 @@ pub(super) async fn accept(
     let lifetime = CancellationToken::new();
     let _cancel = lifetime.clone().drop_guard();
     let ends = handler
-        .accept(device, open, lifetime.clone())
+        .accept(device.clone(), open, lifetime.clone())
         .await
         .ok_or(Error::Closed)?;
+    let verify = async {
+        let mut trust = tokio::time::interval_at(Instant::now() + TRUST_CHECK, TRUST_CHECK);
+        trust.set_missed_tick_behavior(MissedTickBehavior::Skip);
+        loop {
+            trust.tick().await;
+            match network
+                .fetch_identity_with(credentials, &credentials.user_id)
+                .await
+            {
+                Ok(identity)
+                    if identity
+                        .devices
+                        .get(&device)
+                        .is_some_and(|cert| cert.sig_public_key == peer_key) => {}
+                Err(error) if error.unanswered() => {}
+                Ok(_) | Err(_) => return,
+            }
+        }
+    };
     tokio::select! {
         () = credentials.cancel.cancelled() => Err(Error::Stale),
         () = lifetime.cancelled() => Ok(()),
-        result = carry(channel,pipe,ends) => result,
+        () = verify => Ok(()),
+        result = carry(channel, pipe, ends) => result,
     }
 }
 

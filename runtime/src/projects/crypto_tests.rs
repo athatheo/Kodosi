@@ -109,6 +109,7 @@ fn late_members_read_the_full_history_and_departed_members_cannot_open_future_co
         members: BTreeMap::from([(owner.clone(), alice_identity)]),
         recipients: vec![],
         previous_key: None,
+        no_recovery: false,
     };
     first.recipients.push(
         wrap(
@@ -259,6 +260,7 @@ fn member_cannot_insert_another_identity_or_rewrite_the_project_history() {
         ]),
         recipients: vec![],
         previous_key: None,
+        no_recovery: false,
     };
     state.recipients.push(
         wrap(
@@ -320,6 +322,7 @@ fn project_of(
         ]),
         recipients: vec![],
         previous_key: None,
+        no_recovery: false,
     };
     state.recipients.push(
         wrap(
@@ -544,6 +547,7 @@ fn a_project_key_wrap_opens_only_with_both_parts_and_for_its_project_and_device(
         members: BTreeMap::from([(user.clone(), identity)]),
         recipients: vec![],
         previous_key: None,
+        no_recovery: false,
     };
     let mut current = state;
     current.recipients.push(
@@ -610,4 +614,72 @@ fn a_key_state_and_a_content_read_under_the_name_that_their_authors_signed() {
     }))
     .unwrap();
     assert_eq!(content.project_id, id);
+}
+
+#[test]
+fn no_recovery_states_stay_private_and_never_drop_their_flag_or_admit_recovery_devices() {
+    let (alice, alice_identity) = person();
+    let (_bob, bob_identity) = person();
+    let owner = alice_identity.user_id.clone();
+    let anchor = alice_identity.root().unwrap();
+    let project = Uuid::now_v7();
+    let key = secret().unwrap();
+    let mut state = State {
+        project_id: project,
+        owner_user_id: owner.clone(),
+        author_id: owner.clone(),
+        device_id: alice.device_id.clone(),
+        version: 1,
+        epoch: 1,
+        created_at_ms: 2000,
+        previous_hash: String::new(),
+        members: BTreeMap::from([(owner.clone(), alice_identity.clone())]),
+        recipients: vec![],
+        previous_key: None,
+        no_recovery: true,
+    };
+    state.recipients.push(
+        wrap(
+            &state,
+            &owner,
+            &alice.device_id,
+            alice.project_public(),
+            &key,
+        )
+        .unwrap(),
+    );
+    let first = verify_state(&signed(&state, &alice), project, &owner, &anchor, None).unwrap();
+    assert!(first.state.no_recovery);
+
+    let mut stripped = state.clone();
+    stripped.version = 2;
+    stripped.previous_hash.clone_from(&first.hash);
+    stripped.no_recovery = false;
+    assert!(
+        verify_state(
+            &signed(&stripped, &alice),
+            project,
+            &owner,
+            &anchor,
+            Some(&first)
+        )
+        .is_err()
+    );
+
+    let mut shared = state;
+    shared.version = 2;
+    shared.previous_hash.clone_from(&first.hash);
+    shared
+        .members
+        .insert(bob_identity.user_id.clone(), bob_identity);
+    assert!(
+        verify_state(
+            &signed(&shared, &alice),
+            project,
+            &owner,
+            &anchor,
+            Some(&first)
+        )
+        .is_err()
+    );
 }

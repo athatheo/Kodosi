@@ -344,7 +344,9 @@ impl Runtime {
             ..Output::default()
         };
         #[cfg(feature = "host")]
-        self.dosi.share(account, network::host_label, &mut out);
+        if new_scope || account.is_some() || self.network.restoring_event().is_none() {
+            self.dosi.share(account, network::host_label, &mut out);
+        }
         #[cfg(not(feature = "host"))]
         self.dosi.share(account, &mut out);
         self.dosi_output(out);

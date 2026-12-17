@@ -698,14 +698,31 @@ impl BackendClient {
         Ok(standing)
     }
 
+    async fn is_speech_project(
+        &self,
+        credentials: &Credentials,
+        project: Uuid,
+        previous: Option<&VerifiedState>,
+    ) -> Result<bool> {
+        if previous.is_some_and(|p| p.state.no_recovery)
+            || self.inner.projects.lock().await.hides(project) == Some(Hidden::Speech)
+        {
+            return Ok(true);
+        }
+        Ok(self.pinned_hidden(credentials, Hidden::Speech)? == Some(project))
+    }
+
     async fn project_recipients(
         &self,
         credentials: &Credentials,
         project: Uuid,
+        previous: Option<&VerifiedState>,
         standing: &Standing,
         lookups: &mut Lookups,
     ) -> Result<Vec<RecipientKey>> {
-        let speech = self.inner.projects.lock().await.hides(project) == Some(Hidden::Speech);
+        let speech = self
+            .is_speech_project(credentials, project, previous)
+            .await?;
         let mut recipients = Vec::new();
         for (user, identity) in &standing.identities {
             if speech && user != &credentials.user_id {
@@ -820,8 +837,15 @@ impl BackendClient {
             standing.identities.insert(user.clone(), identity);
             standing.members.insert(user, bundle);
         }
+        let speech = self.is_speech_project(credentials, project, None).await?;
         let recipients = self
-            .project_recipients(credentials, project, &standing, &mut Lookups::default())
+            .project_recipients(
+                credentials,
+                project,
+                None,
+                &standing,
+                &mut Lookups::default(),
+            )
             .await?;
         let mut state = KeyState {
             project_id: project,
@@ -835,6 +859,7 @@ impl BackendClient {
             members: standing.members,
             recipients: Vec::new(),
             previous_key: None,
+            no_recovery: speech,
         };
         let body = Self::wrap_project_state(
             credentials,
@@ -1182,7 +1207,7 @@ impl BackendClient {
             standing.members.remove(user);
         }
         let recipients = self
-            .project_recipients(credentials, project, &standing, lookups)
+            .project_recipients(credentials, project, Some(previous), &standing, lookups)
             .await?;
         let old = previous
             .state
@@ -1242,7 +1267,13 @@ impl BackendClient {
             .project_standing(credentials, previous, created, lookups)
             .await?;
         let recipients = self
-            .project_recipients(credentials, previous.state.project_id, &standing, lookups)
+            .project_recipients(
+                credentials,
+                previous.state.project_id,
+                Some(previous),
+                &standing,
+                lookups,
+            )
             .await?;
         if recipients.is_empty() || !previous.state.can_start_fresh(&standing.identities) {
             return Ok(None);
@@ -1438,12 +1469,12 @@ impl BackendClient {
         Self::read_project_payload(cached, project, item, crate::protocol::PROJECT_ITEM_BYTES)
     }
 
-    fn read_project_payload(
-        cached: &CachedProject,
+    fn verify_project_content<'a>(
+        cached: &'a CachedProject,
         project: Uuid,
         item: &Item,
         limit: usize,
-    ) -> Result<Payload> {
+    ) -> Result<(&'a VerifiedState, project_crypto::Content, usize)> {
         let bytes = identity::pins::decode(&item.body, limit)?;
         let content: project_crypto::Content = serde_json::from_slice(&bytes)?;
         if content.project_id != project
@@ -1474,11 +1505,21 @@ impl BackendClient {
             &item.signature,
             &author.sig_public_key,
         )?;
+        Ok((state, content, bytes.len()))
+    }
+
+    fn read_project_payload(
+        cached: &CachedProject,
+        project: Uuid,
+        item: &Item,
+        limit: usize,
+    ) -> Result<Payload> {
+        let (_, content, len) = Self::verify_project_content(cached, project, item, limit)?;
         let key = cached
             .keys
             .get(&content.epoch)
             .ok_or_else(|| Error::Text(text!("Project history keys are still arriving.")))?;
-        Ok(serde_json::from_slice(&content.decrypt(key, bytes.len())?)?)
+        Ok(serde_json::from_slice(&content.decrypt(key, len)?)?)
     }
 
     async fn read_page(
@@ -1645,6 +1686,15 @@ impl BackendClient {
         let mut cache = self.inner.projects.lock().await;
         cache.projects.remove(&project);
         cache.contents.remove(&project);
+        cache
+            .hidden
+            .retain(|kind, kept| *kind == Hidden::Speech || *kept != project);
+    }
+
+    async fn forget_hidden_project(&self, project: Uuid) {
+        let mut cache = self.inner.projects.lock().await;
+        cache.projects.remove(&project);
+        cache.contents.remove(&project);
         cache.hidden.retain(|_, kept| *kept != project);
     }
 
@@ -1656,7 +1706,14 @@ impl BackendClient {
         force: bool,
         lookups: &mut Lookups,
     ) -> Result<Option<Value>> {
-        let hidden = self.inner.projects.lock().await.hides(project);
+        let hidden = self.inner.projects.lock().await.hides(project).or_else(|| {
+            (self
+                .pinned_hidden(credentials, Hidden::Speech)
+                .ok()
+                .flatten()
+                == Some(project))
+            .then_some(Hidden::Speech)
+        });
         if let Some(hidden) = hidden {
             return self
                 .refresh_hidden(credentials, project, hidden, wanted, force, lookups)

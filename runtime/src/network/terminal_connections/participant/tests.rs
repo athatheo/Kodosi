@@ -476,18 +476,46 @@ async fn the_host_closing_a_pipe_stops_its_forwarder_even_if_the_app_keeps_the_w
 
 #[cfg(feature = "host")]
 #[tokio::test]
-async fn an_offer_can_precede_the_route_and_a_late_notification_keeps_the_same_receiver() {
+async fn an_early_offer_waits_for_the_route_but_does_not_outlive_it() {
     let lanes = super::super::peers::tests::local_lanes().await;
     let media = lanes.viewer.media().unwrap();
+    let host = DeviceKeys::generate().unwrap();
+    let viewer = DeviceKeys::generate().unwrap();
+    let (channel, _host) = pair(&host, &viewer).await;
+    let (_link, link) = watch::channel(None);
+    let mut viewer = Viewer::new(
+        channel,
+        mpsc::channel(1).1,
+        mpsc::channel(1).0,
+        Finder::relay(),
+        (watch::channel(false).1, watch::channel(Path::Relay).1, link),
+        false,
+    );
+    let id = Uuid::now_v7();
     let (frames, _reader) = mpsc::channel(2);
     let lifetime = CancellationToken::new();
-    let mut pipe = ViewerPipe {
-        incoming: pipe::Incoming::new(frames),
-        _forwarder: lifetime.clone().drop_guard(),
-        video: Video::Offered(9),
-    };
+    viewer.pipes.insert(
+        id,
+        ViewerPipe {
+            incoming: pipe::Incoming::new(frames),
+            _forwarder: lifetime.clone().drop_guard(),
+            video: Video::Idle,
+        },
+    );
+    viewer
+        .frame(Frame::MediaOffer { pipe: id, flow: 8 }, 0)
+        .await
+        .unwrap();
+    let pipe = viewer.pipes.get_mut(&id).unwrap();
     pipe.relink(None);
-    assert!(matches!(pipe.video, Video::Offered(9)));
+    pipe.relink(Some(&media));
+    assert!(matches!(pipe.video, Video::Idle));
+
+    viewer
+        .frame(Frame::MediaOffer { pipe: id, flow: 9 }, 0)
+        .await
+        .unwrap();
+    let mut pipe = viewer.pipes.remove(&id).unwrap();
     pipe.relink(Some(&media));
     let Video::Playing {
         _receiver: task, ..
@@ -495,6 +523,7 @@ async fn an_offer_can_precede_the_route_and_a_late_notification_keeps_the_same_r
     else {
         panic!("no receiver on the direct route")
     };
+    assert!(media.view(9).is_none(), "active flow cannot be overwritten");
     let active = task.abort_handle();
     pipe.relink(Some(&media));
     let Video::Playing {

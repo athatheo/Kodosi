@@ -63,6 +63,8 @@ pub(crate) struct State {
     pub members: BTreeMap<String, IdentityBundle>,
     pub recipients: Vec<Recipient>,
     pub previous_key: Option<Sealed>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub no_recovery: bool,
 }
 
 impl State {
@@ -232,12 +234,25 @@ pub(crate) fn verify_state(
         {
             return Err(invalid("Project history keys changed within an epoch."));
         }
+        if previous.state.no_recovery && !state.no_recovery {
+            return Err(invalid("Speech settings require a private device key."));
+        }
     } else if state.author_id != owner
         || state.epoch != 1
         || !state.previous_hash.is_empty()
         || state.previous_key.is_some()
     {
         return Err(invalid("The project has no valid starting keys."));
+    }
+    if state.no_recovery
+        && (state.members.len() != 1
+            || crate::identity::recovery::is_recovery_device(&state.device_id)
+            || state
+                .recipients
+                .iter()
+                .any(|r| crate::identity::recovery::is_recovery_device(&r.device_id)))
+    {
+        return Err(invalid("Speech settings require a private device key."));
     }
     let signer_bundle = state
         .members

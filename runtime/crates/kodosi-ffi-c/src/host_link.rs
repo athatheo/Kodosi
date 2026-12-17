@@ -527,25 +527,55 @@ mod tests {
             host: kodosi_runtime::HostKind::Background,
         };
         let host = kodosi_runtime::start(config.clone()).await.unwrap();
-        let (_link, mut runner) = Link::open(&config).await.ok().unwrap();
-        let scope = runner.client.initial_events[0].clone();
-        let request = Uuid::now_v7().to_string();
-        runner
-            .client
-            .command(json!({"type":"sharing.answer","requestId":request,"approvalId":Uuid::now_v7(),
-                "allow":false,"accountUserId":scope["accountUserId"],"accountEpoch":scope["accountEpoch"]}))
-            .await
-            .unwrap();
-        let heard = loop {
-            let frame = runner.client.next().await.unwrap();
-            if frame["event"]["requestId"] == request.as_str() {
-                break frame["event"].clone();
+        let answer = async {
+            let (_link, mut runner) = Link::open(&config).await.ok().unwrap();
+            let scope = runner.client.initial_events[0].clone();
+            let request = Uuid::now_v7().to_string();
+            runner
+                .client
+                .command(json!({"type":"sharing.answer","requestId":request,"approvalId":Uuid::now_v7(),
+                    "allow":false,"accountUserId":scope["accountUserId"],"accountEpoch":scope["accountEpoch"]}))
+                .await
+                .unwrap();
+            loop {
+                let frame = runner.client.next().await.unwrap();
+                if frame["event"]["requestId"] == request.as_str() {
+                    break frame["event"].clone();
+                }
             }
         };
         assert_eq!(
-            heard["message"], "This request has already ended.",
-            "the host takes the answers of the app's link"
+            answer.await["message"],
+            "Only the Kodosi app can allow sharing.",
+            "an unclaimed link cannot answer sharing questions"
         );
+        #[cfg(target_os = "macos")]
+        {
+            let claim = local_host::claim_app(&config.data_root).unwrap().unwrap();
+            let app = local_host::serve_activations(claim, |_| true)
+                .await
+                .unwrap();
+            let (_link, mut runner) = Link::open(&config).await.ok().unwrap();
+            let scope = runner.client.initial_events[0].clone();
+            let request = Uuid::now_v7().to_string();
+            runner
+                .client
+                .command(json!({"type":"sharing.answer","requestId":request,"approvalId":Uuid::now_v7(),
+                    "allow":false,"accountUserId":scope["accountUserId"],"accountEpoch":scope["accountEpoch"]}))
+                .await
+                .unwrap();
+            let heard = loop {
+                let frame = runner.client.next().await.unwrap();
+                if frame["event"]["requestId"] == request.as_str() {
+                    break frame["event"].clone();
+                }
+            };
+            assert_eq!(
+                heard["message"], "This request has already ended.",
+                "the host takes the answers of the verified app link"
+            );
+            app.shutdown().await;
+        }
         host.shutdown().await;
         drop(host);
     }

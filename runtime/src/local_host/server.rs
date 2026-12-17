@@ -207,9 +207,14 @@ async fn serve_connection(
         let pid = stream.peer_pid();
         let app = hello.client == ClientKind::App && desktop::belongs_to(folder, pid, "app").await;
         let caller = pid.and_then(kodosi_os::process::Identity::of);
+        let origin = if app {
+            ClientKind::App
+        } else {
+            ClientKind::Command
+        };
         return serve_commands(
             stream,
-            runtime.command_client(hello.client.into()),
+            runtime.command_client(origin.into()),
             cancel,
             host,
             app,

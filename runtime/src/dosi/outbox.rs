@@ -289,12 +289,13 @@ impl Outbox {
     // A dispatched request and its withdrawal must never both be absent on disk.
     pub(super) fn cancel(&mut self, turn: &str) -> Result<bool> {
         let index = self.index(turn);
+        let is_durable = index.is_some_and(|index| durable(&self.pending[index]));
         let sent = match index {
             None => true,
-            Some(index) if durable(&self.pending[index]) => self.attempted.as_deref() == Some(turn),
+            Some(_) if is_durable => self.attempted.as_deref() == Some(turn),
             Some(index) => index == 0 && self.head != Head::Ready,
         };
-        let slot = self.pending.len().min(1);
+        let slot = usize::from(self.writing());
         if sent {
             if !self.room(1) {
                 return Err(Error::Busy);
@@ -306,7 +307,7 @@ impl Outbox {
                 },
             );
         }
-        if (sent || index.is_some_and(|index| durable(&self.pending[index])))
+        if (sent || is_durable)
             && let Err(error) = self.save(Change::Withdraw(turn))
         {
             if sent {

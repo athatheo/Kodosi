@@ -1096,7 +1096,10 @@ impl Claude {
             return closed;
         }
         let closed = self.lost(chat);
-        self.relinked(chat);
+        for handed in self.handed.drain(..) {
+            chat.take_back(&handed.queued);
+        }
+        self.picker = None;
         closed
     }
 
@@ -1362,7 +1365,7 @@ impl Agent for Claude {
 
     fn relinked(&mut self, chat: &mut Chat) {
         for handed in self.handed.drain(..) {
-            chat.take_back(&handed.queued);
+            chat.return_unconfirmed(&handed.queued);
         }
         self.picker = None;
     }

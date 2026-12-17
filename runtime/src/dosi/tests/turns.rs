@@ -1944,6 +1944,114 @@ async fn oversized_local_memory_file_is_preserved_notifies_dosi_and_clears_on_ac
     );
 }
 
+#[tokio::test]
+async fn restoring_the_same_account_keeps_offline_memory_edits_through_the_first_sync() {
+    let server = Arc::new(Mutex::new(Server::default()));
+    let mut rig = Rig::shared(&server, Uuid::now_v7(), "Studio");
+    let mut out = Output::default();
+    rig.engine.write_memory(Some("Before."), &mut out).unwrap();
+    rig.apply(out);
+    let path = rig.base.join("home/.kodosi/dosi/MEMORY.md");
+
+    std::fs::write(&path, "Edited offline.\n").unwrap();
+    (rig.engine, rig.messages) = Rig::engine(&rig.base);
+    rig.engine.folder().unwrap();
+    rig.join("Studio");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "Edited offline.\n");
+    assert_eq!(
+        server
+            .lock()
+            .unwrap()
+            .memory
+            .as_ref()
+            .unwrap()
+            .text
+            .as_deref(),
+        Some("Edited offline.")
+    );
+
+    let oversized = "x".repeat(crate::dosi::MAX_MEMORY_BYTES + 1);
+    std::fs::write(&path, &oversized).unwrap();
+    server.lock().unwrap().memory = Some(SharedMemory {
+        text: Some("From laptop.".to_owned()),
+    });
+    (rig.engine, rig.messages) = Rig::engine(&rig.base);
+    rig.engine.folder().unwrap();
+    rig.join("Studio");
+    rig.engine.meeting_folder().unwrap();
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), oversized);
+    assert_eq!(
+        rig.engine.read_memory(&mut Output::default()).text,
+        "From laptop."
+    );
+}
+
+#[tokio::test]
+async fn an_offline_edit_does_not_migrate_to_another_account_on_restart() {
+    let server = Arc::new(Mutex::new(Server::default()));
+    let mut rig = Rig::shared(&server, Uuid::now_v7(), "Studio");
+    let path = rig.engine.folder().unwrap().join("MEMORY.md");
+    std::fs::write(&path, "Private to the first account.\n").unwrap();
+    (rig.engine, rig.messages) = Rig::engine(&rig.base);
+    rig.engine.folder().unwrap();
+    assert_eq!(
+        rig.engine.read_memory(&mut Output::default()).text,
+        crate::dosi::folder::DEFAULT_MEMORY
+    );
+    rig.shared.as_mut().unwrap().user = Uuid::now_v7();
+    rig.join("Studio");
+    assert_eq!(
+        std::fs::read_to_string(path).unwrap(),
+        crate::dosi::folder::DEFAULT_MEMORY
+    );
+    assert!(server.lock().unwrap().memory.is_none());
+}
+
+#[tokio::test]
+async fn startup_folder_and_meeting_folder_preserve_offline_and_oversized_soul_and_memory() {
+    let mut rig = Rig::new();
+    rig.send("Hello.");
+    rig.idle().await;
+
+    let soul_path = rig.base.join("home/.kodosi/dosi/SOUL.md");
+    let memory_path = rig.base.join("home/.kodosi/dosi/MEMORY.md");
+    let edited_soul = "Keep replies under three bullets.\n";
+    let oversized_memory = format!(
+        "# Memory\n\nkeep-me-{}\n",
+        "x".repeat(crate::dosi::MAX_MEMORY_BYTES + 128)
+    );
+    std::fs::write(&soul_path, edited_soul).unwrap();
+    std::fs::write(&memory_path, &oversized_memory).unwrap();
+
+    // Simulate a fresh restart before any turn syncs local files.
+    let (mut restarted, _rx) = Engine::load(
+        &rig.base.join("data"),
+        &rig.base.join("home"),
+        Arc::new(Stub {
+            program: rig.base.join("stub"),
+        }),
+    );
+    restarted.folder().unwrap();
+    assert_eq!(std::fs::read_to_string(&soul_path).unwrap(), edited_soul);
+    assert_eq!(
+        std::fs::read_to_string(&memory_path).unwrap(),
+        oversized_memory
+    );
+
+    restarted.meeting_folder().unwrap();
+    assert_eq!(std::fs::read_to_string(&soul_path).unwrap(), edited_soul);
+    assert_eq!(
+        std::fs::read_to_string(&memory_path).unwrap(),
+        oversized_memory
+    );
+
+    let mut out = Output::default();
+    assert_eq!(
+        restarted.read_instructions(&mut out).text,
+        edited_soul.trim()
+    );
+}
+
 const COPILOT_STUB: &str = r#"#!/usr/bin/env python3
 import json, os, sys
 

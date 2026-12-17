@@ -725,6 +725,12 @@ impl<'a, T: Transport> Stream<'a, T> {
 
     async fn send(&mut self, frame: &Frame) -> Result<usize> {
         let size = self.channel.queue(frame.encode()?)?;
+        if frame.carries_output() {
+            self.pacer.sent(size as u64, tokio::time::Instant::now());
+        }
+        if matches!(frame, Frame::Keyframe { .. }) {
+            self.pacer.bulk();
+        }
         while let Some(incoming) = self.channel.flush_or_receive().await? {
             self.received(incoming).await?;
         }
@@ -755,8 +761,8 @@ impl<'a, T: Transport> Stream<'a, T> {
                     if !accepted {
                         return Err(Error::Text(text!("The terminal did not accept input from this connection.")));
                     }
-                    self.send(&Frame::InputAck { offset }).await?;
                     self.input_confirmed = offset;
+                    self.send(&Frame::InputAck { offset }).await?;
                 }
                 Some(answer) = self.controls.next(), if !self.controls.is_empty() => {
                     self.send(&answer).await?;
@@ -894,13 +900,7 @@ impl<'a, T: Transport> Stream<'a, T> {
                 break;
             };
             let Some(frame) = frame else { break };
-            let sent = self.send(&frame).await?;
-            if frame.carries_output() {
-                self.pacer.sent(sent as u64, tokio::time::Instant::now());
-            }
-            if matches!(frame, Frame::Keyframe { .. }) {
-                self.pacer.bulk();
-            }
+            self.send(&frame).await?;
             *remaining -= 1;
         }
         Ok(None)

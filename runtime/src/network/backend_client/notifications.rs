@@ -355,9 +355,7 @@ impl BackendClient {
                 Ok(()) => {
                     waiting.reported.remove("projects");
                 }
-                Err(error) if retried(&error) => {
-                    again.get_or_insert(error);
-                }
+                Err(error) if retried(&error) => return Err(error),
                 Err(error) => Self::surface_failed(waiting, "projects", error)?,
             }
         }

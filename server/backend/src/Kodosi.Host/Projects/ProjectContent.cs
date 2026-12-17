@@ -142,6 +142,9 @@ public sealed partial class ProjectService
             if (removed.Length != 0 && epoch != previous.Epoch + 1) throw ApiException.Invalid("Leaving members requires new project keys.");
         }
         if (state.Recipients.Any(x => !members.Contains(x.UserId))) throw ApiException.Invalid("Invalid project recipients.");
+        if (project.Speech && (!state.NoRecovery || DeviceService.IsRecoveryId(state.DeviceId)
+            || state.Recipients.Any(x => DeviceService.IsRecoveryId(x.DeviceId))))
+            throw ApiException.Invalid("Speech settings cannot include a recovery key.");
         db.ProjectKeyStates.Add(new ProjectKeyState { ProjectId = project.Id, Version = version, Epoch = epoch, Body = keys.Body, Signature = keys.Signature });
         project.KeyVersion = version;
         await db.SaveChangesAsync(ct);
@@ -237,7 +240,7 @@ public sealed partial class ProjectService
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var project = await RequireMemberForUpdateAsync(id, userId, ct);
         if (project.Notes && kind != "task") throw ApiException.Invalid("Messages and repositories do not go into your notes.");
-        if (project.Speech && (kind != "task" || itemId != id || body.Length > MaximumSpeechBytes))
+        if (project.Speech && (kind != "task" || itemId != id || body.Length > MaximumSpeechBytes || DeviceService.IsRecoveryId(device.Id)))
             throw ApiException.Invalid("Invalid speech settings.");
         var existing = await db.ProjectItems.SingleOrDefaultAsync(x => x.ProjectId == id && x.Id == itemId, ct);
         if (existing is not null && existing.Body.AsSpan().SequenceEqual(body) && existing.Signature.AsSpan().SequenceEqual(signature)) return ItemDto(existing);
@@ -299,7 +302,7 @@ public sealed partial class ProjectService
     // Clients sign these JSON bodies and hash prior key states, so renaming "roomId" breaks both.
     private sealed record KeyStateBody([property: JsonPropertyName("roomId")] Guid ProjectId, Guid OwnerUserId, Guid AuthorId, string DeviceId,
         long Version, long Epoch, long CreatedAtMs, string PreviousHash, Dictionary<Guid, JsonElement> Members,
-        RecipientBody[] Recipients, SealedBody? PreviousKey);
+        RecipientBody[] Recipients, SealedBody? PreviousKey, bool NoRecovery = false);
     private sealed record ContentBody([property: JsonPropertyName("roomId")] Guid ProjectId, Guid Id, string Kind, long Version, long KeyVersion,
         long Epoch, Guid AuthorId, string DeviceId, string Nonce, string Ciphertext);
 

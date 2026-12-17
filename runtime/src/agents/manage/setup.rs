@@ -47,6 +47,7 @@ pub(super) async fn option(
                 return Err(blocked("pnpm", agent));
             }
             match major_of(version.as_deref().map(str::trim)) {
+                Some(..=9) => return Ok(None),
                 Some(10) => {
                     let root = run(&["root", "-g"]).await;
                     let contents = workspace(root.as_deref().unwrap_or_default())
@@ -54,9 +55,8 @@ pub(super) async fn option(
                         .ok_or_else(|| blocked("pnpm", agent))?;
                     check_approvals(&contents, package, agent)?;
                 }
-                Some(11) => {}
+                Some(11..) => {}
                 None => return Err(blocked("pnpm", agent)),
-                _ => return Ok(None),
             }
             Ok(Some(format!("--allow-build={package}")))
         }

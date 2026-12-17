@@ -84,9 +84,10 @@ accepts direct QUIC connections from a device whose relayed channel is expecting
 records share a single sequence across both transports, switching between relay and direct QUIC
 requires no new handshake.
 
-On a direct connection, the video frames of the canvas browser and screens travel as QUIC datagrams
-of that connection, outside the channel. Its TLS 1.3 layer, which ends at the two devices and
-authenticates them with their device keys, is then their only encryption.
+On a direct connection, the video frames of the canvas browser, screens, and controlled native
+windows, as well as shared browser tab audio, travel as QUIC datagrams of that connection, outside
+the channel. Its TLS 1.3 layer, which ends at the two devices and authenticates them with their
+device keys, is then their only encryption.
 
 Traffic keys rekey after 2^24 frames or one hour, and reconnections perform a fresh key exchange.
 The viewer verifies the host device's approved public key. The host only admits verified,
@@ -101,12 +102,13 @@ A device opens the same encrypted channel to another computer on its own account
 computer from afar: to read its agents, with their accounts, models and plan use, and its folders;
 to learn the folder of each of its sessions and what each shows under its name; to launch a
 session, and add an agent account or change an agent's choices for it; to change who a session on
-that computer is shared with; and to put the computer to sleep, set when it stays awake, learn how
-it wakes, have it send the wake signal for another computer, and tell it how a wake test went. The
-caller pins the host's approved key, and the host accepts only verified, non-recovery devices from
-its own account and restricts requests to those operations. A sharing change still runs the host's
-own checks and is written by the host, so the backend never learns of a person before the host has
-chosen them.
+that computer is shared with; to view or control a native app window
+from a private session (`window.v1`); and to put the computer to sleep, set when it stays awake,
+learn how it wakes, have it send the wake signal for another computer, and tell it how a wake test
+went. The caller pins the host's approved key, and the host accepts only verified, non-recovery
+devices from its own account and restricts requests to those operations. A sharing change still runs
+the host's own checks and is written by the host, so the backend never learns of a person before the
+host has chosen them.
 
 ### Session project assignments
 Adding a session to a project or removing it from one is signed by the acting device with a
@@ -144,7 +146,8 @@ the references and stroke order are inside the encrypted page or week.
 Optional speech settings have a separate owner-only project with one signed item. The content
 includes the Soniox project key; its version is pinned locally to reject older copies, including
 after a removal. If turning it off fails to sync, this device stays off for that version.
-Device-list recovery entries are not recipients of this project's key. If no device retains
+Each signed key state includes `noRecovery: true`. Recovery devices cannot sign these states or
+the settings, or receive the project key. If no device retains
 access, enter a new Soniox key. Removing a device cannot take back an API key it
 has already decrypted. Revoke that key at Soniox if the device was lost or compromised.
 

@@ -208,6 +208,8 @@ pub(super) struct Saved {
     pub mirrored_soul: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mirrored_memory: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mirrored_memory_user: Option<Uuid>,
 }
 
 #[cfg(feature = "host")]
@@ -230,6 +232,7 @@ impl Default for Saved {
             on: true,
             mirrored_soul: None,
             mirrored_memory: None,
+            mirrored_memory_user: None,
         }
     }
 }

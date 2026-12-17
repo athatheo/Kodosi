@@ -568,6 +568,7 @@ pub(super) struct Copilot {
     pending_prompt: Option<String>,
     send_id: Option<u64>,
     in_turn: bool,
+    open_messages: HashSet<String>,
     open_reasonings: HashSet<String>,
 }
 
@@ -642,6 +643,7 @@ impl Copilot {
         let id = self.alloc_id();
         self.send_id = Some(id);
         self.in_turn = true;
+        self.open_messages.clear();
         self.open_reasonings.clear();
         Some(
             json!({
@@ -790,7 +792,8 @@ impl Copilot {
                 let id = field("messageId");
                 let done = kind == Some("assistant.message");
                 let content = field(if done { "content" } else { "deltaContent" });
-                if id.is_empty() || content.is_empty() {
+                let had = done && self.open_messages.remove(id);
+                if id.is_empty() || (content.is_empty() && !had) {
                     return Vec::new();
                 }
                 let block = format!("message:{id}");
@@ -798,6 +801,9 @@ impl Copilot {
                 vec![if done {
                     Event::TextDone { block, text }
                 } else {
+                    if !self.open_messages.contains(id) {
+                        self.open_messages.insert(id.to_owned());
+                    }
                     Event::TextDelta { block, text }
                 }]
             }

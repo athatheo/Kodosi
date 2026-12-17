@@ -146,6 +146,8 @@ function shaped(event, assets) {
     if (raw[field] === undefined) continue
     if (field === 'discardedMessageIds' || field === 'discardedReasoningIds') {
       if (Array.isArray(raw[field])) data[field] = raw[field].filter(id => typeof id === 'string' && id.length <= 400).slice(-400)
+    } else if (event.type === 'user.message' && field === 'content') {
+      data[field] = display(raw[field], 64 * 1024)
     } else if (thinking || field === 'deltaContent' || (message && field === 'content')) {
       data[field] = display(raw[field])
     } else if (field === 'result' && event.type === 'permission.completed') {

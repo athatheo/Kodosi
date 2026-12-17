@@ -123,16 +123,10 @@ async fn hosted(kind: HostKind) -> (tempfile::TempDir, PathBuf, RuntimeHandle) {
     (storage, root, handle)
 }
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn only_a_connection_that_says_it_is_the_app_answers_the_questions_of_sharing() {
+async fn only_a_verified_app_connection_answers_the_questions_of_sharing() {
     let (_storage, root, handle) = hosted(HostKind::Background).await;
-    for (kind, answer) in [
-        (ClientKind::App, "This request has already ended."),
-        (
-            ClientKind::Command,
-            "Only the Kodosi app can allow sharing.",
-        ),
-    ] {
-        let mut client = Client::connect(&root, kind).await.unwrap();
+    async fn answer_sharing(root: &Path, kind: ClientKind) -> (Option<String>, Option<String>) {
+        let mut client = Client::connect(root, kind).await.unwrap();
         let scope = client.initial_events[0].clone();
         let request = Uuid::now_v7().to_string();
         client
@@ -146,10 +140,31 @@ async fn only_a_connection_that_says_it_is_the_app_answers_the_questions_of_shar
                 break frame["event"].clone();
             }
         };
+        (
+            heard["type"].as_str().map(str::to_owned),
+            heard["message"].as_str().map(str::to_owned),
+        )
+    }
+    for kind in [ClientKind::App, ClientKind::Command] {
         assert_eq!(
-            (heard["type"].as_str(), heard["message"].as_str()),
-            (Some("sharing.error"), Some(answer))
+            answer_sharing(&root, kind).await,
+            (
+                Some("sharing.error".into()),
+                Some("Only the Kodosi app can allow sharing.".into()),
+            )
         );
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let (app, _) = serve_into(claim_app(&root).unwrap().unwrap(), true).await;
+        assert_eq!(
+            answer_sharing(&root, ClientKind::App).await,
+            (
+                Some("sharing.error".into()),
+                Some("This request has already ended.".into()),
+            )
+        );
+        app.shutdown().await;
     }
     handle.shutdown().await;
 }

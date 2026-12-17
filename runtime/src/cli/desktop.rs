@@ -193,11 +193,17 @@ fn tool(action: Action) -> Result<DesktopTool> {
             stdin: _,
             expect,
         } => {
-            let mut text = String::new();
+            let mut bytes = Vec::new();
             io::stdin()
                 .lock()
                 .take(MAX_TEXT as u64 + 1)
-                .read_to_string(&mut text)?;
+                .read_to_end(&mut bytes)?;
+            let text = if bytes.len() > MAX_TEXT {
+                "x".repeat(MAX_TEXT + 1)
+            } else {
+                String::from_utf8(bytes)
+                    .map_err(|_| Error::Invalid("Text must be valid UTF-8.".into()))?
+            };
             act(control, Change::Type { text }, expect)
         }
         Action::Press {

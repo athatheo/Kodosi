@@ -456,6 +456,83 @@ async fn speech_is_not_a_note_and_removed_keys_cannot_be_replayed() {
 }
 
 #[tokio::test]
+async fn speech_read_verifies_signatures_after_recovery_and_survives_epoch_rotation() {
+    use crate::speech::{ProjectKey, Region, Settings};
+    let server = NotesServer::start().await;
+    let (_one, first) = server.device().await;
+    let user = server.user().to_string();
+    let settings = Settings {
+        enabled: true,
+        key: Some(ProjectKey("not-a-real-speech-credential".into())),
+        region: Region::Us,
+        voice: "Emma".into(),
+    };
+    first.speech_save(&user, 0, &settings).await.unwrap();
+    let project = server.kept.state().project.unwrap();
+    let original_item = server.kept.state().items[0].clone();
+
+    // Simulate sole-owner recovery at epoch 2 (previous_key: None) followed by
+    // a normal epoch rotation at epoch 3 (previous_key: Some(...)) where epoch 1's key is gone.
+    let (_two, second) = server.device().await;
+    drop(second.project_list().await.unwrap());
+    let credentials = second.credentials().unwrap();
+    second
+        .refresh_project(&credentials, project, None, true, &mut Lookups::default())
+        .await
+        .unwrap();
+    {
+        let mut cache = second.inner.projects.lock().await;
+        let cached = cache.projects.get_mut(&project).unwrap();
+        let first_state = cached.states.get(&1).unwrap().clone();
+        let mut recovered = first_state.state.clone();
+        recovered.version = 2;
+        recovered.epoch = 2;
+        recovered.previous_hash.clone_from(&first_state.hash);
+        recovered.previous_key = None;
+        let epoch2 = crate::projects::crypto::secret().unwrap();
+        let epoch3 = crate::projects::crypto::secret().unwrap();
+        let mut rotated = recovered.clone();
+        rotated.version = 3;
+        rotated.epoch = 3;
+        rotated.previous_key =
+            Some(crate::projects::crypto::seal_previous(project, 3, &epoch3, &epoch2).unwrap());
+        cached.states.insert(
+            2,
+            crate::projects::crypto::VerifiedState {
+                state: recovered,
+                hash: "recovered".into(),
+                identities: first_state.identities.clone(),
+            },
+        );
+        cached.states.insert(
+            3,
+            crate::projects::crypto::VerifiedState {
+                state: rotated,
+                hash: "rotated".into(),
+                identities: first_state.identities,
+            },
+        );
+        cached.keys.remove(&1);
+        cached.keys.insert(2, epoch2);
+        cached.keys.insert(3, epoch3);
+    }
+
+    // Forged unsigned item referencing epoch 1 with inflated version must be rejected and NOT pinned.
+    let mut forged = original_item.clone();
+    forged["version"] = json!(99);
+    forged["signature"] = json!(BASE64.encode([0u8; 3309]));
+    server.kept.state().items[0] = forged;
+    assert!(second.speech_read(&user).await.is_err());
+
+    // Validly signed epoch-1 item still resolves to Settings::default() even after epoch 3 rotation.
+    server.kept.state().items[0] = original_item;
+    assert_eq!(
+        second.speech_read(&user).await.unwrap(),
+        (1, Settings::default())
+    );
+}
+
+#[tokio::test]
 async fn the_notes_project_is_made_once_and_no_app_lists_it() {
     let server = NotesServer::start().await;
     let (_first_root, first) = server.device().await;

@@ -266,12 +266,16 @@ impl Engine {
             device,
             computer: String::new(),
         });
-        if !self.chat.differs(account.as_ref()) {
+        let user = account.as_ref().map(|account| account.user);
+        let switching = self.saved.mirrored_memory_user != user;
+        if !self.chat.differs(account.as_ref()) && !switching {
             return;
         }
         self.transcript = None;
         self.quiet();
-        let joining = matches!(self.chat.book(), super::store::Book::Local) && account.is_some();
+        // The local book opens before sign-in is restored. Only migrate a genuinely local file.
+        let joining =
+            !self.chat.shared() && user.is_some() && self.saved.mirrored_memory_user.is_none();
         let local_memory = if joining {
             if self.folder.exists() {
                 self.sync_local_files(out);
@@ -291,11 +295,15 @@ impl Engine {
         self.migrating_memory = local_memory;
         self.memory_edited = self.store.memory(self.chat.book()).is_some();
         if self.folder.exists() {
-            if let Err(error) = self.prepare_folder() {
+            if !switching {
+                self.sync_local_files(out);
+            }
+            if let Err(error) = self.prepare_folder(false, switching) {
                 tracing::warn!(%error, "Dosi's folder did not update for the account");
             }
-        } else if self.saved.mirrored_memory.is_some() {
+        } else if switching || self.saved.mirrored_memory.is_some() {
             self.saved.mirrored_memory = None;
+            self.saved.mirrored_memory_user = user;
             self.save();
         }
     }
@@ -487,15 +495,30 @@ impl Engine {
     }
 
     pub(crate) fn folder(&mut self) -> std::io::Result<PathBuf> {
-        self.prepare_folder()?;
+        self.prepare_folder(false, false)?;
         Ok(self.folder.clone())
     }
 
-    fn prepare_folder(&mut self) -> std::io::Result<()> {
+    fn prepare_folder(&mut self, force_soul: bool, force_memory: bool) -> std::io::Result<()> {
         let soul = mirrored_text(&self.instructions());
         let memory = mirrored_text(&self.memory_text());
-        let write_soul = (!self.oversized_soul).then_some(soul.as_str());
-        let write_memory = (!self.oversized_memory).then_some(memory.as_str());
+        let keep_soul = force_soul
+            || (!self.oversized_soul
+                && matches!(
+                    read_edited_file(
+                        &self.folder.join(folder::SOUL_FILE),
+                        self.saved.mirrored_soul.as_deref(),
+                        self.store.instructions().is_none(),
+                        MAX_INSTRUCTIONS_BYTES,
+                        None,
+                    ),
+                    LocalFileEdit::Unchanged
+                ));
+        let keep_memory = force_memory
+            || (!self.oversized_memory
+                && matches!(self.memory_edit(), Some(LocalFileEdit::Unchanged)));
+        let write_soul = keep_soul.then_some(soul.as_str());
+        let write_memory = keep_memory.then_some(memory.as_str());
         folder::prepare(&self.folder, write_soul, write_memory)?;
         self.skills_text = Some(folder::skills(&self.folder));
         let mut changed = false;
@@ -507,9 +530,13 @@ impl Engine {
             }
         }
         if let Some(memory) = write_memory {
+            let user = self.book_user();
             let memory_hash = crate::hex::sha256_hex(memory.as_bytes());
-            if self.saved.mirrored_memory.as_deref() != Some(memory_hash.as_str()) {
+            if self.saved.mirrored_memory_user != user
+                || self.saved.mirrored_memory.as_deref() != Some(memory_hash.as_str())
+            {
                 self.saved.mirrored_memory = Some(memory_hash);
+                self.saved.mirrored_memory_user = user;
                 changed = true;
             }
         }
@@ -529,6 +556,19 @@ impl Engine {
         self.store
             .memory(self.chat.book())
             .unwrap_or_else(|| folder::DEFAULT_MEMORY.to_owned())
+    }
+
+    fn memory_edit(&self) -> Option<LocalFileEdit> {
+        if self.saved.mirrored_memory_user != self.book_user() {
+            return None;
+        }
+        Some(read_edited_file(
+            &self.folder.join(folder::MEMORY_FILE),
+            self.saved.mirrored_memory.as_deref(),
+            self.store.memory(self.chat.book()).is_none(),
+            MAX_MEMORY_BYTES,
+            Some(MAX_MEMORY_LINES),
+        ))
     }
 
     fn sync_local_files(&mut self, out: &mut Output) {
@@ -572,14 +612,8 @@ impl Engine {
                 self.note_unusable_local_file(folder::SOUL_FILE, false);
             }
         }
-        match read_edited_file(
-            &self.folder.join(folder::MEMORY_FILE),
-            self.saved.mirrored_memory.as_deref(),
-            self.store.memory(self.chat.book()).is_none(),
-            MAX_MEMORY_BYTES,
-            Some(MAX_MEMORY_LINES),
-        ) {
-            LocalFileEdit::Changed(text, hash) => {
+        match self.memory_edit() {
+            Some(LocalFileEdit::Changed(text, hash)) => {
                 self.oversized_memory = false;
                 let normalized = normalized_memory(Some(&text));
                 if self.store.memory(self.chat.book()).as_deref() != normalized.as_deref() {
@@ -603,15 +637,16 @@ impl Engine {
                     self.save();
                 }
             }
-            LocalFileEdit::Unchanged => {
+            Some(LocalFileEdit::Unchanged) => {
                 self.oversized_memory = false;
             }
-            LocalFileEdit::TooLarge => {
+            Some(LocalFileEdit::TooLarge) => {
                 self.note_unusable_local_file(folder::MEMORY_FILE, true);
             }
-            LocalFileEdit::Invalid => {
+            Some(LocalFileEdit::Invalid) => {
                 self.note_unusable_local_file(folder::MEMORY_FILE, false);
             }
+            None => {}
         }
         if let Some(known) = &self.skills_text {
             let skills = folder::skills(&self.folder);
@@ -707,12 +742,15 @@ impl Engine {
         self.start_message(None, text, attachments, context, voice, out)
     }
 
-    pub(crate) fn input_folder(&self) -> PathBuf {
-        let owner = match self.chat.book() {
+    fn book_user(&self) -> Option<Uuid> {
+        match self.chat.book() {
             super::store::Book::Local => None,
             super::store::Book::Shared(user) => Some(user),
-        };
-        super::attachments::folder(&self.folder, owner)
+        }
+    }
+
+    pub(crate) fn input_folder(&self) -> PathBuf {
+        super::attachments::folder(&self.folder, self.book_user())
     }
 
     pub(crate) fn conversation_id(&self) -> Option<&str> {
@@ -1061,7 +1099,7 @@ impl Engine {
         if message.is_none() {
             self.sync_local_files(out);
         }
-        if let Err(error) = self.prepare_folder() {
+        if let Err(error) = self.prepare_folder(false, false) {
             self.finish(
                 true,
                 Some(format!("Dosi's folder is not ready: {error}")),
@@ -1205,13 +1243,14 @@ impl Engine {
                 };
                 self.heard(synced.heard, out);
                 if let Some(instructions) = synced.instructions
-                    && let Err(error) = self.adopt_instructions(instructions.text.as_deref(), out)
+                    && let Err(error) =
+                        self.adopt_instructions(instructions.text.as_deref(), false, out)
                 {
                     tracing::warn!(%error, "Dosi's instructions from another computer were not kept");
                 }
                 if let Some(memory) = synced.memory {
                     self.migrating_memory = None;
-                    if let Err(error) = self.adopt_memory(memory.text.as_deref(), out) {
+                    if let Err(error) = self.adopt_memory(memory.text.as_deref(), false, out) {
                         tracing::warn!(%error, "Dosi's memory from another computer was not kept");
                     }
                 }
@@ -1260,7 +1299,7 @@ impl Engine {
                     {
                         self.memory_edited = true;
                         if self.folder.exists() {
-                            drop(self.prepare_folder());
+                            drop(self.prepare_folder(false, false));
                         }
                     }
                     if let Some(text) = self.store.memory(self.chat.book()) {
@@ -1857,7 +1896,7 @@ impl Engine {
         out: &mut Output,
     ) -> Result<DosiInstructions> {
         let text = normalized_soul(text);
-        self.adopt_instructions(text.as_deref(), out)?;
+        self.adopt_instructions(text.as_deref(), true, out)?;
         out.save = self.chat.save(SharedInstructions { text });
         Ok(DosiInstructions {
             text: self.instructions(),
@@ -1865,14 +1904,21 @@ impl Engine {
         })
     }
 
-    fn adopt_instructions(&mut self, text: Option<&str>, out: &mut Output) -> Result<()> {
+    fn adopt_instructions(
+        &mut self,
+        text: Option<&str>,
+        replace: bool,
+        out: &mut Output,
+    ) -> Result<()> {
         if self.store.instructions().as_deref() == text {
             return Ok(());
         }
         self.store.set_instructions(text)?;
         self.edited = text.is_some();
-        self.oversized_soul = false;
-        self.prepare_folder()?;
+        if replace {
+            self.oversized_soul = false;
+        }
+        self.prepare_folder(replace, false)?;
         self.restart_process();
         out.snapshot = true;
         Ok(())
@@ -1895,7 +1941,7 @@ impl Engine {
             check_memory(text)?;
         }
         let text = normalized_memory(text);
-        self.adopt_memory(text.as_deref(), out)?;
+        self.adopt_memory(text.as_deref(), true, out)?;
         out.save_memory = self.chat.save_memory(SharedMemory { text });
         Ok(DosiInstructions {
             text: self.memory_text(),
@@ -1903,14 +1949,16 @@ impl Engine {
         })
     }
 
-    fn adopt_memory(&mut self, text: Option<&str>, out: &mut Output) -> Result<()> {
+    fn adopt_memory(&mut self, text: Option<&str>, replace: bool, out: &mut Output) -> Result<()> {
         if self.store.memory(self.chat.book()).as_deref() == text {
             return Ok(());
         }
         self.store.set_memory(self.chat.book(), text)?;
         self.memory_edited = text.is_some();
-        self.oversized_memory = false;
-        self.prepare_folder()?;
+        if replace {
+            self.oversized_memory = false;
+        }
+        self.prepare_folder(false, replace)?;
         self.restart_process();
         out.snapshot = true;
         Ok(())

@@ -580,6 +580,57 @@ fn copilot_does_not_resubmit_an_acknowledged_prompt_when_the_echo_was_lost() {
 }
 
 #[test]
+fn copilot_returns_steered_prompt_unconfirmed_on_terminal_abort() {
+    for (signal, idle) in [
+        (
+            json!({"k":"event","type":"abort","data":{}}),
+            json!({"k":"event","type":"session.idle","data":{"aborted":true}}),
+        ),
+        (
+            json!({"k":"event","type":"session.error","data":{"errorType":"network","message":"dropped"}}),
+            json!({"k":"event","type":"session.idle","data":{}}),
+        ),
+    ] {
+        let mut play = Play::new(Box::new(Copilot::default()));
+        play.take(&json!({"k":"hello","agent":"copilot","session":"same"}));
+        play.take(&json!({"k":"event","type":"assistant.turn_start","data":{"turnId":"t1"}}));
+        play.chat
+            .queue("Steered follow-up".to_owned(), None, Vec::new())
+            .unwrap();
+        let commands = play.agent.commands(&mut play.chat);
+        assert_eq!(commands[0]["do"], "prompt");
+        play.take(&json!({"k":"did","n":commands[0]["n"]}));
+        play.take(&signal);
+        play.take(&idle);
+        assert_eq!(play.view.queued.len(), 1);
+        assert!(play.view.queued[0].refused.is_some());
+    }
+}
+
+#[test]
+fn claude_does_not_resubmit_handed_prompt_after_relink() {
+    let mut play = Play::new(Box::new(Claude::default()));
+    let hello = json!({"k":"hello","agent":"claude","session":"same"});
+    play.take(&hello);
+    play.chat
+        .queue("Do once".to_owned(), None, Vec::new())
+        .unwrap();
+    let commands = play.agent.commands(&mut play.chat);
+    assert_eq!(commands[0]["do"], "prompt");
+    play.agent.lost(&mut play.chat);
+    play.agent.relinked(&mut play.chat);
+    play.take(&hello);
+    assert_eq!(play.view.queued.len(), 1);
+    assert!(play.view.queued[0].refused.is_some());
+    assert!(
+        play.agent
+            .commands(&mut play.chat)
+            .iter()
+            .all(|call| call["do"] != "prompt")
+    );
+}
+
+#[test]
 fn reconnecting_only_keeps_messages_for_the_same_conversation() {
     for name in ["claude", "copilot", "codex", "antigravity"] {
         for resume in ["first", "second"] {

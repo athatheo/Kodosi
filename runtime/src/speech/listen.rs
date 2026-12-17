@@ -142,7 +142,12 @@ struct Words {
 }
 
 impl Words {
-    fn phrase(&mut self, settled: bool, preview_end: u32) -> Transcript {
+    fn phrase(
+        &mut self,
+        settled: bool,
+        preview_first: Option<u32>,
+        preview_end: u32,
+    ) -> Transcript {
         let mut text = self.confirmed.clone();
         text.push_str(&self.preview);
         let detected = self
@@ -158,7 +163,7 @@ impl Words {
         let phrase = Transcript::Phrase {
             text,
             settled,
-            start: self.first.unwrap_or(self.last),
+            start: self.first.or(preview_first).unwrap_or(self.last),
             end: self.last.max(preview_end),
             language: language.to_owned(),
         };
@@ -179,20 +184,22 @@ impl Words {
         let had_preview = !self.preview.is_empty();
         self.preview.clear();
         let mut changed = had_preview;
+        let mut preview_first = None;
         let mut preview_end = 0;
         for token in tokens {
             if matches!(token.text.as_str(), "<end>" | "<fin>") {
                 if token.is_final {
-                    output(self.phrase(true, 0))?;
+                    output(self.phrase(true, None, 0))?;
+                    preview_first = None;
                     preview_end = 0;
                     changed = false;
                 }
                 continue;
             }
-            if let Some(start) = token.start_ms {
-                self.first.get_or_insert(start);
-            }
             if token.is_final {
+                if let Some(start) = token.start_ms {
+                    self.first.get_or_insert(start);
+                }
                 self.last = self.last.max(token.end_ms.unwrap_or_default());
                 if let Some(language) = token.language.filter(|s| s.len() == 2) {
                     if let Some((_, count)) =
@@ -205,6 +212,9 @@ impl Words {
                 }
                 self.confirmed.push_str(&token.text);
             } else {
+                if let Some(start) = token.start_ms {
+                    preview_first.get_or_insert(start);
+                }
                 preview_end = preview_end.max(token.end_ms.unwrap_or_default());
                 self.preview.push_str(&token.text);
             }
@@ -214,7 +224,7 @@ impl Words {
             changed = true;
         }
         if changed {
-            output(self.phrase(false, preview_end))?;
+            output(self.phrase(false, preview_first, preview_end))?;
         }
         Ok(())
     }
@@ -224,6 +234,9 @@ impl Words {
         response: Response,
         output: &mut impl FnMut(Transcript) -> Result<()>,
     ) -> Result<()> {
+        if response.final_audio_proc_ms > crate::protocol::MAX_LISTEN_TIME {
+            return Err(unavailable());
+        }
         let mut words = Vec::<ListenWord>::new();
         for token in response.tokens.into_iter().filter(|t| t.is_final) {
             if matches!(token.text.as_str(), "<end>" | "<fin>") {
@@ -250,6 +263,9 @@ impl Words {
             };
             let start = token.start_ms.unwrap_or(self.last);
             let end = token.end_ms.unwrap_or(start).max(start);
+            if start > crate::protocol::MAX_LISTEN_TIME || end > crate::protocol::MAX_LISTEN_TIME {
+                return Err(unavailable());
+            }
             self.last = self.last.max(end);
             let mut text = token.text;
             if std::mem::take(&mut self.space) && !text.starts_with(char::is_whitespace) {
@@ -782,5 +798,55 @@ mod tests {
             })
             .unwrap();
         assert_eq!(got, [("Hello".into(), Some(0)), (" there".into(), Some(1))]);
+    }
+
+    #[test]
+    fn dropped_non_final_preview_does_not_latch_later_phrase_start() {
+        let mut words = Words::default();
+        let mut starts = Vec::new();
+        // Transient non-final token at t=100ms, then dropped, then final token at t=5000ms.
+        let frames = [
+            vec![Token {
+                text: "echo".into(),
+                is_final: false,
+                start_ms: Some(100),
+                end_ms: Some(200),
+                ..Token::default()
+            }],
+            vec![Token {
+                text: "hello".into(),
+                is_final: true,
+                start_ms: Some(5000),
+                end_ms: Some(5400),
+                ..Token::default()
+            }],
+        ];
+        for tokens in frames {
+            words
+                .dictation(tokens, &mut |frame| {
+                    if let Transcript::Phrase { text, start, .. } = frame {
+                        starts.push((text, start));
+                    }
+                    Ok(())
+                })
+                .unwrap();
+        }
+        assert_eq!(starts, [("echo".into(), 100), ("hello".into(), 5000)]);
+    }
+
+    #[test]
+    fn meeting_rejects_timestamps_above_max_listen_time() {
+        let mut words = Words::default();
+        let overflow = Response {
+            tokens: vec![Token {
+                text: "bad".into(),
+                is_final: true,
+                start_ms: Some(u32::MAX),
+                end_ms: Some(u32::MAX),
+                ..Token::default()
+            }],
+            ..Response::default()
+        };
+        assert!(words.meeting(overflow, &mut |_| Ok(())).is_err());
     }
 }

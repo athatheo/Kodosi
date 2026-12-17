@@ -203,7 +203,7 @@
       "pipeOpen": {
         "type": 22,
         "direction": "viewer",
-        "body": "pipe (16 bytes), then JSON [key, name]: key names the document, or browser for the terminal's browser, or chat for the terminal's chat, whose frames desktop-runtime.json describes; name is the name of the person"
+        "body": "pipe (16 bytes), then JSON [key, name]: key names the document, or browser for the terminal's browser, or screen for a shared screen, or desktop-window for a controlled native window, or chat for the terminal's chat, whose frames desktop-runtime.json describes; name is the name of the person"
       },
       "pipeData": {
         "type": 23,
@@ -229,7 +229,7 @@
       "mediaOffer": {
         "type": 27,
         "direction": "host",
-        "body": "pipe (16 bytes), flow:u16be; the video frames of a browser or screen pipe go as datagrams of that flow on the QUIC connection under the channel's lane, as media describes"
+        "body": "pipe (16 bytes), flow:u16be; the video frames (and browser audio) of a browser, screen, or desktop-window pipe go as datagrams of that flow on the QUIC connection under the channel's lane, as media describes"
       }
     }
   },
@@ -262,6 +262,7 @@
       "power.signal",
       "power.tested"
     ],
+    "windowLink": "a caller may instead open a long-lived remote native window link by sending pipeOpen with key window.v1 as its first frame (name selects control or view); both sides exchange up to 12582912-byte pipeData messages with 2-second heartbeats and a 6-second silence timeout, and the host re-verifies device approval periodically",
     "start": "a call has no accept frame: the caller sends requests at once, and the host answers each request with one answer frame, in any order, or sends refuse and closes the channel",
     "limits": "a request is at most 65536 bytes and an answer at most 524288 bytes; the host works on at most 4 requests of one call at once and reads the next request when it sends an answer",
     "idle": "the caller closes a call 60 seconds after its last answer and waits at most 25 seconds for an answer; the host answers each request in 20 seconds and closes a call that sent nothing for 120 seconds"
@@ -352,10 +353,10 @@
     "access": "the host ends the lane with the access of the viewer, and the service ends it with the relay pipe"
   },
   "media": {
-    "purpose": "the video frames of a browser or screen pipe go as QUIC datagrams while the channel runs on a lane, so a lost packet delays only its own frame",
+    "purpose": "the video frames (and browser tab audio) of a browser, screen, or desktop-window pipe go as QUIC datagrams while the channel runs on a lane, so a lost packet delays only its own frame",
     "offer": "the host sends mediaOffer for each video pipe when its route moves to a lane, and again on each later lane; the viewer answers with a report of no entries, each 200 ms until a shard comes; the host sends the pipe's frames on the flow only after the first report, and in pipeData before it and whenever the route is on the relay; JSON messages and still image tiles always go in pipeData",
     "detail": "a viewer requests original colors with detail on a decoder in watch. Frame flag 8 puts a u32be length and a reset or clear after any region, before the video bytes. A separate tile starts with 8 and carries a PNG. The viewer acknowledges it with detail {tile:[stamp, x<<16|y]}, independently of the frame acknowledgements. A tile that arrives late can only cover blocks unchanged since its stamp.",
-    "flows": "the host numbers its flows on one connection; a datagram's kind tells shards (1, from the host) from reports (2, from the viewer), so the two devices of a connection number their flows apart",
+    "flows": "the host numbers its flows on one connection; a datagram's kind tells shards (1, from the host), reports (2, from the viewer), and browser audio packets (3, from the host) apart, so the two devices of a connection number their flows apart",
     "shard": "kind:u8 1, flow:u16, frame:u16 (the flow's frame number), index:u16, originals:u16, recoveries:u16, length:u32 (bytes of the frame), then the shard: indices below originals are parts of the frame in order, the others Reed-Solomon recovery shards over GF(2^16) of equal parts, the last part padded with zeros; numbers in network byte order",
     "report": "kind:u8 2, flow:u16, count:u8, then count entries of frame:u16, state:u8 (0 arrived, 1 given up, 2 missing), indices:u16 and that many shard indices that the viewer misses; a missing entry without indices asks for the whole frame",
     "parity": "for 400 ms after a reported loss the host sends about twice the estimated loss fraction in repair shards, clamped to 10–50% before rounding up. Otherwise a path with a pacing estimate and at least 33 ms round trip may carry one repair shard per ten originals, rounded down. Frames of 20 or more originals qualify with less than 16.5 ms queued. Frames of 10–19 qualify only in the next ten seconds after loss protection expires and only if the queue and protected frame together fit in half a 60 Hz interval",

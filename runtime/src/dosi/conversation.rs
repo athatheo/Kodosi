@@ -546,19 +546,43 @@ impl Conversation {
             return None;
         }
         let mut emotion = None;
-        let text = if self.voice == Some(DosiVoice::Soniox) {
+        let text = if more.is_empty() {
+            let existing = self
+                .blocks
+                .get(block)
+                .and_then(|writing| self.entries.iter().rfind(|e| e.item.id == writing.item))
+                .and_then(|entry| match &entry.item.body {
+                    DosiBody::Text {
+                        text, emotion: e, ..
+                    } => Some((text.clone(), *e)),
+                    _ => None,
+                });
+            let Some((mut text, mut existing_emotion)) = existing else {
+                return None;
+            };
+            if self.voice == Some(DosiVoice::Soniox)
+                && let Some(writing) = self.blocks.get_mut(block)
+                && writing.cues.pending()
+            {
+                writing
+                    .cues
+                    .append(&mut text, &mut existing_emotion, String::new(), false);
+            }
+            emotion = existing_emotion;
+            text
+        } else if self.voice == Some(DosiVoice::Soniox) {
             let mut text = String::new();
             Cues::default().append(&mut text, &mut emotion, more, false);
-            if text.trim().is_empty() {
-                if let Some(writing) = self.blocks.remove(block) {
-                    self.entries.retain(|entry| entry.item.id != writing.item);
-                }
-                return None;
-            }
             text
         } else {
             clip(&more, MAX_TEXT_BYTES)
         };
+        if text.trim().is_empty() {
+            if let Some(writing) = self.blocks.remove(block) {
+                self.entries.retain(|entry| entry.item.id != writing.item);
+            }
+            return None;
+        }
         let (item, _) = self.block(block, || DosiBody::Text {
             text: String::new(),
             live: false,
@@ -682,10 +706,9 @@ impl Conversation {
                     block.cues.append(text, emotion, String::new(), false);
                 }
             }
-            self.entries.retain(|entry| {
-                !entry.mine || entry.item.turn != turn || !blank_reply(&entry.item)
-            });
         }
+        self.entries
+            .retain(|entry| !entry.mine || entry.item.turn != turn || !blank_reply(&entry.item));
         let mut changed = Vec::new();
         for entry in self
             .entries

@@ -228,7 +228,15 @@ async fn take_call(network: BackendClient, caller: Caller, answering: Answering)
             channel.close().await;
             return Ok(());
         }
-        let ended = serve(&mut channel, &answering, &credentials, &network, device).await;
+        let ended = serve(
+            &mut channel,
+            &answering,
+            &credentials,
+            &network,
+            device,
+            key,
+        )
+        .await;
         if ended.is_ok() {
             channel.close().await;
         }
@@ -286,6 +294,7 @@ async fn serve(
     credentials: &Credentials,
     network: &BackendClient,
     device: String,
+    key: Vec<u8>,
 ) -> Result<()> {
     let mut answers = FuturesUnordered::new();
     let mut first = true;
@@ -297,8 +306,8 @@ async fn serve(
                     first = false;
                     answers.push(answering(request));
                 }
-                Some((Frame::PipeOpen {pipe, key, name}, _)) if first => {
-                    return window::accept(network, credentials, device, channel, pipe, &key, &name).await;
+                Some((Frame::PipeOpen {pipe, key: pipe_key, name}, _)) if first => {
+                    return window::accept(network, credentials, device, &key, channel, pipe, &pipe_key, &name).await;
                 }
                 Some(_) => return Err(invalid("The other device sent a frame that a call does not use.")),
                 None => return Ok(()),

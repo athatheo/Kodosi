@@ -20,7 +20,8 @@ impl ProjectCache {
         let cached = self.projects.get(&project).ok_or(Error::Stale)?;
         if self.hides(project) != Some(Hidden::Speech)
             || cached.states.values().any(|entry| {
-                entry.state.members.keys().ne([&credentials.user_id])
+                !entry.state.no_recovery
+                    || entry.state.members.keys().ne([&credentials.user_id])
                     || is_recovery_device(&entry.state.device_id)
                     || entry
                         .state
@@ -90,19 +91,32 @@ impl BackendClient {
                     && !is_recovery_device(&item.device_id)
                     && item.kind == "task" =>
             {
-                let Some(entry) = cached.states.get(&item.key_version) else {
+                if item.version.checked_add(1).is_none() {
+                    return Err(invalid("Invalid speech settings."));
+                }
+                if !cached.states.contains_key(&item.key_version) {
                     return Err(Error::Stale);
-                };
+                }
+                let (entry, content, len) = Self::verify_project_content(
+                    cached,
+                    project,
+                    item,
+                    crate::protocol::PROJECT_ITEM_BYTES,
+                )?;
                 let latest = cached.states.last_key_value().ok_or(Error::Stale)?.1;
-                let settings = if !cached.keys.contains_key(&entry.state.epoch)
-                    && latest.state.epoch > entry.state.epoch
-                    && latest.state.previous_key.is_none()
-                {
+                let recovered = cached.keys.contains_key(&latest.state.epoch)
+                    && cached.states.values().any(|state| {
+                        state.state.epoch > entry.state.epoch && state.state.previous_key.is_none()
+                    });
+                let settings = if !cached.keys.contains_key(&entry.state.epoch) && recovered {
                     // After losing every enrolled device the owner has to enter a new key.
                     Settings::default()
                 } else {
+                    let key = cached.keys.get(&content.epoch).ok_or_else(|| {
+                        Error::Text(crate::text!("Project history keys are still arriving."))
+                    })?;
                     let Payload::Speech { settings } =
-                        Self::project_payload(cached, project, item)?
+                        serde_json::from_slice(&content.decrypt(key, len)?)?
                     else {
                         return Err(invalid("Invalid speech settings."));
                     };
@@ -152,7 +166,10 @@ impl BackendClient {
             .await?;
         let cache = self.inner.projects.lock().await;
         cache.check_speech(&credentials, project)?;
-        self.pin_speech_version(project, revision + 1, false)?;
+        let next = revision
+            .checked_add(1)
+            .ok_or_else(|| invalid("Invalid speech settings."))?;
+        self.pin_speech_version(project, next, false)?;
         Ok(())
     }
 }

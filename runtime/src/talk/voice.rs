@@ -620,7 +620,7 @@ fn speak(
                 speaker(wave, Sound::Part { sentence, samples });
             }
         };
-        let end = || {
+        let end = |incomplete: bool| {
             let _emit = orders.emit();
             let wave = match started.get() {
                 Some(wave) => {
@@ -637,6 +637,9 @@ fn speak(
                     queue.playback
                 }
             };
+            if incomplete {
+                orders.lock().incomplete.insert(order.sentence);
+            }
             speaker(
                 wave,
                 Sound::End {
@@ -692,13 +695,15 @@ fn speak(
             continue;
         }
         match said {
-            Ok(true) => end(),
+            Ok(true) => end(false),
             Ok(false) => {}
             Err(error) => {
                 if started.get().is_some() {
-                    end();
+                    tracing::warn!(%error, "local talk speech stopped mid-sentence");
+                    end(true);
+                } else {
+                    failed(Some(order.sentence), error.to_string());
                 }
-                failed(Some(order.sentence), error.to_string());
             }
         }
     }

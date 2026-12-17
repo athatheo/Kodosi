@@ -359,15 +359,16 @@ impl ViewerPipe {
     fn relink(&mut self, link: Option<&Media>) {
         match (&self.video, link) {
             (Video::Offered(flow), Some(media)) => {
-                if let Some(receiver) = media::receive(media, *flow, self.incoming.frames.clone()) {
-                    self.video = Video::Playing {
+                self.video = match media::receive(media, *flow, self.incoming.frames.clone()) {
+                    Some(receiver) => Video::Playing {
                         media: media.clone(),
                         _receiver: receiver,
-                    };
-                }
+                    },
+                    None => Video::Idle,
+                };
             }
             (Video::Playing { media, .. }, Some(current)) if media.same(current) => {}
-            (Video::Playing { .. }, _) => self.video = Video::Idle,
+            (Video::Playing { .. }, _) | (Video::Offered(_), None) => self.video = Video::Idle,
             _ => {}
         }
     }
@@ -857,9 +858,11 @@ impl<T: Transport> Viewer<T> {
             }
             Frame::MediaOffer { pipe, flow } => {
                 if let Some(open) = self.pipes.get_mut(&pipe) {
+                    // The host can offer a flow before the viewer announces its lane.
                     open.video = Video::Offered(flow);
-                    let media = self.link.as_ref().and_then(|link| link.borrow().clone());
-                    open.relink(media.as_ref());
+                    if let Some(media) = self.link.as_ref().and_then(|link| link.borrow().clone()) {
+                        open.relink(Some(&media));
+                    }
                 }
             }
             frame @ Frame::PathAnswer { .. } => self.finder.heard(frame),

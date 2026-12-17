@@ -258,7 +258,8 @@
     "project": "POST /api/projects with speech: true creates the owner's one speech project. A second answers 409. Combining speech with dosi or notes answers 400.",
     "list": "GET /api/projects omits it from projects and gives its ID as speech, or null",
     "rules": "only the owner can use it. Invitations, renames, terminals and conversation changes are refused. It does not count toward owned or visible projects.",
-    "content": "one signed, encrypted task with the project ID as its item ID, up to speech.itemBytes. Other item IDs and kinds are refused. Only approved devices, not recovery keys, receive the project key."
+    "keys": "every signed key state includes noRecovery: true and names only the owner. A later state cannot clear the flag. Recovery devices cannot sign a state or content or receive a project key.",
+    "content": "one signed, encrypted task with the project ID as its item ID, up to speech.itemBytes. Other item IDs and kinds are refused."
   },
   "projectContent": {
     "encryption": "AES-256-GCM content keys; each recipient key is ML-KEM-768 and X25519 together, with HKDF-SHA256 over both shared secrets for the wrapping key; ML-DSA-65 signed state and content",

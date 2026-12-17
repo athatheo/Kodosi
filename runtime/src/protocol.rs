@@ -4277,7 +4277,7 @@ fn agent_start(start: &AgentStart) -> Result<()> {
 
 const MAX_LISTEN_WORDS: usize = 400;
 const MAX_LISTEN_WORD_BYTES: usize = 400;
-const MAX_LISTEN_TIME: u32 = 24 * 60 * 60 * 1000;
+pub(crate) const MAX_LISTEN_TIME: u32 = 24 * 60 * 60 * 1000;
 
 fn check_source(source: &str) -> Result<()> {
     text(source, "source", 200)?;

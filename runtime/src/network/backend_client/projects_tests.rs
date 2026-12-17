@@ -155,6 +155,7 @@ fn signed_project(keys: &DeviceKeys, identity: IdentityBundle) -> (Uuid, CachedP
         members: BTreeMap::from([(user.clone(), identity)]),
         recipients: vec![],
         previous_key: None,
+        no_recovery: false,
     };
     state.recipients.push(
         project_crypto::wrap(&state, &user, &keys.device_id, keys.project_public(), &key).unwrap(),
@@ -218,6 +219,7 @@ async fn a_key_made_by_someone_who_left_is_replaced_before_anyone_writes_with_it
         ]),
         recipients: vec![],
         previous_key: None,
+        no_recovery: false,
     };
     first.recipients = vec![
         project_crypto::wrap(
@@ -354,6 +356,7 @@ async fn a_device_keeps_the_project_state_that_it_signed_when_the_server_withhol
         ]),
         recipients: vec![],
         previous_key: None,
+        no_recovery: false,
     };
     first.recipients = wrapped_for_alice(&first, &key);
     let first = state_signed(&first, &alice, None);

@@ -333,7 +333,11 @@ impl Transcript {
         let (Some(first), Some(last)) = (words.first(), words.last()) else {
             return 0;
         };
-        let (start, end) = (first.start, last.end.max(first.start + 1));
+        let start = first.start;
+        let end = last.end.max(start.saturating_add(1));
+        if end <= start {
+            return 0;
+        }
         let mut spans: Vec<(u32, u32)> = self
             .said
             .iter()
@@ -346,15 +350,15 @@ impl Transcript {
             .filter(|(from, to)| from < to)
             .collect();
         spans.sort_unstable();
-        let (mut covered, mut reached) = (0, start);
+        let (mut covered, mut reached) = (0u64, start);
         for (from, to) in spans {
             let from = from.max(reached);
             if to > from {
-                covered += to - from;
+                covered += u64::from(to - from);
                 reached = to;
             }
         }
-        covered * 10 / (end - start)
+        u32::try_from(covered * 10 / u64::from(end - start)).unwrap_or(10)
     }
 }
 

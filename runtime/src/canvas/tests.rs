@@ -590,3 +590,59 @@ async fn a_long_answer_of_agent_browser_is_cut_at_a_character_and_still_ends() {
     assert!(run.output.len() <= browser::MOST_OUTPUT + "\n…".len());
     assert!(!run.output.contains(char::REPLACEMENT_CHARACTER));
 }
+
+#[tokio::test]
+async fn reading_a_changed_text_document_keeps_text_view_even_when_html_wrapper_exceeds_512_kib() {
+    let folder = tempfile::tempdir().unwrap();
+    let json_path = folder.path().join("data.json");
+    // HTML-escaping `<` expands 1 byte to 4 bytes (`&lt;`), so raw < 512 KiB becomes > 512 KiB HTML.
+    let initial = format!("\"{}\"", "<".repeat(200 * 1024));
+    let updated = format!("\"{}\"", ">".repeat(200 * 1024));
+    assert!(updated.len() < 512 * 1024);
+    std::fs::write(&json_path, &initial).unwrap();
+
+    let stamp = Stamp::default();
+    let mut files = Files::new(folder.path());
+    show(&mut files, vec![json_path.clone()], &stamp)
+        .await
+        .unwrap();
+    let item = files.items().remove(0);
+    assert_eq!(item.view, Some(super::DocumentView::Text));
+    assert!(matches!(
+        files
+            .read(&item.key, item.revision, 0, &stamp)
+            .await
+            .unwrap(),
+        CanvasAnswer::Part { .. }
+    ));
+
+    // Modify file with same byte length and wait/re-read without check() to trigger digest recovery.
+    std::fs::write(&json_path, &updated).unwrap();
+    let other_path = folder.path().join("other.txt");
+    std::fs::write(&other_path, b"evict snapshot").unwrap();
+    show(&mut files, vec![other_path], &stamp).await.unwrap();
+    let other = files
+        .items()
+        .into_iter()
+        .find(|listed| listed.name == "other.txt")
+        .unwrap();
+    assert!(matches!(
+        files
+            .read(&other.key, other.revision, 0, &stamp)
+            .await
+            .unwrap(),
+        CanvasAnswer::Part { .. }
+    ));
+
+    let answer = files
+        .read(&item.key, item.revision, 0, &stamp)
+        .await
+        .unwrap();
+    assert!(matches!(answer, CanvasAnswer::Stale { .. }));
+    let refreshed = files
+        .items()
+        .into_iter()
+        .find(|listed| listed.key == item.key)
+        .unwrap();
+    assert_eq!(refreshed.view, Some(super::DocumentView::Text));
+}

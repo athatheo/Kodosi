@@ -263,7 +263,7 @@ impl BackendClient {
                 ..
             } | Error::Backend { status: 404, .. })
         ) {
-            self.forget_project(project).await;
+            self.forget_hidden_project(project).await;
             let current = self
                 .inner
                 .projects
@@ -303,6 +303,23 @@ impl BackendClient {
                 }
             }
         }
+        let pinned_speech = found
+            .iter()
+            .find_map(|(kind, id)| (*kind == Hidden::Speech).then_some(*id));
+        if let Some(speech_id) = pinned_speech
+            && let Some(projects) = catalog
+                .as_object_mut()
+                .and_then(|fields| fields.get_mut("projects"))
+                .and_then(Value::as_array_mut)
+        {
+            projects.retain(|entry| {
+                entry
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .and_then(|id| Uuid::parse_str(id).ok())
+                    != Some(speech_id)
+            });
+        }
         let mut cache = self.inner.projects.lock().await;
         if cache.generation == credentials.generation {
             cache.hidden.extend(found);
@@ -326,7 +343,7 @@ impl BackendClient {
             Err(Error::Backend {
                 status: 403 | 404, ..
             }) => {
-                self.forget_project(project).await;
+                self.forget_hidden_project(project).await;
                 Ok(None)
             }
             Err(error) => Err(error),

@@ -130,6 +130,7 @@ public sealed class DeviceTests(PostgresFixture postgres)
         Assert.False(await store.Db.ProjectKeyStates.AnyAsync(x => x.ProjectId == notes, ct));
         await store.Projects.CreateAsync(owner.User.Id, new(Guid.CreateVersion7(), "Notes", Notes: true), ct);
         await store.Projects.CreateAsync(owner.User.Id, new(Guid.CreateVersion7(), "Dosi", Dosi: true), ct);
+        await store.Projects.CreateAsync(owner.User.Id, new(Guid.CreateVersion7(), "Speech", Speech: true), ct);
     }
 
     [Fact]

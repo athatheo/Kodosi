@@ -236,7 +236,10 @@ impl Runtime {
                         network
                             .speech_save(&account.to_string(), revision, &settings)
                             .await?;
-                        Ok((revision + 1, settings))
+                        let next = revision
+                            .checked_add(1)
+                            .ok_or_else(|| Error::Invalid("Invalid speech settings.".into()))?;
+                        Ok((next, settings))
                     }
                     .await;
                     Completion::Speech { request, result }
