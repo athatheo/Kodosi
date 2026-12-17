@@ -1166,8 +1166,10 @@ impl Live {
         {
             self.remove_download(index);
         }
-        self.downloads.insert(guid, self.state.downloads.len());
+        self.downloads
+            .insert(guid.clone(), self.state.downloads.len());
         self.state.downloads.push(Download {
+            id: guid,
             name,
             path: String::new(),
             done: false,
@@ -3867,7 +3869,7 @@ mod tests {
         let mut live = live();
         let tab = attached(&live.engine, 1);
         live.tabs(vec![tab], Some(1));
-        let _phone = watching(&mut live, "phone").await;
+        let phone = watching(&mut live, "phone").await;
         press(&mut live, "phone").await;
         live.download_began("first".into(), "report.pdf".into());
         for action in ["move", "release"] {
@@ -3892,17 +3894,18 @@ mod tests {
             .await;
             live.download_began(action.into(), "report.pdf".into());
         }
-        assert_eq!(live.state.downloads.len(), 2);
-        assert!(
-            live.state
-                .downloads
-                .iter()
-                .all(|entry| entry.name == "report.pdf")
-        );
+        live.publish();
+        let pending = newest(&phone).unwrap().downloads;
+        assert_eq!(pending.len(), 2);
+        assert_ne!(pending[0].id, pending[1].id);
+        assert!(pending.iter().all(|entry| entry.name == "report.pdf"));
         live.delivered("first", None);
         live.delivered("down", Some("report 2.pdf".into()));
-        assert_eq!(live.state.downloads.len(), 1);
-        assert_eq!(live.state.downloads[0].path, "report 2.pdf");
+        live.publish();
+        let saved = newest(&phone).unwrap().downloads;
+        assert_eq!(saved.len(), 1);
+        assert_eq!(saved[0].id, pending[1].id);
+        assert_eq!(saved[0].path, "report 2.pdf");
     }
 
     #[tokio::test]

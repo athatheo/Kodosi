@@ -34,7 +34,7 @@ public struct CanvasItemView: View {
         switch shown {
         case let .browser(browser):
             let feed = store.feed(session.id)
-            CanvasBrowserView(browser: browser, feed: feed, computer: session.hostLabel, typing: typing, ask: ask)
+            CanvasBrowserView(browser: browser, feed: feed, session: session, typing: typing, ask: ask)
                 .id(ObjectIdentifier(feed))
         case .screen:
             let feed = store.screenFeed(session.id)

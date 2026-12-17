@@ -133,6 +133,7 @@ pub struct Chooser {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Download {
+    pub id: String,
     pub name: String,
     pub path: String,
     pub done: bool,

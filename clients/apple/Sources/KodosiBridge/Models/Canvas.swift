@@ -384,6 +384,22 @@ public struct BrowserWindow: Decodable, Equatable, Sendable {
         public let several: Bool
     }
 
+    public struct Download: Decodable, Equatable, Identifiable, Sendable {
+        public let id: String
+        private let name: String
+        private let path: String
+        public let done: Bool
+
+        public var fileName: String {
+            done && !path.isEmpty ? HostPath.folderName(path) : name
+        }
+
+        public func localFile(in session: RuntimeSession) -> URL? {
+            guard session.kind == .local, done, path.hasPrefix("/") else { return nil }
+            return URL(filePath: path)
+        }
+    }
+
     public struct Adblock: Decodable, Equatable, Sendable {
         public let enabled: Bool
         public let paused: Bool
@@ -432,6 +448,7 @@ public struct BrowserWindow: Decodable, Equatable, Sendable {
     public var menu: Menu?
     public var dialog: Dialog?
     public var chooser: Chooser?
+    public var downloads: [Download] = []
     public var layer: UInt32?
     public var adblock = Adblock()
 
@@ -451,12 +468,13 @@ public struct BrowserWindow: Decodable, Equatable, Sendable {
         menu = try container.decodeIfPresent(Menu.self, forKey: .menu)
         dialog = try container.decodeIfPresent(Dialog.self, forKey: .dialog)
         chooser = try container.decodeIfPresent(Chooser.self, forKey: .chooser)
+        downloads = try container.decodeIfPresent([Download].self, forKey: .downloads) ?? []
         layer = try container.decodeIfPresent(UInt32.self, forKey: .layer)
         adblock = try container.decodeIfPresent(Adblock.self, forKey: .adblock) ?? Adblock()
     }
 
     private enum CodingKeys: String, CodingKey {
-        case tabs, selection, width, height, shape, menu, dialog, chooser, layer, adblock
+        case tabs, selection, width, height, shape, menu, dialog, chooser, downloads, layer, adblock
     }
 }
 

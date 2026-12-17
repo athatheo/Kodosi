@@ -25,6 +25,7 @@ public final class BrowserFeed {
     public private(set) var touches = 0
     private var framing = VideoZoom()
     public var dismissedHighlight: UInt64?
+    private var downloadNotices: [BrowserWindow.Download]?
     @ObservationIgnored public var viewSize = CGSize.zero {
         didSet {
             if viewSize != oldValue {
@@ -104,6 +105,14 @@ public final class BrowserFeed {
                 take(item, copied: copied)
             }
         }
+    }
+
+    public var download: BrowserWindow.Download? {
+        downloadNotices?.last
+    }
+
+    public func dismissDownload(_ download: BrowserWindow.Download) {
+        downloadNotices?.removeAll { $0 == download }
     }
 
     public var listening: Bool {
@@ -360,6 +369,7 @@ public final class BrowserFeed {
                 }
             }
             keep(updatedIcons, of: state.tabs)
+            updateDownloads(state.downloads)
             if window != state {
                 window = state
             }
@@ -382,6 +392,16 @@ public final class BrowserFeed {
         case .news(.open), .news(.closed):
             break
         }
+    }
+
+    private func updateDownloads(_ downloads: [BrowserWindow.Download]) {
+        guard downloadNotices != nil else {
+            downloadNotices = downloads.filter { !$0.done }
+            return
+        }
+        guard downloads != window.downloads else { return }
+        downloadNotices?.removeAll { !downloads.contains($0) }
+        downloadNotices?.append(contentsOf: downloads.filter { !window.downloads.contains($0) })
     }
 
     private func keep(_ changed: [String: String], of tabs: [BrowserWindow.Tab]) {
