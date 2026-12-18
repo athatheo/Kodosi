@@ -338,40 +338,52 @@ impl Drop for Use {
 const LANE_QUEUE: usize = 32;
 
 pub(super) struct Lane {
-    pub(super) writer: Writer,
-    pub(super) reader: mpsc::Receiver<Vec<u8>>,
+    writer: Writer,
+    reader: mpsc::Receiver<Vec<u8>>,
+    writing: Option<Write>,
     used: Option<Use>,
 }
 
-pub(super) enum Writer {
+pub(super) enum LaneEvent {
+    Received(Vec<u8>),
+    Sent,
+    Lost,
+}
+
+enum Writer {
     Quic(noq::SendStream),
     #[cfg(test)]
     Memory(mpsc::Sender<Vec<u8>>, CancellationToken),
 }
 
-impl Writer {
-    pub(super) async fn write(&mut self, message: Vec<u8>) -> Result<()> {
-        self.write_parts(&[], message.into()).await
-    }
+struct Write {
+    since: tokio::time::Instant,
+    parts: [Bytes; 2],
+    first: usize,
+}
 
-    pub(super) async fn write_parts(&mut self, prefix: &[u8], payload: Bytes) -> Result<()> {
-        match self {
-            Self::Quic(send) => {
-                let length =
-                    u32::try_from(prefix.len() + payload.len()).map_err(|_| Error::Closed)?;
-                let mut header = Vec::with_capacity(4 + prefix.len());
-                header.extend_from_slice(&length.to_be_bytes());
-                header.extend_from_slice(prefix);
-                send.write_all_chunks(&mut [header.into(), payload])
-                    .await
-                    .map_err(|_| Error::Closed)
+impl Write {
+    async fn flush(&mut self, writer: &mut Writer) -> Result<()> {
+        match writer {
+            Writer::Quic(send) => {
+                // Each individual write is cancel-safe. Keep both the partial
+                // chunk and the cursor on the lane across route events.
+                let count = self.parts.len();
+                let mut rest = &mut self.parts[self.first..];
+                while !rest.is_empty() {
+                    send.write_many_chunks(&mut rest)
+                        .await
+                        .map_err(|_| Error::Closed)?;
+                    self.first = count - rest.len();
+                }
             }
             #[cfg(test)]
-            Self::Memory(sender, _) => sender
-                .send([prefix, &payload].concat())
-                .await
-                .map_err(|_| Error::Closed),
+            Writer::Memory(sender, _) => {
+                let permit = sender.reserve().await.map_err(|_| Error::Closed)?;
+                permit.send([&self.parts[0][4..], &self.parts[1]].concat());
+            }
         }
+        Ok(())
     }
 }
 
@@ -388,8 +400,48 @@ impl Lane {
         Self {
             writer: Writer::Quic(send),
             reader,
+            writing: None,
             used: Some(used),
         }
+    }
+
+    pub(super) fn queue(&mut self, prefix: &[u8], payload: Bytes) -> Result<()> {
+        if self.writing.is_some() {
+            return Err(Error::Closed);
+        }
+        let length = u32::try_from(prefix.len() + payload.len()).map_err(|_| Error::Closed)?;
+        let mut header = Vec::with_capacity(4 + prefix.len());
+        header.extend_from_slice(&length.to_be_bytes());
+        header.extend_from_slice(prefix);
+        self.writing = Some(Write {
+            since: tokio::time::Instant::now(),
+            parts: [header.into(), payload],
+            first: 0,
+        });
+        Ok(())
+    }
+
+    pub(super) fn writing_since(&self) -> Option<tokio::time::Instant> {
+        self.writing.as_ref().map(|write| write.since)
+    }
+
+    pub(super) async fn next(&mut self) -> LaneEvent {
+        let received = if let Some(write) = &mut self.writing {
+            tokio::select! {
+                biased;
+                result = write.flush(&mut self.writer) => {
+                    if result.is_err() {
+                        return LaneEvent::Lost;
+                    }
+                    self.writing = None;
+                    return LaneEvent::Sent;
+                }
+                message = self.reader.recv() => message,
+            }
+        } else {
+            self.reader.recv().await
+        };
+        received.map_or(LaneEvent::Lost, LaneEvent::Received)
     }
 
     pub(super) fn media(&self) -> Option<Media> {
@@ -403,6 +455,11 @@ impl Lane {
     }
 
     pub(super) fn abandon(mut self) {
+        self.reset();
+    }
+
+    fn reset(&mut self) {
+        self.writing = None;
         match &mut self.writer {
             Writer::Quic(send) => {
                 drop(send.reset(VarInt::from_u32(0)));
@@ -426,6 +483,7 @@ impl Lane {
         Self {
             writer: Writer::Memory(writer, wire),
             reader,
+            writing: None,
             used: None,
         }
     }
@@ -433,10 +491,10 @@ impl Lane {
 
 impl Drop for Lane {
     fn drop(&mut self) {
-        match &mut self.writer {
-            Writer::Quic(send) => drop(send.finish()),
-            #[cfg(test)]
-            Writer::Memory(..) => {}
+        // Dropping a QUIC stream normally finishes it, even if only the
+        // length prefix made it to the peer.
+        if self.writing.is_some() {
+            self.reset();
         }
     }
 }

@@ -210,6 +210,39 @@ public sealed class TerminalConnectionTests
     }
 
     [Fact]
+    public async Task OnlyAViewsTrialAndReceiptCanBeDroppedWhenTheRelayIsFull()
+    {
+        var directory = new ConnectionDirectory(TimeProvider.System, 1024); var session = NewSession();
+        var (host, hostSocket) = Device(directory, device: "host", hosts: true);
+        var (viewer, viewerSocket) = Device(directory, host.UserId);
+        await using var disposeHost = host; await using var disposeViewer = viewer;
+        directory.Register(host); directory.Ready(host); directory.Register(viewer); directory.Host(host, session);
+        var view = Guid.CreateVersion7();
+        directory.Open(viewer, view, session);
+        byte[] copy = [3, 0, 0, 0, 0, 0, 0, 0, 1, 42];
+        byte[] receipt = [4, 0, 0, 0, 0, 0, 0, 0, 1];
+        await using (var busy = Connection(new FakeSocket(blockWrites: true), Guid.CreateVersion7(), "busy", directory.Relays))
+        {
+            Assert.Equal(Relayed.Sent, busy.Relay(new byte[1024 - DeviceConnection.FrameOverhead]));
+            Assert.Equal(0, directory.Relay(viewer, view, BackendApplication.PipeFrame(view, copy)));
+            Assert.Equal(0, directory.Relay(host, view, BackendApplication.PipeFrame(view, receipt)));
+            Assert.Equal(1, directory.Counts().Pipes);
+
+            var call = Guid.CreateVersion7();
+            directory.Call(viewer, call, "host");
+            Assert.Equal(0, directory.Relay(viewer, call, BackendApplication.PipeFrame(call, copy)));
+            Assert.Equal(503, (await viewerSocket.NextAsync("closed")).GetProperty("status").GetInt32());
+            Assert.Equal(call, (await hostSocket.NextAsync("closed")).GetProperty("pipe").GetGuid());
+        }
+        var frame = BackendApplication.PipeFrame(view, copy);
+        Assert.Equal(frame.Length, directory.Relay(viewer, view, frame));
+        Assert.Equal(frame, await hostSocket.BinaryAsync());
+        directory.Revoke(session.Id, (_, _) => false);
+        Assert.Equal(403, (await viewerSocket.NextAsync("closed")).GetProperty("status").GetInt32());
+        Assert.Equal(0, directory.Relay(viewer, view, frame));
+    }
+
+    [Fact]
     public async Task AllRelayQueuesShareOneServerLimitThatAClosedConnectionFrees()
     {
         var budget = new RelayBudget(1024 * 1024);

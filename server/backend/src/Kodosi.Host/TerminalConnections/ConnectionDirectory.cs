@@ -356,16 +356,17 @@ public sealed class ConnectionDirectory
         if (!pipes.TryGetValue(pipeId, out var pipe)) return 0;
         var to = pipe.Viewer == from ? pipe.Host : pipe.Host == from ? pipe.Viewer : null;
         if (to is null) return 0;
-        var (status, message) = to.Relay(frame) switch
-        {
-            Relayed.Sent => (0, ""),
-            Relayed.Busy => (503, "The Kodosi server is busy. Open the session again in a moment."),
-            _ => (503, "The connection is too slow."),
-        };
-        if (status == 0) return frame.Length;
+        var result = to.Relay(frame);
+        if (result == Relayed.Sent) return frame.Length;
+        const byte trial = 3, receipt = 4;
+        if (result is Relayed.Slow or Relayed.Busy && !pipe.IsCall && frame[ConnectionEndpoints.PipeIdBytes] is trial or receipt)
+            return 0;
+        var message = result == Relayed.Busy
+            ? "The Kodosi server is busy. Open the session again in a moment."
+            : "The connection is too slow.";
         var afterUnlock = new AfterUnlock();
         lock (sync)
-            if (RemovePipeLocked(pipe)) afterUnlock.Pipes.Add((pipe, status, message, null));
+            if (RemovePipeLocked(pipe)) afterUnlock.Pipes.Add((pipe, 503, message, null));
         afterUnlock.Apply(this);
         return 0;
     }

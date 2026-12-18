@@ -106,7 +106,7 @@ internal sealed class DeviceConnection : IAsyncDisposable
 
     public Relayed Relay(ReadOnlySpan<byte> frame)
     {
-        if (!IsOpen) return Relayed.Slow;
+        if (!IsOpen) return Relayed.Closed;
         var rented = frame.Length == MessageReader.RelayBlockBytes
             ? ArrayPool<byte>.Shared.Rent(frame.Length) : null;
         var admission = Reserve(Cost(rented?.Length ?? frame.Length));
@@ -120,7 +120,7 @@ internal sealed class DeviceConnection : IAsyncDisposable
         var outgoing = new Outgoing(rented ?? frame.ToArray(), WebSocketMessageType.Binary, rented is not null);
         if (queue.Writer.TryWrite(outgoing)) return Relayed.Sent;
         Release(outgoing);
-        return Relayed.Slow;
+        return Relayed.Closed;
     }
 
     private Relayed Reserve(long cost)
@@ -225,7 +225,7 @@ internal sealed record Pipe(Guid Id, Guid SessionId, DeviceConnection Viewer, De
     public bool IsCall => SessionId == Guid.Empty;
 }
 
-internal enum Relayed { Sent, Slow, Busy }
+internal enum Relayed { Sent, Slow, Busy, Closed }
 
 internal sealed class RelayBudget(long limit, long accountLimit = RelayBudget.AccountBytes)
 {

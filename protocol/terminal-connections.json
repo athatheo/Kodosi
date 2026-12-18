@@ -1,7 +1,7 @@
 {
-  "terminalConnectionProtocolVersion": 28,
-  "oldestTerminalConnectionProtocolVersion": 28,
-  "channelProtocolVersion": 28,
+  "terminalConnectionProtocolVersion": 29,
+  "oldestTerminalConnectionProtocolVersion": 29,
+  "channelProtocolVersion": 29,
   "compatibilityPolicy": {
     "deviceConnection": "the server admits each device whose hello protocolVersion is from oldestTerminalConnectionProtocolVersion to terminalConnectionProtocolVersion; it refuses others with refused, reason version",
     "channel": "each side offers the ALPN protocols kodosi-channel/ with each version from its channelProtocolVersion down to 1, and the host selects the newest that both have; a side whose own version is not the selected one, or that has no selected protocol, closes the channel and shows that the other computer must update Kodosi. The accept frame carries the host's channelProtocolVersion; a host that selected an older version sends only the accept frame and closes, and a viewer whose version differs from it closes the channel and shows which side must update Kodosi"
@@ -62,11 +62,11 @@
     "server": "reads and checks the status, holds the newest one in memory while the host is connected, gives it in the terminal records, and forgets it when the host disconnects; it tells the people of a terminal at most once each second, always with the newest status; it gives attention only to the devices of the terminal's owner"
   },
   "pipes": {
-    "frame": "binary message: pipe identity (16 bytes, UUID in network byte order), then channel data",
+    "frame": "binary message: pipe identity (16 bytes, UUID in network byte order), then a route message for a view or raw TLS bytes for a call",
     "messageMaxBytes": 262160,
-    "relay": "the server copies each frame to the other device of the pipe and reads none of the channel data",
+    "relay": "the server copies each frame to the other device of the pipe; only the route type of a view identifies a trial or receipt, never a byte of a call or of the encrypted channel",
     "order": "frames of one pipe keep their order",
-    "backpressure": "the server counts each message with 80 bytes more than its length, and holds at most 16777216 bytes for one device, 33554432 bytes for all devices of one person and 268435456 bytes for all devices together; when a frame does not fit, the server closes that pipe with status 503 (\"The connection is too slow.\" for one device or person, \"The Kodosi server is busy.\" for all devices) and the device connection stays open",
+    "backpressure": "the server counts each message with 80 bytes more than its length, and holds at most 16777216 bytes for one device, 33554432 bytes for all devices of one person and 268435456 bytes for all devices together; when a frame does not fit, the server drops a view's trial or receipt only. For every other frame it closes that pipe with status 503 (\"The connection is too slow.\" for one device or person, \"The Kodosi server is busy.\" for all devices) and the device connection stays open",
     "viewersMax": 64,
     "deviceMax": 256,
     "callsMax": 16,
@@ -342,9 +342,10 @@
   },
   "route": {
     "purpose": "carries the TLS records of a view's channel on the relay pipe or on a direct lane, and moves between the two without losing, repeating or reordering a record",
-    "messages": "one route message in each transport message: data (0) is sequence:u64, acknowledged:u64 and then TLS records; ack (1) is acknowledged:u64; resume (2) is received:u64; numbers in network byte order, and sequences start at 1",
+    "messages": "one route message in each transport message: data (0) is sequence:u64, acknowledged:u64 and then TLS records; ack (1) is acknowledged:u64; resume (2) is received:u64; trial (3) is sequence:u64 and the same TLS bytes as that data; receipt (4) is the trial sequence:u64. Numbers in network byte order, sequences start at 1",
     "delivery": "a side delivers data in the order of its sequences and drops a sequence that it has; it acknowledges with each data message, or after 32 messages or 200 ms; it keeps what the other side did not acknowledge, at most 25165824 bytes, and ends the channel beyond that",
     "move": "a side that moves sends resume with the last sequence that it received as its first message on the new carrier; the other side answers there with its own resume unless it proposed the move, and both send again there what the other did not receive; only the viewer moves to a lane; either side moves back to the relay when the lane ends, a write to it takes 3 seconds, or data on it waits 3 seconds for an acknowledgement; a side that moves back sends no new data until the answer, and ends the channel after 10 seconds without one",
+    "trial": "after 400 ms without delivery progress on a lane, try the oldest unacknowledged record once on the relay. Only the relay carries trials and receipts. They wait for local capacity without blocking the lane and may be dropped on congestion. Deliver a trial in sequence at most once, replying even to a duplicate. Move back to the relay only if its receipt matches the outstanding trial before normal delivery is acknowledged. The ordinary stall deadlines still apply.",
     "anchor": "the relay pipe stays open while the messages go on a lane, and its end ends the route"
   },
   "direct": {

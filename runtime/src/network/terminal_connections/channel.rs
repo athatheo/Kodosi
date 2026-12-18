@@ -1,6 +1,9 @@
 use std::{
     io::{Read as _, Write as _},
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
     time::Duration,
 };
 
@@ -33,6 +36,7 @@ use rustls::{
         danger::{ClientCertVerified, ClientCertVerifier},
     },
 };
+use tokio::sync::mpsc;
 
 const HANDSHAKE: Duration = Duration::from_secs(10);
 const MESSAGE_BYTES: usize = 64 * 1024 - link::PIPE_ID - route::DATA_HEADER;
@@ -50,6 +54,64 @@ pub(super) trait Transport: Send {
         bytes: &'a mut Option<Vec<u8>>,
     ) -> impl Future<Output = Result<()>> + Send + use<'a, Self>;
     fn receive(&mut self) -> impl Future<Output = Result<Option<Bytes>>> + Send;
+}
+
+pub(super) const INCOMING_BYTES: usize = 16 * 1024 * 1024;
+
+pub(super) struct Delivery {
+    frames: mpsc::UnboundedSender<Result<Bytes>>,
+    waiting: Arc<AtomicUsize>,
+}
+
+pub(super) struct Inbox {
+    frames: mpsc::UnboundedReceiver<Result<Bytes>>,
+    waiting: Arc<AtomicUsize>,
+}
+
+// The device pipe and the ordered route each have their own byte budget.
+// Dropping the sole sender drains admitted frames before reporting EOF.
+pub(super) fn inbox() -> (Delivery, Inbox) {
+    let (send, receive) = mpsc::unbounded_channel();
+    let waiting = Arc::new(AtomicUsize::new(0));
+    (
+        Delivery {
+            frames: send,
+            waiting: Arc::clone(&waiting),
+        },
+        Inbox {
+            frames: receive,
+            waiting,
+        },
+    )
+}
+
+impl Delivery {
+    pub(super) fn push(&mut self, bytes: Bytes, optional: bool) -> Result<bool> {
+        if self.waiting.load(Ordering::Acquire) + bytes.len() > INCOMING_BYTES {
+            return if optional {
+                Ok(false)
+            } else {
+                Err(Error::Closed)
+            };
+        }
+        self.waiting.fetch_add(bytes.len(), Ordering::AcqRel);
+        self.frames.send(Ok(bytes)).map_err(|_| Error::Closed)?;
+        Ok(true)
+    }
+
+    pub(super) fn fail(self, error: Error) {
+        drop(self.frames.send(Err(error)));
+    }
+}
+
+impl Inbox {
+    pub(super) async fn receive(&mut self) -> Result<Option<Bytes>> {
+        let next = self.frames.recv().await.transpose()?;
+        if let Some(bytes) = &next {
+            self.waiting.fetch_sub(bytes.len(), Ordering::AcqRel);
+        }
+        Ok(next)
+    }
 }
 
 pub(super) struct Channel<T> {

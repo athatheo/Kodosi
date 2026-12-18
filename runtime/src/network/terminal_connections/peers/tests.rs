@@ -100,12 +100,12 @@ async fn a_viewer_reaches_the_host_that_expects_it_and_each_route_gets_its_own_l
         );
         let (mut arrived, mut reached) = (arrived.unwrap(), reached.unwrap());
         reached
-            .writer
-            .write(pipe.as_bytes().to_vec())
-            .await
+            .queue(&[], Bytes::copy_from_slice(pipe.as_bytes()))
             .unwrap();
+        assert!(matches!(reached.next().await, LaneEvent::Sent));
         assert_eq!(arrived.reader.recv().await.unwrap(), pipe.as_bytes());
-        arrived.writer.write(b"back".to_vec()).await.unwrap();
+        arrived.queue(&[], Bytes::from_static(b"back")).unwrap();
+        assert!(matches!(arrived.next().await, LaneEvent::Sent));
         assert_eq!(reached.reader.recv().await.unwrap(), b"back");
     }
 }
@@ -226,12 +226,12 @@ async fn devices_that_find_no_straight_path_meet_through_the_relay() {
     );
     let (mut arrived, mut reached) = (arrived.unwrap(), reached.unwrap());
     reached
-        .writer
-        .write(b"through the relay".to_vec())
-        .await
+        .queue(&[], Bytes::from_static(b"through the relay"))
         .unwrap();
+    assert!(matches!(reached.next().await, LaneEvent::Sent));
     assert_eq!(arrived.reader.recv().await.unwrap(), b"through the relay");
-    arrived.writer.write(b"back".to_vec()).await.unwrap();
+    arrived.queue(&[], Bytes::from_static(b"back")).unwrap();
+    assert!(matches!(arrived.next().await, LaneEvent::Sent));
     assert_eq!(reached.reader.recv().await.unwrap(), b"back");
 
     drop((arrived, reached));
