@@ -22,14 +22,7 @@ struct AgentProse: View {
             reading.blocks(of: words, cacheable: !live)
         }
         let rows = Group {
-            ForEach(blocks.indices, id: \.self) { index in
-                let last = index == blocks.count - 1
-                ProseRow(
-                    block: blocks[index], before: index > 0 ? blocks[index - 1] : nil, live: live && last,
-                    ink: last && written != nil && blocks[index].inked ? reading.written : nil, row: index,
-                )
-                .equatable()
-            }
+            ProseRows(blocks: blocks, live: live, ink: written == nil ? nil : reading.written)
             if live, let last = blocks.last, !last.holdsCursor {
                 CursorBlock(width: 6, height: 14, blink: .typing).padding(.top, 8).transition(.opacity)
             }
@@ -314,8 +307,13 @@ extension [ProseRun] {
     }
 }
 
-private enum ProseSpace {
+enum ProseSpace {
     static let quote: CGFloat = 14
+    static let markGap: CGFloat = 6
+
+    static func markSample(_ digits: Int) -> String {
+        String(repeating: "0", count: max(digits, 1)) + "."
+    }
 
     static func above(_ block: ProseBlock, after before: ProseBlock?) -> CGFloat {
         guard let before else { return 0 }
@@ -326,6 +324,26 @@ private enum ProseSpace {
             return 6
         }
         return block.continues(before) ? 5 : 10
+    }
+}
+
+extension ProseBlock {
+    var textRuns: [ProseRun]? {
+        switch body {
+        case let .text(runs), let .heading(_, runs): runs
+        case .code, .table, .rule: nil
+        }
+    }
+}
+
+extension ProseBlock.Mark {
+    func label(at level: Int) -> String {
+        switch self {
+        case .bullet: level.isMultiple(of: 2) ? "•" : "◦"
+        case let .number(number): "\(number)."
+        case .done: "☑"
+        case .todo: "☐"
+        }
     }
 }
 
@@ -343,6 +361,75 @@ private extension ProseBlock {
     }
 }
 
+struct ProseRows: View {
+    let blocks: [ProseBlock]
+    let live: Bool
+    let ink: LiveReading?
+    #if os(macOS)
+        @Environment(\.chatFindQuery) private var findQuery
+    #endif
+
+    var body: some View {
+        #if os(macOS)
+            let selectable = !live && findQuery == nil
+            let passages = selectable ? blocks.passages : blocks.indices.map { blocks[$0 ... $0] }
+            ForEach(passages, id: \.startIndex) { passage in
+                let index = passage.startIndex
+                if selectable, blocks[index].textRuns != nil {
+                    ProsePassage(blocks: passage)
+                        .equatable()
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .modifier(ProseIndent(block: blocks[index], before: before(index)))
+                        .accessibilityRepresentation {
+                            VStack(alignment: .leading, spacing: 0) {
+                                ForEach(passage.indices, id: \.self) { row(at: $0) }
+                            }
+                        }
+                } else {
+                    row(at: index)
+                }
+            }
+        #else
+            ForEach(blocks.indices, id: \.self) { row(at: $0) }
+        #endif
+    }
+
+    private func row(at index: Int) -> some View {
+        let last = index == blocks.count - 1
+        return ProseRow(
+            block: blocks[index], before: before(index), live: live && last,
+            ink: last && blocks[index].inked ? ink : nil, row: index,
+        )
+        .equatable()
+    }
+
+    private func before(_ index: Int) -> ProseBlock? {
+        index > 0 ? blocks[index - 1] : nil
+    }
+}
+
+private struct ProseIndent: ViewModifier {
+    @Environment(\.theme) private var theme
+    let block: ProseBlock
+    let before: ProseBlock?
+
+    func body(content: Content) -> some View {
+        let above = ProseSpace.above(block, after: before)
+        content
+            .padding(.leading, CGFloat(block.quote) * ProseSpace.quote)
+            .padding(.top, above)
+            .overlay(alignment: .topLeading) {
+                HStack(spacing: ProseSpace.quote - 2) {
+                    ForEach(0 ..< block.quote, id: \.self) { level in
+                        Capsule().fill(theme.colors.hairline).frame(width: 2)
+                            .padding(.top, (before?.quote ?? 0) > level ? 0 : above)
+                    }
+                }
+                .accessibilityHidden(true)
+            }
+    }
+}
+
 private struct ProseRow: View, Equatable {
     @Environment(\.theme) private var theme
     let block: ProseBlock
@@ -356,8 +443,7 @@ private struct ProseRow: View, Equatable {
     }
 
     var body: some View {
-        let above = ProseSpace.above(block, after: before)
-        HStack(alignment: words ? .firstTextBaseline : .top, spacing: 0) {
+        HStack(alignment: block.textRuns != nil ? .firstTextBaseline : .top, spacing: 0) {
             ForEach(block.lists.indices, id: \.self) { level in
                 ProseMark(
                     mark: level == block.lists.count - 1 ? block.mark : nil, digits: block.lists[level], level: level,
@@ -365,24 +451,7 @@ private struct ProseRow: View, Equatable {
             }
             content.frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.leading, CGFloat(block.quote) * ProseSpace.quote)
-        .padding(.top, above)
-        .overlay(alignment: .topLeading) {
-            HStack(spacing: ProseSpace.quote - 2) {
-                ForEach(0 ..< block.quote, id: \.self) { level in
-                    Capsule().fill(theme.colors.hairline).frame(width: 2)
-                        .padding(.top, (before?.quote ?? 0) > level ? 0 : above)
-                }
-            }
-            .accessibilityHidden(true)
-        }
-    }
-
-    private var words: Bool {
-        switch block.body {
-        case .text, .heading: true
-        case .code, .table, .rule: false
-        }
+        .modifier(ProseIndent(block: block, before: before))
     }
 
     @ContentBuilder
@@ -458,30 +527,29 @@ private struct ProseMark: View {
     let level: Int
 
     var body: some View {
-        Text(verbatim: String(repeating: "0", count: max(digits, 1)) + ".")
+        Text(verbatim: ProseSpace.markSample(digits))
             .appTextStyle(.body).monospacedDigit().hidden()
             .overlay(alignment: .trailing) { sign.fixedSize() }
-            .padding(.trailing, 6)
+            .padding(.trailing, ProseSpace.markGap)
     }
 
     @ContentBuilder
     private var sign: some View {
-        switch mark {
-        case .bullet:
-            Text(verbatim: level.isMultiple(of: 2) ? "•" : "◦").appTextStyle(.body).foregroundStyle(theme.colors.inkFaint)
-                .accessibilityHidden(true)
-        case let .number(number):
-            Text(verbatim: "\(number).").appTextStyle(.body).monospacedDigit().foregroundStyle(theme.colors.inkMuted)
-        case .done:
-            Image(icon: .checked.fill).font(mac: 12, ios: .subheadline, weight: .medium)
-                .foregroundStyle(theme.colors.inkMuted)
-                .accessibilityLabel(Text("Completed", bundle: .module))
-        case .todo:
-            Image(icon: .checkbox).font(mac: 12, ios: .subheadline, weight: .medium)
-                .foregroundStyle(theme.colors.inkFaint)
-                .accessibilityLabel(Text("Not completed", bundle: .module))
-        case nil:
-            EmptyView()
+        if let mark {
+            switch mark {
+            case .bullet, .number:
+                Text(verbatim: mark.label(at: level)).appTextStyle(.body).monospacedDigit()
+                    .foregroundStyle(mark == .bullet ? theme.colors.inkFaint : theme.colors.inkMuted)
+                    .accessibilityHidden(mark == .bullet)
+            case .done:
+                Image(icon: .checked.fill).font(mac: 12, ios: .subheadline, weight: .medium)
+                    .foregroundStyle(theme.colors.inkMuted)
+                    .accessibilityRepresentation { Text("Completed", bundle: .module) }
+            case .todo:
+                Image(icon: .checkbox).font(mac: 12, ios: .subheadline, weight: .medium)
+                    .foregroundStyle(theme.colors.inkFaint)
+                    .accessibilityRepresentation { Text("Not completed", bundle: .module) }
+            }
         }
     }
 }

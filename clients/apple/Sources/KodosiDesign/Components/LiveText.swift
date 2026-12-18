@@ -213,10 +213,12 @@ struct LivePen {
     func text(_ runs: [ProseRun]) -> NSAttributedString {
         let text = NSMutableAttributedString()
         for run in runs {
-            text.append(NSAttributedString(string: run.text, attributes: attributes(
-                strong: run.strong, emphasis: run.emphasis, code: run.code, ground: run.code, struck: run.struck,
-                linked: run.target != nil,
-            )))
+            let target = run.target
+            var ink = attributes(
+                strong: run.strong, emphasis: run.emphasis, code: run.code, ground: run.code, struck: run.struck, linked: target != nil,
+            )
+            ink[.link] = target
+            text.append(NSAttributedString(string: run.text, attributes: ink))
         }
         return text
     }

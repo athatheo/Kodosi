@@ -17,14 +17,19 @@
 
         public func height(width: CGFloat, lineHeight: CGFloat, lines: Int) -> CGFloat {
             let limit = ceil(lineHeight * CGFloat(lines))
-            guard let layout = container.layoutManager, let text = layout.textStorage?.string else { return lineHeight }
+            guard let text = container.layoutManager?.textStorage?.string else { return lineHeight }
             if text.utf8.count > 2048 { return limit }
+            return min(limit, max(lineHeight, height(width: width, lines: lines)))
+        }
+
+        func height(width: CGFloat, lines: Int = 0) -> CGFloat {
+            guard let layout = container.layoutManager else { return 0 }
             let size = NSSize(width: min(width, .greatestFiniteMagnitude), height: .greatestFiniteMagnitude)
             if container.containerSize != size { container.containerSize = size }
             container.maximumNumberOfLines = lines
             layout.ensureLayout(for: container)
             let bottom = max(layout.usedRect(for: container).maxY, layout.extraLineFragmentRect.maxY)
-            return min(limit, max(lineHeight, ceil(bottom)))
+            return ceil(bottom)
         }
     }
 
