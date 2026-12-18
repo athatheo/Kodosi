@@ -349,6 +349,35 @@ Column {
         }
     }
 
+    ChatPictures {
+        chat: root.chat
+        kind: "preview"
+        pictures: root.line.pictures || []
+        room: root.width
+        look: root.look
+        onOpened: name => root.pictureOpened(name)
+    }
+
+    RowLayout {
+        visible: !!root.line.pictureFiles && (!root.open || !root.showRail)
+        width: root.width
+        spacing: 6
+        KIcon {
+            name: "picture"
+            color: root.look.inkMuted
+            Layout.preferredWidth: 14
+            Layout.preferredHeight: 14
+        }
+        PlainLabel {
+            Layout.fillWidth: true
+            text: root.line.pictureFiles || ""
+            font.family: "monospace"
+            font.pixelSize: KodosiTheme.fontCaption
+            color: root.look.inkMuted
+            elide: Text.ElideMiddle
+        }
+    }
+
     Column {
         visible: root.open
         width: root.width

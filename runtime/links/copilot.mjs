@@ -13,10 +13,12 @@ const HISTORY_PART = 40
 const MOST_PICTURE = 4 * 1024 * 1024
 const MOST_EVENT_PICTURES = 6 * 1024 * 1024
 const MOST_HISTORY_PICTURES = 32 * 1024 * 1024
-const PICTURE_FILE = /\.(png|jpe?g|gif|webp)$/i
+const READABLE_PICTURE = /\.(png|jpe?g|gif|webp)$/i
 const KEPT_PICTURE = /(^|[\\/])picture-[0-9a-f]{16}\.(png|jpg|gif|webp)$/
 const MOST_RECENT_ASSETS = 32 * 1024 * 1024
+const MOST_MISSING = 400
 const recent = new Map()
+const missing = []
 let recentSize = 0
 const READ = {
   'user.message': ['content'],
@@ -175,7 +177,13 @@ function shaped(event, assets) {
     within(data.attachments, MOST_EVENT_PICTURES)
   }
   if (event.type === 'tool.execution_complete') {
-    const result = raw.result?.sensitivityLabel?.isEncrypted === true ? undefined : raw.result
+    const protectedResult = raw.result?.sensitivityLabel?.isEncrypted === true
+    const result = protectedResult ? undefined : raw.result
+    if (!protectedResult && raw.success && Array.isArray(raw.fileEdits)) {
+      const files = raw.fileEdits.filter(edit => (edit?.kind === 'create' || edit?.kind === 'edit') &&
+        typeof edit.path === 'string' && (READABLE_PICTURE.test(edit.path) || /\.(svg|bmp)$/i.test(edit.path)))
+      if (files.length) data.pictureFiles = files.slice(0, 8).map(file => display(file.path.split(/[\\/]/).pop(), 400))
+    }
     const exitCode = raw.shellExecution?.exitCode
     if (Number.isSafeInteger(exitCode)) data.shellExecution = { exitCode }
     if (result) {
@@ -192,7 +200,7 @@ function shaped(event, assets) {
 }
 
 function pictureFile(path) {
-  if (typeof path !== 'string' || !PICTURE_FILE.test(path)) return undefined
+  if (typeof path !== 'string' || !READABLE_PICTURE.test(path)) return undefined
   try {
     if (Math.ceil(fs.statSync(path).size / 3) * 4 > MOST_PICTURE) return undefined
     return fs.readFileSync(path).toString('base64')
@@ -203,40 +211,91 @@ function pictureFile(path) {
 
 function bytesOf(blob, assets) {
   if (!blob || typeof blob !== 'object') return undefined
-  const data = typeof blob.data === 'string' ? blob.data : assets.get(blob.assetId)
-  return typeof data === 'string' && data.length <= MOST_PICTURE ? data : undefined
+  const data = typeof blob.data === 'string' && blob.data ? blob.data : assets.get(blob.assetId)
+  return typeof data === 'string' && data.length > 0 && data.length <= MOST_PICTURE ? data : undefined
 }
 
 function picturesOf(result, assets) {
   const images = list => (Array.isArray(list) ? list : []).filter(item => item && item.type === 'image')
   const contents = images(result && result.contents)
   const forModel = images(result && result.binaryResultsForLlm)
-  const shown = contents.length > 0 && forModel.length === 0
-  return (contents.length > 0 ? contents : forModel)
-    .slice(0, 8)
-    .map(image => ({ picture: bytesOf(image, assets), shown }))
+  const shown = forModel.length === 0
+  return (shown ? contents : forModel).slice(0, 8).map((image, index) => {
+    const sources = !shown && contents.length === forModel.length ? [image, contents[index]] : [image]
+    const refs = []
+    for (const source of sources) {
+      const picture = bytesOf(source, assets)
+      if (picture) return { picture, shown }
+      const { assetId, byteLength } = source
+      if (typeof assetId === 'string' && assetId && assetId.length <= 128 && Number.isSafeInteger(byteLength) && byteLength > 0) {
+        const size = Math.ceil(byteLength / 3) * 4
+        if (size <= MOST_PICTURE) refs.push({ assetId, size })
+      }
+    }
+    return refs.length ? { refs, shown } : { shown }
+  })
 }
 
 function within(items, most) {
   let left = most
   for (const item of items) {
-    if (typeof item.picture !== 'string') continue
-    if (item.picture.length > left) item.picture = undefined
-    else left -= item.picture.length
+    if (item.refs) {
+      // Only one version can fill the slot. Reserve the largest that still fits.
+      item.refs = item.refs.filter(ref => ref.size <= left)
+      if (item.refs.length) left -= Math.max(...item.refs.map(ref => ref.size))
+      else delete item.refs
+    } else if (item.picture?.length > left) delete item.picture
+    else left -= item.picture?.length ?? 0
   }
   return left
 }
 
+// Resolve what arrived during restore before committing the remaining slots to the late queue.
+function trackPictures(event, assets, replay) {
+  const { pictures, toolCallId } = event.data
+  if (!pictures) return
+  pictures.forEach((item, index) => {
+    if (!item.refs) return
+    for (const { assetId, size } of item.refs) {
+      const bytes = recent.get(assetId) ?? assets?.get(assetId)
+      if (typeof bytes === 'string' && bytes.length && bytes.length <= size) {
+        item.picture = bytes
+        break
+      }
+    }
+    item.picture ??= replay?.[index]?.picture
+    if (item.picture) delete item.refs
+  })
+  if (replay) within(pictures, MOST_EVENT_PICTURES)
+  pictures.forEach((item, index) => {
+    const { refs } = item
+    delete item.refs
+    if (!refs || event.agent || typeof toolCallId !== 'string' || toolCallId.length > 400) return
+    if (missing.length >= MOST_MISSING) missing.shift()
+    missing.push({ refs, call: toolCallId, index })
+  })
+}
+
 function remember(event) {
   const asset = event && event.type === 'session.binary_asset' ? event.data : null
-  if (!asset || typeof asset.data !== 'string' || asset.data.length > MOST_PICTURE) return
+  if (!asset || typeof asset.assetId !== 'string' || !asset.assetId || asset.assetId.length > 128 ||
+      typeof asset.data !== 'string' || !asset.data.length || asset.data.length > MOST_PICTURE) return
+  recentSize -= recent.get(asset.assetId)?.length ?? 0
   recent.set(asset.assetId, asset.data)
   recentSize += asset.data.length
   for (const [id, data] of recent) {
-    if (recentSize <= MOST_RECENT_ASSETS) break
+    if (recentSize <= MOST_RECENT_ASSETS && recent.size <= HISTORY) break
     recent.delete(id)
     recentSize -= data.length
   }
+  const slots = []
+  for (let i = missing.length - 1; i >= 0; i--) {
+    const { refs, call, index } = missing[i]
+    if (!refs.some(ref => ref.assetId === asset.assetId && asset.data.length <= ref.size)) continue
+    missing.splice(i, 1)
+    slots.push({ call, index })
+  }
+  if (slots.length) tell('picture', { picture: asset.data, slots })
 }
 
 function readings(kind, read) {
@@ -333,8 +392,10 @@ async function restore(facts) {
   } while (!events || arriving !== early)
   const live = new Set(arriving.map(event => event.id).filter(Boolean))
   const assets = new Map()
+  const replay = new Map()
   for (const event of events) {
     if (event.type === 'session.binary_asset' && event.data) assets.set(event.data.assetId, event.data.data)
+    if (event.type === 'tool.execution_complete' && live.has(event.id)) replay.set(event.id, event)
   }
   const earlier = events
     .filter(event => !live.has(event.id) && READ[event.type] && event.type !== 'assistant.message_delta' && event.type !== 'assistant.reasoning_delta')
@@ -350,6 +411,7 @@ async function restore(facts) {
   let part = []
   let size = 0
   for (const event of earlier) {
+    trackPictures(event)
     const length = JSON.stringify(event).length
     if (part.length > 0 && (part.length >= HISTORY_PART || size + length > MOST_BATCH)) {
       tell('history', { events: part, more: true })
@@ -361,7 +423,13 @@ async function restore(facts) {
   }
   tell('history', { events: part, more: false })
   early = null
-  for (const event of arriving) tell('event', event)
+  for (const event of arriving) {
+    const earlier = replay.get(event.id)
+    const resolved = earlier && earlier.data?.toolCallId === event.data.toolCallId && event.data.pictures?.some(item => item.refs)
+      ? shaped(earlier, assets).data.pictures : undefined
+    trackPictures(event, assets, resolved)
+    tell('event', event)
+  }
   readCommands()
   readTasks()
   readQuota()
@@ -570,6 +638,7 @@ if (socket && sessionId) {
       idle += 1
       steered.clear()
       recent.clear()
+      missing.length = 0
       recentSize = 0
       if (!loading) {
         tell('rewind')
@@ -591,7 +660,10 @@ if (socket && sessionId) {
     const shown = shaped(event, recent)
     if (!shown) return
     if (early) early.push(shown)
-    else tell('event', shown)
+    else {
+      trackPictures(shown)
+      tell('event', shown)
+    }
   })
   restoring = hello()
   await restoring

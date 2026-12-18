@@ -2267,6 +2267,106 @@ fn codex_projects_only_readable_mcp_fields_and_explicit_web_results() {
 }
 
 #[test]
+fn copilot_fills_only_the_missing_picture_of_the_original_step_or_drawing() {
+    let mut play = Play::copilot("", &[]);
+    for (call, name) in [("read", "view"), ("draw", "image_generation")] {
+        play.take(&json!({"k":"event","type":"tool.execution_start","data":{
+            "toolCallId":call,"toolName":name,"arguments":{"path":"scene.png","prompt":"A scene"}
+        }}));
+        play.take(
+            &json!({"k":"event","type":"tool.execution_complete","data":{
+                "toolCallId":call,"success":true,"pictures":[
+                    {"picture":{"name":"picture-0123456789abcdef.png"}}, {}
+                ]
+            }}),
+        );
+    }
+    let count = play.view.items.len();
+    let arrived = json!({"k":"picture","picture":{"name":"picture-fedcba9876543210.png"},
+        "slots":[{"call":"read","index":1},{"call":"read","index":0},{"call":"draw","index":1}]});
+    play.take(&arrived);
+    assert_eq!(play.view.items.len(), count);
+    let seen = &play.tools()[0].pictures;
+    assert_eq!(seen[0].name, "picture-0123456789abcdef.png");
+    assert_eq!(seen[1].name, "picture-fedcba9876543210.png");
+    assert!(play.tools()[1].pictures.is_empty());
+    assert!(
+        matches!(&play.view.items.last().unwrap().body, ChatBody::Pictures {pictures, text}
+        if pictures == seen && text == "A scene")
+    );
+
+    play.take(&json!({"k":"rewind"}));
+    play.take(&arrived);
+    assert!(play.view.items.is_empty());
+}
+
+#[test]
+fn completed_image_files_without_pixels_are_references_not_pictures_to_fetch() {
+    let mut play = Play::copilot("", &[]);
+    for (id, name, path, success) in [
+        ("a", "view", "scene.PNG", true),
+        ("b", "create", "next.webp", true),
+        ("c", "view", "missing.jpg", false),
+        ("d", "view", "source.rs", true),
+        ("e", "image_generation", "", true),
+    ] {
+        play.take(&json!({"k":"event","type":"tool.execution_start","data":{
+            "toolCallId":id,"toolName":name,"arguments":{"path":path,"prompt":"A scene"}
+        }}));
+        play.take(
+            &json!({"k":"event","type":"tool.execution_complete","data":{
+                "toolCallId":id,"success":success,"result":{"content":"saved_to: /sample/out.png"}
+            }}),
+        );
+    }
+    let tools = play.tools();
+    assert!(tools.iter().all(|tool| tool.pictures.is_empty()));
+    assert_eq!(tools[0].picture_target, "scene.PNG");
+    assert_eq!(tools[1].picture_target, "next.webp");
+    assert_eq!(tools[2].state, ToolState::Failed);
+    assert!(tools[3].picture_target.is_empty());
+    assert_eq!(tools[4].picture_target, "out.png");
+    assert_eq!(tools[4].target, "out.png");
+    assert_eq!(tools[4].kind, ToolKind::Write);
+    assert!(
+        !transcript(&play.view, &[])
+            .unwrap()
+            .contains("got a picture")
+    );
+}
+
+#[test]
+fn mixed_patches_report_only_image_files_without_losing_the_full_step() {
+    let mut play = Play::copilot("", &[]);
+    let patch = "*** Begin Patch\n*** Update File: src/app.rs\n*** Delete File: old.jpg\n*** Add File: art/first, last.svg\n*** End Patch";
+    play.take(&json!({"k":"event","type":"tool.execution_start","data":{
+        "toolCallId":"patch","toolName":"apply_patch","arguments":patch
+    }}));
+    play.take(
+        &json!({"k":"event","type":"tool.execution_complete","data":{
+            "toolCallId":"patch","success":true
+        }}),
+    );
+    assert_eq!(play.tools()[0].picture_target, "first, last.svg");
+    assert!(play.tools()[0].target.contains("app.rs"));
+
+    let mut play = Play::codex(&[], &[]);
+    codex_note(
+        &mut play,
+        "item/completed",
+        json!({"item":{
+            "id":"files","type":"fileChange","status":"completed","changes":[
+                {"kind":{"type":"add"},"path":"art/first, last.svg","diff":"<svg/>"},
+                {"kind":{"type":"delete"},"path":"old.jpg","diff":""},
+                {"kind":{"type":"update"},"path":"src/app.rs","diff":"+fn main() {}"}
+            ]
+        }}),
+    );
+    assert_eq!(play.tools()[0].picture_target, "first, last.svg");
+    assert!(play.tools()[0].target.contains("app.rs"));
+}
+
+#[test]
 fn copilot_mcp_metadata_takes_precedence_over_a_matching_builtin_name() {
     let mut play = Play::copilot("", &[]);
     play.take(
@@ -4159,6 +4259,7 @@ fn activity_counts_only_visible_running_tools() {
             target: String::new(),
             detail: None,
             pictures: vec![],
+            picture_target: String::new(),
         }),
     };
     assert_eq!(chat.activity().helper_count(), 0);

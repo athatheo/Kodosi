@@ -225,9 +225,11 @@ ends a turn copies that answer as written, and on a computer, pointing at a mess
 the same button beside it. On a phone or tablet, touch and hold any message, also one that still
 waits for the agent, to copy it.
 
-The chat shows the pictures themselves: yours, those pasted into the agent's terminal, those that a
-tool gave the agent, inside that step, and those that the agent draws, on their own. Click or tap a
-picture to see it large; the arrow keys or a swipe move through the chat's pictures.
+The chat shows your pictures, those pasted into the agent's terminal and those the agent draws.
+To see what a tool showed the agent, look under the steps summary. The first two pictures appear
+there even with the steps closed. Click or tap **+3**, for example, to open the first of three more
+pictures. If a tool reports only the name of an image file it read or wrote, you see the name
+instead. Click or tap a picture to enlarge it, then use the arrow keys or swipe to see the others.
 
 In chat, type `@` to mention another of your running agents so the two can talk: Kodosi tells the
 chat's agent who that agent is and how to message it. To hand an agent's work to the chat's agent,

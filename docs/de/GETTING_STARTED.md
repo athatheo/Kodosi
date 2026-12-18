@@ -255,10 +255,13 @@ einem Computer erscheint dieselbe Taste neben einer deiner Nachrichten, wenn du 
 darauf zeigst. Auf einem Smartphone oder Tablet hältst du eine Nachricht gedrückt, auch eine, die
 noch auf den Agent wartet, um sie zu kopieren.
 
-Der Chat zeigt die Bilder selbst: deine, die in das Terminal des Agents eingefügten, die ein
-Werkzeug dem Agent gegeben hat, in diesem Schritt, und die, die der Agent zeichnet, für sich. Klicke
-oder tippe auf ein Bild, um es groß zu sehen; mit den Pfeiltasten oder einem Wischen gehst du durch
-die Bilder des Chats.
+Im Chat siehst du deine Bilder, die ins Terminal des Agents eingefügten Bilder und die, die der
+Agent zeichnet. Was ein Werkzeug dem Agent gezeigt hat, siehst du unter der Zusammenfassung der
+Schritte. Die ersten beiden Bilder bleiben auch bei eingeklappten Schritten sichtbar. Klicke oder
+tippe zum Beispiel auf **+3**, um das erste von drei weiteren Bildern zu öffnen. Meldet ein Werkzeug
+nur den Namen einer Bilddatei, die es gelesen oder geschrieben hat, siehst du stattdessen den Namen.
+Klicke oder tippe auf ein Bild, um es zu vergrößern. Mit den Pfeiltasten oder durch Wischen
+blätterst du durch die Bilder des Chats.
 
 Tippe im Chat `@`, um einen anderen deiner laufenden Agents zu erwähnen, damit die beiden
 miteinander sprechen können: Kodosi sagt dem Agent des Chats, wer das ist und wie er ihm schreiben

@@ -1233,6 +1233,7 @@ impl Codex {
                 target: shown.name.clone(),
                 detail: Some(delegation(String::new(), vec![shown])),
                 pictures: Vec::new(),
+                picture_target: String::new(),
             };
             let row = chat.push(
                 at,
@@ -1690,6 +1691,7 @@ impl Codex {
                         answers: Vec::new(),
                     }),
                     pictures: Vec::new(),
+                    picture_target: String::new(),
                 }),
             },
         );
@@ -2500,6 +2502,7 @@ fn command(item: &Value, places: &Places) -> ChatTool {
             background: false,
         }),
         pictures: Vec::new(),
+        picture_target: String::new(),
     }
 }
 
@@ -2536,6 +2539,12 @@ fn change(item: &Value, places: &Places) -> Option<ChatTool> {
         target: start_of(&names, MOST_TARGET).to_owned(),
         detail: Some(detail),
         pictures: Vec::new(),
+        picture_target: pictures::target(
+            changes
+                .iter()
+                .filter(|change| text(&change["kind"], "type") != "delete")
+                .map(|change| text(change, "path")),
+        ),
     })
 }
 
@@ -2554,6 +2563,7 @@ fn plan(words: &str, done: bool) -> ChatBody {
                 text: start_of(words, MOST_TEXT).to_owned(),
             }),
             pictures: Vec::new(),
+            picture_target: String::new(),
         }),
     }
 }
@@ -2590,6 +2600,7 @@ fn other(kind: &str, item: &Value, places: &Places, done: bool) -> Option<ChatTo
         target: start_of(&subject.unwrap_or_default(), MOST_TARGET).to_owned(),
         detail: None,
         pictures: Vec::new(),
+        picture_target: pictures::target((kind == "imageView").then(|| text(item, "path"))),
     })
 }
 

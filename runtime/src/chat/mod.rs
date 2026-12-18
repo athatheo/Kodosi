@@ -338,6 +338,8 @@ pub struct ChatTool {
     pub detail: Option<ToolDetail>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pictures: Vec<ChatPicture>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub picture_target: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]

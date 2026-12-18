@@ -258,7 +258,8 @@ data class ChatTool(
     val state: ChatToolState,
     val target: String = "",
     val detail: ChatToolDetail? = null,
-    val pictures: List<ChatPicture> = emptyList()
+    val pictures: List<ChatPicture> = emptyList(),
+    val pictureTarget: String = ""
 )
 
 internal val ChatTool.liveText: String?

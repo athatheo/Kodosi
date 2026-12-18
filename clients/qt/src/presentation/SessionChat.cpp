@@ -1512,14 +1512,26 @@ QVariantMap SessionChat::step(const QJsonObject& item)
             { QStringLiteral("children"), detail.value(QStringLiteral("children")).toArray().toVariantList() } });
         opens = true;
     }
-    const auto pictures = shownPictures(tool.value(QStringLiteral("pictures")), id);
+    const auto pictureTarget = text(tool, "pictureTarget");
+    auto pictures = shownPictures(tool.value(QStringLiteral("pictures")), id, pictureTarget);
+    QString reference;
+    if (!pictureTarget.isEmpty() && text(tool, "state") == QStringLiteral("done")
+        && std::ranges::all_of(pictures, [](const QVariant& picture) {
+               return picture.toMap().value(QStringLiteral("name")).toString().isEmpty();
+           })) {
+        pictures.clear();
+        auto caption = tool;
+        caption.insert(QStringLiteral("target"), pictureTarget);
+        reference = ChatWords::step(caption);
+    }
     QVariantMap entry { { QStringLiteral("kind"), QStringLiteral("step") },
         { QStringLiteral("id"), id }, { QStringLiteral("tool"), kind },
         { QStringLiteral("icon"), ChatWords::icon(kind) }, { QStringLiteral("words"), ChatWords::step(tool) },
         { QStringLiteral("mono"), mono(kind) }, { QStringLiteral("open"), open(tool) },
         { QStringLiteral("state"), text(tool, "state") }, { QStringLiteral("name"), text(tool, "name") },
         { QStringLiteral("target"), target }, { QStringLiteral("opens"), opens || !pictures.isEmpty() },
-        { QStringLiteral("detail"), shown }, { QStringLiteral("pictures"), pictures } };
+        { QStringLiteral("detail"), shown }, { QStringLiteral("pictures"), pictures },
+        { QStringLiteral("pictureReference"), reference } };
     const auto ind = indicator(workMark(tool));
     if (!ind.isEmpty())
         entry.insert(QStringLiteral("indicator"), ind);
@@ -1780,6 +1792,9 @@ void SessionChat::shape()
                 }
             }
             QStringList reasoningTexts;
+            QVariantList pictures;
+            QSet<QString> seenPictures;
+            QStringList pictureFiles;
             QVariantList changedFiles;
             QHash<QString, qsizetype> changedIndex;
             int changedAdded = 0;
@@ -1874,7 +1889,18 @@ void SessionChat::shape()
                     firstHelper = id;
                 if (shown.value(QStringLiteral("opens")).toBool())
                     expandable.insert(id);
-                addToAlbum(shown.value(QStringLiteral("pictures")).toList());
+                const auto images = shown.value(QStringLiteral("pictures")).toList();
+                addToAlbum(images);
+                for (const auto& image : images) {
+                    const auto name = image.toMap().value(QStringLiteral("name")).toString();
+                    if (name.isEmpty() || seenPictures.contains(name))
+                        continue;
+                    seenPictures.insert(name);
+                    pictures.append(image);
+                }
+                const auto reference = shown.value(QStringLiteral("pictureReference")).toString();
+                if (!reference.isEmpty())
+                    pictureFiles.append(reference);
 
                 const auto toolKind = text(tool, "kind");
                 if (text(tool, "state") == QStringLiteral("done")
@@ -1933,6 +1959,7 @@ void SessionChat::shape()
             }
             flushFileBatch();
 
+            pictureFiles.removeDuplicates();
             const auto stepCount = static_cast<int>(tools.size());
             QString summary;
             if (groupMark == WorkMark::Asking) {
@@ -1951,6 +1978,8 @@ void SessionChat::shape()
                 { QStringLiteral("helpersCount"), helpersCount },
                 { QStringLiteral("duration"), row.durationMs >= 1000 ? ChatWords::duration(row.durationMs) : QString {} },
                 { QStringLiteral("reasoning"), reasoningTexts },
+                { QStringLiteral("pictures"), pictures },
+                { QStringLiteral("pictureFiles"), pictureFiles.join(QStringLiteral(" · ")) },
                 { QStringLiteral("changedFiles"), changedFiles },
                 { QStringLiteral("changedAdded"), changedAdded },
                 { QStringLiteral("changedRemoved"), changedRemoved },

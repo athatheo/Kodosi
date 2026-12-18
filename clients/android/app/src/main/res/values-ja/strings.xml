@@ -711,6 +711,7 @@
     <string name="chat_attach">添付</string>
     <string name="photos">写真</string>
     <string name="chat_picture">画像</string>
+    <string name="chat_open_next_picture">次の画像を開く</string>
     <string name="chat_file">ファイル</string>
     <string name="chat_picture_of">%2$d 枚中 %1$d 枚目</string>
     <string name="picture_unreadable">Kodosi はこの画像を読み込めません。</string>

@@ -729,6 +729,7 @@
     <string name="chat_attach">Anhängen</string>
     <string name="photos">Fotos</string>
     <string name="chat_picture">Bild</string>
+    <string name="chat_open_next_picture">Nächstes Bild öffnen</string>
     <string name="chat_file">Datei</string>
     <string name="chat_picture_of">%1$d von %2$d</string>
     <string name="picture_unreadable">Kodosi kann dieses Bild nicht lesen.</string>

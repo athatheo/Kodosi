@@ -1815,6 +1815,9 @@ fn described(name: &str, input: &Value, places: &Places) -> ChatTool {
         target: start_of(target, MOST_TARGET).to_owned(),
         detail,
         pictures: Vec::new(),
+        picture_target: pictures::target(
+            matches!(kind, ToolKind::Read | ToolKind::Edit | ToolKind::Write).then_some(path),
+        ),
     }
 }
 

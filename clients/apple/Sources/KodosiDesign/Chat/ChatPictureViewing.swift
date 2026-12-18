@@ -10,6 +10,20 @@ struct ViewerPicture: Identifiable, Equatable {
     }
 }
 
+extension ChatTool {
+    var pictureCaption: String {
+        pictureTarget.isEmpty ? "" : ChatWords.deed(kind).done(pictureTarget)
+    }
+
+    var pictureReference: Bool {
+        state == .done && !pictureTarget.isEmpty && pictures.allSatisfy(\.name.isEmpty)
+    }
+
+    var detailPictures: [ChatPicture] {
+        pictureReference ? [] : pictures
+    }
+}
+
 extension SessionChat {
     var viewerPictures: [ViewerPicture] {
         var seen: Set<String> = []
@@ -22,7 +36,7 @@ extension SessionChat {
         for item in items {
             switch item.body {
             case let .person(said, _): add(said.pictures)
-            case let .tool(tool): add(tool.pictures)
+            case let .tool(tool): add(tool.pictures, caption: tool.pictureCaption)
             case let .pictures(pictures, text): add(pictures, caption: text)
             case .text, .reasoning, .canvasFile, .sources, .turn, .note: break
             }

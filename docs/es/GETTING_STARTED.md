@@ -250,10 +250,12 @@ cierra un turno copia esa respuesta tal como se escribió y, en un ordenador, el
 junto a un mensaje tuyo cuando pasas el puntero sobre él. En un teléfono o una tableta, mantén
 pulsado cualquier mensaje, también uno que aún espera al agente, para copiarlo.
 
-El chat muestra las propias imágenes: las tuyas, las que se pegaron en el terminal del agente, las
-que una herramienta le dio al agente, dentro de ese paso, y las que dibuja el agente, por separado.
-Haz clic o toca una imagen para verla en grande; con las flechas o deslizando recorres las imágenes
-del chat.
+En el chat ves tus imágenes, las que se pegaron en el terminal del agente y las que dibuja el
+agente. Bajo el resumen de los pasos puedes ver qué imágenes le mostró una herramienta. Las dos
+primeras se ven incluso con los pasos contraídos. Haz clic o toca **+3**, por ejemplo, para abrir
+la primera de tres imágenes más. Si una herramienta solo indica el nombre del archivo de imagen que
+leyó o escribió, verás el nombre en su lugar. Haz clic o toca una imagen para ampliarla y usa las
+teclas de flecha o desliza el dedo para ver las demás.
 
 En el chat, escribe `@` para mencionar a otro de tus agentes en marcha y que los dos puedan hablar:
 Kodosi le dice al agente del chat quién es y cómo enviarle mensajes. Para traspasar el trabajo de un

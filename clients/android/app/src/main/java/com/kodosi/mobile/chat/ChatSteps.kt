@@ -333,6 +333,7 @@ internal fun ChatWork(items: List<ChatItem>, ms: Long = 0, findTarget: String? =
 
         val hasChips = failedCount > 0 || reasoning.isNotEmpty() || changedFiles.isNotEmpty() || helpersCount > 0
         val showRail = !hasChips || railOpen
+        WorkPictures(items, showReferences = !open || !showRail)
         Unfolding(open) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (hasChips && !thoughtOnly) {
@@ -828,7 +829,7 @@ private fun StepState(state: ChatToolState) {
     }
 }
 
-private fun shows(tool: ChatTool): Boolean = tool.pictures.isNotEmpty() || when (val detail = tool.detail) {
+private fun shows(tool: ChatTool): Boolean = tool.detailPictures.isNotEmpty() || when (val detail = tool.detail) {
     is ChatToolDetail.Command -> detail.output.isNotEmpty() || detail.background || detail.command != tool.target
     is ChatToolDetail.Change, is ChatToolDetail.Plan, is ChatToolDetail.Agent, is ChatToolDetail.Mcp -> true
     is ChatToolDetail.Output -> detail.text.isNotEmpty()
@@ -1006,7 +1007,7 @@ private fun StepDetail(id: String, tool: ChatTool, modifier: Modifier = Modifier
 
             null -> Unit
         }
-        if (tool.pictures.isNotEmpty()) StepPictures(tool.pictures)
+        if (tool.detailPictures.isNotEmpty()) StepPictures(tool.detailPictures)
     }
 }
 

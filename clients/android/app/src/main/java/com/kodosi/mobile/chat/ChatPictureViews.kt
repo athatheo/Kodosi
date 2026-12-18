@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -53,6 +55,7 @@ import com.kodosi.mobile.ui.KodosiType
 import com.kodosi.mobile.ui.Radius
 import com.kodosi.mobile.ui.fade
 import com.kodosi.mobile.ui.snappy
+import com.kodosi.mobile.ui.well
 import kotlin.math.ceil
 
 internal class ChatPictureSource(val chat: SessionChat, val open: (ChatPicture) -> Unit)
@@ -60,6 +63,12 @@ internal class ChatPictureSource(val chat: SessionChat, val open: (ChatPicture) 
 internal val LocalChatPictures = staticCompositionLocalOf<ChatPictureSource?> { null }
 
 internal data class ViewedPicture(val picture: ChatPicture, val words: String = "")
+
+private val ChatTool.pictureReference: Boolean
+    get() = state == ChatToolState.DONE && pictureTarget.isNotEmpty() && pictures.all { it.name.isEmpty() }
+
+internal val ChatTool.detailPictures: List<ChatPicture>
+    get() = if (pictureReference) emptyList() else pictures
 
 internal fun viewedPictures(items: List<ChatItem>, queued: List<ChatQueued>): List<ViewedPicture> {
     val viewed = LinkedHashMap<String, ViewedPicture>()
@@ -71,7 +80,7 @@ internal fun viewedPictures(items: List<ChatItem>, queued: List<ChatQueued>): Li
     for (item in items) {
         when (val body = item.body) {
             is ChatBody.Person -> add(body.pictures)
-            is ChatBody.Tool -> add(body.tool.pictures)
+            is ChatBody.Tool -> add(body.tool.pictures, body.tool.pictureTarget)
             is ChatBody.Pictures -> add(body.pictures, body.text)
             else -> Unit
         }
@@ -117,6 +126,57 @@ internal fun QueuedPictures(pictures: List<ChatPicture>, fill: Color) {
     val shape = RoundedCornerShape(Radius.xs)
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         pictures.forEach { PictureThumbnail(it, DpSize(QueuedTile, QueuedTile), shape, fill) }
+    }
+}
+
+@Composable
+internal fun WorkPictures(items: List<ChatItem>, showReferences: Boolean) {
+    val pictures = remember(items) { viewedPictures(items, emptyList()) }
+    val references = remember(items) {
+        items.tools.filter { it.pictureReference }.distinctBy { it.kind to it.pictureTarget }
+            .map { it.copy(target = it.pictureTarget) }
+    }
+    val colors = KodosiTheme.colors
+    if (pictures.isNotEmpty()) {
+        val viewer = LocalChatPictures.current
+        val shape = RoundedCornerShape(Radius.xs)
+        FlowRow(
+            Modifier.padding(bottom = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            pictures.take(2).forEach { (picture, words) ->
+                val width = if (picture.height > 0) 56.dp * picture.width / picture.height else 56.dp
+                PictureThumbnail(picture, DpSize(width.coerceIn(48.dp, 96.dp), 56.dp), shape, colors.surface, words)
+            }
+            if (pictures.size > 2 && viewer != null) {
+                val label = stringResource(R.string.chat_open_next_picture)
+                Box(
+                    Modifier.sizeIn(minWidth = 48.dp, minHeight = 56.dp).well(colors, shape).clip(shape)
+                        .clickable(role = Role.Button, onClickLabel = label) { viewer.open(pictures[2].picture) }
+                        .padding(horizontal = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("+${pictures.size - 2}", style = KodosiType.caption, color = colors.inkMuted)
+                }
+            }
+        }
+    }
+    if (showReferences && references.isNotEmpty()) {
+        Row(
+            Modifier.padding(bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            AppIcon(AppSymbol.PICTURE, Modifier.size(14.dp), tint = colors.inkMuted)
+            Text(
+                references.map { ChatWords.step(it) }.joinToString(" · "),
+                style = ChatType.monoCaption,
+                color = colors.inkMuted,
+                maxLines = 1,
+                overflow = TextOverflow.MiddleEllipsis
+            )
+        }
     }
 }
 

@@ -804,6 +804,7 @@ impl Antigravity {
                             target: String::new(),
                             detail: None,
                             pictures: Vec::new(),
+                            picture_target: String::new(),
                         }),
                     },
                 )
@@ -1350,6 +1351,7 @@ fn described(update: &Value) -> ChatTool {
             _ => None,
         },
         pictures: Vec::new(),
+        picture_target: String::new(),
     }
 }
 
@@ -1406,6 +1408,15 @@ fn news(tool: &mut ChatTool, update: &Value, places: &Places) {
     if let Some(subject) = subject {
         start_of(&subject, MOST_TARGET).clone_into(&mut tool.target);
     }
+    if matches!(tool.kind, ToolKind::Read | ToolKind::Edit | ToolKind::Write)
+        && text(update, "kind") != "delete"
+    {
+        let names =
+            pictures::target(list(update, "locations").map(|location| text(location, "path")));
+        if !names.is_empty() {
+            tool.picture_target = names;
+        }
+    }
     let printed = output
         .get("output")
         .and_then(Value::as_str)
@@ -1450,6 +1461,9 @@ fn news(tool: &mut ChatTool, update: &Value, places: &Places) {
         Some(ToolDetail::Question { .. }) => {}
         detail => {
             if let Some((path, lines)) = change {
+                if tool.picture_target.is_empty() && text(update, "kind") != "delete" {
+                    tool.picture_target = pictures::target([path.as_str()]);
+                }
                 if tool.kind == ToolKind::Edit && lines.removed == 0 {
                     tool.kind = ToolKind::Write;
                 }

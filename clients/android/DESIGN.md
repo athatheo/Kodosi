@@ -41,11 +41,13 @@ and ergonomics:
   pictures as thumbnails and other files as tiles with their icon and name, each with a small raised
   remove key, and a spinner in the place of a file that still gets ready, which Send waits for. The
   chat's pictures show as thumbnails that keep their room in a quiet fill while they come: above the
-  words of their message, as small squares in the queue, in a row of an opened tool step, and larger
-  in a row of their own for those that the agent shows, with its words under them. A picture that
-  does not come keeps a tile with a picture glyph, and a message shows a tile with a file glyph and
-  the name for each of its other files. A picture opens large on a raised card over the app's
-  ground, which covers the chat and fades as a drag down takes the picture away.
+  words of their message, as small squares in the queue, and in a row in an opened tool step. Under
+  the folded steps, two small thumbnails and a count of any others let you open what the agent saw
+  without losing your place. Pictures the agent shows you have a larger row of their own, with the
+  agent's words under them. A picture that does not come keeps a tile with a picture glyph, and a
+  message shows a tile with a file glyph and the name for each of its other files. A picture opens
+  large on a raised card over the app's ground, which covers the chat and fades as a drag down
+  takes the picture away.
 - On an e-paper display the app draws for the panel rather than for glass: every animation ends at
   once, as with the system's Remove animations, and nothing ripples, stretches, or breathes. Colors
   turn to paper and ink, with grays the panel shows without dithering and text dark enough for its

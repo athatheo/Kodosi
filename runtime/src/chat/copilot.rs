@@ -35,6 +35,7 @@ pub(super) struct Copilot {
     turn: Option<Turn>,
     compacting: Option<String>,
     items: HashMap<String, String>,
+    picture_rows: HashMap<String, String>,
     thoughts: HashMap<String, String>,
     helpers: HashMap<String, Helper>,
     asked: HashMap<String, Asked>,
@@ -668,22 +669,22 @@ impl Copilot {
         let shown = Some(text(result, "detailedContent"))
             .filter(|shown| !shown.is_empty())
             .unwrap_or_else(|| text(result, "content"));
-        let drew = chat.tool(&item).is_some_and(|tool| {
-            tool.name == DRAWS && !matches!(tool.detail, Some(ToolDetail::Mcp { .. }))
-        });
+        let Some(tool) = chat.tool(&item) else {
+            return self.close_finished(chat, Some(call));
+        };
+        let drew = tool.name == DRAWS && !matches!(tool.detail, Some(ToolDetail::Mcp { .. }));
+        let file_step = matches!(tool.kind, ToolKind::Read | ToolKind::Write | ToolKind::Edit);
         let (for_person, looked_at): (Vec<_>, Vec<_>) = list(data, "pictures")
             .map(|got| {
                 let picture = pictures::of(got).unwrap_or_default();
-                (
-                    drew || got.get("shown").and_then(Value::as_bool) == Some(true),
-                    picture,
-                )
+                (drew || (!file_step && got["shown"] == true), picture)
             })
             .partition(|(for_person, _)| *for_person);
-        let prompt = chat
-            .tool(&item)
-            .filter(|_| drew)
-            .map_or_else(String::new, |tool| tool.target.clone());
+        let prompt = if drew {
+            tool.target.clone()
+        } else {
+            String::new()
+        };
         let elapsed = chat
             .items()
             .iter()
@@ -730,17 +731,49 @@ impl Copilot {
                 _ => {}
             }
             tool.pictures = looked_at.into_iter().map(|(_, picture)| picture).collect();
+            if success
+                && (file_step || drew && for_person.is_empty())
+                && let Some(files) = saved_pictures(data, drew)
+            {
+                if drew || tool.target.is_empty() {
+                    tool.target.clone_from(&files);
+                }
+                tool.picture_target = files;
+                if drew {
+                    tool.kind = ToolKind::Write;
+                    if !prompt.is_empty() {
+                        tool.detail = Some(ToolDetail::Output {
+                            text: prompt.clone(),
+                        });
+                    }
+                }
+            }
         });
         if !for_person.is_empty() {
-            chat.push(
+            let row = chat.push(
                 at,
                 ChatBody::Pictures {
                     pictures: for_person.into_iter().map(|(_, picture)| picture).collect(),
                     text: prompt,
                 },
             );
+            remember(&mut self.picture_rows, chat, call, row);
         }
         self.close_finished(chat, Some(call))
+    }
+
+    fn picture(&self, chat: &mut Chat, event: &Value) {
+        let Some(picture) = pictures::of(event).filter(|picture| !picture.name.is_empty()) else {
+            return;
+        };
+        for slot in list(event, "slots").take(MOST_ITEMS) {
+            let call = text(slot, "call");
+            if let Some(item) = self.picture_rows.get(call).or_else(|| self.items.get(call))
+                && let Some(index) = slot["index"].as_u64().and_then(|n| usize::try_from(n).ok())
+            {
+                chat.fill_picture(item, index, &picture);
+            }
+        }
     }
 
     fn helper_call(&self, call: &str) -> Option<(&Helper, &ChatTool)> {
@@ -1194,6 +1227,10 @@ impl Agent for Copilot {
                 let at = event.get("at").and_then(Value::as_u64).unwrap_or(at);
                 self.event(chat, event, at)
             }
+            "picture" => {
+                self.picture(chat, event);
+                Vec::new()
+            }
             "ask" if event.get("form").is_some() => {
                 self.form(chat, event);
                 Vec::new()
@@ -1556,6 +1593,7 @@ fn described(data: &Value, places: &Places) -> ChatTool {
     let arguments = &data["arguments"];
     let server = words(data, "mcpServerDisplayName").or_else(|| words(data, "mcpServerName"));
     let file = || places.file(text(arguments, "path"));
+    let mut picture_target = String::new();
     let (kind, target, detail) = match name {
         _ if server.is_some() || !text(data, "mcpToolName").is_empty() => {
             let tool = words(data, "mcpToolName")
@@ -1605,7 +1643,9 @@ fn described(data: &Value, places: &Places) -> ChatTool {
             } else {
                 ToolKind::Edit
             };
-            (kind, patched(patch, places), None)
+            let (names, images) = patched(patch, places);
+            picture_target = images;
+            (kind, names, None)
         }
         "web_fetch" => (ToolKind::Web, text(arguments, "url").to_owned(), None),
         "web_search" => (ToolKind::Web, text(arguments, "query").to_owned(), None),
@@ -1658,6 +1698,9 @@ fn described(data: &Value, places: &Places) -> ChatTool {
         ),
         _ => (ToolKind::Other, text(data, "toolTitle").to_owned(), None),
     };
+    if name != "apply_patch" && matches!(kind, ToolKind::Read | ToolKind::Edit | ToolKind::Write) {
+        picture_target = pictures::target([text(arguments, "path")]);
+    }
     ChatTool {
         name: start_of(name, MOST_TARGET).to_owned(),
         kind,
@@ -1665,20 +1708,37 @@ fn described(data: &Value, places: &Places) -> ChatTool {
         target: start_of(&target, MOST_TARGET).to_owned(),
         detail,
         pictures: Vec::new(),
+        picture_target,
     }
 }
 
-fn patched(patch: &str, places: &Places) -> String {
-    patch
-        .lines()
-        .filter_map(|line| {
-            ["*** Update File: ", "*** Add File: ", "*** Delete File: "]
-                .iter()
-                .find_map(|start| line.strip_prefix(start))
-        })
-        .map(|path| places.file(path))
-        .collect::<Vec<_>>()
-        .join(", ")
+fn patched(patch: &str, places: &Places) -> (String, String) {
+    let mut targets = Vec::new();
+    let mut written = Vec::new();
+    for line in patch.lines() {
+        if let Some(path) = line
+            .strip_prefix("*** Update File: ")
+            .or_else(|| line.strip_prefix("*** Add File: "))
+        {
+            targets.push(places.file(path));
+            written.push(path);
+        } else if let Some(path) = line.strip_prefix("*** Delete File: ") {
+            targets.push(places.file(path));
+        }
+    }
+    (targets.join(", "), pictures::target(written))
+}
+
+fn saved_pictures(data: &Value, drew: bool) -> Option<String> {
+    let mut files = pictures::target(list(data, "pictureFiles").filter_map(Value::as_str));
+    if drew && files.is_empty() {
+        files = pictures::target(
+            text(&data["result"], "content")
+                .lines()
+                .filter_map(|line| line.strip_prefix("saved_to:").map(str::trim)),
+        );
+    }
+    (!files.is_empty()).then_some(files)
 }
 
 fn is_picture(attached: &Value) -> bool {

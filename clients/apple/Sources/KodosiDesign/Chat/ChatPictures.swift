@@ -150,6 +150,60 @@ struct MessagePictures: View {
     }
 }
 
+struct ChatWorkPictures: View {
+    @Environment(\.chatPictures) private var viewer
+    @Environment(\.theme) private var theme
+    private var pictures: [ViewerPicture] = []
+    private var references: [String] = []
+
+    init(tools: [ChatTool], showReferences: Bool) {
+        var seen = Set<String>()
+        for tool in tools {
+            if tool.pictureReference {
+                if showReferences, seen.insert(tool.pictureCaption).inserted {
+                    references.append(tool.pictureCaption)
+                }
+                continue
+            }
+            for picture in tool.pictures where !picture.name.isEmpty && seen.insert(picture.name).inserted {
+                pictures.append(ViewerPicture(picture: picture, caption: tool.pictureCaption))
+            }
+        }
+    }
+
+    var body: some View {
+        if !pictures.isEmpty {
+            FlowLayout(spacing: 6) {
+                ForEach(pictures.prefix(2)) { item in
+                    let width = item.picture.room(tall: 56).width
+                    ChatPictureThumb(picture: item.picture, size: CGSize(width: min(96, max(48, width)), height: 56),
+                                     radius: Radius.xs, label: item.caption)
+                        .help(item.caption)
+                }
+                if pictures.count > 2, let viewer {
+                    let count = "+\(pictures.count - 2)"
+                    Button { viewer.open(pictures[2].picture) } label: {
+                        Text(verbatim: count).appTextStyle(.caption).foregroundStyle(theme.colors.inkMuted)
+                            .padding(.horizontal, 8).frame(minWidth: 48, minHeight: 56)
+                            .well(Radius.xs).touchTarget()
+                    }
+                    .buttonStyle(PressScaleStyle(scale: 0.97))
+                    .accessibilityLabel(Text("Next picture", bundle: .module))
+                    .accessibilityValue(Text(verbatim: count))
+                    .accessibilityIdentifier("chat.pictures.more")
+                }
+            }
+        }
+        if !references.isEmpty {
+            HStack(spacing: 6) {
+                Image(icon: .picture).accessibilityHidden(true)
+                Text(verbatim: references.joined(separator: " · ")).lineLimit(1).truncationMode(.middle)
+            }
+            .appTextStyle(.monoCaption).foregroundStyle(theme.colors.inkMuted)
+        }
+    }
+}
+
 struct ChatStepPictures: View {
     let pictures: [ChatPicture]
 

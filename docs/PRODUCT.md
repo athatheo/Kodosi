@@ -42,9 +42,12 @@ You can find words in the loaded chat—unfolding matched thinking, steps or ref
 part of an answer in your next message without sending it yet.
 Pictures and other files that you paste, drop or pick go with your message: pictures at the size
 that the agents read and without where a photo was taken, other files as they are. The chat shows
-the pictures themselves: yours, those pasted into the agent's terminal, those that a tool gave the
-agent, inside that step, and those that the agent draws or that a tool addresses to you, on their
-own. Opening one shows it large in place, from where you move through the chat's pictures.
+your pictures and those pasted into the agent's terminal with the message. You can see what a tool
+showed the agent without unfolding the steps: the first two distinct pictures sit under the summary
+and a count opens the next one. Each step keeps its own pictures. When a tool reports reading or
+writing an image file by name alone, the chat shows the name without opening the file. Pictures the
+agent draws or a tool addresses to you stand on their own. Opening a picture shows it large in
+place, from where you move through the chat's pictures.
 Agents that support chat open in Chat by default. Choose Terminal in the launcher or Settings
 to change how an agent starts. You can switch between the two views of the same conversation.
 Antigravity CLI uses separate conversations, so choose its view before starting.

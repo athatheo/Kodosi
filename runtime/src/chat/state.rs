@@ -30,6 +30,14 @@ impl ChatCommand {
 }
 
 impl ChatBody {
+    fn pictures_mut(&mut self) -> Option<&mut Vec<ChatPicture>> {
+        match self {
+            Self::Person { pictures, .. } | Self::Pictures { pictures, .. } => Some(pictures),
+            Self::Tool { tool } => Some(&mut tool.pictures),
+            _ => None,
+        }
+    }
+
     fn affects_activity(&self) -> bool {
         matches!(self, Self::Tool { tool } if tool.kind == ToolKind::Agent || tool.in_background())
     }
@@ -140,6 +148,7 @@ impl ChatTool {
             target: String::new(),
             detail: None,
             pictures: Vec::new(),
+            picture_target: String::new(),
         }
     }
 
@@ -909,15 +918,36 @@ impl Chat {
     }
 
     fn sized(&self, mut body: ChatBody) -> ChatBody {
-        let pictures = match &mut body {
-            ChatBody::Person { pictures, .. } | ChatBody::Pictures { pictures, .. } => pictures,
-            ChatBody::Tool { tool } => &mut tool.pictures,
-            _ => return body,
-        };
-        for picture in pictures.iter_mut() {
-            *picture = self.sized_picture(std::mem::take(picture));
+        if let ChatBody::Tool { tool } = &mut body
+            && tool.state == ToolState::Done
+            && !tool.picture_target.is_empty()
+            && matches!(&tool.detail, Some(ToolDetail::Change { added: 0, removed: 0, lines, files, .. })
+                if lines.is_empty() && files.is_empty())
+        {
+            tool.detail = None;
+        }
+        if let Some(pictures) = body.pictures_mut() {
+            for picture in pictures {
+                *picture = self.sized_picture(std::mem::take(picture));
+            }
         }
         body
+    }
+
+    pub(super) fn fill_picture(&mut self, id: &str, index: usize, picture: &ChatPicture) {
+        let Some(item) = self.items.iter_mut().rev().find(|item| item.id == id) else {
+            return;
+        };
+        if let Some(slot) = item
+            .body
+            .pictures_mut()
+            .and_then(|pictures| pictures.get_mut(index))
+            && slot.name.is_empty()
+        {
+            slot.clone_from(picture);
+            let updated = item.clone();
+            self.publish(updated);
+        }
     }
 
     pub(super) fn unqueue(&mut self, id: &str) -> Option<ChatQueued> {

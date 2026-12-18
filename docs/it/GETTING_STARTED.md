@@ -250,10 +250,12 @@ computer, lo stesso pulsante compare accanto a un tuo messaggio quando ci passi 
 puntatore. Su un telefono o un tablet, tieni premuto un messaggio qualsiasi, anche uno che aspetta
 ancora l'agente, per copiarlo.
 
-La chat mostra le immagini stesse: le tue, quelle incollate nel terminale dell'agente, quelle che
-uno strumento ha dato all'agente, dentro quel passaggio, e quelle che l'agente disegna, a parte. Fai
-clic o tocca un'immagine per vederla in grande; con i tasti freccia o scorrendo passi tra le
-immagini della chat.
+Nella chat vedi le tue immagini, quelle incollate nel terminale dell'agente e quelle che l'agente
+disegna. Sotto il riepilogo dei passaggi vedi cosa ha mostrato uno strumento all'agente. Le prime
+due immagini restano visibili anche con i passaggi chiusi. Fai clic o tocca **+3**, per esempio,
+per aprire la prima di altre tre immagini. Se uno strumento indica solo il nome del file immagine
+che ha letto o scritto, vedi il nome al posto dell'immagine. Fai clic o tocca un'immagine per
+ingrandirla, poi usa i tasti freccia o scorri con il dito per vedere le altre.
 
 Nella chat, digita `@` per menzionare un altro dei tuoi agenti in esecuzione, così i due possono
 parlarsi: Kodosi dice all'agente della chat chi è e come scrivergli. Per passare il lavoro di un

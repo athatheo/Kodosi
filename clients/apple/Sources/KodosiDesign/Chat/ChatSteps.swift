@@ -246,6 +246,8 @@ struct ChatWork: View {
             .help(open ? Text("Hide the steps", bundle: .module) : Text("Show the steps", bundle: .module))
             .accessibilityHint(open ? Text("Hide the steps", bundle: .module) : Text("Show the steps", bundle: .module))
 
+            ChatWorkPictures(tools: tools, showReferences: !open || !showRail)
+
             if open {
                 VStack(alignment: .leading, spacing: 8) {
                     if hasChips {
@@ -788,7 +790,7 @@ struct ChatStepDetail: View {
     let writing: ChatWriting?
 
     static func shows(_ tool: ChatTool) -> Bool {
-        guard tool.pictures.isEmpty else { return true }
+        guard tool.detailPictures.isEmpty else { return true }
         switch tool.detail {
         case let .command(command, output, background): return !output.isEmpty || background || command != tool.target
         case .change, .plan, .agent, .mcp: return true
@@ -801,8 +803,8 @@ struct ChatStepDetail: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             detail
-            if !tool.pictures.isEmpty {
-                ChatStepPictures(pictures: tool.pictures)
+            if !tool.detailPictures.isEmpty {
+                ChatStepPictures(pictures: tool.detailPictures)
             }
         }
     }

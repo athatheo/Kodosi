@@ -711,6 +711,7 @@
     <string name="chat_attach">添加附件</string>
     <string name="photos">照片</string>
     <string name="chat_picture">图片</string>
+    <string name="chat_open_next_picture">打开下一张图片</string>
     <string name="chat_file">文件</string>
     <string name="chat_picture_of">第 %1$d 张，共 %2$d 张</string>
     <string name="picture_unreadable">Kodosi 无法读取此图片。</string>

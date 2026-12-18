@@ -729,6 +729,7 @@
     <string name="chat_attach">Επισύναψη</string>
     <string name="photos">Φωτογραφίες</string>
     <string name="chat_picture">Εικόνα</string>
+    <string name="chat_open_next_picture">Άνοιγμα της επόμενης εικόνας</string>
     <string name="chat_file">Αρχείο</string>
     <string name="chat_picture_of">%1$d από %2$d</string>
     <string name="picture_unreadable">Το Kodosi δεν μπορεί να διαβάσει αυτή την εικόνα.</string>

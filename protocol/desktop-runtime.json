@@ -561,6 +561,9 @@
                                   "name": {
                                     "type": "string"
                                   },
+                                  "pictureTarget": {
+                                    "type": "string"
+                                  },
                                   "pictures": {
                                     "items": {
                                       "additionalProperties": false,
@@ -1862,6 +1865,9 @@
                                     ]
                                   },
                                   "name": {
+                                    "type": "string"
+                                  },
+                                  "pictureTarget": {
                                     "type": "string"
                                   },
                                   "pictures": {
@@ -3224,6 +3230,9 @@
                                             "name": {
                                               "type": "string"
                                             },
+                                            "pictureTarget": {
+                                              "type": "string"
+                                            },
                                             "pictures": {
                                               "items": {
                                                 "additionalProperties": false,
@@ -4187,6 +4196,9 @@
                                           "name": {
                                             "type": "string"
                                           },
+                                          "pictureTarget": {
+                                            "type": "string"
+                                          },
                                           "pictures": {
                                             "items": {
                                               "additionalProperties": false,
@@ -5069,6 +5081,9 @@
                                               ]
                                             },
                                             "name": {
+                                              "type": "string"
+                                            },
+                                            "pictureTarget": {
                                               "type": "string"
                                             },
                                             "pictures": {

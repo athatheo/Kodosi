@@ -4,10 +4,25 @@ use base64::Engine as _;
 use bytes::Bytes;
 use serde_json::{Map, Value, json};
 
-use super::ChatPicture;
+use super::{ChatPicture, MOST_TARGET, state::start_of};
 use crate::terminal::{Picture, read_picture, save_picture};
 
 pub(super) const KEY: &str = "picture";
+
+// Keep display names separate from the saved picture keys. A tool can change several kinds of files.
+pub(super) fn target<'a>(paths: impl IntoIterator<Item = &'a str>) -> String {
+    let names = paths
+        .into_iter()
+        .filter_map(|path| path.rsplit(['/', '\\']).next())
+        .filter(|name| {
+            crate::canvas::kind_of(Path::new(name)) == Some(crate::canvas::CanvasKind::Picture)
+        })
+        .take(8)
+        .map(|name| start_of(name, MOST_TARGET))
+        .collect::<Vec<_>>()
+        .join(", ");
+    start_of(&names, MOST_TARGET).to_owned()
+}
 
 pub(super) fn take(events: &mut [Value], folder: &Path) {
     for event in events {
