@@ -15,29 +15,29 @@ extension TerminalSessionManager {
                 self?.handleControlFrame(data, sessionId: sessionId, token: token, resizeDelivery: resizeDelivery)
             }
         }
-        let link = RuntimeLink(sessionId: sessionId, token: token, runtime: runtimeHandle)
+        let link = RuntimeLink(sessionId: sessionId, token: token)
         runtimeHandle.connectTerminal(sessionId: sessionId, connection: .init(
             subscriptionId: token.subscriptionId,
             subscriptionGeneration: token.subscriptionGeneration,
             onData: outputHandler(link, renderer: renderer),
             onControl: controlHandler(link, controls: controls, renderer: renderer),
             onCheckpoint: checkpointHandler(link, renderer: renderer),
-            onConnectionResult: connectionResultHandler(link, resizeDelivery: resizeDelivery),
+            onConnectionFailure: connectionFailureHandler(link, resizeDelivery: resizeDelivery),
         ))
     }
 
-    func handleControlFrame(
+    private func handleControlFrame(
         _ data: Data,
         sessionId: String,
         token: TerminalConnectionToken,
-        resizeDelivery: ResizeDeliveryState? = nil,
+        resizeDelivery: ResizeDeliveryState,
     ) {
         TerminalControlFrames.handle(
             data,
             sessionId: sessionId,
             handlers: .init(
                 onClosed: { [weak self, token, resizeDelivery] reason in
-                    resizeDelivery?.reset()
+                    resizeDelivery.reset()
                     token.deactivate()
                     guard self?.sessions[sessionId]?.token === token else { return }
                     self?.renderStateBySession[sessionId] = .closed(reason)
@@ -54,11 +54,11 @@ extension TerminalSessionManager {
                     self?.onFocusResult(sessionId, incarnationId, requestId, accepted)
                 },
                 onResizeApplied: { [weak self, token] identity in
-                    guard resizeDelivery?.apply(identity) == true, self?.sessions[sessionId]?.token === token else { return }
+                    guard resizeDelivery.apply(identity), self?.sessions[sessionId]?.token === token else { return }
                     self?.resizeNotesBySession.removeValue(forKey: sessionId)
                 },
                 onResizeRejected: { [weak self, token] identity, reason in
-                    guard resizeDelivery?.reject(identity) == true, let managed = self?.sessions[sessionId], managed.token === token else { return }
+                    guard resizeDelivery.reject(identity), let managed = self?.sessions[sessionId], managed.token === token else { return }
                     managed.reflow.cancel()
                     if let reason {
                         self?.resizeNotesBySession[sessionId] = reason
@@ -76,14 +76,13 @@ extension TerminalSessionManager {
 private struct RuntimeLink: Sendable {
     let sessionId: String
     let token: TerminalConnectionToken
-    let runtime: RuntimeHandle
 }
 
 private extension TerminalSessionManager {
     func fail(_ link: RuntimeLink, message: String) {
         guard sessions[link.sessionId]?.token === link.token else { return }
-        link.runtime.disconnectTerminal(sessionId: link.sessionId, subscriptionId: link.token.subscriptionId,
-                                        subscriptionGeneration: link.token.subscriptionGeneration)
+        runtimeHandle.disconnectTerminal(sessionId: link.sessionId, subscriptionId: link.token.subscriptionId,
+                                         subscriptionGeneration: link.token.subscriptionGeneration)
         renderStateBySession[link.sessionId] = .failed(message)
     }
 
@@ -136,37 +135,27 @@ private extension TerminalSessionManager {
     ) -> TerminalSubscriptionRegistry.CheckpointHandler {
         { [weak self, weak renderer] snapshot, console, columns, rows in
             guard link.token.isActive, let renderer,
-                  renderer.restoreCheckpointSynchronously(snapshot, console: console)
+                  let generation = renderer.restoreCheckpointSynchronously(snapshot, console: console)
             else {
                 return Int32(KODOSI_FFI_TERMINAL_CHECKPOINT_REJECTED)
             }
-            Task { @MainActor [weak self, weak renderer] in
-                guard link.token.isActive, let renderer, self?.sessions[link.sessionId]?.token === link.token else { return }
+            Task { @MainActor [weak self] in
                 self?.noteCheckpointRestored(
-                    sessionId: link.sessionId, token: link.token, surfaceGeneration: renderer.nativeSurfaceGeneration, columns: columns, rows: rows,
+                    sessionId: link.sessionId, token: link.token, surfaceGeneration: generation, columns: columns, rows: rows,
                 )
             }
             return Int32(KODOSI_FFI_OK)
         }
     }
 
-    func connectionResultHandler(
+    func connectionFailureHandler(
         _ link: RuntimeLink, resizeDelivery: ResizeDeliveryState,
-    ) -> TerminalSubscriptionRegistry.ConnectionResult {
-        { [weak self] accepted, message in
+    ) -> TerminalSubscriptionRegistry.ConnectionFailure {
+        { [weak self] message in
             Task { @MainActor [weak self] in
-                guard link.token.isActive else { return }
-                if accepted {
-                    if self?.renderStateBySession[link.sessionId] != .rendered {
-                        self?.renderStateBySession[link.sessionId] = .rendered
-                    }
-                } else {
-                    resizeDelivery.reset()
-                    link.token.deactivate()
-                    self?.renderStateBySession[link.sessionId] = .failed(
-                        message ?? String(localized: "The session could not connect.", bundle: .module),
-                    )
-                }
+                guard self?.sessions[link.sessionId]?.token === link.token, link.token.deactivate() else { return }
+                resizeDelivery.reset()
+                self?.renderStateBySession[link.sessionId] = .failed(message)
             }
         }
     }

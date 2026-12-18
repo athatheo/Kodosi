@@ -11,10 +11,10 @@ public struct TerminalGridMetrics: Sendable, Equatable {
     public init(
         columns: UInt16,
         rows: UInt16,
-        widthPixels: UInt32,
-        heightPixels: UInt32,
-        cellWidthPixels: UInt32,
-        cellHeightPixels: UInt32
+        widthPixels: UInt32 = 0,
+        heightPixels: UInt32 = 0,
+        cellWidthPixels: UInt32 = 0,
+        cellHeightPixels: UInt32 = 0
     ) {
         self.columns = columns
         self.rows = rows

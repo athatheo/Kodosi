@@ -2,7 +2,7 @@ import Foundation
 import Synchronization
 
 public final class TerminalSubscriptionRegistry: Sendable {
-    public typealias ConnectionResult = @Sendable (Bool, String?) -> Void
+    public typealias ConnectionFailure = @Sendable (String) -> Void
     public typealias CheckpointHandler = @Sendable (_ snapshot: Span<UInt8>, _ console: Bool, _ columns: UInt16, _ rows: UInt16) -> Int32
 
     public struct Connection: Sendable {
@@ -11,7 +11,7 @@ public final class TerminalSubscriptionRegistry: Sendable {
         public let onData: @Sendable (Data) -> Void
         public let onControl: @Sendable (Data) -> Void
         public let onCheckpoint: CheckpointHandler
-        public let onConnectionResult: ConnectionResult
+        fileprivate(set) var pendingFailure: ConnectionFailure?
 
         public init(
             subscriptionId: String,
@@ -19,62 +19,48 @@ public final class TerminalSubscriptionRegistry: Sendable {
             onData: @escaping @Sendable (Data) -> Void,
             onControl: @escaping @Sendable (Data) -> Void,
             onCheckpoint: @escaping CheckpointHandler,
-            onConnectionResult: @escaping ConnectionResult,
+            onConnectionFailure: @escaping ConnectionFailure,
         ) {
             self.subscriptionId = subscriptionId
             self.subscriptionGeneration = subscriptionGeneration
             self.onData = onData
             self.onControl = onControl
             self.onCheckpoint = onCheckpoint
-            self.onConnectionResult = onConnectionResult
+            pendingFailure = onConnectionFailure
+        }
+
+        fileprivate func matches(_ id: String, _ generation: UInt64) -> Bool {
+            subscriptionId == id && subscriptionGeneration == generation
         }
     }
 
-    public struct Removal: Sendable {
-        public let pendingCompletion: ConnectionResult?
+    private let connections = Mutex<[String: Connection]>([:])
 
-        public init(pendingCompletion: ConnectionResult?) {
-            self.pendingCompletion = pendingCompletion
-        }
-    }
-
-    private struct Entry {
-        let connection: Connection
-        var completionPending = true
-    }
-
-    private let connections = Mutex<[String: Entry]>([:])
-
-    @discardableResult
-    public func install(_ connection: Connection, sessionId: String) -> Bool {
+    func install(_ connection: Connection, sessionId: String) -> Bool {
         connections.withLock { connections in
-            if let current = connections[sessionId]?.connection,
+            if let current = connections[sessionId],
                current.subscriptionGeneration >= connection.subscriptionGeneration
             {
                 return false
             }
-            connections[sessionId] = Entry(connection: connection)
+            connections[sessionId] = connection
             return true
         }
     }
 
-    public func connection(
+    func connection(
         sessionId: String,
         subscriptionId: String,
         subscriptionGeneration: UInt64,
     ) -> Connection? {
         connections.withLock { connections in
-            guard let connection = connections[sessionId]?.connection,
-                  connection.subscriptionId == subscriptionId,
-                  connection.subscriptionGeneration == subscriptionGeneration
-            else {
-                return nil
-            }
+            guard let connection = connections[sessionId],
+                  connection.matches(subscriptionId, subscriptionGeneration) else { return nil }
             return connection
         }
     }
 
-    public func contains(
+    func contains(
         sessionId: String,
         subscriptionId: String,
         subscriptionGeneration: UInt64,
@@ -86,58 +72,40 @@ public final class TerminalSubscriptionRegistry: Sendable {
         ) != nil
     }
 
-    public func removeExactTakingCompletion(
+    func remove(
         sessionId: String,
         subscriptionId: String,
         subscriptionGeneration: UInt64,
-    ) -> Removal? {
+    ) -> Connection? {
         connections.withLock { connections in
-            guard let entry = connections[sessionId],
-                  entry.connection.subscriptionId == subscriptionId,
-                  entry.connection.subscriptionGeneration == subscriptionGeneration
-            else {
-                return nil
-            }
-            let connection = entry.connection
-            connections.removeValue(forKey: sessionId)
-            return Removal(
-                pendingCompletion: entry.completionPending
-                    ? connection.onConnectionResult
-                    : nil,
-            )
+            guard connections[sessionId]?.matches(subscriptionId, subscriptionGeneration) == true else { return nil }
+            return connections.removeValue(forKey: sessionId)
         }
     }
 
-    public func takeCompletion(
+    func complete(
         sessionId: String,
         subscriptionId: String,
         subscriptionGeneration: UInt64,
-        keepConnection: Bool,
-    ) -> ConnectionResult? {
-        connections.withLock { connections in
-            guard var entry = connections[sessionId],
-                  entry.connection.subscriptionId == subscriptionId,
-                  entry.connection.subscriptionGeneration == subscriptionGeneration,
-                  entry.completionPending
-            else {
-                return nil
-            }
-            entry.completionPending = false
-            let completion = entry.connection.onConnectionResult
-            if keepConnection {
-                connections[sessionId] = entry
+        failure: String?,
+    ) {
+        let pending = connections.withLock { connections -> ConnectionFailure? in
+            guard let connection = connections[sessionId],
+                  connection.matches(subscriptionId, subscriptionGeneration),
+                  let notify = connection.pendingFailure else { return nil }
+            if failure == nil {
+                connections[sessionId]?.pendingFailure = nil
             } else {
                 connections.removeValue(forKey: sessionId)
             }
-            return completion
+            return notify
         }
+        if let failure { pending?(failure) }
     }
 
-    public func removeAll() -> [ConnectionResult] {
+    func removeAll() -> [ConnectionFailure] {
         connections.withLock { connections in
-            let pending = connections.values.compactMap { entry in
-                entry.completionPending ? entry.connection.onConnectionResult : nil
-            }
+            let pending = connections.values.compactMap(\.pendingFailure)
             connections.removeAll()
             return pending
         }

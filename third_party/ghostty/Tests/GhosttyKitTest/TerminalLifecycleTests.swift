@@ -4,11 +4,11 @@ import GhosttyKit
 @testable import GhosttyTerminal
 import Testing
 
-private let viewGrids = LockedValues<InMemoryTerminalViewport>()
+private let viewGrids = LockedValues<TerminalGridMetrics>()
 
 private func recordViewGrids(_ config: inout ghostty_surface_config_s) {
     config.receive_resize = { _, columns, rows, _, _ in
-        viewGrids.append(InMemoryTerminalViewport(columns: columns, rows: rows))
+        viewGrids.append(TerminalGridMetrics(columns: columns, rows: rows))
     }
 }
 
@@ -19,7 +19,7 @@ struct TerminalLifecycleTests {
     func `a snapshot restores a live host managed surface transactionally`() async throws {
         let view = NSView(frame: NSRect(x: 0, y: 0, width: 640, height: 480))
         view.wantsLayer = true
-        let session = InMemoryTerminalSession(write: { _ in }, resize: { _ in })
+        let session = InMemoryTerminalSession(write: { _ in }, resize: { _, _ in })
         let controller = TerminalController()
         let bridge = TerminalCallbackBridge()
         let restoreInProgress = LockedFlag()
@@ -62,9 +62,12 @@ struct TerminalLifecycleTests {
         #expect(ghostty_surface_has_selection(surface))
         try? await Task.sleep(for: .milliseconds(20))
         selectionChanges = 0
-        restoreInProgress.value = true
-        #expect(session.restoreCheckpointSynchronously(checkpoint, console: false))
-        restoreInProgress.value = false
+        let restored = await Task.detached {
+            restoreInProgress.value = true
+            defer { restoreInProgress.value = false }
+            return session.restoreCheckpointSynchronously(checkpoint, console: false)
+        }.value
+        #expect(restored)
         #expect(callbacksDuringRestore == 0)
         #expect(!ghostty_surface_has_selection(surface))
         let size = ghostty_surface_size(surface)
@@ -77,7 +80,7 @@ struct TerminalLifecycleTests {
         #expect(selectionChanges == 1)
 
         let beforeSize = ghostty_surface_size(surface)
-        #expect(!session.restoreCheckpointSynchronously(Data("{".utf8), console: false))
+        #expect(await !session.restoreCheckpoint(Data("{".utf8)))
         controller.tick()
         try? await Task.sleep(for: .milliseconds(20))
         #expect(selectionChanges == 1)
@@ -85,7 +88,7 @@ struct TerminalLifecycleTests {
         #expect(afterSize.columns == beforeSize.columns)
         #expect(afterSize.rows == beforeSize.rows)
 
-        #expect(session.restoreCheckpointSynchronously(checkpoint, console: false))
+        #expect(await session.restoreCheckpoint(checkpoint))
         #expect(callbacksDuringRestore == 0)
     }
 
@@ -93,7 +96,7 @@ struct TerminalLifecycleTests {
     func `a host resize sets the grid, and the view's own size does not`() async throws {
         let view = NSView(frame: NSRect(x: 0, y: 0, width: 640, height: 480))
         view.wantsLayer = true
-        let session = InMemoryTerminalSession(write: { _ in }, resize: { _ in })
+        let session = InMemoryTerminalSession(write: { _ in }, resize: { _, _ in })
         let controller = TerminalController()
         let bridge = TerminalCallbackBridge()
         let surface = try #require(controller.createSurface(
@@ -118,7 +121,7 @@ struct TerminalLifecycleTests {
             return session.readViewportText()?.count { $0 == "x" }
         }
 
-        #expect(session.applyHostResize(InMemoryTerminalViewport(
+        #expect(session.applyHostResize(TerminalGridMetrics(
             columns: 10, rows: 4, cellWidthPixels: 7, cellHeightPixels: 15
         )))
         #expect(session.receive(String(repeating: "x", count: 25) + "\r\ny\r\nz"))
@@ -142,7 +145,7 @@ struct TerminalLifecycleTests {
     func `the host gets the size of a view that returns to the host's grid`() async throws {
         let view = NSView(frame: NSRect(x: 0, y: 0, width: 640, height: 480))
         view.wantsLayer = true
-        let session = InMemoryTerminalSession(write: { _ in }, resize: { _ in })
+        let session = InMemoryTerminalSession(write: { _ in }, resize: { _, _ in })
         let controller = TerminalController()
         let bridge = TerminalCallbackBridge()
         let earlierViewGrids = viewGrids.values.count
@@ -164,13 +167,13 @@ struct TerminalLifecycleTests {
             ghostty_surface_free(surface)
             controller.remove(bridge)
         }
-        #expect(session.applyHostResize(InMemoryTerminalViewport(
+        #expect(session.applyHostResize(TerminalGridMetrics(
             columns: 10, rows: 4, cellWidthPixels: 7, cellHeightPixels: 15
         )))
         session.waitForPendingOutput()
         let hostGrid = ghostty_surface_size(surface)
-        let wider = InMemoryTerminalViewport(columns: 11, rows: 4)
-        let fitting = InMemoryTerminalViewport(columns: 10, rows: 4)
+        let wider = TerminalGridMetrics(columns: 11, rows: 4)
+        let fitting = TerminalGridMetrics(columns: 10, rows: 4)
 
         ghostty_surface_set_size(surface, hostGrid.width_px + hostGrid.cell_width_px, hostGrid.height_px)
         #expect(await viewGrids.last(after: earlierViewGrids, awaiting: wider) == wider)
@@ -179,13 +182,13 @@ struct TerminalLifecycleTests {
     }
 
     @Test
-    func `surface initialization and checkpoint restore retain destination scrollback`() throws {
+    func `surface initialization and checkpoint restore retain destination scrollback`() async throws {
         let fixtureURL = try #require(Bundle.module.url(forResource: "visual-checkpoint", withExtension: "snapshot"))
         let checkpoint = try Data(contentsOf: fixtureURL)
         for budget in [0, 64 * 1024 * 1024] {
             let view = NSView(frame: NSRect(x: 0, y: 0, width: 160, height: 80))
             view.wantsLayer = true
-            let session = InMemoryTerminalSession(write: { _ in }, resize: { _ in })
+            let session = InMemoryTerminalSession(write: { _ in }, resize: { _, _ in })
             let controller = TerminalController(configuration: .init { $0.withCustom("scrollback-limit-bytes", "0") })
             let bridge = TerminalCallbackBridge()
             let surface = try #require(controller.createSurface(
@@ -207,7 +210,7 @@ struct TerminalLifecycleTests {
             }
             for restore in [false, true] {
                 if restore {
-                    #expect(session.restoreCheckpointSynchronously(checkpoint, console: false))
+                    #expect(await session.restoreCheckpoint(checkpoint))
                 }
                 #expect(session.receive(Data("\u{1B}[?1049l\u{1B}[2J\u{1B}[3J\u{1B}[H".utf8)))
                 let lines = (0 ..< 12000).map { "\($0)\r\n" }.joined()
@@ -232,7 +235,7 @@ struct TerminalLifecycleTests {
 
     @Test
     func `switching controllers and tearing down a surface release the old callbacks`() {
-        let session = InMemoryTerminalSession(write: { _ in }, resize: { _ in })
+        let session = InMemoryTerminalSession(write: { _ in }, resize: { _, _ in })
         let controller = TerminalController()
         let view = TerminalView(frame: NSRect(x: 0, y: 0, width: 640, height: 480))
         let window = NSWindow(
@@ -268,14 +271,72 @@ struct TerminalLifecycleTests {
     }
 
     @Test
+    func `rebuilding a view retires its surface only after the last native write`() async throws {
+        let (started, writer) = AsyncStream<Void>.makeStream()
+        let detached = DispatchSemaphore(value: 0)
+        let writes = LockedValues<Data>()
+        let session = InMemoryTerminalSession(
+            write: { writes.append($0) },
+            resize: { _, _ in },
+            surfaceWrite: { surface, data in
+                if data.starts(with: "old".utf8) {
+                    writer.yield()
+                    guard detached.wait(timeout: .now() + 5) == .success else {
+                        Issue.record("The UI waited for a writer that needs the UI to drain its mailbox")
+                        return
+                    }
+                }
+                data.withUnsafeBytes { bytes in
+                    ghostty_surface_write_buffer(surface, bytes.bindMemory(to: UInt8.self).baseAddress!, UInt(bytes.count))
+                }
+            }
+        )
+        let controller = TerminalController()
+        let view = TerminalView(frame: NSRect(x: 0, y: 0, width: 640, height: 480))
+        let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        view.controller = controller
+        view.configuration = .init(session: session)
+        window.contentView = view
+        defer {
+            view.tearDownSurface()
+            window.contentView = nil
+        }
+        let old = try #require(view.surface)
+        weak let oldBridge = view.core.bridge
+        #expect(session.receive("old" + String(repeating: "\u{1B}]2;title\u{7}", count: 65)))
+        for await _ in started { break }
+        #expect(!session.restoreCheckpointSynchronously(Data([1]), console: false))
+        #expect(session.receive("stale"))
+        view.core.rebuildIfReady()
+        #expect(old.rawValue == nil)
+        #expect(oldBridge != nil && oldBridge !== view.core.bridge)
+        #expect(view.showsSession)
+        if let oldBridge {
+            "late".utf8CString.withUnsafeBytes { bytes in
+                InMemoryTerminalSession.receiveBufferCallback(
+                    Unmanaged.passUnretained(oldBridge).toOpaque(), bytes.bindMemory(to: UInt8.self).baseAddress!, 4
+                )
+            }
+        }
+        #expect(writes.values.isEmpty)
+        #expect(session.receive("fresh"))
+        detached.signal()
+        await Task.detached { session.waitForPendingOutput() }.value
+        await withCheckedContinuation { turn in DispatchQueue.main.async { turn.resume() } }
+        #expect(oldBridge == nil)
+        #expect(controller.retainedBridges.count == 1)
+        #expect(controller.retainedBridges.first === view.core.bridge)
+        #expect(session.readViewportText()?.trimmingCharacters(in: .whitespacesAndNewlines) == "fresh")
+    }
+
+    @Test
     func `only the view that shows a terminal types into it`() {
         let writes = LockedValues<Data>()
-        let session = InMemoryTerminalSession(write: { writes.append($0) }, resize: { _ in })
+        let session = InMemoryTerminalSession(write: { writes.append($0) }, resize: { _, _ in })
         let earlier = TerminalCallbackBridge()
         let shown = TerminalCallbackBridge()
         for (bridge, address) in [(earlier, 1), (shown, 2)] {
-            bridge.session = session
-            bridge.rawSurface = testLifecycleSurface(address)
+            bridge.attach(testLifecycleSurface(address), to: session)
             session.setSurface(testLifecycleSurface(address))
         }
         defer { session.clearSurface(ifMatches: testLifecycleSurface(2)) }
@@ -295,8 +356,8 @@ struct TerminalLifecycleTests {
 
     @Test
     func `only the view that shows a terminal sets its size`() async throws {
-        let sizes = LockedValues<InMemoryTerminalViewport>()
-        let session = InMemoryTerminalSession(write: { _ in }, resize: { sizes.append($0) })
+        let sizes = LockedValues<TerminalGridMetrics>()
+        let session = InMemoryTerminalSession(write: { _ in }, resize: { size, _ in sizes.append(size) })
         let controller = TerminalController()
         let earlier = TerminalView(frame: NSRect(x: 0, y: 0, width: 640, height: 480))
         let shown = TerminalView(frame: NSRect(x: 0, y: 0, width: 960, height: 480))
@@ -328,7 +389,7 @@ struct TerminalLifecycleTests {
                 cellWidthPixels: cell.cell_width_px,
                 cellHeightPixels: cell.cell_height_px
             )
-            return InMemoryTerminalViewport(columns: metrics.columns, rows: metrics.rows)
+            return TerminalGridMetrics(columns: metrics.columns, rows: metrics.rows)
         }
         let reports = sizes.values.count
 
@@ -348,7 +409,7 @@ struct TerminalLifecycleTests {
         let writes = LockedValues<Data>()
         let session = InMemoryTerminalSession(
             write: { writes.append($0) },
-            resize: { _ in }
+            resize: { _, _ in }
         )
         let controller = TerminalController()
         let bridge = TerminalCallbackBridge()
@@ -385,7 +446,7 @@ struct TerminalLifecycleTests {
     func `programs write the clipboard and only the focused view asks before a read`() async {
         let writes = LockedValues<Data>()
         let delegate = ClipboardReadDelegate(allows: true)
-        let session = InMemoryTerminalSession(write: { writes.append($0) }, resize: { _ in })
+        let session = InMemoryTerminalSession(write: { writes.append($0) }, resize: { _, _ in })
         let controller = TerminalController(configuration: .init {
             $0.withCustom("clipboard-read", "allow")
             $0.withCustom("clipboard-write", "allow")
@@ -457,7 +518,7 @@ struct TerminalLifecycleTests {
         let writes = LockedValues<Data>()
         let session = InMemoryTerminalSession(
             write: { writes.append($0) },
-            resize: { _ in }
+            resize: { _, _ in }
         )
         let controller = TerminalController()
         let bridge = TerminalCallbackBridge()
@@ -474,7 +535,6 @@ struct TerminalLifecycleTests {
                 config.scale_factor = 1
             }
         ))
-        bridge.rawSurface = rawSurface
         session.setSurface(rawSurface)
         defer {
             session.clearSurface(ifMatches: rawSurface)
@@ -500,7 +560,7 @@ struct TerminalLifecycleTests {
     @Test
     func `a dropped line break never presses Return outside a bracketed paste`() async {
         let writes = LockedValues<Data>()
-        let session = InMemoryTerminalSession(write: { writes.append($0) }, resize: { _ in })
+        let session = InMemoryTerminalSession(write: { writes.append($0) }, resize: { _, _ in })
         let controller = TerminalController()
         let view = TerminalView(frame: NSRect(x: 0, y: 0, width: 640, height: 480))
         let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
@@ -539,7 +599,7 @@ struct TerminalLifecycleTests {
 
     @Test
     func `a surface that does not show gives up its focus until it shows again`() throws {
-        let session = InMemoryTerminalSession(write: { _ in }, resize: { _ in })
+        let session = InMemoryTerminalSession(write: { _ in }, resize: { _, _ in })
         let coordinator = TerminalSurfaceCoordinator()
         let hostView = NSView(frame: NSRect(x: 0, y: 0, width: 640, height: 480))
         hostView.wantsLayer = true
@@ -585,8 +645,8 @@ struct TerminalLifecycleTests {
 
     @Test
     func `zero size defers configuration rebuild until layout recovers`() {
-        let firstSession = InMemoryTerminalSession(write: { _ in }, resize: { _ in })
-        let replacementSession = InMemoryTerminalSession(write: { _ in }, resize: { _ in })
+        let firstSession = InMemoryTerminalSession(write: { _ in }, resize: { _, _ in })
+        let replacementSession = InMemoryTerminalSession(write: { _ in }, resize: { _, _ in })
         let controller = TerminalController()
         let coordinator = TerminalSurfaceCoordinator()
         let hostView = NSView(frame: NSRect(x: 0, y: 0, width: 640, height: 480))
@@ -643,7 +703,7 @@ struct TerminalLifecycleTests {
     func `failed surface creation does not retain bridge`() {
         let controller = TerminalController()
         let bridge = TerminalCallbackBridge()
-        let session = InMemoryTerminalSession(write: { _ in }, resize: { _ in })
+        let session = InMemoryTerminalSession(write: { _ in }, resize: { _, _ in })
 
         let surface = controller.createSurface(
             bridge: bridge,
@@ -656,19 +716,18 @@ struct TerminalLifecycleTests {
 
     @Test
     func `backend replacement detaches the session that owns the surface`() {
-        let first = InMemoryTerminalSession(write: { _ in }, resize: { _ in })
-        let second = InMemoryTerminalSession(write: { _ in }, resize: { _ in })
-        let coordinator = TerminalSurfaceCoordinator()
-        let surface = testLifecycleSurface(1)
-
-        coordinator.configuration = .init(session: first)
-        coordinator.attachInMemorySession(to: surface)
-        #expect(first.currentSurface == surface)
-
-        coordinator.configuration = .init(session: second)
-        coordinator.freeSurface()
-
+        let first = InMemoryTerminalSession(write: { _ in }, resize: { _, _ in })
+        let second = InMemoryTerminalSession(write: { _ in }, resize: { _, _ in })
+        let view = TerminalView(frame: NSRect(x: 0, y: 0, width: 640, height: 480))
+        let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        view.controller = TerminalController()
+        view.configuration = .init(session: first)
+        window.contentView = view
+        #expect(first.currentSurface != nil)
+        view.configuration = .init(session: second)
         #expect(first.currentSurface == nil)
+        #expect(second.currentSurface != nil)
+        view.tearDownSurface()
         #expect(second.currentSurface == nil)
     }
 
@@ -726,7 +785,7 @@ private func withHostManagedSurface(
     let writes = LockedValues<Data>()
     let session = InMemoryTerminalSession(
         write: { writes.append($0) },
-        resize: { _ in }
+        resize: { _, _ in }
     )
     let controller = TerminalController()
     let bridge = TerminalCallbackBridge(delegate: delegate)
@@ -744,7 +803,6 @@ private func withHostManagedSurface(
             config.scale_factor = 1
         }
     ))
-    bridge.rawSurface = rawSurface
     session.setSurface(rawSurface)
     let pasteboard = NSPasteboard.general
     let saved = SavedPasteboard()

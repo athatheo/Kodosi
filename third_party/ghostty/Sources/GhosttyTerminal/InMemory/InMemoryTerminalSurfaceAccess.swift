@@ -1,12 +1,35 @@
 import Foundation
 import GhosttyKit
 
+// A view and the operations already inside Ghostty own the attachment.
+// Queued operations carry only its generation, never a native reference.
+@MainActor
+final class TerminalSurfaceAttachment {
+    nonisolated(unsafe) let rawValue: ghostty_surface_t
+    let generation: UInt64
+    private let release: @MainActor @Sendable (ghostty_surface_t) -> Void
+
+    nonisolated init(
+        _ surface: ghostty_surface_t,
+        generation: UInt64,
+        release: @escaping @MainActor @Sendable (ghostty_surface_t) -> Void
+    ) {
+        rawValue = surface
+        self.generation = generation
+        self.release = release
+    }
+
+    isolated deinit {
+        release(rawValue)
+    }
+}
+
 final class InMemoryTerminalSurfaceAccess: @unchecked Sendable {
     typealias Write = @Sendable (ghostty_surface_t, Data) -> Void
-    typealias HostResize = @Sendable (ghostty_surface_t, InMemoryTerminalViewport) -> Bool
+    typealias HostResize = @Sendable (ghostty_surface_t, TerminalGridMetrics) -> Bool
     typealias Restore = @Sendable (ghostty_surface_t, Span<UInt8>, Bool) -> Bool
 
-    // Bytes may be appended only while this is the queued tail, under condition.
+    // Bytes may be appended only while this is the queued tail, under lock.
     // Once the output queue takes it, the batch is immutable.
     private final class Batch: @unchecked Sendable {
         var data: Data
@@ -15,7 +38,7 @@ final class InMemoryTerminalSurfaceAccess: @unchecked Sendable {
 
     private enum Operation: Sendable {
         case write(Batch)
-        case hostResize(InMemoryTerminalViewport)
+        case hostResize(TerminalGridMetrics)
 
         var byteCount: Int {
             guard case let .write(batch) = self else { return 0 }
@@ -26,29 +49,27 @@ final class InMemoryTerminalSurfaceAccess: @unchecked Sendable {
     static let maximumPendingWriteBytes = 8 * 1024 * 1024
     private static let maximumPendingOperations = 256
 
-    private let condition = NSCondition()
+    private let lock = NSLock()
     private let outputQueue: DispatchQueue
     private let outputQueueKey = DispatchSpecificKey<UInt8>()
     private let write: Write
     private let hostResize: HostResize
     private let restore: Restore
-    private let screenChanged: @Sendable () -> Void
-
-    private var surface: ghostty_surface_t?
-    private var generation: UInt64 = 0
-    private var activeOperations = 0
+    private var attachment: TerminalSurfaceAttachment?
+    private var lastGeneration: UInt64 = 0
+    private var onScreenChange: (@MainActor @Sendable () -> Void)?
+    private var changedGeneration: UInt64?
     private var pendingOperations: [Operation] = []
     private var pendingWriteBytes = 0
     private var tail: Batch?
     private var queuedWriteBytes = 0
     private var queuedOperations = 0
-    private var discardsWritesUntilReplacement = false
+    private var needsCheckpoint = false
 
     init(
         write: @escaping Write,
         hostResize: @escaping HostResize,
-        restore: @escaping Restore,
-        screenChanged: @escaping @Sendable () -> Void
+        restore: @escaping Restore
     ) {
         outputQueue = DispatchQueue(
             label: "com.lakr233.libghostty-spm.in-memory-output",
@@ -58,62 +79,65 @@ final class InMemoryTerminalSurfaceAccess: @unchecked Sendable {
         self.write = write
         self.hostResize = hostResize
         self.restore = restore
-        self.screenChanged = screenChanged
     }
 
-    func setSurface(_ surface: ghostty_surface_t?) {
-        condition.lock()
-        generation &+= 1
-        tail = nil
-        self.surface = nil
-        waitForActiveOperations()
-        self.surface = surface
-        let pendingOperations = surface == nil ? [] : takePendingOperations()
-        let generation = generation
-        for operation in pendingOperations {
-            enqueue(operation, generation: generation)
+    func attach(
+        _ surface: ghostty_surface_t,
+        onScreenChange: (@MainActor @Sendable () -> Void)?,
+        release: @escaping @MainActor @Sendable (ghostty_surface_t) -> Void
+    ) -> TerminalSurfaceAttachment {
+        lock.lock()
+        let previous = attachment
+        lastGeneration &+= 1
+        let next = TerminalSurfaceAttachment(surface, generation: lastGeneration, release: release)
+        attachment = next
+        self.onScreenChange = onScreenChange
+        for operation in takePendingOperations() {
+            enqueue(operation, generation: next.generation)
         }
         tail = nil
-        condition.unlock()
+        lock.unlock()
+        withExtendedLifetime(previous) {}
+        return next
     }
 
-    @discardableResult
-    func clearSurface(ifMatches expectedSurface: ghostty_surface_t?) -> Bool {
-        condition.lock()
-        guard surface == expectedSurface else {
-            condition.unlock()
-            return false
+    func clearSurface(ifMatches expectedSurface: ghostty_surface_t) {
+        lock.lock()
+        guard let previous = attachment, previous.rawValue == expectedSurface else {
+            lock.unlock()
+            return
         }
-
-        generation &+= 1
+        attachment = nil
+        onScreenChange = nil
         tail = nil
-        pendingOperations.removeAll(keepingCapacity: false)
-        pendingWriteBytes = 0
-        surface = nil
-        waitForActiveOperations()
-        condition.unlock()
-        return true
+        lock.unlock()
+        withExtendedLifetime(previous) {}
     }
 
     var currentSurface: ghostty_surface_t? {
-        condition.lock()
-        defer { condition.unlock() }
-        return surface
+        lock.withLock { attachment?.rawValue }
     }
 
-    func restoreCheckpointSynchronously(_ snapshot: Span<UInt8>, console: Bool) -> Bool {
-        guard DispatchQueue.getSpecific(key: outputQueueKey) == nil else { return false }
+    var surfaceGeneration: UInt64 {
+        lock.withLock { attachment?.generation ?? 0 }
+    }
 
-        sealTail()
+    func observeScreenChanges(_ handler: (@MainActor @Sendable () -> Void)?) {
+        lock.withLock { onScreenChange = handler }
+    }
+
+    func restoreCheckpointSynchronously(_ snapshot: Span<UInt8>, console: Bool) -> UInt64? {
+        // The writer may be waiting for a main-thread mailbox tick.
+        guard !Thread.isMainThread, DispatchQueue.getSpecific(key: outputQueueKey) == nil else { return nil }
+        lock.withLock { tail = nil }
         return outputQueue.sync { [self] in
-            let accepted = withCurrentSurface { surface in restore(surface, snapshot, console) } ?? false
-            if accepted {
-                condition.lock()
-                discardsWritesUntilReplacement = false
-                condition.unlock()
-                screenChanged()
+            guard let target = lock.withLock({ attachment }) else { return nil }
+            guard restore(target.rawValue, snapshot, console) else { return nil }
+            lock.withLock {
+                if attachment === target { needsCheckpoint = false }
             }
-            return accepted
+            screenChanged(target.generation)
+            return target.generation
         }
     }
 
@@ -123,38 +147,26 @@ final class InMemoryTerminalSurfaceAccess: @unchecked Sendable {
     }
 
     @discardableResult
-    func enqueueHostResize(_ viewport: InMemoryTerminalViewport) -> Bool {
+    func enqueueHostResize(_ viewport: TerminalGridMetrics) -> Bool {
         admit(.hostResize(viewport))
     }
 
     func withCurrentSurface<Result>(
         _ operation: (ghostty_surface_t) -> Result
     ) -> Result? {
-        condition.lock()
-        guard let surface else {
-            condition.unlock()
-            return nil
-        }
-        activeOperations += 1
-        condition.unlock()
-
-        defer { finishOperation() }
-        return operation(surface)
-    }
-
-    private func sealTail() {
-        condition.withLock { tail = nil }
+        guard let current = lock.withLock({ attachment }) else { return nil }
+        return withExtendedLifetime(current) { operation(current.rawValue) }
     }
 
     func waitForPendingOutput() {
-        sealTail()
+        lock.withLock { tail = nil }
         outputQueue.sync {}
     }
 
     private func admit(_ operation: Operation) -> Bool {
-        condition.lock()
-        defer { condition.unlock() }
-        guard !discardsWritesUntilReplacement else { return false }
+        lock.lock()
+        defer { lock.unlock() }
+        guard !needsCheckpoint else { return false }
         let bytes = operation.byteCount
         if case .write = operation, bytes == 0 { return true }
         let fits = bytes <= Self.maximumPendingWriteBytes - queuedWriteBytes - pendingWriteBytes
@@ -167,15 +179,15 @@ final class InMemoryTerminalSurfaceAccess: @unchecked Sendable {
         guard fits, queuedOperations + pendingOperations.count < Self.maximumPendingOperations else {
             pendingOperations.removeAll()
             pendingWriteBytes = 0
-            discardsWritesUntilReplacement = true
+            needsCheckpoint = true
             return false
         }
-        guard surface != nil else {
+        guard let attachment else {
             pendingOperations.append(operation)
             pendingWriteBytes += bytes
             return true
         }
-        enqueue(operation, generation: generation)
+        enqueue(operation, generation: attachment.generation)
         return true
     }
 
@@ -188,35 +200,35 @@ final class InMemoryTerminalSurfaceAccess: @unchecked Sendable {
         queuedWriteBytes += operation.byteCount
         queuedOperations += 1
         outputQueue.async { [self] in
-            condition.lock()
+            lock.lock()
             if case let .write(batch) = operation, tail === batch { tail = nil }
             let bytes = operation.byteCount
-            condition.unlock()
+            let target = attachment?.generation == generation && !needsCheckpoint ? attachment : nil
+            lock.unlock()
             defer {
-                condition.lock()
-                queuedWriteBytes -= bytes
-                queuedOperations -= 1
-                condition.unlock()
+                lock.withLock {
+                    queuedWriteBytes -= bytes
+                    queuedOperations -= 1
+                }
             }
-            withSurface(generation: generation) { surface in
-                apply(operation, to: surface)
-            }
+            if let target { apply(operation, to: target) }
         }
     }
 
-    private func apply(_ operation: Operation, to surface: ghostty_surface_t) {
+    private func apply(_ operation: Operation, to target: TerminalSurfaceAttachment) {
+        defer { withExtendedLifetime(target) {} }
         switch operation {
         case let .write(batch):
-            write(surface, batch.data)
+            write(target.rawValue, batch.data)
         case let .hostResize(viewport):
-            guard !hostResize(surface, viewport) else { break }
-            condition.lock()
-            generation &+= 1
-            discardsWritesUntilReplacement = true
-            condition.unlock()
-            return
+            guard hostResize(target.rawValue, viewport) else {
+                lock.withLock {
+                    if attachment === target { needsCheckpoint = true }
+                }
+                return
+            }
         }
-        screenChanged()
+        screenChanged(target.generation)
     }
 
     private func takePendingOperations() -> [Operation] {
@@ -227,34 +239,19 @@ final class InMemoryTerminalSurfaceAccess: @unchecked Sendable {
         return pendingOperations
     }
 
-    private func withSurface(
-        generation expectedGeneration: UInt64,
-        _ operation: (ghostty_surface_t) -> Void
-    ) {
-        condition.lock()
-        guard generation == expectedGeneration, let surface else {
-            condition.unlock()
-            return
+    private func screenChanged(_ generation: UInt64) {
+        let schedule = lock.withLock {
+            guard attachment?.generation == generation, onScreenChange != nil else { return false }
+            defer { changedGeneration = generation }
+            return changedGeneration == nil
         }
-        activeOperations += 1
-        condition.unlock()
-
-        defer { finishOperation() }
-        operation(surface)
-    }
-
-    private func finishOperation() {
-        condition.lock()
-        activeOperations -= 1
-        if activeOperations == 0 {
-            condition.broadcast()
-        }
-        condition.unlock()
-    }
-
-    private func waitForActiveOperations() {
-        while activeOperations > 0 {
-            condition.wait()
+        guard schedule else { return }
+        DispatchQueue.main.async { [self] in
+            let handler = lock.withLock {
+                defer { changedGeneration = nil }
+                return attachment?.generation == changedGeneration ? onScreenChange : nil
+            }
+            handler?()
         }
     }
 }

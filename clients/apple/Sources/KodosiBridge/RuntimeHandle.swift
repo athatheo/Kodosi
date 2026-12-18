@@ -127,7 +127,7 @@ public final class RuntimeHandle: Sendable {
         #endif
         let pendingTerminalConnections = terminalSubscriptions.removeAll()
         for pending in pendingTerminalConnections {
-            pending(false, String(localized: "Kodosi stopped before the session connected.", bundle: .module))
+            pending(String(localized: "Kodosi stopped before the session connected.", bundle: .module))
         }
 
         guard let snapshot else {
@@ -188,7 +188,7 @@ public final class RuntimeHandle: Sendable {
         subscriptionId: String,
         subscriptionGeneration: UInt64,
     ) {
-        guard let removal = terminalSubscriptions.removeExactTakingCompletion(
+        guard let removed = terminalSubscriptions.remove(
             sessionId: sessionId,
             subscriptionId: subscriptionId,
             subscriptionGeneration: subscriptionGeneration,
@@ -198,10 +198,7 @@ public final class RuntimeHandle: Sendable {
             )
             return
         }
-        removal.pendingCompletion?(
-            false,
-            String(localized: "The connection to the session was cancelled.", bundle: .module),
-        )
+        removed.pendingFailure?(String(localized: "The connection to the session was cancelled.", bundle: .module))
         guard let generation = handleSlot.currentGeneration() else { return }
         disconnectRustTerminal(
             sessionId: sessionId,
@@ -235,18 +232,6 @@ public final class RuntimeHandle: Sendable {
         .milliseconds(5), .milliseconds(10), .milliseconds(20), .milliseconds(40),
     ]
 
-    private func hasTerminalConnection(
-        _ sessionId: String,
-        subscriptionId: String,
-        subscriptionGeneration: UInt64,
-    ) -> Bool {
-        terminalSubscriptions.contains(
-            sessionId: sessionId,
-            subscriptionId: subscriptionId,
-            subscriptionGeneration: subscriptionGeneration,
-        )
-    }
-
     private func completeTerminalConnection(
         sessionId: String,
         subscriptionId: String,
@@ -254,23 +239,15 @@ public final class RuntimeHandle: Sendable {
         result: Int32,
         message: String? = nil,
     ) {
-        let succeeded = result == Int32(KODOSI_FFI_OK)
-        guard let completion = terminalSubscriptions.takeCompletion(
+        let failure = result == Int32(KODOSI_FFI_OK)
+            ? nil
+            : message ?? RuntimeError.words(for: result) ?? String(localized: "The session could not connect.", bundle: .module)
+        terminalSubscriptions.complete(
             sessionId: sessionId,
             subscriptionId: subscriptionId,
             subscriptionGeneration: subscriptionGeneration,
-            keepConnection: succeeded,
-        ) else {
-            Logger.terminal.debug(
-                "Ignored stale terminal completion for \(sessionId), subscription \(subscriptionId), generation \(subscriptionGeneration)",
-            )
-            return
-        }
-        let failureMessage = message
-            ?? (succeeded
-                ? nil
-                : RuntimeError.words(for: result) ?? String(localized: "The session could not connect.", bundle: .module))
-        completion(succeeded, failureMessage)
+            failure: failure,
+        )
     }
 
     static func resolve(_ ud: UnsafeMutableRawPointer?) -> RuntimeHandle? {
@@ -398,8 +375,8 @@ public extension RuntimeHandle {
         handleGeneration activeGeneration: UInt64,
     ) async {
         for attempt in 0 ... Self.terminalConnectBackoff.count {
-            guard hasTerminalConnection(
-                sessionId,
+            guard terminalSubscriptions.contains(
+                sessionId: sessionId,
                 subscriptionId: subscriptionId,
                 subscriptionGeneration: subscriptionGeneration,
             ) else { return }
@@ -416,8 +393,8 @@ public extension RuntimeHandle {
                 }
             }
             if result == Int32(KODOSI_FFI_OK) {
-                guard hasTerminalConnection(
-                    sessionId,
+                guard terminalSubscriptions.contains(
+                    sessionId: sessionId,
                     subscriptionId: subscriptionId,
                     subscriptionGeneration: subscriptionGeneration,
                 ) else {
@@ -445,7 +422,6 @@ public extension RuntimeHandle {
                     subscriptionId: subscriptionId,
                     subscriptionGeneration: subscriptionGeneration,
                     result: result,
-                    message: RuntimeError.words(for: result) ?? String(localized: "The session could not connect.", bundle: .module),
                 )
             } else {
                 Logger.terminal.error("terminal_connect aborted after runtime restart for \(sessionId)")

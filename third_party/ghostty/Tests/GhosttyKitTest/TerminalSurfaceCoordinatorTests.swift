@@ -4,7 +4,7 @@ import GhosttyKit
 @testable import GhosttyTerminal
 import Testing
 
-private let viewGrids = LockedValues<InMemoryTerminalViewport>()
+private let viewGrids = LockedValues<TerminalGridMetrics>()
 
 @MainActor
 @Suite(.serialized)
@@ -19,7 +19,7 @@ struct TerminalSurfaceCoordinatorTests {
         let view = NSView(frame: NSRect(x: 0, y: 0, width: 640, height: 480))
         let controller = TerminalController()
         let coordinator = TerminalSurfaceCoordinator()
-        let collector = LockedValues<InMemoryTerminalViewport>()
+        let collector = LockedValues<TerminalGridMetrics>()
         let session: InMemoryTerminalSession
         var size = (width: 640.0, height: 480.0)
         private let earlierViewGrids = viewGrids.values.count
@@ -27,7 +27,7 @@ struct TerminalSurfaceCoordinatorTests {
         init(configuration: TerminalConfiguration?) {
             view.wantsLayer = true
             let collector = collector
-            session = InMemoryTerminalSession(write: { _ in }, resize: { collector.append($0) })
+            session = InMemoryTerminalSession(write: { _ in }, resize: { size, _ in collector.append(size) })
             coordinator.isAttached = { true }
             coordinator.scaleFactor = { 2 }
             coordinator.viewSize = { [unowned self] in size }
@@ -39,7 +39,7 @@ struct TerminalSurfaceCoordinatorTests {
                     )
                 )
                 config.receive_resize = { _, columns, rows, _, _ in
-                    viewGrids.append(InMemoryTerminalViewport(columns: columns, rows: rows))
+                    viewGrids.append(TerminalGridMetrics(columns: columns, rows: rows))
                 }
             }
             coordinator.configuration = TerminalSurfaceOptions(
@@ -49,8 +49,8 @@ struct TerminalSurfaceCoordinatorTests {
             coordinator.controller = controller
         }
 
-        func hostResize(columns: UInt16, rows: UInt16, cell: InMemoryTerminalViewport) {
-            #expect(session.applyHostResize(InMemoryTerminalViewport(
+        func hostResize(columns: UInt16, rows: UInt16, cell: TerminalGridMetrics) {
+            #expect(session.applyHostResize(TerminalGridMetrics(
                 columns: columns,
                 rows: rows,
                 cellWidthPixels: cell.cellWidthPixels,
@@ -61,7 +61,7 @@ struct TerminalSurfaceCoordinatorTests {
 
         func expectGhosttyGrid(sourceLocation: SourceLocation = #_sourceLocation) async throws {
             let viewport = try #require(collector.values.last, sourceLocation: sourceLocation)
-            let grid = InMemoryTerminalViewport(columns: viewport.columns, rows: viewport.rows)
+            let grid = TerminalGridMetrics(columns: viewport.columns, rows: viewport.rows)
             #expect(
                 await viewGrids.last(after: earlierViewGrids, awaiting: grid) == grid,
                 sourceLocation: sourceLocation
@@ -71,6 +71,19 @@ struct TerminalSurfaceCoordinatorTests {
         func stop() {
             coordinator.freeSurface()
         }
+    }
+
+    @Test
+    func `a view retired while it reports its first metrics cannot reattach itself`() {
+        let rig = Rig(configuration: nil)
+        let coordinator = rig.coordinator
+        coordinator.onMetricsUpdate = { [weak coordinator] in
+            coordinator?.freeSurface()
+        }
+        coordinator.rebuildIfReady()
+        #expect(coordinator.surface == nil)
+        #expect(rig.session.currentSurface == nil)
+        #expect(rig.controller.retainedBridges.isEmpty)
     }
 
     @Test

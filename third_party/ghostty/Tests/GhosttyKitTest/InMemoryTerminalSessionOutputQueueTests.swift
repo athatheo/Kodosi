@@ -3,6 +3,22 @@ import GhosttyKit
 @testable import GhosttyTerminal
 import Testing
 
+extension InMemoryTerminalSession {
+    @discardableResult
+    func restoreCheckpointSynchronously(_ data: Data, console: Bool) -> Bool {
+        restoreCheckpointSynchronously(data.span, console: console, maximumBytes: data.count) != nil
+    }
+
+    func setSurface(_ surface: ghostty_surface_t, onScreenChange: (@MainActor @Sendable () -> Void)? = nil) {
+        _ = attach(surface, onScreenChange: onScreenChange, release: { _ in })
+    }
+
+    @concurrent
+    func restoreCheckpoint(_ data: Data) async -> Bool {
+        restoreCheckpointSynchronously(data, console: false)
+    }
+}
+
 @Suite(.serialized)
 struct InMemoryTerminalSessionOutputQueueTests {
     @Test
@@ -50,7 +66,7 @@ struct InMemoryTerminalSessionOutputQueueTests {
         for _ in 0..<512 {
             #expect(session.receive("a"))
         }
-        #expect(session.applyHostResize(InMemoryTerminalViewport(columns: 80, rows: 24)))
+        #expect(session.applyHostResize(TerminalGridMetrics(columns: 80, rows: 24)))
         #expect(session.receive("b"))
         #expect(session.receive("c"))
         resume.signal()
@@ -145,7 +161,7 @@ struct InMemoryTerminalSessionOutputQueueTests {
         session.setSurface(testSurface(22))
         session.receive("blocking")
         #expect(writeStarted.wait(timeout: .now() + 1) == .success)
-        #expect(session.applyHostResize(InMemoryTerminalViewport(
+        #expect(session.applyHostResize(TerminalGridMetrics(
             columns: 20, rows: 5, cellWidthPixels: 7, cellHeightPixels: 15
         )))
         session.receive("after")
@@ -166,7 +182,7 @@ struct InMemoryTerminalSessionOutputQueueTests {
             }
         )
         session.receive("first")
-        session.applyHostResize(InMemoryTerminalViewport(columns: 30, rows: 8))
+        session.applyHostResize(TerminalGridMetrics(columns: 30, rows: 8))
         session.receive("second")
         session.setSurface(testSurface(23))
         session.waitForPendingOutput()
@@ -192,7 +208,7 @@ struct InMemoryTerminalSessionOutputQueueTests {
             }
         )
         session.setSurface(testSurface(24))
-        #expect(session.applyHostResize(InMemoryTerminalViewport(columns: 20, rows: 5)))
+        #expect(session.applyHostResize(TerminalGridMetrics(columns: 20, rows: 5)))
         #expect(resizeStarted.wait(timeout: .now() + 1) == .success)
         #expect(session.receive("queued"))
         allowResizeToFail.signal()
@@ -206,6 +222,55 @@ struct InMemoryTerminalSessionOutputQueueTests {
     }
 
     @Test
+    func `a late failed resize cannot fence a replacement surface`() throws {
+        let resizing = DispatchSemaphore(value: 0)
+        let replaced = DispatchSemaphore(value: 0)
+        let writes = LockedValues<String>()
+        let session = makeSession(surfaceWrite: { _, data in
+            writes.append(String(decoding: data, as: UTF8.self))
+        }, surfaceHostResize: { _, _ in
+            resizing.signal()
+            #expect(replaced.wait(timeout: .now() + 5) == .success)
+            return false
+        })
+        session.setSurface(testSurface(1))
+        #expect(session.applyHostResize(.init(columns: 80, rows: 24)))
+        try #require(resizing.wait(timeout: .now() + 5) == .success)
+        session.setSurface(testSurface(2))
+        #expect(session.receive("replacement"))
+        replaced.signal()
+        session.waitForPendingOutput()
+        #expect(writes.values == ["replacement"])
+    }
+
+    @Test
+    @MainActor
+    func `a retiring checkpoint cannot publish or resume output on a replacement`() async {
+        let (started, restoring) = AsyncStream<Void>.makeStream()
+        let replaced = DispatchSemaphore(value: 0)
+        let changes = LockedValues<Int>()
+        let session = makeSession(surfaceWrite: { _, _ in }, surfaceRestore: { _, _, _ in
+            restoring.yield()
+            return replaced.wait(timeout: .now() + 5) == .success
+        })
+        session.setSurface(testSurface(1), onScreenChange: { changes.append(1) })
+        let original = session.surfaceGeneration
+        let result = Task.detached {
+            let snapshot = Data([1])
+            return session.restoreCheckpointSynchronously(snapshot.span, console: false, maximumBytes: 1)
+        }
+        for await _ in started { break }
+        session.setSurface(testSurface(2), onScreenChange: { changes.append(2) })
+        #expect(!session.receive(Data(count: InMemoryTerminalSurfaceAccess.maximumPendingWriteBytes + 1)))
+        replaced.signal()
+        #expect(await result.value == original)
+        #expect(original != session.surfaceGeneration)
+        #expect(!session.receive("requires a new checkpoint"))
+        await withCheckedContinuation { turn in DispatchQueue.main.async { turn.resume() } }
+        #expect(changes.values.isEmpty)
+    }
+
+    @Test
     func `synchronous checkpoint restore requires attached surface`() {
         let session = makeSession(
             surfaceWrite: { _, _ in },
@@ -215,40 +280,28 @@ struct InMemoryTerminalSessionOutputQueueTests {
     }
 
     @Test
-    func `surface teardown waits for active write and drops queued stale writes`() {
+    func `surface teardown drops queued stale writes without waiting for the active one`() {
         let firstWriteStarted = DispatchSemaphore(value: 0)
         let allowFirstWriteToFinish = DispatchSemaphore(value: 0)
-        let clearFinished = DispatchSemaphore(value: 0)
         let writes = LockedValues<String>()
-        let surface = SendableSurface(testSurface(3))
+        let surface = testSurface(3)
         let session = makeSession { _, data in
             let value = String(decoding: data, as: UTF8.self)
             writes.append(value)
             if value == "first" {
                 firstWriteStarted.signal()
-                allowFirstWriteToFinish.wait()
+                #expect(allowFirstWriteToFinish.wait(timeout: .now() + 5) == .success)
             }
         }
-        session.setSurface(surface.rawValue)
+        session.setSurface(surface)
         session.receive("first")
         session.receive("stale")
         #expect(firstWriteStarted.wait(timeout: .now() + 1) == .success)
 
-        Thread.detachNewThread {
-            session.clearSurface(ifMatches: surface.rawValue)
-            clearFinished.signal()
-        }
-
-        let clearDeadline = ProcessInfo.processInfo.systemUptime + 5
-        while session.currentSurface != nil,
-              ProcessInfo.processInfo.systemUptime < clearDeadline
-        {
-            Thread.sleep(forTimeInterval: 0.005)
-        }
+        session.clearSurface(ifMatches: surface)
         #expect(session.currentSurface == nil)
 
         allowFirstWriteToFinish.signal()
-        #expect(clearFinished.wait(timeout: .now() + 5) == .success)
         session.waitForPendingOutput()
 
         #expect(writes.values == ["first"])
@@ -258,37 +311,26 @@ struct InMemoryTerminalSessionOutputQueueTests {
     func `output arriving during teardown survives for reattachment`() {
         let firstWriteStarted = DispatchSemaphore(value: 0)
         let allowFirstWriteToFinish = DispatchSemaphore(value: 0)
-        let clearFinished = DispatchSemaphore(value: 0)
         let writes = LockedValues<String>()
-        let firstSurface = SendableSurface(testSurface(13))
+        let firstSurface = testSurface(13)
         let session = makeSession { _, data in
             let value = String(decoding: data, as: UTF8.self)
             writes.append(value)
             if value == "blocking" {
                 firstWriteStarted.signal()
-                allowFirstWriteToFinish.wait()
+                #expect(allowFirstWriteToFinish.wait(timeout: .now() + 5) == .success)
             }
         }
-        session.setSurface(firstSurface.rawValue)
+        session.setSurface(firstSurface)
         session.receive("blocking")
         #expect(firstWriteStarted.wait(timeout: .now() + 1) == .success)
 
-        Thread.detachNewThread {
-            session.clearSurface(ifMatches: firstSurface.rawValue)
-            clearFinished.signal()
-        }
-        let detachDeadline = ProcessInfo.processInfo.systemUptime + 5
-        while session.currentSurface != nil,
-              ProcessInfo.processInfo.systemUptime < detachDeadline
-        {
-            Thread.sleep(forTimeInterval: 0.005)
-        }
+        session.clearSurface(ifMatches: firstSurface)
         #expect(session.currentSurface == nil)
 
         session.receive("during-teardown")
-        allowFirstWriteToFinish.signal()
-        #expect(clearFinished.wait(timeout: .now() + 5) == .success)
         session.setSurface(testSurface(14))
+        allowFirstWriteToFinish.signal()
         session.waitForPendingOutput()
 
         #expect(writes.values == ["blocking", "during-teardown"])
@@ -381,10 +423,10 @@ struct InMemoryTerminalSessionOutputQueueTests {
 
         #expect(!session.receive(snapshot))
         let overBudget = session.restoreCheckpointSynchronously(snapshot.span, console: false, maximumBytes: size - 1)
-        #expect(!overBudget)
+        #expect(overBudget == nil)
         #expect(!session.receive("stale"))
         let restored = session.restoreCheckpointSynchronously(snapshot.span, console: false, maximumBytes: size)
-        #expect(restored)
+        #expect(restored == session.surfaceGeneration)
         #expect(session.receive("live"))
         session.waitForPendingOutput()
         #expect(events.values == ["restore \(size)", "live"])
@@ -426,7 +468,7 @@ struct InMemoryTerminalSessionOutputQueueTests {
         session.setSurface(testSurface(6), onScreenChange: { changes.append(1) })
 
         session.receive("one")
-        #expect(session.applyHostResize(InMemoryTerminalViewport(columns: 80, rows: 24)))
+        #expect(session.applyHostResize(TerminalGridMetrics(columns: 80, rows: 24)))
         session.receive("two")
         session.waitForPendingOutput()
         await mainQueueTurn()
@@ -478,7 +520,7 @@ private func makeSession(
 ) -> InMemoryTerminalSession {
     InMemoryTerminalSession(
         write: { _ in },
-        resize: { _ in },
+        resize: { _, _ in },
         surfaceWrite: surfaceWrite,
         surfaceHostResize: surfaceHostResize,
         surfaceRestore: surfaceRestore ?? { surface, data, _ in
@@ -490,12 +532,4 @@ private func makeSession(
 
 private func testSurface(_ address: Int) -> ghostty_surface_t {
     UnsafeMutableRawPointer(bitPattern: address)!
-}
-
-private struct SendableSurface: @unchecked Sendable {
-    let rawValue: ghostty_surface_t
-
-    init(_ rawValue: ghostty_surface_t) {
-        self.rawValue = rawValue
-    }
 }

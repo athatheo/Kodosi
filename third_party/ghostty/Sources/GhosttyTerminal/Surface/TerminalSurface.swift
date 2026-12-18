@@ -4,7 +4,6 @@ import GhosttyKit
 @MainActor
 public final class TerminalSurface {
     private var surface: ghostty_surface_t?
-    private var hasBeenFreed = false
 
     init(_ surface: ghostty_surface_t) {
         self.surface = surface
@@ -219,15 +218,8 @@ public final class TerminalSurface {
         return ghostty_surface_mouse_captured(s)
     }
 
-    func free() {
-        guard !hasBeenFreed, let s = surface else { return }
-        TerminalDebugLog.log(.lifecycle, "surface free")
-        hasBeenFreed = true
+    func detach() {
         surface = nil
-        ghostty_surface_free(s)
-    }
-
-    deinit {
     }
 }
 

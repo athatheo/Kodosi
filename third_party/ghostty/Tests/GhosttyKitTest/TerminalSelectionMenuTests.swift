@@ -8,7 +8,7 @@ import Testing
 struct TerminalSelectionMenuTests {
     @Test
     func `captured control click remains terminal input rather than a menu`() throws {
-        let session = InMemoryTerminalSession(write: { _ in }, resize: { _ in })
+        let session = InMemoryTerminalSession(write: { _ in }, resize: { _, _ in })
         let controller = TerminalController()
         let view = AppTerminalView(frame: NSRect(x: 0, y: 0, width: 640, height: 240))
         let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)

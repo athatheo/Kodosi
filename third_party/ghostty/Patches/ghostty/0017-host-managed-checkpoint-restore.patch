@@ -42,23 +42,89 @@ index 4a067e9ec..94c427c6e 100644
  GHOSTTY_API void ghostty_surface_refresh(ghostty_surface_t);
  GHOSTTY_API void ghostty_surface_draw(ghostty_surface_t);
 diff --git a/src/App.zig b/src/App.zig
-index f58b96444..b94f7ed1e 100644
+index f58b96444..11d56f42e 100644
 --- a/src/App.zig
 +++ b/src/App.zig
-@@ -277,6 +277,11 @@ pub fn needsConfirmQuit(self: *const App) bool {
+@@ -49,6 +49,7 @@ focused_surface: ?*Surface = null,
+ /// The mailbox that can be used to send this thread messages. Note
+ /// this is a blocking queue so if it is full you will get errors (or block).
+ mailbox: Mailbox.Queue,
++mailbox_read: u64 = 0,
  
- /// Drain the mailbox.
- fn drainMailbox(self: *App) !void {
-+    // When the mailbox is full, a surface can only keep the checkpoint payload.
-+    defer {
-+        for (self.surfaces.items) |surface| surface.core().flushCheckpointRestored();
-+    }
+ /// The set of font GroupCache instances shared by surfaces with the
+ /// same font configuration.
+@@ -275,9 +276,27 @@ pub fn needsConfirmQuit(self: *const App) bool {
+     return false;
+ }
+ 
+-/// Drain the mailbox.
++/// Checkpoints do not take up a slot, even when the mailbox is full.
++pub fn mailboxCut(self: *App) u64 {
++    self.mailbox.mutex.lockUncancelable(global.io());
++    defer self.mailbox.mutex.unlock(global.io());
++    return self.mailbox_read + self.mailbox.len;
++}
 +
-     while (self.mailbox.pop(global.io())) |message| {
++/// Take one bounded batch. Producers can refill it while we run callbacks,
++/// but the cut of a new checkpoint includes everything already taken.
+ fn drainMailbox(self: *App) !void {
+-    while (self.mailbox.pop(global.io())) |message| {
++    var batch: [Mailbox.capacity]Message = undefined;
++    var at = self.mailbox_read;
++    const count = count: {
++        var it = self.mailbox.drain(global.io());
++        defer it.deinit(global.io());
++        const n = self.mailbox.len;
++        for (batch[0..n]) |*slot| slot.* = it.next().?;
++        self.mailbox_read += n;
++        break :count n;
++    };
++    for (batch[0..count]) |message| {
          if (comptime std.log.logEnabled(.debug, .app)) {
              switch (message) {
+                 // these tend to be way too verbose for normal debugging
+@@ -285,9 +304,13 @@ fn drainMailbox(self: *App) !void {
+             }
+         }
+         switch (message) {
+-            .surface_message => |msg| try self.surfaceMessage(msg.surface_id, msg.message),
++            .surface_message => |msg| self.surfaceMessage(msg.surface_id, msg.message, at) catch |err| {
++                log.warn("failed to handle surface message err={}", .{err});
++            },
+         }
++        at += 1;
+     }
++    for (self.surfaces.items) |surface| surface.core().flushCheckpointRestored(at);
+ }
+ 
+ pub fn focusSurface(self: *App, surface: *Surface) void {
+@@ -509,12 +532,13 @@ pub fn performAllAction(
+ }
+ 
+ /// Handle a surface message
+-fn surfaceMessage(self: *App, surface_id: u64, msg: apprt.surface.Message) !void {
++fn surfaceMessage(self: *App, surface_id: u64, msg: apprt.surface.Message, at: u64) !void {
+     // The surface may have closed before we handled the message.
+     const surface = self.findSurfaceByID(surface_id) orelse {
+         msg.deinit();
+         return;
+     };
++    surface.flushCheckpointRestored(at);
+     try surface.handleMessage(msg);
+ }
+ 
+@@ -549,7 +573,8 @@ pub const Message = union(enum) {
+ /// Mailbox is the way that other threads send the app thread messages.
+ pub const Mailbox = struct {
+     /// The type used for sending messages to the app thread.
+-    pub const Queue = BlockingQueue(Message, 64);
++    const capacity = 64;
++    pub const Queue = BlockingQueue(Message, capacity);
+ 
+     rt_app: *apprt.App,
+     mailbox: *Queue,
 diff --git a/src/Surface.zig b/src/Surface.zig
-index e5cc006c0..5fc0df9dd 100644
+index e5cc006c0..a02151a83 100644
 --- a/src/Surface.zig
 +++ b/src/Surface.zig
 @@ -101,6 +101,9 @@ renderer_thread: rendererpkg.Thread,
@@ -79,16 +145,7 @@ index e5cc006c0..5fc0df9dd 100644
  
      if (self.inspector) |v| {
          v.deinit(self.alloc);
-@@ -1026,6 +1030,8 @@ pub fn needsConfirmQuit(self: *Surface) bool {
- /// surface.
- pub fn handleMessage(self: *Surface, msg: Message) !void {
-     switch (msg) {
-+        // The app flushes the surface-owned payload after draining markers.
-+        .checkpoint_restored => {},
-         .change_config => |config| try self.updateConfig(config),
- 
-         .set_title => |*v| {
-@@ -2623,7 +2629,7 @@ pub fn setFontSize(self: *Surface, size: font.face.DesiredSize) !void {
+@@ -2623,7 +2627,7 @@ pub fn setFontSize(self: *Surface, size: font.face.DesiredSize) !void {
  /// This queues a render operation with the renderer thread. The render
  /// isn't guaranteed to happen immediately but it will happen as soon as
  /// practical.
@@ -97,7 +154,7 @@ index e5cc006c0..5fc0df9dd 100644
      try self.renderer_thread.wakeup.notify();
  }
  
-@@ -2697,6 +2703,197 @@ fn resize(self: *Surface, size: rendererpkg.ScreenSize) !void {
+@@ -2697,6 +2701,165 @@ fn resize(self: *Surface, size: rendererpkg.ScreenSize) !void {
      };
  }
  
@@ -112,40 +169,35 @@ index e5cc006c0..5fc0df9dd 100644
 +const PendingCheckpointRestored = struct {
 +    mutex: std.Io.Mutex = .init,
 +    value: ?apprt.surface.CheckpointRestored = null,
-+    marker_pending: bool = false,
++    after: u64 = 0,
 +
 +    fn publish(
 +        self: *PendingCheckpointRestored,
-+        mailbox: anytype,
++        after: u64,
 +        restored: apprt.surface.CheckpointRestored,
 +    ) void {
 +        self.mutex.lockUncancelable(global.io());
++        defer self.mutex.unlock(global.io());
 +        if (self.value) |previous| previous.deinit();
 +        self.value = restored;
-+        if (self.marker_pending) {
-+            self.mutex.unlock(global.io());
-+            return;
-+        }
-+        self.marker_pending = true;
-+        self.mutex.unlock(global.io());
-+
-+        _ = mailbox.push(.{ .checkpoint_restored = {} }, .{ .instant = {} });
++        self.after = after;
 +    }
 +
 +    fn take(
 +        self: *PendingCheckpointRestored,
++        at: u64,
 +    ) ?apprt.surface.CheckpointRestored {
 +        self.mutex.lockUncancelable(global.io());
 +        defer self.mutex.unlock(global.io());
 +
++        if (at < self.after) return null;
 +        const result = self.value;
 +        self.value = null;
-+        self.marker_pending = false;
 +        return result;
 +    }
 +
 +    fn deinit(self: *PendingCheckpointRestored) void {
-+        if (self.take()) |restored| restored.deinit();
++        if (self.take(std.math.maxInt(u64))) |restored| restored.deinit();
 +    }
 +};
 +
@@ -162,11 +214,12 @@ index e5cc006c0..5fc0df9dd 100644
 +    self: *Surface,
 +    restored: apprt.surface.CheckpointRestored,
 +) void {
-+    self.checkpoint_restored.publish(self.io.surface_mailbox, restored);
++    self.checkpoint_restored.publish(self.app.mailboxCut(), restored);
++    self.rt_app.wakeup();
 +}
 +
-+pub fn flushCheckpointRestored(self: *Surface) void {
-+    const restored = self.checkpoint_restored.take() orelse return;
++pub fn flushCheckpointRestored(self: *Surface, at: u64) void {
++    const restored = self.checkpoint_restored.take(at) orelse return;
 +    defer restored.deinit();
 +
 +    if (restored.selection_changed) self.checkpointSelectionChanged();
@@ -184,40 +237,22 @@ index e5cc006c0..5fc0df9dd 100644
 +    ) catch {};
 +}
 +
-+test "checkpoint notifications coalesce without producers when the app mailbox is full" {
++test "checkpoint notifications wait for older messages even when a draining mailbox refills" {
 +    const testing = std.testing;
 +
-+    var app_mailbox: App.Mailbox.Queue = .{};
++    var app: App = undefined;
++    app.mailbox = .{};
++    app.mailbox_read = 64;
 +    for (0..64) |_| {
-+        try testing.expect(app_mailbox.push(
-+            testing.io,
++        try testing.expect(app.mailbox.push(
++            global.io(),
 +            .{ .surface_message = .{ .surface_id = 0, .message = .redraw } },
 +            .{ .instant = {} },
 +        ) > 0);
 +    }
 +
-+    const FullMailbox = struct {
-+        queue: *App.Mailbox.Queue,
-+        pushes: *usize,
-+
-+        fn push(
-+            self: @This(),
-+            message: apprt.surface.Message,
-+            timeout: App.Mailbox.Queue.Timeout,
-+        ) App.Mailbox.Queue.Size {
-+            self.pushes.* += 1;
-+            return self.queue.push(global.io(), .{
-+                .surface_message = .{
-+                    .surface_id = 0,
-+                    .message = message,
-+                },
-+            }, timeout);
-+        }
-+    };
-+
 +    var pending: PendingCheckpointRestored = .{};
 +    defer pending.deinit();
-+    var pushes: usize = 0;
 +
 +    // A path longer than the inline buffer of a write request.
 +    const long = struct {
@@ -233,10 +268,7 @@ index e5cc006c0..5fc0df9dd 100644
 +
 +    var first_title: [256]u8 = @splat(0);
 +    @memcpy(first_title[0.."first".len], "first");
-+    pending.publish(FullMailbox{
-+        .queue = &app_mailbox,
-+        .pushes = &pushes,
-+    }, .{
++    pending.publish(64, .{
 +        .title = first_title,
 +        .pwd = try apprt.surface.Message.WriteReq.init(
 +            testing.allocator,
@@ -248,10 +280,7 @@ index e5cc006c0..5fc0df9dd 100644
 +
 +    var latest_title: [256]u8 = @splat(0);
 +    @memcpy(latest_title[0.."latest".len], "latest");
-+    pending.publish(FullMailbox{
-+        .queue = &app_mailbox,
-+        .pushes = &pushes,
-+    }, .{
++    pending.publish(app.mailboxCut(), .{
 +        .title = latest_title,
 +        .pwd = try apprt.surface.Message.WriteReq.init(
 +            testing.allocator,
@@ -261,7 +290,9 @@ index e5cc006c0..5fc0df9dd 100644
 +        .selection_changed = true,
 +    });
 +
-+    const latest = pending.take().?;
++    try testing.expect(pending.take(64) == null);
++    try testing.expect(pending.take(127) == null);
++    const latest = pending.take(128).?;
 +    defer latest.deinit();
 +    try testing.expectEqualStrings(
 +        "latest",
@@ -269,12 +300,9 @@ index e5cc006c0..5fc0df9dd 100644
 +    );
 +    try testing.expectEqualStrings(long("latest-"), latest.pwd.slice());
 +    try testing.expectEqual(terminal.MouseShape.pointer, latest.mouse_shape);
-+    try testing.expectEqual(@as(usize, 1), pushes);
++    try testing.expect(pending.take(129) == null);
 +
-+    pending.publish(FullMailbox{
-+        .queue = &app_mailbox,
-+        .pushes = &pushes,
-+    }, .{
++    pending.publish(app.mailboxCut(), .{
 +        .title = @splat(0),
 +        .pwd = try apprt.surface.Message.WriteReq.init(
 +            testing.allocator,
@@ -283,9 +311,6 @@ index e5cc006c0..5fc0df9dd 100644
 +        .mouse_shape = .text,
 +        .selection_changed = true,
 +    });
-+    try testing.expectEqual(@as(usize, 2), pushes);
-+
-+    while (app_mailbox.pop(testing.io)) |_| {}
 +}
 +
 +pub fn applyCheckpointGeometry(self: *Surface, size: rendererpkg.Size) void {
@@ -364,7 +389,7 @@ index 07c32529f..9d4e2ae7d 100644
      /// must be externally serialized with ghostty_surface_write_buffer.
      export fn ghostty_surface_process_exit(
 diff --git a/src/apprt/surface.zig b/src/apprt/surface.zig
-index 878912dd7..f00b35222 100644
+index 878912dd7..ff2530eae 100644
 --- a/src/apprt/surface.zig
 +++ b/src/apprt/surface.zig
 @@ -10,6 +10,38 @@ const terminal = @import("../terminal/main.zig");
@@ -406,17 +431,7 @@ index 878912dd7..f00b35222 100644
  /// The message types that can be sent to a single surface.
  pub const Message = union(enum) {
      /// Represents a write request. Magic number comes from the max size
-@@ -57,6 +89,9 @@ pub const Message = union(enum) {
-         }
-     };
- 
-+    /// Wake the app thread to flush the latest coalesced checkpoint metadata.
-+    checkpoint_restored: void,
-+
-     /// Set the title of the surface.
-     /// TODO: we should change this to a "WriteReq" style structure in
-     /// the termio message so that we can more efficiently send strings
-@@ -218,6 +253,36 @@ pub const Mailbox = struct {
+@@ -218,6 +250,36 @@ pub const Mailbox = struct {
      }
  };
  

@@ -1,0 +1,24 @@
+diff --git a/src/apprt/surface.zig b/src/apprt/surface.zig
+index f00b35222..1e2f1d907 100644
+--- a/src/apprt/surface.zig
++++ b/src/apprt/surface.zig
+@@ -241,6 +241,19 @@ pub const Mailbox = struct {
+         msg: Message,
+         timeout: App.Mailbox.Queue.Timeout,
+     ) App.Mailbox.Queue.Size {
++        // The embedded host tracks progress itself and consumes no search or
++        // health actions. Renderer and search threads must never wait on the UI.
++        if (comptime build_config.app_runtime == .none) {
++            if (std.meta.activeTag(self.surface.io.backend) == .host_managed) switch (msg) {
++                .progress_report, .search_total, .search_selected => return 1,
++                .renderer_health => |health| {
++                    std.log.scoped(.surface).warn("renderer health status change status={}", .{health});
++                    return 1;
++                },
++                else => {},
++            };
++        }
++
+         // Surface message sending is actually implemented on the app
+         // thread, so we have to rewrap the message with our surface
+         // ID and send it to the app thread.

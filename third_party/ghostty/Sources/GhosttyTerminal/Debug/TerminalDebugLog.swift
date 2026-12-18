@@ -104,27 +104,6 @@ public enum TerminalDebugLog {
         }
     }
 
-    static func describe(_ tag: ghostty_action_tag_e) -> String {
-        switch tag {
-        case GHOSTTY_ACTION_CELL_SIZE:
-            "cell_size"
-        case GHOSTTY_ACTION_SET_TITLE:
-            "set_title"
-        case GHOSTTY_ACTION_SET_TAB_TITLE:
-            "set_tab_title"
-        case GHOSTTY_ACTION_RING_BELL:
-            "ring_bell"
-        case GHOSTTY_ACTION_RENDER:
-            "render"
-        case GHOSTTY_ACTION_CONFIG_CHANGE:
-            "config_change"
-        case GHOSTTY_ACTION_RELOAD_CONFIG:
-            "reload_config"
-        default:
-            "tag(\(tag.rawValue))"
-        }
-    }
-
     private static func withSnapshot<T>(
         _ body: (Settings) -> T
     ) -> T {

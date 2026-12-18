@@ -8,7 +8,7 @@ import Testing
 struct TerminalLinkHoverTests {
     @Test
     func `a tap reads the link under it at once, for a program link and an address in the text`() throws {
-        let session = InMemoryTerminalSession(write: { _ in }, resize: { _ in })
+        let session = InMemoryTerminalSession(write: { _ in }, resize: { _, _ in })
         let view = AppTerminalView(frame: NSRect(x: 0, y: 0, width: 640, height: 240))
         let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
         view.controller = TerminalController()
@@ -48,13 +48,15 @@ struct TerminalLinkHoverTests {
         #expect(link(column: 1, row: 1) == nil)
         surface.sendMousePos(x: 3.5 * cellWidth, y: 0.5 * cellHeight, mods: none)
         #expect(view.core.bridge.hoverLink == nil)
+        session.clearSurface(ifMatches: try #require(surface.rawValue))
+        #expect(link(column: 3, row: 0) == nil)
     }
 
     @Test
     func `a restored view shows the arrow over a program that captures the mouse`() async throws {
         let captured = try checkpoint("mouse-capture-checkpoint")
         let released = try checkpoint("mouse-release-checkpoint")
-        let session = InMemoryTerminalSession(write: { _ in }, resize: { _ in })
+        let session = InMemoryTerminalSession(write: { _ in }, resize: { _, _ in })
         let view = AppTerminalView(frame: NSRect(x: 0, y: 0, width: 640, height: 240))
         let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
         view.controller = TerminalController()
@@ -66,15 +68,15 @@ struct TerminalLinkHoverTests {
         }
         _ = try #require(view.surface)
 
-        #expect(session.restoreCheckpointSynchronously(captured, console: false))
+        #expect(await session.restoreCheckpoint(captured))
         #expect(try await pointer(of: view, becomes: .arrow))
         #expect(session.receive(Data("\u{1B}[?1003l".utf8)))
         session.waitForPendingOutput()
         #expect(try await pointer(of: view, becomes: .iBeam))
 
-        #expect(session.restoreCheckpointSynchronously(captured, console: false))
+        #expect(await session.restoreCheckpoint(captured))
         #expect(try await pointer(of: view, becomes: .arrow))
-        #expect(session.restoreCheckpointSynchronously(released, console: false))
+        #expect(await session.restoreCheckpoint(released))
         #expect(try await pointer(of: view, becomes: .iBeam))
     }
 

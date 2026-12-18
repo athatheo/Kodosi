@@ -1,4 +1,6 @@
+import Foundation
 import GhosttyKit
+import Synchronization
 
 @MainActor
 public final class TerminalController {
@@ -10,6 +12,7 @@ public final class TerminalController {
     private(set) var app: ghostty_app_t?
     private(set) var config: GhosttyConfig?
     var retainedBridges: [TerminalCallbackBridge] = []
+    private nonisolated let tickScheduled = Atomic(false)
     private let base: String
     private let theme: TerminalTheme
     private var effectiveColorScheme: TerminalColorScheme = .light
@@ -71,6 +74,15 @@ public final class TerminalController {
             effectiveColorScheme = scheme
         }
         ghostty_app_set_color_scheme(app, scheme.ghosttyValue)
+    }
+
+    nonisolated func requestTick() {
+        guard !tickScheduled.exchange(true, ordering: .acquiringAndReleasing) else { return }
+        DispatchQueue.main.async { [self] in
+            // Producers that refill the mailbox during this tick need another turn.
+            tickScheduled.store(false, ordering: .releasing)
+            tick()
+        }
     }
 
     public func tick() {

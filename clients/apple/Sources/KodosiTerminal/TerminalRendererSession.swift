@@ -11,6 +11,15 @@ import Synchronization
 
 public typealias TerminalFocusRevoker = @MainActor () -> Void
 
+private extension TerminalViewport {
+    init(_ grid: TerminalGridMetrics) {
+        self.init(
+            columns: grid.columns, rows: grid.rows,
+            cellWidthPixels: grid.cellWidthPixels, cellHeightPixels: grid.cellHeightPixels,
+        )
+    }
+}
+
 private final class TerminalInputAuthority: Sendable {
     private let allowed = Mutex(true)
 
@@ -20,22 +29,6 @@ private final class TerminalInputAuthority: Sendable {
 
     func update(_ value: Bool) {
         allowed.withLock { $0 = value }
-    }
-}
-
-private final class TerminalSurfaceGenerationCell: Sendable {
-    private let generation = Mutex<UInt64>(0)
-
-    var value: UInt64 {
-        generation.withLock { $0 }
-    }
-
-    @discardableResult
-    func advance() -> UInt64 {
-        generation.withLock {
-            $0 &+= 1
-            return $0
-        }
     }
 }
 
@@ -141,7 +134,10 @@ final class TerminalAccessibilityUpdateRelay: Sendable {
 
 @MainActor
 public final class TerminalRendererSession: ObservableObject {
-    public private(set) var nativeSurfaceGeneration: UInt64 = 0
+    public nonisolated var nativeSurfaceGeneration: UInt64 {
+        backend.surfaceGeneration
+    }
+
     #if os(iOS)
         @Published public private(set) var rowMetrics: TerminalRowMetrics?
         public let cursor = TerminalCursor()
@@ -157,11 +153,10 @@ public final class TerminalRendererSession: ObservableObject {
     public init(
         write: @escaping @Sendable (Data) -> Void,
         resize: @escaping @Sendable (TerminalViewport, UInt64) -> Void,
-        onSurfaceAttached: @escaping @MainActor @Sendable (UInt64) -> Void = { _ in },
+        onSurfaceAttached: @escaping @MainActor @Sendable () -> Void = {},
     ) {
         Self.configureDebugLoggingIfRequested()
         let inputAuthority = TerminalInputAuthority()
-        let surfaceGeneration = TerminalSurfaceGenerationCell()
         let accessibilityUpdateRelay = TerminalAccessibilityUpdateRelay()
         self.inputAuthority = inputAuthority
         self.accessibilityUpdateRelay = accessibilityUpdateRelay
@@ -170,16 +165,8 @@ public final class TerminalRendererSession: ObservableObject {
                 guard inputAuthority.isAllowed else { return }
                 write(data)
             },
-            resize: { viewport in
-                resize(
-                    TerminalViewport(
-                        columns: viewport.columns,
-                        rows: viewport.rows,
-                        cellWidthPixels: viewport.cellWidthPixels,
-                        cellHeightPixels: viewport.cellHeightPixels,
-                    ),
-                    surfaceGeneration.value,
-                )
+            resize: { viewport, generation in
+                resize(TerminalViewport(viewport), generation)
             },
         )
         self.backend = backend
@@ -188,12 +175,7 @@ public final class TerminalRendererSession: ObservableObject {
             controller: TerminalController.shared,
             configuration: configuration,
         )
-        viewState.onSurfaceAttached = { [weak self] in
-            guard let self else { return }
-            let generation = surfaceGeneration.advance()
-            nativeSurfaceGeneration = generation
-            onSurfaceAttached(generation)
-        }
+        viewState.onSurfaceAttached = onSurfaceAttached
         #if os(iOS)
             viewState.$surfaceSize
                 .map { size in
@@ -207,14 +189,7 @@ public final class TerminalRendererSession: ObservableObject {
     }
 
     public var currentViewport: TerminalViewport? {
-        backend.viewport.map {
-            TerminalViewport(
-                columns: $0.columns,
-                rows: $0.rows,
-                cellWidthPixels: $0.cellWidthPixels,
-                cellHeightPixels: $0.cellHeightPixels,
-            )
-        }
+        backend.viewport.map(TerminalViewport.init)
     }
 
     public func setAllowsInput(_ allowsInput: Bool) {
@@ -434,7 +409,7 @@ public final class TerminalRendererSession: ObservableObject {
 
     @discardableResult
     public nonisolated func applyHostResize(_ viewport: TerminalViewport) -> Bool {
-        guard backend.applyHostResize(InMemoryTerminalViewport(
+        guard backend.applyHostResize(TerminalGridMetrics(
             columns: viewport.columns,
             rows: viewport.rows,
             cellWidthPixels: viewport.cellWidthPixels,
@@ -445,12 +420,12 @@ public final class TerminalRendererSession: ObservableObject {
     }
 
     @discardableResult
-    public nonisolated func restoreCheckpointSynchronously(_ snapshot: Span<UInt8>, console: Bool) -> Bool {
-        guard backend.restoreCheckpointSynchronously(
+    public nonisolated func restoreCheckpointSynchronously(_ snapshot: Span<UInt8>, console: Bool) -> UInt64? {
+        guard let generation = backend.restoreCheckpointSynchronously(
             snapshot, console: console, maximumBytes: Int(KODOSI_TERMINAL_SNAPSHOT_MAX_BYTES),
-        ) else { return false }
+        ) else { return nil }
         accessibilityUpdateRelay.signal()
-        return true
+        return generation
     }
 
     private static func configureDebugLoggingIfRequested() {

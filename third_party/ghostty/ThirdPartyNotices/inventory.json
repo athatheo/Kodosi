@@ -1182,7 +1182,7 @@
   "components": [
     {
       "id": "ghostty",
-      "identity": "ghostty:58deb5fb92503433c9da25047f9e7932b0ef1a2c;patch_set:6af79c0dff74f22493e5414c1cb6fe248e246591b3fe7426d1054ca0df67d2b2;patch_application:a536b2a4e11d980088e1a919a7ce23e08c3782af9af74ab68e0c2dc6fd9dae71",
+      "identity": "ghostty:58deb5fb92503433c9da25047f9e7932b0ef1a2c;patch_set:7fffdcdf973ea7721c30871eaced82ce0f6bbbcd14b8d9f860c7f47fa59c9157;patch_application:bd9de6509f621db8f5b2caa2dd75656804f7e6532f8057e5ec9bcecd8d7dc9a7",
       "name": "Ghostty",
       "notices": [
         "LICENSE-GHOSTTY"

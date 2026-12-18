@@ -57,13 +57,6 @@ enum TerminalControlFrames {
         )
     }
 
-    static func closeBoundary(from json: [String: Any]) -> UInt64? {
-        guard let boundary = json["finalSequence"] as? NSNumber,
-              CFGetTypeID(boundary) != CFBooleanGetTypeID()
-        else { return nil }
-        return UInt64(boundary.stringValue)
-    }
-
     private static func handleFocusResult(
         _ json: [String: Any], applied: Bool, sessionId: String, handlers: TerminalControlHandlers,
     ) {
@@ -75,7 +68,7 @@ enum TerminalControlFrames {
     }
 
     private static func handleClosed(_ json: [String: Any], sessionId: String, handlers: TerminalControlHandlers) {
-        guard let finalSequence = closeBoundary(from: json) else {
+        guard let finalSequence = exactUInt64(json["finalSequence"]) else {
             Logger.terminal.error("Invalid terminal close boundary for \(sessionId)")
             handlers.onInvalidControl()
             return

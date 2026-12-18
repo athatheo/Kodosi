@@ -12,7 +12,7 @@ struct TerminalImageSourceTests {
     func `a view draws Kitty images from its output and never from a file of this computer`() async throws {
         let view = NSView(frame: NSRect(x: 0, y: 0, width: 320, height: 160))
         view.wantsLayer = true
-        let session = InMemoryTerminalSession(write: { _ in }, resize: { _ in })
+        let session = InMemoryTerminalSession(write: { _ in }, resize: { _, _ in })
         let controller = TerminalController()
         let bridge = TerminalCallbackBridge()
         let surface = try #require(controller.createSurface(
@@ -52,7 +52,7 @@ struct TerminalImageSourceTests {
         let checkpoint = try #require(
             Bundle.module.url(forResource: "visible-image-checkpoint", withExtension: "snapshot")
         )
-        #expect(try session.restoreCheckpointSynchronously(Data(contentsOf: checkpoint), console: false))
+        #expect(try await session.restoreCheckpoint(Data(contentsOf: checkpoint)))
         #expect(try await draws(surface, session: session, in: view, frames: 150) { $0.showsRed })
         #expect(session.receive(Data("\u{1B}[?1049h".utf8)))
         #expect(try await draws(surface, session: session, in: view, frames: 150) { !$0.showsRed })

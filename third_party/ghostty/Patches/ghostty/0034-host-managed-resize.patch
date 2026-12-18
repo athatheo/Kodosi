@@ -86,8 +86,8 @@ index df8032268..dc495fd1a 100644
      // Save our screen size
      self.size.screen = size;
      self.balancePaddingIfNeeded();
-@@ -2861,10 +2872,40 @@ test "checkpoint notifications coalesce without producers when the app mailbox i
-     while (app_mailbox.pop(testing.io)) |_| {}
+@@ -2859,10 +2870,40 @@ test "checkpoint notifications wait for older messages even when a draining mail
+     });
  }
  
 -pub fn applyCheckpointGeometry(self: *Surface, size: rendererpkg.Size) void {

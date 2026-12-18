@@ -15,8 +15,6 @@ public final class ManagedTerminalSession {
     var pendingResize: Task<Void, Never>?
     let controls = RuntimeEventInbox(maximumBytes: 4 * 1024 * 1024, maximumCount: 64)
     var controlTask: Task<Void, Never>?
-    var runtimeConnected = false
-    var restoredSurfaceGeneration: UInt64 = 0
 
     init(
         renderer: TerminalRendererSession,
@@ -170,21 +168,6 @@ public final class TerminalSessionManager {
         return managed
     }
 
-    func refreshRendererSession(
-        sessionId: String,
-        expectedToken: TerminalConnectionToken,
-    ) {
-        guard let existing = sessions[sessionId],
-              existing.token === expectedToken,
-              existing.token.isActive
-        else { return }
-        runtimeHandle.refreshTerminal(
-            sessionId: sessionId,
-            subscriptionId: existing.token.subscriptionId,
-            subscriptionGeneration: existing.token.subscriptionGeneration,
-        )
-    }
-
     public func releaseSession(for sessionId: String) {
         disconnect(sessionId)
         inputErrorsBySession.removeValue(forKey: sessionId)
@@ -240,9 +223,8 @@ public final class TerminalSessionManager {
                     self?.resizeViewport(viewport, sessionId: sessionId, surfaceGeneration: surfaceGeneration)
                 }
             },
-            onSurfaceAttached: { [weak self, token] _ in
-                guard token.isActive else { return }
-                self?.connectToRuntimeIfNeeded(sessionId: sessionId, token: token)
+            onSurfaceAttached: { [weak self, token] in
+                self?.surfaceAttached(sessionId: sessionId, token: token)
             },
         )
 
@@ -284,12 +266,12 @@ public final class TerminalSessionManager {
         columns: UInt16,
         rows: UInt16,
     ) {
-        guard token.isActive,
-              let managed = sessions[sessionId],
-              managed.token === token
+        guard let managed = sessions[sessionId],
+              managed.token === token,
+              managed.renderer.nativeSurfaceGeneration == surfaceGeneration,
+              token.restored(surfaceGeneration)
         else { return }
         managed.reflow.received(columns: columns, rows: rows)
-        managed.restoredSurfaceGeneration = surfaceGeneration
         renderStateBySession[sessionId] = .rendered
         managed.pendingResize?.cancel()
         if let viewport = managed.renderer.currentViewport {
@@ -315,6 +297,7 @@ public final class TerminalSessionManager {
 
     private func resizeViewport(_ viewport: TerminalViewport, sessionId: String, surfaceGeneration: UInt64) {
         guard let managed = sessions[sessionId], managed.token.isActive,
+              surfaceGeneration != 0, managed.renderer.nativeSurfaceGeneration == surfaceGeneration,
               renderStateBySession[sessionId] == .rendered else { return }
         managed.pendingResize?.cancel()
         managed.pendingResize = Task { [weak self] in
@@ -340,22 +323,26 @@ public final class TerminalSessionManager {
         }
     }
 
-    private func connectToRuntimeIfNeeded(
-        sessionId: String,
-        token: TerminalConnectionToken,
-    ) {
-        guard token.isActive,
-              let managed = sessions[sessionId],
-              managed.token === token
+    private func surfaceAttached(sessionId: String, token: TerminalConnectionToken) {
+        guard let managed = sessions[sessionId], managed.token === token,
+              let attachment = token.attach(managed.renderer.nativeSurfaceGeneration)
         else { return }
-        if managed.runtimeConnected {
-            if managed.renderer.nativeSurfaceGeneration > managed.restoredSurfaceGeneration {
-                refreshRendererSession(sessionId: sessionId, expectedToken: token)
-            }
-            return
+        switch attachment {
+        case .connect:
+            connectToRuntime(sessionId: sessionId, token: token)
+        case .refresh:
+            managed.pendingResize?.cancel()
+            managed.resizeDelivery.reset()
+            managed.reflow.cancel()
+            resizeNotesBySession.removeValue(forKey: sessionId)
+            TerminalInputQueue.shared.cancel(sessionId: sessionId)
+            renderStateBySession[sessionId] = .connecting
+            runtimeHandle.refreshTerminal(
+                sessionId: sessionId,
+                subscriptionId: token.subscriptionId,
+                subscriptionGeneration: token.subscriptionGeneration,
+            )
         }
-        managed.runtimeConnected = true
-        connectToRuntime(sessionId: sessionId, token: token)
     }
 
     public var viewportOnScreen: TerminalViewport? {

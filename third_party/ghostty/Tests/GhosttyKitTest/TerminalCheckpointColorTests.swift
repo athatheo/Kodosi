@@ -14,7 +14,7 @@ struct TerminalCheckpointColorTests {
         let checkpoint = try Data(contentsOf: fixtureURL)
         let view = NSView(frame: NSRect(x: 0, y: 0, width: 320, height: 160))
         view.wantsLayer = true
-        let session = InMemoryTerminalSession(write: { _ in }, resize: { _ in })
+        let session = InMemoryTerminalSession(write: { _ in }, resize: { _, _ in })
         let controller = TerminalController()
         let bridge = TerminalCallbackBridge()
         let light = SurfaceColors(background: 0xD0, foreground: 0x30, paletteEntry: 0x80)
@@ -42,7 +42,7 @@ struct TerminalCheckpointColorTests {
             #expect(controller.updateSurface(surface, bridge: bridge, configuration: colors.options(for: session)))
             for restore in [false, true] {
                 if restore {
-                    #expect(session.restoreCheckpointSynchronously(checkpoint, console: false))
+                    #expect(await session.restoreCheckpoint(checkpoint))
                 }
                 let rendered = try await renderedColors(of: surface, session: session, in: view, expecting: colors)
                 #expect(rendered == colors, "restore=\(restore) rendered=\(rendered) configured=\(colors)")
