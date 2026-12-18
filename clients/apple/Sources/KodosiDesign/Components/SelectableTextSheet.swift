@@ -147,8 +147,7 @@ final class SelectedWords {
                     shown.append(NSAttributedString(string: block.lists.isEmpty ? "\n\n" : "\n", attributes: [.font: body]))
                 }
                 let sign = block.mark?.label(at: 0)
-                let inset = String(repeating: "    ", count: max(block.lists.count - (sign == nil ? 0 : 1), 0))
-                shown.append(NSAttributedString(string: inset + (sign.map { $0 + " " } ?? ""), attributes: [.font: body]))
+                shown.append(NSAttributedString(string: block.listIndent() + (sign.map { $0 + " " } ?? ""), attributes: [.font: body]))
                 switch block.body {
                 case let .text(runs):
                     shown.append(inline(runs, font: body))

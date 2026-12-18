@@ -328,6 +328,11 @@ enum ProseSpace {
 }
 
 extension ProseBlock {
+    func listIndent(continuing: Bool = false) -> String {
+        let levels = continuing || mark == nil ? lists.count : max(0, lists.count - 1)
+        return String(repeating: "    ", count: levels)
+    }
+
     var textRuns: [ProseRun]? {
         switch body {
         case let .text(runs), let .heading(_, runs): runs
@@ -366,17 +371,16 @@ struct ProseRows: View {
     let live: Bool
     let ink: LiveReading?
     #if os(macOS)
-        @Environment(\.chatFindQuery) private var findQuery
+        @Environment(\.theme) private var theme
     #endif
 
     var body: some View {
         #if os(macOS)
-            let selectable = !live && findQuery == nil
-            let passages = selectable ? blocks.passages : blocks.indices.map { blocks[$0 ... $0] }
+            let passages = live ? blocks.indices.map { blocks[$0 ... $0] } : blocks.passages
             ForEach(passages, id: \.startIndex) { passage in
                 let index = passage.startIndex
-                if selectable, blocks[index].textRuns != nil {
-                    ProsePassage(blocks: passage)
+                if !live, blocks[index].textRuns != nil {
+                    ProsePassage(blocks: passage, theme: theme)
                         .equatable()
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .modifier(ProseIndent(block: blocks[index], before: before(index)))

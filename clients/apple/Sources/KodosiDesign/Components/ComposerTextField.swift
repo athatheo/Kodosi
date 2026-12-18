@@ -7,12 +7,16 @@
     public final class ComposerMeasurement {
         private let container = NSTextContainer(size: .zero)
 
-        public init(_ view: NSTextView) {
+        public convenience init(_ view: NSTextView) {
+            self.init(view.textStorage)
+        }
+
+        init(_ storage: NSTextStorage?) {
             container.lineFragmentPadding = 0
             let layout = NSLayoutManager()
             layout.backgroundLayoutEnabled = false
             layout.addTextContainer(container)
-            view.textStorage?.addLayoutManager(layout)
+            storage?.addLayoutManager(layout)
         }
 
         public func height(width: CGFloat, lineHeight: CGFloat, lines: Int) -> CGFloat {
@@ -23,13 +27,24 @@
         }
 
         func height(width: CGFloat, lines: Int = 0) -> CGFloat {
-            guard let layout = container.layoutManager else { return 0 }
+            guard let layout = layout(width: width, lines: lines) else { return 0 }
+            let bottom = max(layout.usedRect(for: container).maxY, layout.extraLineFragmentRect.maxY)
+            return ceil(bottom)
+        }
+
+        func lineMiddle(at character: Int, width: CGFloat) -> CGFloat {
+            guard let layout = layout(width: width, lines: 0) else { return 0 }
+            let glyph = layout.glyphIndexForCharacter(at: character)
+            return layout.lineFragmentUsedRect(forGlyphAt: glyph, effectiveRange: nil).midY
+        }
+
+        private func layout(width: CGFloat, lines: Int) -> NSLayoutManager? {
+            guard let layout = container.layoutManager else { return nil }
             let size = NSSize(width: min(width, .greatestFiniteMagnitude), height: .greatestFiniteMagnitude)
             if container.containerSize != size { container.containerSize = size }
             container.maximumNumberOfLines = lines
             layout.ensureLayout(for: container)
-            let bottom = max(layout.usedRect(for: container).maxY, layout.extraLineFragmentRect.maxY)
-            return ceil(bottom)
+            return layout
         }
     }
 

@@ -149,14 +149,11 @@ struct LivePen {
     private let paragraph: NSParagraphStyle
 
     init(_ look: LiveLook, font: KodosiFont.Native, theme: AppTheme, environment: EnvironmentValues) {
-        self.look = look
-        self.font = font
         #if os(macOS)
             let leading: CGFloat = 0
         #else
             let leading = look.leading(theme, size: environment.dynamicTypeSize)
         #endif
-        faces = (0 ..< 8).map { Self.face(font, strong: $0 & 1 != 0, emphasis: $0 & 2 != 0, code: $0 & 4 != 0) }
         func tone(_ color: Color) -> LiveTone {
             #if os(macOS)
                 NSColor(cgColor: color.resolve(in: environment).cgColor) ?? .clear
@@ -164,6 +161,15 @@ struct LivePen {
                 UIColor(cgColor: color.resolve(in: environment).cgColor)
             #endif
         }
+        self.init(look, font: font, theme: theme, leading: leading, tone: tone)
+    }
+
+    init(_ look: LiveLook, font: KodosiFont.Native, theme: AppTheme, leading: CGFloat = 0, tone: (Color) -> LiveTone) {
+        self.look = look
+        self.font = font
+        let weight: KodosiFont.Native.Weight = if case .heading = look { .semibold } else { .regular }
+        let mono = KodosiFont.Native.monospacedSystemFont(ofSize: font.pointSize, weight: weight)
+        faces = (0 ..< 8).map { Self.face($0 & 4 != 0 ? mono : font, strong: $0 & 1 != 0, emphasis: $0 & 2 != 0) }
         color = switch look {
         case .body(quoted: true), .thought: tone(theme.colors.inkMuted)
         case .body, .heading, .code: tone(theme.colors.ink)
@@ -210,14 +216,14 @@ struct LivePen {
         return baseline
     }
 
-    func text(_ runs: [ProseRun]) -> NSAttributedString {
+    func text(_ runs: [ProseRun], interactive: Bool = false) -> NSAttributedString {
         let text = NSMutableAttributedString()
         for run in runs {
             let target = run.target
             var ink = attributes(
                 strong: run.strong, emphasis: run.emphasis, code: run.code, ground: run.code, struck: run.struck, linked: target != nil,
             )
-            ink[.link] = target
+            if interactive { ink[.link] = target }
             text.append(NSAttributedString(string: run.text, attributes: ink))
         }
         return text
@@ -275,12 +281,9 @@ struct LivePen {
         return attributes
     }
 
-    private static func face(_ font: KodosiFont.Native, strong: Bool, emphasis: Bool, code: Bool) -> KodosiFont.Native {
-        guard strong || emphasis || code else { return font }
-        var descriptor = font.fontDescriptor
-        if code, let mono = descriptor.withDesign(.monospaced) {
-            descriptor = mono
-        }
+    private static func face(_ font: KodosiFont.Native, strong: Bool, emphasis: Bool) -> KodosiFont.Native {
+        guard strong || emphasis else { return font }
+        let descriptor = font.fontDescriptor
         var traits = descriptor.symbolicTraits
         #if os(macOS)
             if strong {

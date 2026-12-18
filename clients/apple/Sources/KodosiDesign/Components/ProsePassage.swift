@@ -28,14 +28,75 @@
         var passageBytes: Int? {
             textRuns?.reduce(1) { $0 + $1.text.utf8.count }
         }
+
+        func append(_ words: NSAttributedString, to paragraph: NSMutableAttributedString, font: NSFont) -> CGFloat {
+            let start = paragraph.length
+            paragraph.append(words)
+            guard !lists.isEmpty, words.string.contains("\n") else { return 0 }
+            let indent = NSAttributedString(string: listIndent(continuing: true), attributes: [.font: font])
+            let range = NSRange(location: 0, length: words.length)
+            (words.string as NSString).enumerateSubstrings(in: range, options: [.byParagraphs, .reverse, .substringNotRequired]) { _, line, _, _ in
+                if line.location > 0, line.length > 0 {
+                    paragraph.insert(indent, at: start + line.location)
+                }
+            }
+            return indent.size().width
+        }
     }
 
-    struct ProsePassage: NSViewRepresentable, Equatable {
+    struct ProsePassage: View, Equatable {
         let blocks: ArraySlice<ProseBlock>
+        let theme: AppTheme
 
-        final class TextView: NSTextView {
+        nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+            lhs.theme.appFont == rhs.theme.appFont && lhs.theme.textScale == rhs.theme.textScale
+                && lhs.theme.isDark == rhs.theme.isDark && lhs.blocks == rhs.blocks
+        }
+
+        var body: some View {
+            let (text, ranges) = attributed()
+            Page(text: text, ranges: ranges, measurement: ComposerMeasurement(text))
+        }
+
+        private struct Page: View {
+            @Environment(\.chatFindQuery) private var query
+            let text: NSTextStorage
+            let ranges: [NSRange]
+            let measurement: ComposerMeasurement
+
+            var body: some View {
+                let matches = matches()
+                Selectable(text: text, measurement: measurement, matches: matches)
+                    .overlay {
+                        if let first = matches.first {
+                            GeometryReader { proxy in
+                                let y = measurement.lineMiddle(at: first.location, width: proxy.size.width)
+                                Color.clear.anchorPreference(key: ChatFindLine.self, value: .point(CGPoint(x: 0, y: y))) { $0 }
+                            }
+                            .allowsHitTesting(false)
+                        }
+                    }
+            }
+
+            private func matches() -> [NSRange] {
+                guard let query, !query.isEmpty else { return [] }
+                let words = text.string as NSString
+                return ranges.compactMap { range in
+                    let match = words.range(of: query, options: .caseInsensitive, range: range, locale: .current)
+                    return match.location == NSNotFound ? nil : match
+                }
+            }
+        }
+
+        private final class TextView: NSTextView {
             var openLink: OpenURLAction?
-            lazy var measurement = ComposerMeasurement(self)
+            var matches: [NSRange] = []
+
+            override func resignFirstResponder() -> Bool {
+                guard super.resignFirstResponder() else { return false }
+                if selectedRange().length > 0 { setSelectedRange(NSRange()) }
+                return true
+            }
 
             override func clicked(onLink link: Any, at _: Int) {
                 if let url = link as? URL { openLink?(url) }
@@ -43,7 +104,7 @@
 
             override func menu(for event: NSEvent) -> NSMenu? {
                 let point = convert(event.locationInWindow, from: nil)
-                if selectedText(at: point) { return super.menu(for: event) }
+                if window?.firstResponder === self, selectedText(at: point) { return super.menu(for: event) }
                 var parent = superview
                 while let view = parent {
                     if let menu = view.menu(for: event) { return menu }
@@ -71,39 +132,54 @@
             }
         }
 
-        func makeNSView(context _: Context) -> TextView {
-            let view = TextView(usingTextLayoutManager: false)
-            view.isEditable = false
-            view.isSelectable = true
-            view.isVerticallyResizable = false
-            view.drawsBackground = false
-            view.textContainerInset = .zero
-            view.textContainer?.lineFragmentPadding = 0
-            view.linkTextAttributes = [:]
-            return view
+        private struct Selectable: NSViewRepresentable {
+            let text: NSTextStorage
+            let measurement: ComposerMeasurement
+            let matches: [NSRange]
+
+            func makeNSView(context _: Context) -> TextView {
+                let view = TextView(usingTextLayoutManager: false)
+                view.isEditable = false
+                view.isSelectable = true
+                view.isVerticallyResizable = false
+                view.drawsBackground = false
+                view.textContainerInset = .zero
+                view.textContainer?.lineFragmentPadding = 0
+                view.linkTextAttributes = [.cursor: NSCursor.pointingHand]
+                return view
+            }
+
+            func updateNSView(_ view: TextView, context: Context) {
+                view.openLink = context.environment.openURL
+                guard let layout = view.layoutManager, view.textStorage !== text || view.matches != matches else { return }
+                for range in view.matches {
+                    layout.removeTemporaryAttribute(.backgroundColor, forCharacterRange: range)
+                }
+                if view.textStorage !== text {
+                    let selection = view.string.utf16.elementsEqual(text.string.utf16) ? view.selectedRanges : nil
+                    layout.replaceTextStorage(text)
+                    view.selectedRanges = selection ?? [NSValue(range: NSRange())]
+                    view.invalidateIntrinsicContentSize()
+                }
+                view.matches = matches
+                for range in matches {
+                    layout.addTemporaryAttribute(.backgroundColor, value: NSColor(context.environment.theme.colors.accentSoft), forCharacterRange: range)
+                }
+            }
+
+            func sizeThatFits(_ proposal: ProposedViewSize, nsView _: TextView, context _: Context) -> CGSize? {
+                guard let width = proposal.width, width.isFinite else { return nil }
+                return CGSize(width: width, height: measurement.height(width: width))
+            }
         }
 
-        func updateNSView(_ view: TextView, context: Context) {
-            view.openLink = context.environment.openURL
-            let text = attributed(in: context.environment)
-            guard let storage = view.textStorage, !storage.isEqual(to: text) else { return }
-            let selection = view.selectedRanges
-            let keep = storage.string == text.string
-            storage.setAttributedString(text)
-            if keep { view.selectedRanges = selection }
-        }
-
-        func sizeThatFits(_ proposal: ProposedViewSize, nsView view: TextView, context _: Context) -> CGSize? {
-            guard let width = proposal.width, width.isFinite else { return nil }
-            return CGSize(width: width, height: view.measurement.height(width: width))
-        }
-
-        private func attributed(in environment: EnvironmentValues) -> NSAttributedString {
-            let theme = environment.theme
+        private func attributed() -> (NSTextStorage, [NSRange]) {
             let body = LiveLook.body(quoted: (blocks.first?.quote ?? 0) > 0)
             let font = body.font(theme)
             var pens: [LiveLook: LivePen] = [:]
-            let text = NSMutableAttributedString()
+            let text = NSTextStorage()
+            var ranges: [NSRange] = []
+            text.beginEditing()
             for index in blocks.indices {
                 let block = blocks[index]
                 let look: LiveLook
@@ -113,7 +189,7 @@
                 case let .heading(level, words): (look, runs) = (.heading(level), words)
                 default: continue
                 }
-                let pen = pens[look] ?? LivePen(look, font: look.font(theme), theme: theme, environment: environment)
+                let pen = pens[look] ?? LivePen(look, font: look.font(theme), theme: theme, tone: { NSColor($0) })
                 pens[look] = pen
                 let style = NSMutableParagraphStyle()
                 style.lineSpacing = look.lineSpacing + pen.lift
@@ -122,22 +198,23 @@
                     width + (ProseSpace.markSample(digits) as NSString).size(withAttributes: [.font: font]).width + ProseSpace.markGap
                 }
                 style.headIndent = inset
-                style.firstLineHeadIndent = inset
-                let paragraph = NSMutableAttributedString()
-                var prefixWidth: CGFloat = 0
+                let paragraph = NSMutableAttributedString(string: block.listIndent(), attributes: [.font: font])
                 if let mark = block.mark {
                     let color = mark == .bullet || mark == .todo ? theme.colors.inkFaint : theme.colors.inkMuted
                     let prefix = NSAttributedString(string: mark.label(at: block.lists.count - 1) + " ", attributes: [.font: font, .foregroundColor: NSColor(color)])
-                    prefixWidth = prefix.size().width
                     paragraph.append(prefix)
                 }
-                paragraph.append(pen.text(runs))
+                let prefixWidth = paragraph.size().width
+                let start = paragraph.length
+                let continuationWidth = block.append(pen.text(runs, interactive: true), to: paragraph, font: font)
+                ranges.append(NSRange(location: text.length + start, length: paragraph.length - start))
                 if index + 1 < blocks.endIndex {
                     paragraph.append(NSAttributedString(string: "\n", attributes: [.font: font]))
                 }
                 let first = (paragraph.string as NSString).paragraphRange(for: NSRange(location: 0, length: 0))
                 if first.length < paragraph.length {
                     let rest = NSRange(location: first.length, length: paragraph.length - first.length)
+                    style.firstLineHeadIndent = max(0, inset - continuationWidth)
                     paragraph.addAttribute(.paragraphStyle, value: style.copy(), range: rest)
                 }
                 style.firstLineHeadIndent = max(0, inset - prefixWidth)
@@ -145,7 +222,8 @@
                 paragraph.addAttribute(.paragraphStyle, value: style, range: first)
                 text.append(paragraph)
             }
-            return text
+            text.endEditing()
+            return (text, ranges)
         }
     }
 
