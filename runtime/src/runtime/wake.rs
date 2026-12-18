@@ -20,7 +20,6 @@ use crate::{
     wake::{self, Hosts, OwnNetwork, Rouse, Roused, Tested, WakeAbility},
 };
 
-const MOST_BYTES: usize = 1024 * 1024;
 const REFRESH: Duration = Duration::from_mins(10);
 const RETRY: Duration = Duration::from_mins(2);
 
@@ -80,15 +79,13 @@ pub(super) struct Wakes {
 
 impl Wakes {
     pub(super) fn load(data_root: &Path) -> Self {
-        let file = data_root.join("network").join("wake.json");
-        let accounts = std::fs::read(&file)
-            .ok()
-            .filter(|bytes| bytes.len() <= MOST_BYTES)
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .unwrap_or_default();
+        let (accounts, saver) = Saver::load(
+            data_root.join("network").join("wake.json"),
+            "how the computers wake",
+        );
         Self {
             accounts,
-            saver: Saver::file(file, "how the computers wake"),
+            saver,
             asks: HashMap::new(),
             asked: 0,
             hosts: watch::Sender::new(Hosts::default()),
@@ -103,10 +100,7 @@ impl Wakes {
     }
 
     fn save(&self) {
-        match serde_json::to_vec(&self.accounts) {
-            Ok(bytes) => self.saver.save(bytes),
-            Err(error) => tracing::warn!(%error, "could not save how the computers wake"),
-        }
+        self.saver.save_json(&self.accounts);
     }
 
     pub(super) async fn saved(&self) {

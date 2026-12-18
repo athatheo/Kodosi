@@ -4,12 +4,47 @@ use std::{
         Arc, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicBool, Ordering},
     },
+    time::Duration,
 };
 
 use bytes::Bytes;
 use screen::link::{self, Message, ToHelper};
 use stream_encode::{Encoder, Output, Settings};
 use tokio::{io::AsyncWriteExt as _, sync::mpsc};
+
+pub(crate) const MESSAGES: usize = 64;
+
+pub(crate) fn run(session: impl Future<Output = ()>) {
+    let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+    else {
+        return;
+    };
+    runtime.block_on(session);
+    runtime.shutdown_timeout(Duration::ZERO);
+}
+
+pub(crate) fn hello(
+    token: String,
+    access: link::Access,
+    away: Option<link::Away>,
+) -> link::FromHelper {
+    link::FromHelper::Hello {
+        token,
+        version: link::VERSION,
+        encodable: Encoder::encodable(),
+        largest: Encoder::largest(),
+        access,
+        away,
+    }
+}
+
+pub(crate) fn look_interval() -> tokio::time::Interval {
+    let mut looking = tokio::time::interval(Duration::from_secs(2));
+    looking.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    looking
+}
 
 pub(crate) fn shape_id(value: impl Hash) -> u64 {
     let mut hasher = DefaultHasher::new();
@@ -263,15 +298,19 @@ pub(crate) async fn write(mut saying: mpsc::Receiver<Bytes>) {
     }
 }
 
-pub(crate) async fn read(heard: mpsc::Sender<ToHelper>) {
-    let mut input = tokio::io::stdin();
-    while let Ok(Some(message)) = link::read::<ToHelper>(&mut input).await {
-        if let Message::Said(said) = message
-            && heard.send(said).await.is_err()
-        {
-            return;
+pub(crate) fn commands() -> mpsc::Receiver<ToHelper> {
+    let (heard, hearing) = mpsc::channel(MESSAGES);
+    tokio::spawn(async move {
+        let mut input = tokio::io::stdin();
+        while let Ok(Some(message)) = link::read::<ToHelper>(&mut input).await {
+            if let Message::Said(said) = message
+                && heard.send(said).await.is_err()
+            {
+                return;
+            }
         }
-    }
+    });
+    hearing
 }
 
 #[cfg(test)]

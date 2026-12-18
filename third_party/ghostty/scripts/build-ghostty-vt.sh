@@ -23,6 +23,8 @@ fi
 
 # shellcheck disable=SC1091
 source LinuxVtBuild.env
+# shellcheck source=vt-build-options.sh
+source scripts/vt-build-options.sh "$GHOSTTY_LINUX_VT_TARGET" "$GHOSTTY_LINUX_VT_CPU" "$GHOSTTY_LINUX_VT_OPTIMIZE"
 
 CACHE_ROOT="$ROOT_DIR/build/cache"
 GLOBAL_CACHE_DIR="${ZIG_GLOBAL_CACHE_DIR:-$CACHE_ROOT/zig-global}"
@@ -31,15 +33,6 @@ PREFIX="$OUTPUT_DIR/.prefix"
 
 rm -rf "$OUTPUT_DIR" "$LOCAL_CACHE_DIR"
 mkdir -p "$OUTPUT_DIR/lib" "$OUTPUT_DIR/include" "$GLOBAL_CACHE_DIR" "$LOCAL_CACHE_DIR"
-
-COMMAND=(zig build)
-while IFS= read -r option; do
-    COMMAND+=("$option")
-done < <("$ROOT_DIR/scripts/linux-vt-build-options.sh" arguments)
-COMMAND+=(
-    --system "$SOURCE_DIR/zig-pkg"
-    --prefix "$PREFIX"
-)
 
 echo "[*] building Ghostty VT library"
 echo "    target: $GHOSTTY_LINUX_VT_TARGET"
@@ -51,7 +44,7 @@ echo "    source: $SOURCE_DIR"
     env \
         ZIG_GLOBAL_CACHE_DIR="$GLOBAL_CACHE_DIR" \
         ZIG_LOCAL_CACHE_DIR="$LOCAL_CACHE_DIR" \
-        "${COMMAND[@]}"
+        zig build "${VT_OPTIONS[@]/#/-D}" --system "$SOURCE_DIR/zig-pkg" --prefix "$PREFIX"
 )
 
 ARCHIVE="$PREFIX/lib/libghostty-vt.a"

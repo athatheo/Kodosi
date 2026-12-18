@@ -399,14 +399,14 @@ async fn speech_is_not_a_note_and_removed_keys_cannot_be_replayed() {
     let server = NotesServer::start().await;
     let (_one, first) = server.device().await;
     let (_two, second) = server.device().await;
-    let user = server.user().to_string();
+    let user = server.user();
     let settings = Settings {
         enabled: true,
         key: Some(ProjectKey("not-a-real-speech-credential".into())),
         region: Region::Eu,
         voice: "Emma".into(),
     };
-    first.speech_save(&user, 0, &settings).await.unwrap();
+    first.speech_save(user, 0, &settings).await.unwrap();
     let old = server.kept.state().items[0].clone();
     let envelope = BASE64.decode(old["body"].as_str().unwrap()).unwrap();
     assert!(
@@ -423,36 +423,31 @@ async fn speech_is_not_a_note_and_removed_keys_cannot_be_replayed() {
         .await
         .unwrap();
     assert_eq!(
-        second.speech_read(&user).await.unwrap(),
+        second.speech_read(user).await.unwrap(),
         (1, settings.clone())
     );
-    assert!(
-        second
-            .speech_read(&Uuid::now_v7().to_string())
-            .await
-            .is_err()
-    );
+    assert!(second.speech_read(Uuid::now_v7()).await.is_err());
     server.fill(true);
     assert!(
         first
-            .speech_save(&user, 1, &Settings::default())
+            .speech_save(user, 1, &Settings::default())
             .await
             .is_err()
     );
-    assert!(!first.speech_read(&user).await.unwrap().1.enabled);
-    assert!(second.speech_read(&user).await.unwrap().1.enabled);
+    assert!(!first.speech_read(user).await.unwrap().1.enabled);
+    assert!(second.speech_read(user).await.unwrap().1.enabled);
     server.fill(false);
     second
-        .speech_save(&user, 1, &Settings::default())
+        .speech_save(user, 1, &Settings::default())
         .await
         .unwrap();
-    assert!(first.speech_save(&user, 1, &settings).await.is_err());
+    assert!(first.speech_save(user, 1, &settings).await.is_err());
     assert_eq!(
-        first.speech_read(&user).await.unwrap(),
+        first.speech_read(user).await.unwrap(),
         (2, Settings::default())
     );
     server.kept.state().items[0] = old;
-    assert!(first.speech_read(&user).await.is_err());
+    assert!(first.speech_read(user).await.is_err());
 }
 
 #[tokio::test]
@@ -460,14 +455,14 @@ async fn speech_read_verifies_signatures_after_recovery_and_survives_epoch_rotat
     use crate::speech::{ProjectKey, Region, Settings};
     let server = NotesServer::start().await;
     let (_one, first) = server.device().await;
-    let user = server.user().to_string();
+    let user = server.user();
     let settings = Settings {
         enabled: true,
         key: Some(ProjectKey("not-a-real-speech-credential".into())),
         region: Region::Us,
         voice: "Emma".into(),
     };
-    first.speech_save(&user, 0, &settings).await.unwrap();
+    first.speech_save(user, 0, &settings).await.unwrap();
     let project = server.kept.state().project.unwrap();
     let original_item = server.kept.state().items[0].clone();
 
@@ -522,12 +517,12 @@ async fn speech_read_verifies_signatures_after_recovery_and_survives_epoch_rotat
     forged["version"] = json!(99);
     forged["signature"] = json!(BASE64.encode([0u8; 3309]));
     server.kept.state().items[0] = forged;
-    assert!(second.speech_read(&user).await.is_err());
+    assert!(second.speech_read(user).await.is_err());
 
     // Validly signed epoch-1 item still resolves to Settings::default() even after epoch 3 rotation.
     server.kept.state().items[0] = original_item;
     assert_eq!(
-        second.speech_read(&user).await.unwrap(),
+        second.speech_read(user).await.unwrap(),
         (1, Settings::default())
     );
 }

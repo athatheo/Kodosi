@@ -2,9 +2,7 @@ use std::{collections::HashMap, sync::Arc, time::Duration};
 
 use bytes::Bytes;
 use futures_util::StreamExt as _;
-use screen::link::{
-    self, Access, Away, Display, FromHelper, Notice, Source, Sources, ToHelper, VERSION,
-};
+use screen::link::{self, Access, Away, Display, FromHelper, Notice, Source, Sources, ToHelper};
 use stream::{Region, viewer::Input};
 use stream_encode::{Encoder, Settings};
 use tokio::{sync::mpsc, time::Instant};
@@ -20,10 +18,8 @@ use super::{
     notice::Tray,
     portal::{Desktop, Grant, Portal, Problem, Shared},
 };
-use crate::common::{Frames, read, write};
+use crate::common::{self, Frames};
 
-pub(super) const MESSAGES: usize = 64;
-pub(super) const LOOK_EVERY: Duration = Duration::from_secs(2);
 const RESTORE_LIMIT: Duration = Duration::from_secs(20);
 const ASK_LIMIT: Duration = Duration::from_mins(5);
 /// GNOME closes the portal session on screen lock, so a close waits this long to check for a lock.
@@ -65,8 +61,8 @@ impl Told for Event {
 }
 
 pub(super) async fn serve(arguments: Arguments) {
-    let (say, saying) = mpsc::channel(MESSAGES);
-    tokio::spawn(write(saying));
+    let (say, saying) = mpsc::channel(common::MESSAGES);
+    tokio::spawn(common::write(saying));
     let (events, hearing) = mpsc::unbounded_channel();
     let (reached, watch) = tokio::join!(reach(), Watch::start(events.clone(), Default::default()));
     let (portal, preauthorized) = reached.unzip();
@@ -96,8 +92,7 @@ pub(super) async fn serve(arguments: Arguments) {
         pointed: None,
         copied: None,
     };
-    session.hello(arguments.token).await;
-    session.run(hearing).await;
+    session.run(arguments.token, hearing).await;
 }
 
 async fn reach() -> Option<(Portal, bool)> {
@@ -161,25 +156,13 @@ impl Drop for Linked {
 type Place = (i64, i64, i64, i64);
 
 impl Session {
-    async fn hello(&mut self, token: String) {
+    async fn run(&mut self, token: String, mut events: mpsc::UnboundedReceiver<Event>) {
         self.access = self.granted();
         self.away = self.watch.away();
-        self.tell(FromHelper::Hello {
-            token,
-            version: VERSION,
-            encodable: Encoder::encodable(),
-            largest: Encoder::largest(),
-            access: self.access,
-            away: self.away,
-        })
-        .await;
-    }
-
-    async fn run(&mut self, mut events: mpsc::UnboundedReceiver<Event>) {
-        let (heard, mut hearing) = mpsc::channel(MESSAGES);
-        tokio::spawn(read(heard));
-        let mut looking = tokio::time::interval(LOOK_EVERY);
-        looking.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        self.tell(common::hello(token, self.access, self.away))
+            .await;
+        let mut hearing = common::commands();
+        let mut looking = common::look_interval();
         loop {
             let pointed = self.pointed.map(|(at, _)| at);
             tokio::select! {

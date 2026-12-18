@@ -36,8 +36,7 @@ struct Saved {
 }
 
 pub(super) struct Power {
-    keep_awake: KeepAwake,
-    tested: Option<WakeTest>,
+    saved: Saved,
     sleeping: bool,
     slept: bool,
     agents_work: bool,
@@ -72,64 +71,48 @@ impl Power {
         hold: impl Fn() -> Option<Held> + Send + Sync + 'static,
         on_battery: impl Fn() -> bool + Send + Sync + 'static,
     ) -> Self {
-        let file = data_root.join("power.json");
-        let saved = std::fs::read(&file)
-            .ok()
-            .and_then(|bytes| serde_json::from_slice::<Saved>(&bytes).ok())
-            .unwrap_or_default();
+        let (saved, saver) = Saver::load(data_root.join("power.json"), "the power setting");
         let (wanted, changes) = watch::channel(Wanted::Off);
         tokio::spawn(keep(changes, Arc::new(hold), Arc::new(on_battery)));
         let power = Self {
-            keep_awake: saved.keep_awake,
-            tested: saved.tested,
+            saved,
             sleeping: false,
             slept: false,
             agents_work: false,
             dosi_works: false,
             installs: false,
             wanted,
-            saver: Saver::file(file, "the power setting"),
+            saver,
         };
         power.want();
         power
     }
 
     pub(super) const fn keeps_awake(&self) -> KeepAwake {
-        self.keep_awake
+        self.saved.keep_awake
     }
 
     pub(super) fn keep_awake(&mut self, keep_awake: KeepAwake) -> bool {
-        if self.keep_awake == keep_awake {
+        if self.saved.keep_awake == keep_awake {
             return false;
         }
-        self.keep_awake = keep_awake;
-        self.save();
+        self.saved.keep_awake = keep_awake;
+        self.saver.save_json(&self.saved);
         self.want();
         true
     }
 
     pub(super) const fn tested(&self) -> Option<&WakeTest> {
-        self.tested.as_ref()
+        self.saved.tested.as_ref()
     }
 
     pub(super) fn record_test(&mut self, test: WakeTest) -> bool {
         if test.woke && !self.slept {
             return false;
         }
-        self.tested = Some(test);
-        self.save();
+        self.saved.tested = Some(test);
+        self.saver.save_json(&self.saved);
         true
-    }
-
-    fn save(&self) {
-        let saved = Saved {
-            keep_awake: self.keep_awake,
-            tested: self.tested.clone(),
-        };
-        match serde_json::to_vec(&saved) {
-            Ok(bytes) => self.saver.save(bytes),
-            Err(error) => tracing::warn!(%error, "could not save the power setting"),
-        }
     }
 
     pub(super) fn agents_work(&mut self, working: bool) {
@@ -156,7 +139,7 @@ impl Power {
     }
 
     fn want(&self) {
-        let wanted = match self.keep_awake {
+        let wanted = match self.saved.keep_awake {
             KeepAwake::Never => Wanted::Off,
             _ if self.agents_work || self.dosi_works || self.installs => Wanted::Awake,
             KeepAwake::Always => Wanted::Plugged,

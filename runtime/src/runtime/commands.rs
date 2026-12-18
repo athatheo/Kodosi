@@ -663,7 +663,7 @@ impl Runtime {
         if let Command::ChooseAgent { change, .. } = &command {
             launcher.choose(change);
             self.spawn(async move {
-                Arc::clone(&launcher).save().await;
+                launcher.saved().await;
                 let result = serde_json::to_value(launcher.choice()).map_err(Error::from);
                 Completion::Provider { command, result }
             });

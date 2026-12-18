@@ -114,7 +114,8 @@ jobs:
             third_party/ghostty/Vendor/GhosttyVt/linux-x86_64/include 'third_party/ghostty/Vendor/GhosttyVt/windows-*' \
             third_party/ghostty/scripts/apply-patches.sh third_party/ghostty/scripts/build.sh \
             third_party/ghostty/scripts/build-windows-vt-artifact.sh third_party/ghostty/scripts/digest.py \
-            third_party/ghostty/scripts/install-zig.sh third_party/ghostty/scripts/prepare-zig-store.sh
+            third_party/ghostty/scripts/install-zig.sh third_party/ghostty/scripts/prepare-zig-store.sh \
+            third_party/ghostty/scripts/vt-build-options.sh
 
   runtime:
     name: Runtime

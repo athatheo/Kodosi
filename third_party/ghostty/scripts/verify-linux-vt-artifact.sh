@@ -2,34 +2,16 @@
 
 set -euo pipefail
 
-usage() {
-    echo "Usage: $0 [--vendor <folder>]" >&2
-}
-
-VENDOR_ROOT=
-while [ $# -gt 0 ]; do
-    case "$1" in
-        --vendor)
-            if [ $# -lt 2 ]; then
-                usage
-                exit 1
-            fi
-            VENDOR_ROOT=$(cd "$2" && pwd)
-            shift 2
-            ;;
-        *)
-            usage
-            exit 1
-            ;;
-    esac
-done
+# shellcheck source=vendor-root.sh
+source "$(dirname "$0")/vendor-root.sh"
+VENDOR_ROOT=$(vendor_root "$@")
 
 cd "$(dirname "$0")/.."
 
 ROOT_DIR=$(pwd)
 # shellcheck disable=SC1091
 source LinuxVtBuild.env
-ARTIFACT_ROOT="${VENDOR_ROOT:-Vendor}/GhosttyVt/$GHOSTTY_LINUX_VT_LAYOUT"
+ARTIFACT_ROOT="$VENDOR_ROOT/GhosttyVt/$GHOSTTY_LINUX_VT_LAYOUT"
 
 if [ ! -d "$ARTIFACT_ROOT" ]; then
     echo "[!] Linux Ghostty VT artifact is missing: $ARTIFACT_ROOT" >&2
@@ -58,11 +40,11 @@ if [[ ! $SONAME =~ ^libghostty-vt\.so\.[0-9]+$ ]] ||
     echo "[!] Linux Ghostty VT shared-library link chain is invalid" >&2
     exit 1
 fi
-if ! readelf -d "$SHARED_REAL" | grep -Fq "Library soname: [$SONAME]"; then
+if ! readelf -d "$SHARED_REAL" | grep -F "Library soname: [$SONAME]" >/dev/null; then
     echo "[!] Linux Ghostty VT shared library has an unexpected SONAME" >&2
     exit 1
 fi
-if ldd "$SHARED_REAL" 2>&1 | grep -Eq 'not found|invalid ELF header'; then
+if ldd "$SHARED_REAL" 2>&1 | grep -E 'not found|invalid ELF header' >/dev/null; then
     echo "[!] Linux Ghostty VT shared library has unusable runtime dependencies" >&2
     exit 1
 fi

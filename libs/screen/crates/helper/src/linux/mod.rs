@@ -27,22 +27,15 @@ pub(crate) fn run() {
     let Some(arguments) = Arguments::read(std::env::args_os().skip(1)) else {
         return;
     };
-    let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-    else {
-        return;
-    };
-    if let Some(server) = arguments.x11 {
-        runtime.block_on(x11::serve(
-            arguments.token,
-            server,
-            arguments.virtual_screen,
-        ));
-    } else {
-        tokio::task::LocalSet::new().block_on(&runtime, session::serve(arguments));
-    }
-    runtime.shutdown_timeout(Duration::ZERO);
+    crate::common::run(async move {
+        if let Some(server) = arguments.x11 {
+            x11::serve(arguments.token, server, arguments.virtual_screen).await;
+        } else {
+            tokio::task::LocalSet::new()
+                .run_until(session::serve(arguments))
+                .await;
+        }
+    });
 }
 
 struct Arguments {

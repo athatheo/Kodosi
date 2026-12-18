@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use bytes::Bytes;
 use screen::link::{
-    self, Access, Away, Display, FromHelper, Notice, Source, Sources, ToHelper, VERSION, WindowId,
+    self, Access, Away, Display, FromHelper, Notice, Source, Sources, ToHelper, WindowId,
 };
 use stream::{Region, viewer::Input};
 use stream_encode::{Encoder, Settings};
@@ -14,13 +14,13 @@ use super::{
     desk::{Desk, SCREEN_WRITER},
 };
 use crate::{
-    common::{Frames, read, write},
+    common::{self, Frames},
     linux::{
         Told,
         away::{Presence, Watch},
         hand::Hand,
         notice::Tray,
-        session::{LOOK_EVERY, MESSAGES, same_size},
+        session::same_size,
     },
 };
 
@@ -49,8 +49,8 @@ impl Told for Event {
 }
 
 pub(in crate::linux) async fn serve(token: String, server: Server, virtual_screen: bool) {
-    let (say, saying) = mpsc::channel(MESSAGES);
-    let writing = tokio::spawn(write(saying));
+    let (say, saying) = mpsc::channel(common::MESSAGES);
+    let writing = tokio::spawn(common::write(saying));
     let (events, hearing) = mpsc::unbounded_channel();
     let hand = Arc::<Hand>::default();
     let presence = (!virtual_screen).then(Presence::default);
@@ -101,8 +101,7 @@ pub(in crate::linux) async fn serve(token: String, server: Server, virtual_scree
         frames: None,
         copied: None,
     };
-    session.hello(token).await;
-    session.run(hearing).await;
+    session.run(token, hearing).await;
 }
 
 struct Session {
@@ -126,21 +125,6 @@ struct Session {
 }
 
 impl Session {
-    async fn hello(&mut self, token: String) {
-        self.away = self.watch.as_ref().and_then(Watch::away);
-        self.access = self.granted();
-        self.tell(FromHelper::Hello {
-            token,
-            version: VERSION,
-            encodable: Encoder::encodable(),
-            largest: Encoder::largest(),
-            access: self.access,
-            away: self.away,
-        })
-        .await;
-        self.look().await;
-    }
-
     fn granted(&self) -> Access {
         Access {
             screen: true,
@@ -152,11 +136,14 @@ impl Session {
         self.away.is_none() && self.watch.as_ref().and_then(Watch::away).is_none()
     }
 
-    async fn run(&mut self, mut events: mpsc::UnboundedReceiver<Event>) {
-        let (heard, mut hearing) = mpsc::channel(MESSAGES);
-        tokio::spawn(read(heard));
-        let mut looking = tokio::time::interval(LOOK_EVERY);
-        looking.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    async fn run(&mut self, token: String, mut events: mpsc::UnboundedReceiver<Event>) {
+        self.away = self.watch.as_ref().and_then(Watch::away);
+        self.access = self.granted();
+        self.tell(common::hello(token, self.access, self.away))
+            .await;
+        self.look().await;
+        let mut hearing = common::commands();
+        let mut looking = common::look_interval();
         loop {
             tokio::select! {
                 said = hearing.recv() => {

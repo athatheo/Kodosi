@@ -92,10 +92,7 @@ impl Runtime {
         self.speech.reading = true;
         let network = self.network.clone();
         self.spawn(async move {
-            let result = network
-                .speech_read(&account.to_string())
-                .await
-                .map_err(Error::from);
+            let result = network.speech_read(account).await.map_err(Error::from);
             Completion::Speech {
                 request: None,
                 result,
@@ -233,9 +230,7 @@ impl Runtime {
                         if let Some(client) = client {
                             client.check().await?;
                         }
-                        network
-                            .speech_save(&account.to_string(), revision, &settings)
-                            .await?;
+                        network.speech_save(account, revision, &settings).await?;
                         let next = revision
                             .checked_add(1)
                             .ok_or_else(|| Error::Invalid("Invalid speech settings.".into()))?;

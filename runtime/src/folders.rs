@@ -1,5 +1,4 @@
 use std::{
-    io::{BufReader, Read as _},
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -7,12 +6,13 @@ use std::{
 use crate::{
     Error, Result,
     protocol::{FolderList, directory_input},
+    runtime::saver::read_json,
 };
 
 const SHOWN: usize = 500;
 const READ: usize = 20_000;
 const RECENT: usize = 48;
-const MAX_RECENT_BYTES: u64 = 512 * 1024;
+const MAX_RECENT_BYTES: usize = 512 * 1024;
 const WAIT: Duration = Duration::from_secs(5);
 const FILE: &str = "folders.json";
 
@@ -24,13 +24,7 @@ pub(crate) struct Recent {
 impl Recent {
     pub(crate) fn load(data_root: &Path) -> Self {
         let file = data_root.join(FILE);
-        let saved = std::fs::File::open(&file)
-            .ok()
-            .and_then(|input| {
-                let reader = BufReader::new(input.take(MAX_RECENT_BYTES));
-                serde_json::from_reader::<_, Vec<String>>(reader).ok()
-            })
-            .unwrap_or_default();
+        let saved = read_json::<Vec<String>>(&file, MAX_RECENT_BYTES).unwrap_or_default();
         let mut folders = Vec::new();
         append_unique(&mut folders, saved);
         Self { file, folders }

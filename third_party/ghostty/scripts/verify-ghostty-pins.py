@@ -320,14 +320,14 @@ class Verifier:
         if bash is None:
             fail("bash is required to read the build options")
         result = subprocess.run(
-            [bash, str(script), "vector", *options],
+            [bash, str(script), *options],
             stdout=subprocess.PIPE,
             universal_newlines=True,
             check=False,
         )
         if result.returncode != 0:
             fail(f"{label(script)} failed")
-        command = " ".join([label(script), "vector", *options])
+        command = " ".join([label(script), *options])
         record.expect("ghostty_build_options", result.stdout.strip(), f"the output of {command}")
 
     def verify_apple(self) -> str:
@@ -395,57 +395,31 @@ class Verifier:
         if self.patched_source is not None:
             inputs = self.build_inputs(commit)
             for name, record in records.items():
-                self.expect_build_inputs(record, inputs, "native-build-options.sh", name)
+                self.expect_build_inputs(record, inputs, "native-build-options.sh", "vector", name)
         return commit
 
-    def verify_linux(self) -> str:
-        commit = self.verify_commit("linux")
-        layout = self.linux_layout
+    def verify_elf(self, platform: str, build: Record, layout: str, keys: tuple[str, ...]) -> str:
+        commit = self.verify_commit(platform)
         folder = self.vendor / "GhosttyVt" / layout
         record = load_metadata(self.vendor / "GhosttyVt" / f"{layout}.version")
-        record.require_keys(LINUX_KEYS)
-        self.verify_identity(record, "linux", commit)
-        self.verify_build_values(
-            record,
-            self.linux,
-            ("vt",),
-            {"target": "GHOSTTY_LINUX_VT_TARGET", "cpu": "GHOSTTY_LINUX_VT_CPU", "optimize": "GHOSTTY_LINUX_VT_OPTIMIZE"},
-        )
+        record.require_keys(keys)
+        self.verify_identity(record, platform, commit)
+        values = {key: f"GHOSTTY_{platform.upper()}_VT_{key.upper()}" for key in ("target", "cpu", "optimize")}
+        self.verify_build_values(record, build, ("vt",), values)
+        if platform == "android":
+            record.expect(
+                "ndk_version",
+                build.value("GHOSTTY_ANDROID_NDK_VERSION"),
+                f"GHOSTTY_ANDROID_NDK_VERSION in {build.label}",
+            )
         self.verify_archive(record, "vt_archive_sha256", layout, folder / "lib" / "libghostty-vt.a")
         # Git for Windows checks out symlinks as plain files, which changes the folder digest.
         if os.name != "nt":
             record.expect("vt_artifact_sha256", measure_folder(folder), f"the digest of {label(folder)}")
         if self.patched_source is not None:
-            self.expect_build_inputs(record, self.build_inputs(commit), "linux-vt-build-options.sh")
-        return commit
-
-    def verify_android(self) -> str:
-        commit = self.verify_commit("android")
-        layout = self.android_layout
-        folder = self.vendor / "GhosttyVt" / layout
-        record = load_metadata(self.vendor / "GhosttyVt" / f"{layout}.version")
-        record.require_keys(ANDROID_KEYS)
-        self.verify_identity(record, "android", commit)
-        self.verify_build_values(
-            record,
-            self.android,
-            ("vt",),
-            {
-                "target": "GHOSTTY_ANDROID_VT_TARGET",
-                "cpu": "GHOSTTY_ANDROID_VT_CPU",
-                "optimize": "GHOSTTY_ANDROID_VT_OPTIMIZE",
-            },
-        )
-        record.expect(
-            "ndk_version",
-            self.android.value("GHOSTTY_ANDROID_NDK_VERSION"),
-            f"GHOSTTY_ANDROID_NDK_VERSION in {self.android.label}",
-        )
-        self.verify_archive(record, "vt_archive_sha256", layout, folder / "lib" / "libghostty-vt.a")
-        if os.name != "nt":
-            record.expect("vt_artifact_sha256", measure_folder(folder), f"the digest of {label(folder)}")
-        if self.patched_source is not None:
-            self.expect_build_inputs(record, self.build_inputs(commit), "android-vt-build-options.sh")
+            self.expect_build_inputs(
+                record, self.build_inputs(commit), "vt-build-options.sh", *(build.value(key) for key in values.values())
+            )
         return commit
 
     def verify_windows(self) -> str:
@@ -470,9 +444,9 @@ class Verifier:
     def verify(self) -> None:
         verifiers = {
             "macos": self.verify_apple,
-            "linux": self.verify_linux,
+            "linux": lambda: self.verify_elf("linux", self.linux, self.linux_layout, LINUX_KEYS),
             "windows": self.verify_windows,
-            "android": self.verify_android,
+            "android": lambda: self.verify_elf("android", self.android, self.android_layout, ANDROID_KEYS),
         }
         commits = {platform: verifiers[platform]() for platform in self.platforms}
         if self.lock is None:

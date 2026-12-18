@@ -513,13 +513,15 @@ pub struct DosiEntry {
     pub record: DosiRecord,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SharedInstructions {
-    pub text: Option<String>,
+#[cfg(feature = "host")]
+#[derive(Clone)]
+pub(crate) enum WorkspaceEdit {
+    Instructions(Option<String>),
+    Memory(Option<String>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SharedMemory {
+pub struct SharedText {
     pub text: Option<String>,
 }
 
@@ -527,8 +529,8 @@ pub struct SharedMemory {
 pub struct DosiLog {
     pub entries: Vec<DosiEntry>,
     pub sequence: u64,
-    pub instructions: Option<SharedInstructions>,
-    pub memory: Option<SharedMemory>,
+    pub instructions: Option<SharedText>,
+    pub memory: Option<SharedText>,
     pub reset: bool,
     pub devices: std::collections::BTreeSet<String>,
 }

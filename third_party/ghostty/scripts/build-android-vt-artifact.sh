@@ -25,6 +25,8 @@ fi
 source Toolchain.env
 # shellcheck disable=SC1091
 source AndroidVtBuild.env
+# shellcheck source=vt-build-options.sh
+source scripts/vt-build-options.sh "$GHOSTTY_ANDROID_VT_TARGET" "$GHOSTTY_ANDROID_VT_CPU" "$GHOSTTY_ANDROID_VT_OPTIMIZE"
 NDK=$("$ROOT_DIR/scripts/find-android-ndk.sh")
 NDK_BIN=$("$ROOT_DIR/scripts/find-android-ndk.sh" bin)
 
@@ -37,12 +39,6 @@ LOCAL_CACHE_DIR="$CACHE_ROOT/vt/$GHOSTTY_ANDROID_VT_TARGET/zig-local"
 rm -rf "$STAGE_ROOT" "$LOCAL_CACHE_DIR"
 mkdir -p "$ARTIFACT_STAGE/lib" "$ARTIFACT_STAGE/include" "$ARTIFACT_STAGE/symbols"
 
-COMMAND=(zig build)
-while IFS= read -r option; do
-    COMMAND+=("$option")
-done < <("$ROOT_DIR/scripts/android-vt-build-options.sh" arguments)
-COMMAND+=(--system "$SOURCE_DIR/zig-pkg" --prefix "$PREFIX")
-
 echo "[*] building Ghostty VT library for $GHOSTTY_ANDROID_VT_TARGET with NDK $GHOSTTY_ANDROID_NDK_VERSION"
 (
     cd "$SOURCE_DIR"
@@ -50,7 +46,7 @@ echo "[*] building Ghostty VT library for $GHOSTTY_ANDROID_VT_TARGET with NDK $G
         ANDROID_NDK_HOME="$NDK" \
         ZIG_GLOBAL_CACHE_DIR="${ZIG_GLOBAL_CACHE_DIR:-$CACHE_ROOT/zig-global}" \
         ZIG_LOCAL_CACHE_DIR="$LOCAL_CACHE_DIR" \
-        "${COMMAND[@]}"
+        zig build "${VT_OPTIONS[@]/#/-D}" --system "$SOURCE_DIR/zig-pkg" --prefix "$PREFIX"
 )
 
 ARCHIVE="$PREFIX/lib/libghostty-vt.a"
@@ -103,7 +99,6 @@ fi
 PATCHES_DIGEST=$(python3 "$ROOT_DIR/scripts/digest.py" artifact Patches/ghostty)
 ARTIFACT_DIGEST=$(python3 "$ROOT_DIR/scripts/digest.py" artifact "$ARTIFACT_STAGE")
 ARCHIVE_DIGEST=$(python3 "$ROOT_DIR/scripts/digest.py" file "$ARTIFACT_STAGE/lib/libghostty-vt.a")
-BUILD_OPTIONS=$("$ROOT_DIR/scripts/android-vt-build-options.sh" vector)
 
 cat > "$METADATA_STAGE" <<EOF
 package_version=$(tr -d '[:space:]' < VERSION)
@@ -115,7 +110,7 @@ zig_target=$ZIG_TARGET
 zig_sha256=$ZIG_SHA256
 zig_patches_sha256=$(python3 "$ROOT_DIR/scripts/digest.py" artifact Patches/zig)
 zig_store_sha256=$ZIG_STORE_DIGEST
-ghostty_build_options=$BUILD_OPTIONS
+ghostty_build_options=$VT_VECTOR
 vt_target=$GHOSTTY_ANDROID_VT_TARGET
 vt_cpu=$GHOSTTY_ANDROID_VT_CPU
 vt_optimize=$GHOSTTY_ANDROID_VT_OPTIMIZE

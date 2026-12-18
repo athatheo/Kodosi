@@ -8,9 +8,11 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use uuid::Uuid;
 
+#[cfg(feature = "host")]
+use super::WorkspaceEdit;
 use super::{
     DosiAsk, DosiBody, DosiComputer, DosiConversation, DosiEntry, DosiItem, DosiLive, DosiLog,
-    DosiPage, DosiRecord, DosiRemote, DosiVoice, SharedInstructions, SharedMemory,
+    DosiPage, DosiRecord, DosiRemote, DosiVoice, SharedText,
     conversation::{self, Conversation},
     live,
     outbox::Failed,
@@ -49,13 +51,7 @@ pub(crate) enum Message {
     #[cfg(feature = "host")]
     Saved {
         generation: u64,
-        instructions: SharedInstructions,
-        result: std::result::Result<(), Failure>,
-    },
-    #[cfg(feature = "host")]
-    SavedMemory {
-        generation: u64,
-        memory: SharedMemory,
+        edit: WorkspaceEdit,
         result: std::result::Result<(), Failure>,
     },
     #[cfg(feature = "host")]
@@ -73,9 +69,7 @@ pub(crate) struct Output {
     #[cfg(feature = "host")]
     pub typing: Vec<super::engine::Typing>,
     #[cfg(feature = "host")]
-    pub save: Option<SharedInstructions>,
-    #[cfg(feature = "host")]
-    pub save_memory: Option<SharedMemory>,
+    pub saves: Vec<WorkspaceEdit>,
 }
 
 impl Output {
@@ -99,8 +93,8 @@ pub(crate) struct Account {
 )]
 pub(super) struct Synced {
     pub heard: Vec<Heard>,
-    pub instructions: Option<SharedInstructions>,
-    pub memory: Option<SharedMemory>,
+    pub instructions: Option<SharedText>,
+    pub memory: Option<SharedText>,
 }
 
 pub(super) enum Heard {
@@ -456,16 +450,16 @@ impl Chat {
         }
     }
 
-    pub(super) const fn shared(&self) -> bool {
-        matches!(self.log, Log::Shared(_))
+    pub(super) const fn book_user(&self) -> Option<Uuid> {
+        match &self.log {
+            Log::Local { .. } => None,
+            Log::Shared(shared) => Some(shared.user),
+        }
     }
 
     #[cfg(feature = "host")]
-    pub(super) const fn book(&self) -> Book {
-        match &self.log {
-            Log::Local { .. } => Book::Local,
-            Log::Shared(shared) => Book::Shared(shared.user),
-        }
+    pub(super) fn book(&self) -> Book {
+        self.book_user().map_or(Book::Local, Book::Shared)
     }
 
     #[cfg(feature = "host")]
@@ -641,7 +635,7 @@ impl Chat {
         voice: Option<DosiVoice>,
         out: &mut Output,
     ) -> Result<()> {
-        if !self.shared() {
+        if self.book_user().is_none() {
             return Err(Error::Refused(text!(
                 "Sign in on this device to talk with Dosi on your computers."
             )));
@@ -923,13 +917,7 @@ impl Chat {
             out.sync = again.sync;
         }
         #[cfg(feature = "host")]
-        if again.save.is_some() {
-            out.save = again.save;
-        }
-        #[cfg(feature = "host")]
-        if again.save_memory.is_some() {
-            out.save_memory = again.save_memory;
-        }
+        out.saves.extend(again.saves.into_iter().flatten());
     }
 
     pub(super) fn written(
@@ -1087,11 +1075,11 @@ impl Chat {
         #[cfg(feature = "host")]
         let offers = shared.offers();
         #[cfg(feature = "host")]
-        let uninstructed = offers && log.instructions.is_none() && !shared.saving();
+        let uninstructed = offers && log.instructions.is_none() && !shared.saving_instructions();
         #[cfg(feature = "host")]
         let unremembered = offers && log.memory.is_none() && !shared.saving_memory();
         #[cfg(feature = "host")]
-        let instructions = log.instructions.filter(|_| !shared.saving());
+        let instructions = log.instructions.filter(|_| !shared.saving_instructions());
         #[cfg(not(feature = "host"))]
         let instructions = None;
         #[cfg(feature = "host")]
@@ -1168,10 +1156,9 @@ impl Chat {
     }
 
     #[cfg(feature = "host")]
-    pub(super) fn save(&mut self, instructions: SharedInstructions) -> Option<SharedInstructions> {
-        match &mut self.log {
-            Log::Shared(shared) => shared.save(instructions),
-            Log::Local { .. } => None,
+    pub(super) fn save(&mut self, edit: WorkspaceEdit, out: &mut Output) {
+        if let Log::Shared(shared) = &mut self.log {
+            out.saves.extend(shared.save(edit));
         }
     }
 
@@ -1179,7 +1166,7 @@ impl Chat {
     pub(super) fn saved(
         &mut self,
         generation: u64,
-        instructions: SharedInstructions,
+        edit: WorkspaceEdit,
         result: std::result::Result<(), Failure>,
         out: &mut Output,
     ) {
@@ -1189,54 +1176,19 @@ impl Chat {
         let Log::Shared(shared) = &mut self.log else {
             return;
         };
-        match result {
-            Ok(()) => out.save = shared.saved(None),
-            Err(failure) if failure.retry => {
-                shared.saved(Some(instructions));
-                self.retry_later();
-            }
-            Err(failure) => {
-                tracing::warn!(
-                    message = %failure.message,
-                    "Dosi's instructions were not shared"
-                );
-                out.save = shared.saved(None);
-            }
+        let retry = result.as_ref().is_err_and(|failure| failure.retry);
+        if let Err(failure) = result
+            && !retry
+        {
+            let file = match edit {
+                WorkspaceEdit::Instructions(_) => super::folder::SOUL_FILE,
+                WorkspaceEdit::Memory(_) => super::folder::MEMORY_FILE,
+            };
+            tracing::warn!(message = %failure.message, file, "Dosi's file was not shared");
         }
-    }
-
-    #[cfg(feature = "host")]
-    pub(super) fn save_memory(&mut self, memory: SharedMemory) -> Option<SharedMemory> {
-        match &mut self.log {
-            Log::Shared(shared) => shared.save_memory(memory),
-            Log::Local { .. } => None,
-        }
-    }
-
-    #[cfg(feature = "host")]
-    pub(super) fn saved_memory(
-        &mut self,
-        generation: u64,
-        memory: SharedMemory,
-        result: std::result::Result<(), Failure>,
-        out: &mut Output,
-    ) {
-        if generation != self.generation {
-            return;
-        }
-        let Log::Shared(shared) = &mut self.log else {
-            return;
-        };
-        match result {
-            Ok(()) => out.save_memory = shared.saved_memory(None),
-            Err(failure) if failure.retry => {
-                shared.saved_memory(Some(memory));
-                self.retry_later();
-            }
-            Err(failure) => {
-                tracing::warn!(message = %failure.message, "Dosi's memory was not shared");
-                out.save_memory = shared.saved_memory(None);
-            }
+        out.saves.extend(shared.saved(edit, retry));
+        if retry {
+            self.retry_later();
         }
     }
 

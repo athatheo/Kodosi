@@ -6,9 +6,9 @@ use objc2_application_services::{
 };
 use objc2_core_foundation::{CFBoolean, CFDictionary, CFString, CGPoint};
 use objc2_core_graphics::{CGPreflightScreenCaptureAccess, CGRequestScreenCaptureAccess};
-use screen::link::{self, Access, Away, FromHelper, Source, Sources, ToHelper, VERSION, WindowId};
+use screen::link::{self, Access, Away, FromHelper, Source, Sources, ToHelper, WindowId};
 use stream::viewer::{Input, MouseAction};
-use stream_encode::{Encoder, Settings};
+use stream_encode::Settings;
 use tokio::sync::mpsc;
 
 use super::{
@@ -21,10 +21,8 @@ use super::{
     raise,
     sources::{self, Content},
 };
-use crate::common::{Frames, read, write};
+use crate::common::{self, Frames};
 
-pub(super) const MESSAGES: usize = 64;
-const LOOK_EVERY: Duration = Duration::from_secs(2);
 const RAISING: Duration = Duration::from_millis(50);
 const COPIES_EVERY: Duration = Duration::from_millis(500);
 
@@ -66,19 +64,10 @@ pub(super) fn serve(
     events: mpsc::UnboundedSender<Event>,
     hearing: mpsc::UnboundedReceiver<Event>,
 ) {
-    let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-    else {
-        return;
-    };
-    runtime.block_on(async move {
-        tokio::spawn(write(saying));
-        let mut session = Session::new(say, events);
-        session.hello(token).await;
-        session.run(hearing).await;
+    common::run(async move {
+        tokio::spawn(common::write(saying));
+        Session::new(say, events).run(token, hearing).await;
     });
-    runtime.shutdown_timeout(Duration::ZERO);
 }
 
 #[derive(Default, PartialEq, Eq)]
@@ -150,25 +139,13 @@ impl Session {
         }
     }
 
-    async fn hello(&mut self, token: String) {
+    async fn run(&mut self, token: String, mut events: mpsc::UnboundedReceiver<Event>) {
         self.access = access();
         self.away = self.away_now();
-        self.tell(FromHelper::Hello {
-            token,
-            version: VERSION,
-            encodable: Encoder::encodable(),
-            largest: Encoder::largest(),
-            access: self.access,
-            away: self.away,
-        })
-        .await;
-    }
-
-    async fn run(&mut self, mut events: mpsc::UnboundedReceiver<Event>) {
-        let (heard, mut hearing) = mpsc::channel(MESSAGES);
-        tokio::spawn(read(heard));
-        let mut looking = tokio::time::interval(LOOK_EVERY);
-        looking.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        self.tell(common::hello(token, self.access, self.away))
+            .await;
+        let mut hearing = common::commands();
+        let mut looking = common::look_interval();
         let mut copies = tokio::time::interval(COPIES_EVERY);
         copies.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         let mut physical = tokio::time::interval(Duration::from_millis(50));

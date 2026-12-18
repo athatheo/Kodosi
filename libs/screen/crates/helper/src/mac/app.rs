@@ -45,7 +45,7 @@ struct Shell {
 pub(super) fn run(main: MainThreadMarker, token: String) {
     let app = NSApplication::sharedApplication(main);
     app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
-    let (say, saying) = mpsc::channel(session::MESSAGES);
+    let (say, saying) = mpsc::channel(crate::common::MESSAGES);
     let (events, hearing) = mpsc::unbounded_channel();
     let shell = Shell {
         main,

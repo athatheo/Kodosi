@@ -15,7 +15,7 @@ use crate::{
     worktree::Worktree,
 };
 
-use super::saver::{SaveState, Saver};
+use super::saver::{SaveState, Saver, read_json};
 
 const FILE: &str = "terminals.json";
 const UPDATING: &str = "updating.json";
@@ -115,16 +115,7 @@ pub(super) struct Restore {
 }
 
 fn read_terminals(path: &Path) -> io::Result<Vec<Saved>> {
-    let file = std::fs::File::open(path)?;
-    let mut bytes = Vec::new();
-    file.take(MOST_BYTES as u64 + 1).read_to_end(&mut bytes)?;
-    if bytes.len() > MOST_BYTES {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "the list of terminals is too large",
-        ));
-    }
-    Ok(serde_json::from_slice(&bytes)?)
+    read_json(path, MOST_BYTES)
 }
 
 impl Restore {

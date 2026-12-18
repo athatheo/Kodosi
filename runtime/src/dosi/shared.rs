@@ -2,59 +2,34 @@ use std::time::Duration;
 
 use uuid::Uuid;
 
+#[cfg(feature = "host")]
+use super::WorkspaceEdit;
 use super::{
     DosiBody, DosiRecord, MAX_MESSAGE_BYTES,
     conversation::{MAX_TEXT_BYTES, clip},
     outbox::Outbox,
 };
-#[cfg(feature = "host")]
-use super::{SharedInstructions, SharedMemory};
 use crate::network::Backoff;
 
 const REASONING_BYTES: usize = 8 * 1024;
 const TOOL_BYTES: usize = 4 * 1024;
 
 #[cfg(feature = "host")]
-struct PendingSave<T> {
+#[derive(Default)]
+struct PendingSave {
     saving: bool,
-    unsaved: Option<T>,
+    unsaved: Option<WorkspaceEdit>,
 }
 
 #[cfg(feature = "host")]
-impl<T> Default for PendingSave<T> {
-    fn default() -> Self {
-        Self {
-            saving: false,
-            unsaved: None,
-        }
-    }
-}
-
-#[cfg(feature = "host")]
-impl<T> PendingSave<T> {
-    fn save(&mut self, value: T) -> Option<T> {
-        self.unsaved = Some(value);
-        self.next()
-    }
-
-    fn next(&mut self) -> Option<T> {
+impl PendingSave {
+    fn next(&mut self) -> Option<WorkspaceEdit> {
         if self.saving {
             return None;
         }
         let value = self.unsaved.take()?;
         self.saving = true;
         Some(value)
-    }
-
-    fn saved(&mut self, failed: Option<T>) -> Option<T> {
-        self.saving = false;
-        match failed {
-            Some(value) => {
-                self.unsaved.get_or_insert(value);
-                None
-            }
-            None => self.next(),
-        }
     }
 
     const fn saving(&self) -> bool {
@@ -81,9 +56,7 @@ pub(super) struct Again {
     pub write: Option<DosiRecord>,
     pub sync: Option<u64>,
     #[cfg(feature = "host")]
-    pub save: Option<SharedInstructions>,
-    #[cfg(feature = "host")]
-    pub save_memory: Option<SharedMemory>,
+    pub saves: [Option<WorkspaceEdit>; 2],
 }
 
 pub(super) struct Shared {
@@ -99,9 +72,9 @@ pub(super) struct Shared {
     reading: Reading,
     pub outbox: Outbox,
     #[cfg(feature = "host")]
-    instructions: PendingSave<SharedInstructions>,
+    instructions: PendingSave,
     #[cfg(feature = "host")]
-    memory: PendingSave<SharedMemory>,
+    memory: PendingSave,
     #[cfg(feature = "host")]
     offer: bool,
     backoff: Backoff,
@@ -210,31 +183,35 @@ impl Shared {
     }
 
     #[cfg(feature = "host")]
-    pub(super) fn save(&mut self, instructions: SharedInstructions) -> Option<SharedInstructions> {
-        self.instructions.save(instructions)
+    fn pending(&mut self, edit: &WorkspaceEdit) -> &mut PendingSave {
+        match edit {
+            WorkspaceEdit::Instructions(_) => &mut self.instructions,
+            WorkspaceEdit::Memory(_) => &mut self.memory,
+        }
     }
 
     #[cfg(feature = "host")]
-    pub(super) fn saved(
-        &mut self,
-        failed: Option<SharedInstructions>,
-    ) -> Option<SharedInstructions> {
-        self.instructions.saved(failed)
+    pub(super) fn save(&mut self, edit: WorkspaceEdit) -> Option<WorkspaceEdit> {
+        let pending = self.pending(&edit);
+        pending.unsaved = Some(edit);
+        pending.next()
     }
 
     #[cfg(feature = "host")]
-    pub(super) const fn saving(&self) -> bool {
+    pub(super) fn saved(&mut self, edit: WorkspaceEdit, retry: bool) -> Option<WorkspaceEdit> {
+        let pending = self.pending(&edit);
+        pending.saving = false;
+        if retry {
+            pending.unsaved.get_or_insert(edit);
+            None
+        } else {
+            pending.next()
+        }
+    }
+
+    #[cfg(feature = "host")]
+    pub(super) const fn saving_instructions(&self) -> bool {
         self.instructions.saving()
-    }
-
-    #[cfg(feature = "host")]
-    pub(super) fn save_memory(&mut self, memory: SharedMemory) -> Option<SharedMemory> {
-        self.memory.save(memory)
-    }
-
-    #[cfg(feature = "host")]
-    pub(super) fn saved_memory(&mut self, failed: Option<SharedMemory>) -> Option<SharedMemory> {
-        self.memory.saved(failed)
     }
 
     #[cfg(feature = "host")]
@@ -256,9 +233,7 @@ impl Shared {
             write,
             sync,
             #[cfg(feature = "host")]
-            save: self.instructions.next(),
-            #[cfg(feature = "host")]
-            save_memory: self.memory.next(),
+            saves: [self.instructions.next(), self.memory.next()],
         }
     }
 

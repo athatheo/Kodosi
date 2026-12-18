@@ -1134,9 +1134,10 @@ fn reply(text: String) -> crate::dosi::DosiRecord {
 
 #[tokio::test]
 async fn a_complete_dosi_reply_fits_one_signed_message_even_with_json_escapes() {
-    let (_root, network, _credentials, fake) = dosi_project().await;
+    let (_root, network, credentials, fake) = dosi_project().await;
+    let user = credentials.user_id.parse().unwrap();
     let record = reply("\t\\\"\n".repeat(64 * 1024));
-    assert_eq!(network.dosi_write(record.clone()).await.unwrap(), 1);
+    assert_eq!(network.dosi_write(user, record.clone()).await.unwrap(), 1);
     {
         let items = fake.items.lock().unwrap();
         assert_eq!(items.len(), 1);
@@ -1144,18 +1145,19 @@ async fn a_complete_dosi_reply_fits_one_signed_message_even_with_json_escapes() 
         assert!(bytes.len() > crate::protocol::PROJECT_ITEM_BYTES);
         assert!(bytes.len() <= crate::protocol::DOSI_MESSAGE_BYTES);
     }
-    let log = network.dosi_read(0).await.unwrap();
+    let log = network.dosi_read(user, 0).await.unwrap();
     assert_eq!(log.entries.len(), 1);
     assert_eq!(log.entries[0].record, record);
 }
 
 #[tokio::test]
 async fn a_second_dosi_quota_refusal_is_not_a_transport_retry() {
-    let (_root, network, _, fake) = dosi_project().await;
+    let (_root, network, credentials, fake) = dosi_project().await;
+    let user = credentials.user_id.parse().unwrap();
     let full = json!({"error":"Full", "limit":"project-data", "most":131072});
     fake.refusals.lock().unwrap().extend([full.clone(), full]);
     let long = reply("\t\\\"\n".repeat(32 * 1024));
-    let error = network.dosi_write(long).await.unwrap_err();
+    let error = network.dosi_write(user, long).await.unwrap_err();
     assert!(error.never_taken());
     assert_eq!(fake.take_requests().len(), 2);
 }
@@ -1164,14 +1166,15 @@ async fn a_second_dosi_quota_refusal_is_not_a_transport_retry() {
 async fn only_a_quota_refusal_can_shorten_a_dosi_reply_and_it_does_not_revoke_access() {
     use crate::dosi::{DosiBody, DosiRecord};
     let (_root, network, credentials, fake) = dosi_project().await;
+    let user = credentials.user_id.parse().unwrap();
     let full = json!({"error": "Full", "limit": "project-data", "most": 131072});
     fake.refusals.lock().unwrap().push_back(full.clone());
     let long = reply("東京🌊".repeat(16 * 1024));
-    network.dosi_write(long.clone()).await.unwrap();
+    network.dosi_write(user, long.clone()).await.unwrap();
     let writes = fake.take_requests();
     assert_eq!(writes.len(), 2);
     assert_eq!(writes[0], writes[1]);
-    let saved = network.dosi_read(0).await.unwrap();
+    let saved = network.dosi_read(user, 0).await.unwrap();
     let DosiRecord::Item { item, .. } = &saved.entries[0].record else {
         panic!()
     };
@@ -1182,7 +1185,7 @@ async fn only_a_quota_refusal_can_shorten_a_dosi_reply_and_it_does_not_revoke_ac
     let begin = DosiRecord::Begin {
         conversation: Uuid::now_v7().to_string(),
     };
-    assert!(network.dosi_write(begin).await.is_err());
+    assert!(network.dosi_write(user, begin).await.is_err());
     assert_eq!(fake.take_requests().len(), 1);
     assert_eq!(
         network.pinned_hidden(&credentials, Hidden::Dosi).unwrap(),
@@ -1192,7 +1195,7 @@ async fn only_a_quota_refusal_can_shorten_a_dosi_reply_and_it_does_not_revoke_ac
         .lock()
         .unwrap()
         .push_back(json!({"error": "Access denied"}));
-    assert!(network.dosi_write(long).await.is_err());
+    assert!(network.dosi_write(user, long).await.is_err());
     assert_eq!(fake.take_requests().len(), 1);
     assert_eq!(
         network.pinned_hidden(&credentials, Hidden::Dosi).unwrap(),
@@ -1202,20 +1205,45 @@ async fn only_a_quota_refusal_can_shorten_a_dosi_reply_and_it_does_not_revoke_ac
 
 #[cfg(feature = "host")]
 #[tokio::test]
+async fn a_dosi_sync_queued_by_another_account_cannot_use_the_current_project() {
+    let (_root, network, _, fake) = dosi_project().await;
+    let other = Uuid::now_v7();
+    let edit = crate::dosi::WorkspaceEdit::Memory(Some("Private".to_owned()));
+    assert!(matches!(
+        network.dosi_save(other, edit).await,
+        Err(Error::Stale)
+    ));
+    assert!(matches!(
+        network.dosi_write(other, reply("Mine".into())).await,
+        Err(Error::Stale)
+    ));
+    assert!(matches!(
+        network.dosi_read(other, 0).await,
+        Err(Error::Stale)
+    ));
+    assert!(fake.take_requests().is_empty());
+}
+
+#[cfg(feature = "host")]
+#[tokio::test]
 async fn dosi_keeps_its_records_and_instructions_in_its_own_project() {
-    use crate::dosi::{DosiRecord, SharedInstructions, SharedMemory};
+    use crate::dosi::{DosiRecord, SharedText, WorkspaceEdit};
     let (_root, network, credentials, fake) = dosi_project().await;
+    let user = credentials.user_id.parse().unwrap();
     let project = fake.project;
     let begin = DosiRecord::Begin {
         conversation: Uuid::now_v7().to_string(),
     };
-    assert_eq!(network.dosi_write(begin.clone()).await.unwrap(), 1);
+    assert_eq!(network.dosi_write(user, begin.clone()).await.unwrap(), 1);
     fake.add(Uuid::now_v7(), 1, &message("not for Dosi"));
-    let brief = SharedInstructions {
+    let brief = SharedText {
         text: Some("Be brief.".into()),
     };
-    network.dosi_save(brief.clone()).await.unwrap();
-    let log = network.dosi_read(0).await.unwrap();
+    network
+        .dosi_save(user, WorkspaceEdit::Instructions(brief.text.clone()))
+        .await
+        .unwrap();
+    let log = network.dosi_read(user, 0).await.unwrap();
     assert_eq!(
         log.entries
             .iter()
@@ -1230,17 +1258,23 @@ async fn dosi_keeps_its_records_and_instructions_in_its_own_project() {
         [&fake.keys.device_id]
     );
 
-    let standard = SharedInstructions { text: None };
-    network.dosi_save(standard.clone()).await.unwrap();
-    let later = network.dosi_read(3).await.unwrap();
+    let standard = SharedText { text: None };
+    network
+        .dosi_save(user, WorkspaceEdit::Instructions(None))
+        .await
+        .unwrap();
+    let later = network.dosi_read(user, 3).await.unwrap();
     assert_eq!(later.entries, Vec::new());
     assert_eq!((later.instructions, later.sequence), (Some(standard), 4));
 
-    let memory = SharedMemory {
+    let memory = SharedText {
         text: Some("# Memory\n\nPrefers terse answers.".into()),
     };
-    network.dosi_save_memory(memory.clone()).await.unwrap();
-    let with_memory = network.dosi_read(4).await.unwrap();
+    network
+        .dosi_save(user, WorkspaceEdit::Memory(memory.text.clone()))
+        .await
+        .unwrap();
+    let with_memory = network.dosi_read(user, 4).await.unwrap();
     assert_eq!(
         (with_memory.memory, with_memory.sequence),
         (Some(memory), 5)
@@ -1250,12 +1284,12 @@ async fn dosi_keeps_its_records_and_instructions_in_its_own_project() {
     network
         .keep_project(dosi::RECORDS, &credentials, earlier)
         .unwrap();
-    assert!(network.dosi_read(5).await.unwrap().reset);
-    assert_eq!(network.dosi_read(0).await.unwrap().sequence, 5);
-    assert!(!network.dosi_read(5).await.unwrap().reset);
+    assert!(network.dosi_read(user, 5).await.unwrap().reset);
+    assert_eq!(network.dosi_read(user, 0).await.unwrap().sequence, 5);
+    assert!(!network.dosi_read(user, 5).await.unwrap().reset);
 
     fake.items.lock().unwrap().truncate(1);
-    assert!(network.dosi_read(5).await.unwrap().reset);
+    assert!(network.dosi_read(user, 5).await.unwrap().reset);
 
     let mut listed = json!({"dosi": Uuid::now_v7()});
     network.learn_hidden(&credentials, &mut listed).await;
@@ -1269,6 +1303,7 @@ async fn dosi_keeps_its_records_and_instructions_in_its_own_project() {
 async fn dosi_uses_no_project_that_someone_else_can_read() {
     use crate::dosi::DosiRecord;
     let (_root, network, credentials, fake) = fake_project().await;
+    let user = credentials.user_id.parse().unwrap();
     let project = fake.project;
     let (_, friend) = person();
     let first = network.inner.projects.lock().await.projects[&project].states[&1].clone();
@@ -1291,11 +1326,11 @@ async fn dosi_uses_no_project_that_someone_else_can_read() {
         conversation: Uuid::now_v7().to_string(),
     };
     assert!(matches!(
-        network.dosi_write(begin).await,
+        network.dosi_write(user, begin).await,
         Err(Error::Invalid { .. })
     ));
     assert!(matches!(
-        network.dosi_read(0).await,
+        network.dosi_read(user, 0).await,
         Err(Error::Invalid { .. })
     ));
     assert_eq!(fake.items.lock().unwrap().len(), 1);

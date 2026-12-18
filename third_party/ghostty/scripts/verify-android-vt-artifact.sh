@@ -2,27 +2,9 @@
 
 set -euo pipefail
 
-usage() {
-    echo "Usage: $0 [--vendor <folder>]" >&2
-}
-
-VENDOR_ROOT=
-while [ $# -gt 0 ]; do
-    case "$1" in
-        --vendor)
-            if [ $# -lt 2 ]; then
-                usage
-                exit 1
-            fi
-            VENDOR_ROOT=$(cd "$2" && pwd)
-            shift 2
-            ;;
-        *)
-            usage
-            exit 1
-            ;;
-    esac
-done
+# shellcheck source=vendor-root.sh
+source "$(dirname "$0")/vendor-root.sh"
+VENDOR_ROOT=$(vendor_root "$@")
 
 cd "$(dirname "$0")/.."
 
@@ -31,7 +13,7 @@ ROOT_DIR=$(pwd)
 source AndroidVtBuild.env
 NDK=$("$ROOT_DIR/scripts/find-android-ndk.sh")
 NDK_BIN=$("$ROOT_DIR/scripts/find-android-ndk.sh" bin)
-ARTIFACT_ROOT="${VENDOR_ROOT:-Vendor}/GhosttyVt/$GHOSTTY_ANDROID_VT_LAYOUT"
+ARTIFACT_ROOT="$VENDOR_ROOT/GhosttyVt/$GHOSTTY_ANDROID_VT_LAYOUT"
 ARCHIVE="$ARTIFACT_ROOT/lib/libghostty-vt.a"
 HEADERS="$ARTIFACT_ROOT/include"
 

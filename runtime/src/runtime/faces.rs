@@ -9,7 +9,6 @@ use crate::{
     terminal::{ProgramState, TerminalFace},
 };
 
-const MOST_BYTES: usize = 1024 * 1024;
 const MOST_PICKS: usize = 64;
 
 #[derive(Serialize, Deserialize)]
@@ -47,16 +46,14 @@ struct Transition {
 
 impl Faces {
     pub(super) fn load(data_root: &Path) -> Self {
-        let file = data_root.join("network").join("terminal-faces.json");
-        let accounts = std::fs::read(&file)
-            .ok()
-            .filter(|bytes| bytes.len() <= MOST_BYTES)
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .unwrap_or_default();
+        let (accounts, saver) = Saver::load(
+            data_root.join("network").join("terminal-faces.json"),
+            "the picked faces of sessions",
+        );
         Self {
             accounts,
             transitions: BTreeMap::new(),
-            saver: Saver::file(file, "the picked faces of sessions"),
+            saver,
         }
     }
 
@@ -123,7 +120,7 @@ impl Faces {
         });
         let extra = picks.len().saturating_sub(MOST_PICKS);
         picks.drain(..extra);
-        self.save();
+        self.saver.save_json(&self.accounts);
     }
 
     pub(super) fn follow(&mut self, user: Option<&str>, entries: &[SessionEntry]) {
@@ -177,7 +174,7 @@ impl Faces {
         });
         if changed {
             super::keep_newest(picks, |pick| pick.id.as_str());
-            self.save();
+            self.saver.save_json(&self.accounts);
         }
     }
 
@@ -202,13 +199,6 @@ impl Faces {
             } else {
                 entry.starting_chat = true;
             }
-        }
-    }
-
-    fn save(&self) {
-        match serde_json::to_vec(&self.accounts) {
-            Ok(bytes) => self.saver.save(bytes),
-            Err(error) => tracing::warn!(%error, "could not save the picked faces of sessions"),
         }
     }
 

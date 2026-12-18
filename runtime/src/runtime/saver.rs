@@ -1,7 +1,27 @@
-use std::{io, path::PathBuf, sync::Arc};
+use std::{
+    io::{self, Read as _},
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 use bytes::Bytes;
+use serde::{Serialize, de::DeserializeOwned};
 use tokio::sync::watch;
+
+pub(super) const MOST_SETTINGS_BYTES: usize = 1024 * 1024;
+
+pub(crate) fn read_json<T: DeserializeOwned>(path: &Path, limit: usize) -> io::Result<T> {
+    let file = std::fs::File::open(path)?;
+    let mut bytes = Vec::new();
+    file.take(limit as u64 + 1).read_to_end(&mut bytes)?;
+    if bytes.len() > limit {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "the saved file is too large",
+        ));
+    }
+    Ok(serde_json::from_slice(&bytes)?)
+}
 
 #[cfg(feature = "host")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -12,11 +32,20 @@ pub(super) enum SaveState {
 }
 
 pub(crate) struct Saver {
+    what: &'static str,
     newest: watch::Sender<(u64, Bytes)>,
     done: watch::Receiver<(u64, bool)>,
 }
 
 impl Saver {
+    pub(crate) fn load<T: DeserializeOwned + Default>(
+        file: PathBuf,
+        what: &'static str,
+    ) -> (T, Self) {
+        let value = read_json(&file, MOST_SETTINGS_BYTES).unwrap_or_default();
+        (value, Self::file(file, what))
+    }
+
     pub(crate) fn file(file: PathBuf, what: &'static str) -> Self {
         Self::new(what, move |bytes| {
             kodosi_os::fs::write_private(&file, bytes)
@@ -44,10 +73,19 @@ impl Saver {
                 finished.send_replace((number, written.is_err()));
             }
         });
-        Self { newest, done }
+        Self { what, newest, done }
     }
 
-    pub(crate) fn save(&self, bytes: Vec<u8>) {
+    pub(crate) fn save_json(&self, value: &impl Serialize) {
+        let what = self.what;
+        match serde_json::to_vec(value) {
+            Ok(bytes) if bytes.len() <= MOST_SETTINGS_BYTES => self.save(bytes),
+            Ok(_) => tracing::warn!("could not save {what}: the file would be too large"),
+            Err(error) => tracing::warn!(%error, "could not save {what}"),
+        }
+    }
+
+    pub(super) fn save(&self, bytes: Vec<u8>) {
         self.newest.send_modify(|(number, newest)| {
             *number += 1;
             *newest = Bytes::from(bytes);
@@ -88,6 +126,19 @@ mod tests {
     use std::sync::{Mutex, mpsc};
 
     use super::*;
+
+    #[tokio::test]
+    async fn a_setting_too_large_to_reopen_does_not_replace_the_last_usable_copy() {
+        let root = tempfile::tempdir().unwrap();
+        let file = root.path().join("settings.json");
+        let saver = Saver::file(file.clone(), "the setting");
+        saver.save_json(&"kept");
+        saver.saved().await;
+        saver.save_json(&"x".repeat(MOST_SETTINGS_BYTES));
+        saver.saved().await;
+        let (reopened, _) = Saver::load::<String>(file, "the setting");
+        assert_eq!(reopened, "kept");
+    }
 
     #[tokio::test]
     async fn the_saves_during_a_write_make_one_write_of_the_newest_after_it() {

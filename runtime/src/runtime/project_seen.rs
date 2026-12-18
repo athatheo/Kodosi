@@ -2,8 +2,6 @@ use std::{collections::BTreeMap, path::Path};
 
 use super::saver::Saver;
 
-const MOST_BYTES: usize = 1024 * 1024;
-
 pub(super) struct ProjectSeen {
     accounts: BTreeMap<String, BTreeMap<String, u64>>,
     saver: Saver,
@@ -11,27 +9,36 @@ pub(super) struct ProjectSeen {
 
 impl ProjectSeen {
     pub(super) fn load(data_root: &Path) -> Self {
-        let file = data_root.join("network").join("room-seen.json");
-        let accounts = std::fs::read(&file)
-            .ok()
-            .filter(|bytes| bytes.len() <= MOST_BYTES)
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .unwrap_or_default();
-        Self {
-            accounts,
-            saver: Saver::file(file, "which project messages were seen"),
-        }
+        let (accounts, saver) = Saver::load(
+            data_root.join("network").join("room-seen.json"),
+            "which project messages were seen",
+        );
+        Self { accounts, saver }
     }
 
-    pub(super) fn of(&mut self, user: String) -> &mut BTreeMap<String, u64> {
-        self.accounts.entry(user).or_default()
+    pub(super) fn of(&self, user: Option<&str>) -> Option<&BTreeMap<String, u64>> {
+        self.accounts.get(user?)
     }
 
-    pub(super) fn save(&self) {
-        match serde_json::to_vec(&self.accounts) {
-            Ok(bytes) => self.saver.save(bytes),
-            Err(error) => tracing::warn!(%error, "could not save which project messages were seen"),
+    pub(super) fn raise(
+        &mut self,
+        user: &str,
+        project: &str,
+        position: u64,
+        initial_history: Option<u64>,
+    ) -> bool {
+        let seen = self.accounts.entry(user.to_owned()).or_default();
+        let previous = seen.get(project).copied();
+        let mark = previous
+            .or(initial_history)
+            .unwrap_or_default()
+            .max(position);
+        if previous == Some(mark) {
+            return false;
         }
+        seen.insert(project.to_owned(), mark);
+        self.saver.save_json(&self.accounts);
+        true
     }
 
     pub(super) async fn saved(&self) {

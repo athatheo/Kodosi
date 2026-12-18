@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use super::{Completion, MAX_JOBS, Runtime};
 #[cfg(feature = "host")]
-use crate::dosi::SharedInstructions;
+use crate::dosi::WorkspaceEdit;
 use crate::{
     Command, Error, EventBody, Result,
     dosi::{DosiComputer, DosiContext, DosiLive, DosiRecord, Failure, Message, Output},
@@ -418,19 +418,17 @@ impl Runtime {
         for typing in out.typing {
             self.type_for_dosi(&typing.session, typing.text);
         }
-        if let Some(record) = out.write {
-            self.dosi_write(record);
-        }
-        if let Some(after) = out.sync {
-            self.dosi_sync(after);
-        }
-        #[cfg(feature = "host")]
-        if let Some(instructions) = out.save {
-            self.dosi_save(instructions);
-        }
-        #[cfg(feature = "host")]
-        if let Some(memory) = out.save_memory {
-            self.dosi_save_memory(memory);
+        if let Some(user) = self.dosi.book_user() {
+            if let Some(record) = out.write {
+                self.dosi_write(user, record);
+            }
+            if let Some(after) = out.sync {
+                self.dosi_sync(user, after);
+            }
+            #[cfg(feature = "host")]
+            for edit in out.saves {
+                self.dosi_save(user, edit);
+            }
         }
         #[cfg(feature = "talk")]
         self.talk_hears(&items);
@@ -515,7 +513,7 @@ impl Runtime {
         })
     }
 
-    fn dosi_write(&self, record: DosiRecord) {
+    fn dosi_write(&self, user: Uuid, record: DosiRecord) {
         let (network, messages, generation) = (
             self.network.clone(),
             self.dosi.sender(),
@@ -523,14 +521,14 @@ impl Runtime {
         );
         tokio::spawn(async move {
             let result = network
-                .dosi_write(record)
+                .dosi_write(user, record)
                 .await
                 .map_err(|error| failure(&error));
             drop(messages.send(Message::Written { generation, result }).await);
         });
     }
 
-    fn dosi_sync(&self, after: u64) {
+    fn dosi_sync(&self, user: Uuid, after: u64) {
         let (network, messages, generation) = (
             self.network.clone(),
             self.dosi.sender(),
@@ -538,7 +536,7 @@ impl Runtime {
         );
         tokio::spawn(async move {
             let result = network
-                .dosi_read(after)
+                .dosi_read(user, after)
                 .await
                 .map_err(|error| failure(&error));
             drop(messages.send(Message::Synced { generation, result }).await);
@@ -546,7 +544,7 @@ impl Runtime {
     }
 
     #[cfg(feature = "host")]
-    fn dosi_save(&self, instructions: SharedInstructions) {
+    fn dosi_save(&self, user: Uuid, edit: WorkspaceEdit) {
         let (network, messages, generation) = (
             self.network.clone(),
             self.dosi.sender(),
@@ -554,33 +552,12 @@ impl Runtime {
         );
         tokio::spawn(async move {
             let result = network
-                .dosi_save(instructions.clone())
+                .dosi_save(user, edit.clone())
                 .await
                 .map_err(|error| failure(&error));
             let saved = Message::Saved {
                 generation,
-                instructions,
-                result,
-            };
-            drop(messages.send(saved).await);
-        });
-    }
-
-    #[cfg(feature = "host")]
-    fn dosi_save_memory(&self, memory: crate::dosi::SharedMemory) {
-        let (network, messages, generation) = (
-            self.network.clone(),
-            self.dosi.sender(),
-            self.dosi.generation(),
-        );
-        tokio::spawn(async move {
-            let result = network
-                .dosi_save_memory(memory.clone())
-                .await
-                .map_err(|error| failure(&error));
-            let saved = Message::SavedMemory {
-                generation,
-                memory,
+                edit,
                 result,
             };
             drop(messages.send(saved).await);

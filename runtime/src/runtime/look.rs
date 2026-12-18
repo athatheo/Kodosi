@@ -12,14 +12,13 @@ pub(super) struct HostLook {
 
 impl HostLook {
     pub(super) fn load(data_root: &Path) -> Self {
-        let file = data_root.join("terminal-look.json");
-        let look = std::fs::read(&file)
-            .ok()
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .unwrap_or_default();
+        let (look, saver) = Saver::load(
+            data_root.join("terminal-look.json"),
+            "the look of the terminals",
+        );
         Self {
             look: watch::channel(look).0,
-            saver: Saver::file(file, "the look of the terminals"),
+            saver,
         }
     }
 
@@ -36,10 +35,7 @@ impl HostLook {
             .look
             .send_if_modified(|now| std::mem::replace(now, look) != look);
         if changed {
-            match serde_json::to_vec(&look) {
-                Ok(bytes) => self.saver.save(bytes),
-                Err(error) => tracing::warn!(%error, "could not save the look of the terminals"),
-            }
+            self.saver.save_json(&look);
         }
         changed
     }

@@ -1952,6 +1952,27 @@ pub(super) fn sign_in(runtime: &mut Runtime, enrolled: bool) {
     runtime.scope.user = Some("owner".to_owned());
 }
 
+#[cfg(feature = "host")]
+#[tokio::test]
+async fn shutdown_keeps_the_last_launcher_choice_even_when_the_reply_is_cancelled() {
+    use crate::agents::{Agent, AgentChoiceChange, Launcher};
+
+    let (mut runtime, _root) = registry_fixture();
+    for agent in [Agent::Claude, Agent::Codex] {
+        runtime
+            .apply(&Command::ChooseAgent {
+                request_id: Uuid::now_v7().to_string(),
+                change: AgentChoiceChange::Tab { agent: Some(agent) },
+            })
+            .unwrap();
+    }
+    runtime.stop(false).await;
+
+    let config = &runtime.config;
+    let reopened = Launcher::load(&config.data_root, &config.home, &commands::shell(config));
+    assert_eq!(reopened.choice().agent, Some(Agent::Codex));
+}
+
 #[tokio::test]
 async fn reordering_visible_sessions_keeps_the_saved_place_of_an_unread_session() {
     let root = tempfile::tempdir().unwrap();

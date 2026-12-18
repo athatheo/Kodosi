@@ -20,18 +20,17 @@ use super::{
     quiet::{self, QuietSettings},
     shell_word, usage,
 };
+use crate::runtime::saver::Saver;
 
 const FILE: &str = "launcher.json";
 const CATALOG_LIFE: Duration = Duration::from_secs(30);
 
 pub struct Launcher {
-    file: PathBuf,
     home: PathBuf,
     shell: PathBuf,
     notes: PathBuf,
     state: Mutex<State>,
-    writing: Mutex<()>,
-    unsaved: AtomicBool,
+    saver: Saver,
     refreshing: AtomicBool,
     usage: usage::Readings,
     quiet: QuietSettings,
@@ -120,13 +119,8 @@ impl Launcher {
     }
 
     pub fn load(data_root: &Path, home: &Path, shell: &Path) -> Self {
-        let file = data_root.join(FILE);
-        let saved: Saved = std::fs::read(&file)
-            .ok()
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .unwrap_or_default();
+        let (saved, saver) = Saver::load(data_root.join(FILE), "the launch choice");
         Self {
-            file,
             home: home.to_owned(),
             shell: shell.to_owned(),
             notes: super::notes_folder(data_root),
@@ -134,8 +128,7 @@ impl Launcher {
                 saved,
                 ..State::default()
             }),
-            writing: Mutex::new(()),
-            unsaved: AtomicBool::new(false),
+            saver,
             refreshing: AtomicBool::new(false),
             usage: usage::Readings::default(),
             quiet: QuietSettings::load(data_root),
@@ -285,25 +278,13 @@ impl Launcher {
     }
 
     pub fn choose(&self, change: &AgentChoiceChange) {
-        self.state().saved.apply(change);
+        let mut state = self.state();
+        state.saved.apply(change);
+        self.saver.save_json(&state.saved);
     }
 
-    pub async fn save(self: Arc<Self>) {
-        if self.unsaved.swap(true, Ordering::AcqRel) {
-            return;
-        }
-        let saved = tokio::task::spawn_blocking(move || {
-            let _writing = self.writing.lock().unwrap_or_else(PoisonError::into_inner);
-            self.unsaved.store(false, Ordering::Release);
-            let bytes = serde_json::to_vec(&self.state().saved)?;
-            kodosi_os::fs::write_private(&self.file, &bytes)
-        })
-        .await
-        .map_err(std::io::Error::from)
-        .and_then(|saved| saved);
-        if let Err(error) = saved {
-            tracing::warn!(%error, "the launch choice was not saved");
-        }
+    pub(crate) async fn saved(&self) {
+        self.saver.saved().await;
     }
 
     pub(crate) async fn start_like(self: &Arc<Self>, running: RunningAgent) -> AgentStart {
@@ -411,8 +392,9 @@ impl Launcher {
                 chat: opens_in_chat,
                 ..pick
             }));
+            self.saver.save_json(&state.saved);
         }
-        Arc::clone(self).save().await;
+        self.saved().await;
         Ok(Launch {
             line: start.agent.with_context(&line, &self.notes()),
             chat: in_chat && start.agent.runs_in_chat(),

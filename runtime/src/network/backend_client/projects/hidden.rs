@@ -100,13 +100,15 @@ impl ProjectCache {
 }
 
 impl BackendClient {
-    pub(super) fn enrolled_credentials(&self) -> Result<Credentials> {
+    pub(super) fn enrolled_credentials(&self, account: Uuid) -> Result<Credentials> {
         let credentials = self.credentials()?;
-        if credentials.enrolled {
-            Ok(credentials)
-        } else {
-            Err(Error::EnrollmentRequired)
+        if !credentials.enrolled {
+            return Err(Error::EnrollmentRequired);
         }
+        if credentials.user_id != account.to_string() {
+            return Err(Error::Stale);
+        }
+        Ok(credentials)
     }
 
     async fn listed_hidden(

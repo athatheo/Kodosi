@@ -59,12 +59,20 @@ class DigestTests(unittest.TestCase):
         def git(*arguments: str) -> str:
             return subprocess.run(
                 ["git", "-C", str(source), "-c", "user.name=Kodosi", "-c", "user.email=test@kodosi.invalid", *arguments],
+                env=environment,
                 stdout=subprocess.PIPE,
                 universal_newlines=True,
                 check=True,
             ).stdout.strip()
 
-        with mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}):
+        with mock.patch.dict(os.environ, {
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_DIR": str(self.root / "other.git"),
+            "GIT_WORK_TREE": str(self.root / "tree"),
+            "GIT_INDEX_FILE": str(self.root / "other.index"),
+        }):
+            environment = digest.git_environment()
             git("init", "-q")
             (source / ".gitignore").write_bytes(b"zig-pkg/\n")
             (source / "build.zig").write_bytes(b"a\nb\nc\na\nb\nc\n")

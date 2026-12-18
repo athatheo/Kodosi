@@ -2,31 +2,12 @@
 
 set -euo pipefail
 
-usage() {
-    echo "Usage: $0 [--vendor <folder>]" >&2
-}
-
-VENDOR_ROOT=
-while [ $# -gt 0 ]; do
-    case "$1" in
-        --vendor)
-            if [ $# -lt 2 ]; then
-                usage
-                exit 1
-            fi
-            VENDOR_ROOT=$(cd "$2" && pwd)
-            shift 2
-            ;;
-        *)
-            usage
-            exit 1
-            ;;
-    esac
-done
+# shellcheck source=vendor-root.sh
+source "$(dirname "$0")/vendor-root.sh"
+VENDOR_ROOT=$(vendor_root "$@")
 
 cd "$(dirname "$0")/.."
 
-VENDOR_ROOT=${VENDOR_ROOT:-Vendor}
 RENDERER="$VENDOR_ROOT/GhosttyKit.xcframework"
 VT="$VENDOR_ROOT/GhosttyVt/macos-arm64"
 MACOS_MINIMUM=$(./scripts/native-build-options.sh minimum macos-arm64)
@@ -67,8 +48,8 @@ require_build_version() {
         build && $1 == "platform" { platform = $2 }
         build && $1 == "minos" { print platform, $2; build = 0 }
     ')
-    if [ "$(printf '%s\n' "$versions" | grep -c . || true)" != "$members" ] ||
-        printf '%s\n' "$versions" | grep -vxqF "$platform $minimum"; then
+    if [ "$(grep -c . <<<"$versions" || true)" != "$members" ] ||
+        grep -vxqF "$platform $minimum" <<<"$versions"; then
         echo "[!] Ghostty archive objects do not all target platform $platform minimum $minimum: $archive"
         exit 1
     fi
@@ -313,11 +294,11 @@ done
 
 for slice in "${SLICES[@]}"; do
     archive="$RENDERER/$slice/libghostty.a"
-    if nm -u "$archive" | grep -q '__libcpp_verbose_abort'; then
+    if nm -u "$archive" | grep '__libcpp_verbose_abort' >/dev/null; then
         echo "[!] obsolete libc++ verbose-abort dependency remains in $slice"
         exit 1
     fi
-    if strings "$archive" | grep -q 'CAIOSurfaceLayer'; then
+    if strings "$archive" | grep 'CAIOSurfaceLayer' >/dev/null; then
         echo "[!] private CAIOSurfaceLayer remains in $slice renderer artifact"
         exit 1
     fi

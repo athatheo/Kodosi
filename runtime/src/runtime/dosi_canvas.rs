@@ -19,24 +19,18 @@ pub(super) struct Kept {
 
 impl Kept {
     pub(super) fn load(data_root: &Path) -> Self {
-        let file = data_root.join("dosi").join("canvas.json");
-        let shown = std::fs::read(&file)
-            .ok()
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .unwrap_or_default();
-        Self {
-            shown,
-            saver: Saver::file(file, "what Dosi's canvas shows"),
-        }
+        let (shown, saver) = Saver::load(
+            data_root.join("dosi").join("canvas.json"),
+            "what Dosi's canvas shows",
+        );
+        Self { shown, saver }
     }
 
     fn keep(&mut self, shown: SavedCanvas) {
         if self.shown == shown {
             return;
         }
-        if let Ok(bytes) = serde_json::to_vec(&shown) {
-            self.saver.save(bytes);
-        }
+        self.saver.save_json(&shown);
         self.shown = shown;
     }
 

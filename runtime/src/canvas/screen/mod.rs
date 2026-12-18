@@ -35,12 +35,10 @@ struct Shared {
 
 impl ScreenHost {
     pub(crate) fn new(data_root: &Path, owner: watch::Receiver<Option<String>>) -> Self {
-        let file = data_root.join("screen.json");
-        let setting: Setting = std::fs::read(&file)
-            .ok()
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .unwrap_or_default();
-        let saver = Saver::file(file, "whether the screen is shared");
+        let (setting, saver) = Saver::load::<Setting>(
+            data_root.join("screen.json"),
+            "whether the screen is shared",
+        );
         let host = Self(Arc::new_cyclic(|host: &Weak<Shared>| {
             let host = Weak::clone(host);
             let screens = Screens::new(data_root, owner, move || {
@@ -178,10 +176,7 @@ impl Shared {
             .send_if_modified(|now| std::mem::replace(now, allowed) != allowed);
         self.update_watchable();
         if changed {
-            match serde_json::to_vec(&Setting { allowed }) {
-                Ok(bytes) => self.saver.save(bytes),
-                Err(error) => tracing::warn!(%error, "could not save whether the screen is shared"),
-            }
+            self.saver.save_json(&Setting { allowed });
         }
         changed
     }

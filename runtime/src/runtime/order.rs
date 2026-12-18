@@ -6,10 +6,12 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-use super::{account, saver::Saver};
+use super::{
+    account,
+    saver::{MOST_SETTINGS_BYTES, Saver},
+};
 use crate::protocol::{SessionEntry, SessionKind};
 
-const MOST_BYTES: usize = 1024 * 1024;
 const MOST_PLACES: usize = 128;
 
 type List<'a> = [Option<&'a str>; 3];
@@ -68,16 +70,11 @@ pub(super) struct Order {
 
 impl Order {
     pub(super) fn load(data_root: &Path) -> Self {
-        let file = data_root.join("network").join("session-order.json");
-        let accounts = std::fs::read(&file)
-            .ok()
-            .filter(|bytes| bytes.len() <= MOST_BYTES)
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .unwrap_or_default();
-        Self {
-            accounts,
-            saver: Saver::file(file, "the order of sessions"),
-        }
+        let (accounts, saver) = Saver::load(
+            data_root.join("network").join("session-order.json"),
+            "the order of sessions",
+        );
+        Self { accounts, saver }
     }
 
     pub(super) fn arrange(&mut self, user: Option<&str>, ids: &[String], entries: &[SessionEntry]) {
@@ -208,7 +205,7 @@ impl Order {
     fn save(&mut self) {
         loop {
             match serde_json::to_vec(&self.accounts) {
-                Ok(bytes) if bytes.len() <= MOST_BYTES => return self.saver.save(bytes),
+                Ok(bytes) if bytes.len() <= MOST_SETTINGS_BYTES => return self.saver.save(bytes),
                 Ok(_) => {
                     let Some(places) = self
                         .accounts

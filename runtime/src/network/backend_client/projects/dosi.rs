@@ -4,7 +4,9 @@ use super::{
     BackendClient, Credentials, Error, Hidden, Item, PAGE_LIMIT, Payload, ProjectCache, Result,
     Uuid,
 };
-use crate::dosi::{DosiEntry, DosiLog, DosiRecord, SharedInstructions, SharedMemory};
+#[cfg(feature = "host")]
+use crate::dosi::WorkspaceEdit;
+use crate::dosi::{DosiEntry, DosiLog, DosiRecord, SharedText};
 
 pub(super) const RECORDS: &str = "network/dosi-records.json";
 
@@ -68,13 +70,13 @@ impl ProjectCache {
                 Ok(Payload::DosiInstructions { text })
                     if item.kind == "task" && item.id == project =>
                 {
-                    log.instructions = Some(SharedInstructions { text });
+                    log.instructions = Some(SharedText { text });
                     kept.instructions = Some(item.device_id.clone());
                 }
                 Ok(Payload::DosiMemory { text })
                     if item.kind == "task" && item.id == memory_item(project) =>
                 {
-                    log.memory = Some(SharedMemory { text });
+                    log.memory = Some(SharedText { text });
                     kept.memory = Some(item.device_id.clone());
                 }
                 Ok(_) => {}
@@ -86,8 +88,8 @@ impl ProjectCache {
 }
 
 impl BackendClient {
-    pub(crate) async fn dosi_write(&self, record: DosiRecord) -> Result<u64> {
-        let credentials = self.enrolled_credentials()?;
+    pub(crate) async fn dosi_write(&self, account: Uuid, record: DosiRecord) -> Result<u64> {
+        let credentials = self.enrolled_credentials(account)?;
         let project = self.own_hidden(&credentials, Hidden::Dosi).await?;
         let id = Uuid::now_v7();
         let mut payload = Payload::Dosi { record };
@@ -108,24 +110,13 @@ impl BackendClient {
     }
 
     #[cfg(feature = "host")]
-    pub(crate) async fn dosi_save(&self, instructions: SharedInstructions) -> Result<()> {
-        let payload = Payload::DosiInstructions {
-            text: instructions.text,
-        };
-        self.dosi_save_item(|project| project, &payload).await
-    }
-
-    #[cfg(feature = "host")]
-    pub(crate) async fn dosi_save_memory(&self, memory: SharedMemory) -> Result<()> {
-        let payload = Payload::DosiMemory { text: memory.text };
-        self.dosi_save_item(memory_item, &payload).await
-    }
-
-    #[cfg(feature = "host")]
-    async fn dosi_save_item(&self, item_of: fn(Uuid) -> Uuid, payload: &Payload) -> Result<()> {
-        let credentials = self.enrolled_credentials()?;
+    pub(crate) async fn dosi_save(&self, account: Uuid, edit: WorkspaceEdit) -> Result<()> {
+        let credentials = self.enrolled_credentials(account)?;
         let project = self.own_hidden(&credentials, Hidden::Dosi).await?;
-        let item = item_of(project);
+        let (item, payload) = match edit {
+            WorkspaceEdit::Instructions(text) => (project, Payload::DosiInstructions { text }),
+            WorkspaceEdit::Memory(text) => (memory_item(project), Payload::DosiMemory { text }),
+        };
         let saved = async {
             for _ in 0..3 {
                 let page = self
@@ -141,7 +132,7 @@ impl BackendClient {
                     .find(|known| known.id == item)
                     .map_or(0, |known| known.version);
                 match self
-                    .project_write(&credentials, project, item, "task", version, payload)
+                    .project_write(&credentials, project, item, "task", version, &payload)
                     .await
                 {
                     Err(Error::Backend { status: 409, .. }) => {}
@@ -155,8 +146,8 @@ impl BackendClient {
             .await
     }
 
-    pub(crate) async fn dosi_read(&self, after: u64) -> Result<DosiLog> {
-        let credentials = self.enrolled_credentials()?;
+    pub(crate) async fn dosi_read(&self, account: Uuid, after: u64) -> Result<DosiLog> {
+        let credentials = self.enrolled_credentials(account)?;
         let project = self.own_hidden(&credentials, Hidden::Dosi).await?;
         if after > 0
             && self

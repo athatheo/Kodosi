@@ -117,7 +117,6 @@ impl Window {
 }
 
 pub(super) fn run(token: String) {
-    let (say, saying) = mpsc::channel(session::MESSAGES);
     let (events, hearing) = mpsc::unbounded_channel();
     let Some(mut window) = open(events.clone()) else {
         return;
@@ -138,7 +137,7 @@ pub(super) fn run(token: String) {
     let linked = std::thread::Builder::new()
         .name("kodosi-screen-link".to_owned())
         .spawn(move || {
-            session::serve(token, window, say, saying, events, hearing);
+            session::serve(token, window, events, hearing);
             window.close();
         });
     if linked.is_ok() {

@@ -96,6 +96,12 @@ if [ "$ANDROID" -eq 1 ]; then
 fi
 GHOSTTY_REF=$(tr -d '[:space:]' < "$GHOSTTY_REF_FILE")
 
+# git -C still honors the caller's checkout and index, including those exported by hooks.
+git_local_vars=$(git rev-parse --local-env-vars | tr -d '\r')
+while IFS= read -r name; do
+    unset "$name"
+done <<<"$git_local_vars"
+
 if [ -e "$SOURCE_CACHE" ] || [ -L "$SOURCE_CACHE" ]; then
     if [ ! -e "$SOURCE_CACHE/.git" ] || ! git -C "$SOURCE_CACHE" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
         printf '[!] source cache is not a Git checkout; left untouched: %s\n' "$SOURCE_CACHE" >&2

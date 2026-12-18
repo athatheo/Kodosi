@@ -61,11 +61,8 @@ impl BackendClient {
         Ok(paused)
     }
 
-    pub(crate) async fn speech_read(&self, account: &str) -> Result<(u64, Settings)> {
-        let credentials = self.enrolled_credentials()?;
-        if credentials.user_id != account {
-            return Err(Error::Stale);
-        }
+    pub(crate) async fn speech_read(&self, account: Uuid) -> Result<(u64, Settings)> {
+        let credentials = self.enrolled_credentials(account)?;
         let Some(project) = self
             .inner
             .projects
@@ -87,7 +84,7 @@ impl BackendClient {
             [item]
                 if !page.has_more
                     && item.id == project
-                    && item.user_id == account
+                    && item.user_id == credentials.user_id
                     && !is_recovery_device(&item.device_id)
                     && item.kind == "task" =>
             {
@@ -139,14 +136,11 @@ impl BackendClient {
 
     pub(crate) async fn speech_save(
         &self,
-        account: &str,
+        account: Uuid,
         revision: u64,
         settings: &Settings,
     ) -> Result<()> {
-        let credentials = self.enrolled_credentials()?;
-        if credentials.user_id != account {
-            return Err(Error::Stale);
-        }
+        let credentials = self.enrolled_credentials(account)?;
         if !settings.enabled && revision > 0 {
             let cache = self.inner.projects.lock().await;
             cache.current(&credentials)?;

@@ -1,9 +1,9 @@
 use std::{sync::Arc, time::Duration};
 
 use bytes::Bytes;
-use screen::link::{self, Access, Away, FromHelper, Source, Sources, ToHelper, VERSION, WindowId};
+use screen::link::{self, Access, Away, FromHelper, Source, Sources, ToHelper, WindowId};
 use stream::viewer::Input;
-use stream_encode::{Encoder, Settings};
+use stream_encode::Settings;
 use tokio::sync::mpsc;
 
 use super::{
@@ -15,10 +15,8 @@ use super::{
     power::{self, Power},
     sources::{self, Screen},
 };
-use crate::common::{Frames, read, write};
+use crate::common::{self, Frames};
 
-pub(super) const MESSAGES: usize = 64;
-const LOOK_EVERY: Duration = Duration::from_secs(2);
 const RAISING: Duration = Duration::from_millis(300);
 
 pub(super) enum Event {
@@ -38,24 +36,14 @@ pub(super) enum Event {
 pub(super) fn serve(
     token: String,
     window: Window,
-    say: mpsc::Sender<Bytes>,
-    saying: mpsc::Receiver<Bytes>,
     events: mpsc::UnboundedSender<Event>,
     hearing: mpsc::UnboundedReceiver<Event>,
 ) {
-    let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-    else {
-        return;
-    };
-    runtime.block_on(async move {
-        tokio::spawn(write(saying));
-        let mut session = Session::new(window, say, events);
-        session.hello(token).await;
-        session.run(hearing).await;
+    common::run(async move {
+        let (say, saying) = mpsc::channel(common::MESSAGES);
+        tokio::spawn(common::write(saying));
+        Session::new(window, say, events).run(token, hearing).await;
     });
-    runtime.shutdown_timeout(Duration::ZERO);
 }
 
 async fn reach(target: WindowId, input: &Input) -> Option<Screen> {
@@ -108,7 +96,7 @@ struct Session {
 
 impl Session {
     fn new(window: Window, say: mpsc::Sender<Bytes>, events: mpsc::UnboundedSender<Event>) -> Self {
-        let (pressed, presses) = mpsc::channel(MESSAGES);
+        let (pressed, presses) = mpsc::channel(common::MESSAGES);
         Self {
             window,
             say,
@@ -132,28 +120,16 @@ impl Session {
         }
     }
 
-    async fn hello(&mut self, token: String) {
+    async fn run(&mut self, token: String, mut events: mpsc::UnboundedReceiver<Event>) {
         self.away = self.away_now();
-        self.tell(FromHelper::Hello {
-            token,
-            version: VERSION,
-            encodable: Encoder::encodable(),
-            largest: Encoder::largest(),
-            access: Access {
-                screen: true,
-                input: true,
-            },
-            away: self.away,
-        })
-        .await;
+        let access = Access {
+            screen: true,
+            input: true,
+        };
+        self.tell(common::hello(token, access, self.away)).await;
         self.look().await;
-    }
-
-    async fn run(&mut self, mut events: mpsc::UnboundedReceiver<Event>) {
-        let (heard, mut hearing) = mpsc::channel(MESSAGES);
-        tokio::spawn(read(heard));
-        let mut looking = tokio::time::interval(LOOK_EVERY);
-        looking.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        let mut hearing = common::commands();
+        let mut looking = common::look_interval();
         let mut priority = tokio::time::interval(Duration::from_millis(50));
         priority.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {

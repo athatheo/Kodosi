@@ -14,7 +14,7 @@ use super::{
     AGENTS, DosiAgent, DosiBody, DosiComputer, DosiFound, DosiInstructions, DosiItem, DosiLive,
     DosiLiveItem, DosiPage, DosiQueued, DosiRecord, DosiSnapshot, DosiState, DosiTone,
     DosiToolStatus, DosiVoice, MAX_INSTRUCTIONS_BYTES, MAX_MEMORY_BYTES, MAX_MEMORY_LINES,
-    SharedInstructions, SharedMemory, TOKEN_VARIABLE,
+    TOKEN_VARIABLE, WorkspaceEdit,
     adapters::{Adapter, Choice, Event},
     chat::{Account, Chat, Heard, Message, Output},
     check_memory, context, conversation, expression, folder, live, memory_lines,
@@ -274,8 +274,9 @@ impl Engine {
         self.transcript = None;
         self.quiet();
         // The local book opens before sign-in is restored. Only migrate a genuinely local file.
-        let joining =
-            !self.chat.shared() && user.is_some() && self.saved.mirrored_memory_user.is_none();
+        let joining = self.book_user().is_none()
+            && user.is_some()
+            && self.saved.mirrored_memory_user.is_none();
         let local_memory = if joining {
             if self.folder.exists() {
                 self.sync_local_files(out);
@@ -394,7 +395,7 @@ impl Engine {
             instructions_edited: self.edited,
             memory_edited: self.memory_edited,
             folder: self.folder.to_string_lossy().into_owned(),
-            shared: self.chat.shared(),
+            shared: self.book_user().is_some(),
             sync_problem: self.chat.sync_problem(),
             remote: self.chat.remote_snapshot(),
             conversation,
@@ -595,7 +596,7 @@ impl Engine {
                         self.save();
                         self.restart_process();
                         out.snapshot = true;
-                        out.save = self.chat.save(SharedInstructions { text: normalized });
+                        self.chat.save(WorkspaceEdit::Instructions(normalized), out);
                     }
                 } else {
                     self.saved.mirrored_soul = Some(hash);
@@ -630,7 +631,7 @@ impl Engine {
                             self.restart_process();
                         }
                         out.snapshot = true;
-                        out.save_memory = self.chat.save_memory(SharedMemory { text: normalized });
+                        self.chat.save(WorkspaceEdit::Memory(normalized), out);
                     }
                 } else {
                     self.saved.mirrored_memory = Some(hash);
@@ -742,11 +743,8 @@ impl Engine {
         self.start_message(None, text, attachments, context, voice, out)
     }
 
-    fn book_user(&self) -> Option<Uuid> {
-        match self.chat.book() {
-            super::store::Book::Local => None,
-            super::store::Book::Shared(user) => Some(user),
-        }
+    pub(crate) const fn book_user(&self) -> Option<Uuid> {
+        self.chat.book_user()
     }
 
     pub(crate) fn input_folder(&self) -> PathBuf {
@@ -1028,7 +1026,7 @@ impl Engine {
     }
 
     fn beat_later(&self) {
-        if self.chat.shared() {
+        if self.book_user().is_some() {
             self.later(
                 BEAT,
                 Run::Beat {
@@ -1258,14 +1256,9 @@ impl Engine {
             }
             Message::Saved {
                 generation,
-                instructions,
+                edit,
                 result,
-            } => self.chat.saved(generation, instructions, result, out),
-            Message::SavedMemory {
-                generation,
-                memory,
-                result,
-            } => self.chat.saved_memory(generation, memory, result, out),
+            } => self.chat.saved(generation, edit, result, out),
             Message::Retry { generation } => self.chat.retry(generation, out),
             Message::Gone { generation, turn } => {
                 if self.chat.gone(generation, &turn, out) {
@@ -1285,7 +1278,7 @@ impl Engine {
                 }
                 Heard::Uninstructed => {
                     if let Some(text) = self.store.instructions() {
-                        out.save = self.chat.save(SharedInstructions { text: Some(text) });
+                        self.chat.save(WorkspaceEdit::Instructions(Some(text)), out);
                     }
                 }
                 Heard::Unremembered => {
@@ -1303,7 +1296,7 @@ impl Engine {
                         }
                     }
                     if let Some(text) = self.store.memory(self.chat.book()) {
-                        out.save_memory = self.chat.save_memory(SharedMemory { text: Some(text) });
+                        self.chat.save(WorkspaceEdit::Memory(Some(text)), out);
                     }
                 }
                 Heard::ConversationReplaced => {
@@ -1897,7 +1890,7 @@ impl Engine {
     ) -> Result<DosiInstructions> {
         let text = normalized_soul(text);
         self.adopt_instructions(text.as_deref(), true, out)?;
-        out.save = self.chat.save(SharedInstructions { text });
+        self.chat.save(WorkspaceEdit::Instructions(text), out);
         Ok(DosiInstructions {
             text: self.instructions(),
             edited: self.edited,
@@ -1942,7 +1935,7 @@ impl Engine {
         }
         let text = normalized_memory(text);
         self.adopt_memory(text.as_deref(), true, out)?;
-        out.save_memory = self.chat.save_memory(SharedMemory { text });
+        self.chat.save(WorkspaceEdit::Memory(text), out);
         Ok(DosiInstructions {
             text: self.memory_text(),
             edited: self.memory_edited,

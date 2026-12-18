@@ -2851,6 +2851,8 @@ impl Runtime {
         self.look.saved().await;
         #[cfg(feature = "host")]
         self.power.saved().await;
+        #[cfg(feature = "host")]
+        self.launcher.saved().await;
         self.project_seen.saved().await;
         self.faces.saved().await;
         self.order.saved().await;
@@ -4072,14 +4074,8 @@ impl Runtime {
         }
     }
 
-    fn seen_projects(&mut self) -> Option<&mut BTreeMap<String, u64>> {
-        let user = self.scope.user.clone()?;
-        Some(self.project_seen.of(user))
-    }
-
-    fn with_unread(&mut self, mut snapshot: Value) -> Value {
-        let latest = self.project_latest.clone();
-        let seen = self.seen_projects().cloned().unwrap_or_default();
+    fn with_unread(&self, mut snapshot: Value) -> Value {
+        let seen = self.project_seen.of(self.scope.user.as_deref());
         for project in snapshot
             .get_mut("projects")
             .and_then(Value::as_array_mut)
@@ -4087,10 +4083,15 @@ impl Runtime {
             .flatten()
         {
             let id = project["id"].as_str().unwrap_or_default();
+            let position = seen
+                .and_then(|seen| seen.get(id))
+                .copied()
+                .unwrap_or_default();
             let unread = self.project_unread.contains(id)
-                || latest
+                || self
+                    .project_latest
                     .get(id)
-                    .is_some_and(|latest| *latest > seen.get(id).copied().unwrap_or_default());
+                    .is_some_and(|latest| *latest > position);
             project["unread"] = json!(unread);
         }
         snapshot
@@ -4118,48 +4119,35 @@ impl Runtime {
     }
 
     fn publish_projects(&mut self) {
-        if let Some(snapshot) = self.cached_events.get("projects.snapshot").cloned() {
+        if let Some((kind, snapshot)) = self.cached_events.remove_entry("projects.snapshot") {
             let snapshot = self.with_unread(snapshot);
-            self.cached_events
-                .insert("projects.snapshot".to_owned(), snapshot.clone());
+            self.cached_events.insert(kind, snapshot.clone());
             self.emit(snapshot);
         }
     }
 
     fn content_changed(&mut self, content: &Value) {
-        let Some(id) = content["projectId"].as_str().map(str::to_owned) else {
+        let Some(id) = content["projectId"].as_str() else {
             return;
         };
-        let user = self.scope.user.clone();
-        let known = self.project_latest.get(&id).copied().unwrap_or_default();
+        let user = self.scope.user.as_deref();
+        let known = self.project_latest.get(id).copied().unwrap_or_default();
         let latest = content["messages"]
             .as_array()
             .into_iter()
             .flatten()
             .filter(|message| {
                 message["deleted"] != true
-                    && (message["agent"].is_string()
-                        || message["authorId"].as_str() != user.as_deref())
+                    && (message["agent"].is_string() || message["authorId"].as_str() != user)
             })
             .filter_map(|message| message["position"].as_u64())
             .max()
             .filter(|latest| *latest > known);
         if let Some(latest) = latest {
-            self.project_latest.insert(id.clone(), latest);
+            self.project_latest.insert(id.to_owned(), latest);
         }
         let cleared = content["clearedPosition"].as_u64().unwrap_or_default();
-        let marked = self.seen_projects().is_some_and(|seen| {
-            let previous = seen.get(&id).copied();
-            let mark = previous.or(latest).unwrap_or_default().max(cleared);
-            if previous == Some(mark) {
-                return false;
-            }
-            seen.insert(id, mark);
-            true
-        });
-        if marked {
-            self.project_seen.save();
-        }
+        let marked = user.is_some_and(|user| self.project_seen.raise(user, id, cleared, latest));
         if latest.is_some() || (marked && cleared > 0) {
             self.publish_projects();
         }
@@ -4175,15 +4163,14 @@ impl Runtime {
     }
 
     fn raise_seen(&mut self, project: &str, position: u64) -> Result<()> {
-        let seen = self
-            .seen_projects()
+        let user = self
+            .scope
+            .user
+            .as_deref()
             .ok_or_else(|| Error::Refused(text!("Sign in to use projects.")))?;
-        if seen.get(project).is_some_and(|seen| *seen >= position) {
-            return Ok(());
+        if self.project_seen.raise(user, project, position, None) {
+            self.publish_projects();
         }
-        seen.insert(project.to_owned(), position);
-        self.project_seen.save();
-        self.publish_projects();
         Ok(())
     }
 

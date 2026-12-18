@@ -32,6 +32,10 @@ impl Viewer {
         self.chat.generation()
     }
 
+    pub(crate) const fn book_user(&self) -> Option<Uuid> {
+        self.chat.book_user()
+    }
+
     pub(crate) fn share(&mut self, account: Option<(Uuid, String)>, out: &mut Output) {
         let account = account.map(|(user, device)| Account {
             user,
@@ -78,7 +82,7 @@ impl Viewer {
                 self.chat.gone(generation, &turn, out);
             }
             #[cfg(feature = "host")]
-            Message::Saved { .. } | Message::SavedMemory { .. } | Message::Run(_) => {}
+            Message::Saved { .. } | Message::Run(_) => {}
         }
     }
 
@@ -98,7 +102,7 @@ impl Viewer {
             instructions_edited: false,
             memory_edited: false,
             folder: String::new(),
-            shared: self.chat.shared(),
+            shared: self.book_user().is_some(),
             sync_problem: self.chat.sync_problem(),
             remote: self.chat.remote_snapshot(),
             conversation,

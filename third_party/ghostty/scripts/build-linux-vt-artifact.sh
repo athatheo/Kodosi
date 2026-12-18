@@ -21,6 +21,8 @@ fi
 source Toolchain.env
 # shellcheck disable=SC1091
 source LinuxVtBuild.env
+# shellcheck source=vt-build-options.sh
+source scripts/vt-build-options.sh "$GHOSTTY_LINUX_VT_TARGET" "$GHOSTTY_LINUX_VT_CPU" "$GHOSTTY_LINUX_VT_OPTIMIZE"
 
 STAGE_ROOT="$ROOT_DIR/build/linux-vt-stage"
 ARTIFACT_STAGE="$STAGE_ROOT/GhosttyVt/$GHOSTTY_LINUX_VT_LAYOUT"
@@ -37,7 +39,6 @@ fi
 PATCHES_DIGEST=$(python3 "$ROOT_DIR/scripts/digest.py" artifact Patches/ghostty)
 ARTIFACT_DIGEST=$(python3 "$ROOT_DIR/scripts/digest.py" artifact "$ARTIFACT_STAGE")
 ARCHIVE_DIGEST=$(python3 "$ROOT_DIR/scripts/digest.py" file "$ARTIFACT_STAGE/lib/libghostty-vt.a")
-BUILD_OPTIONS=$("$ROOT_DIR/scripts/linux-vt-build-options.sh" vector)
 
 cat > "$METADATA_STAGE" <<EOF
 package_version=$(tr -d '[:space:]' < VERSION)
@@ -49,7 +50,7 @@ zig_target=$ZIG_TARGET
 zig_sha256=$ZIG_SHA256
 zig_patches_sha256=$(python3 "$ROOT_DIR/scripts/digest.py" artifact Patches/zig)
 zig_store_sha256=$ZIG_STORE_DIGEST
-ghostty_build_options=$BUILD_OPTIONS
+ghostty_build_options=$VT_VECTOR
 vt_target=$GHOSTTY_LINUX_VT_TARGET
 vt_cpu=$GHOSTTY_LINUX_VT_CPU
 vt_optimize=$GHOSTTY_LINUX_VT_OPTIMIZE

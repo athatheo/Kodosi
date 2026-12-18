@@ -17,6 +17,8 @@ fi
 source Toolchain.env
 # shellcheck disable=SC1091
 source WindowsVtBuild.env
+# shellcheck source=vt-build-options.sh
+source scripts/vt-build-options.sh "$GHOSTTY_WINDOWS_VT_TARGET" "$GHOSTTY_WINDOWS_VT_CPU" "$GHOSTTY_WINDOWS_VT_OPTIMIZE"
 
 STAGE_ROOT="$ROOT_DIR/build/windows-vt-stage"
 STAGE="$STAGE_ROOT/$GHOSTTY_WINDOWS_VT_LAYOUT"
@@ -26,16 +28,8 @@ CACHE_ROOT="$ROOT_DIR/build/cache"
 rm -rf "$STAGE_ROOT"
 mkdir -p "$STAGE/lib" "$STAGE/include"
 
-OPTIONS=(
-    "emit-lib-vt=true"
-    "target=$GHOSTTY_WINDOWS_VT_TARGET"
-    "cpu=$GHOSTTY_WINDOWS_VT_CPU"
-    "optimize=$GHOSTTY_WINDOWS_VT_OPTIMIZE"
-    "strip=true"
-)
-
 # With the VT options Zig skips Ghostty's themes archive, which has file names that NTFS rejects.
-ZIG_STORE_DIGEST=$("$ROOT_DIR/scripts/prepare-zig-store.sh" "$SOURCE_DIR" "${OPTIONS[@]/#/-D}")
+ZIG_STORE_DIGEST=$("$ROOT_DIR/scripts/prepare-zig-store.sh" "$SOURCE_DIR" "${VT_OPTIONS[@]/#/-D}")
 
 echo "[*] building Ghostty VT library for $GHOSTTY_WINDOWS_VT_TARGET"
 (
@@ -43,7 +37,7 @@ echo "[*] building Ghostty VT library for $GHOSTTY_WINDOWS_VT_TARGET"
     env \
         ZIG_GLOBAL_CACHE_DIR="${ZIG_GLOBAL_CACHE_DIR:-$CACHE_ROOT/zig-global}" \
         ZIG_LOCAL_CACHE_DIR="$CACHE_ROOT/vt/$GHOSTTY_WINDOWS_VT_TARGET/zig-local" \
-        zig build "${OPTIONS[@]/#/-D}" --system "$SOURCE_DIR/zig-pkg" --prefix "$PREFIX"
+        zig build "${VT_OPTIONS[@]/#/-D}" --system "$SOURCE_DIR/zig-pkg" --prefix "$PREFIX"
 )
 
 ARCHIVE="$PREFIX/lib/ghostty-vt-static.lib"
@@ -117,7 +111,7 @@ zig_target=$ZIG_TARGET
 zig_sha256=$ZIG_SHA256
 zig_patches_sha256=$(python3 "$ROOT_DIR/scripts/digest.py" artifact Patches/zig)
 zig_store_sha256=$ZIG_STORE_DIGEST
-ghostty_build_options=$(IFS=,; printf '%s' "${OPTIONS[*]}")
+ghostty_build_options=$VT_VECTOR
 vt_target=$GHOSTTY_WINDOWS_VT_TARGET
 vt_cpu=$GHOSTTY_WINDOWS_VT_CPU
 vt_optimize=$GHOSTTY_WINDOWS_VT_OPTIMIZE

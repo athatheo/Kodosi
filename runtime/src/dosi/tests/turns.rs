@@ -12,7 +12,7 @@ use uuid::Uuid;
 use crate::agents::{Agent, AgentChoiceChange, AgentPick, Runner};
 use crate::dosi::{
     DosiAgent, DosiBody, DosiComputer, DosiEntry, DosiItem, DosiLog, DosiRecord, DosiTone,
-    DosiToolStatus, DosiVoice, Failure, Message, Output, SharedInstructions, SharedMemory, Viewer,
+    DosiToolStatus, DosiVoice, Failure, Message, Output, SharedText, Viewer, WorkspaceEdit,
     engine::{Answer, Engine, Runners},
 };
 
@@ -93,8 +93,8 @@ impl Runners for Stub {
 #[derive(Default)]
 struct Server {
     records: Vec<(Uuid, DosiRecord)>,
-    instructions: Option<SharedInstructions>,
-    memory: Option<SharedMemory>,
+    instructions: Option<SharedText>,
+    memory: Option<SharedText>,
     devices: BTreeSet<String>,
 }
 
@@ -247,33 +247,25 @@ impl Rig {
                     &mut next,
                 );
             }
-            if let Some(instructions) = out.save.take() {
-                shared.server.lock().unwrap().instructions = Some(instructions.clone());
+            for edit in out.saves {
+                match edit.clone() {
+                    WorkspaceEdit::Instructions(text) => {
+                        shared.server.lock().unwrap().instructions = Some(SharedText { text });
+                    }
+                    WorkspaceEdit::Memory(text) => {
+                        shared.server.lock().unwrap().memory = Some(SharedText { text });
+                    }
+                }
                 self.engine.handle(
                     Message::Saved {
                         generation,
-                        instructions,
+                        edit,
                         result: Ok(()),
                     },
                     &mut next,
                 );
             }
-            if let Some(memory) = out.save_memory.take() {
-                shared.server.lock().unwrap().memory = Some(memory.clone());
-                self.engine.handle(
-                    Message::SavedMemory {
-                        generation,
-                        memory,
-                        result: Ok(()),
-                    },
-                    &mut next,
-                );
-            }
-            if next.write.is_none()
-                && next.sync.is_none()
-                && next.save.is_none()
-                && next.save_memory.is_none()
-            {
+            if next.write.is_none() && next.sync.is_none() && next.saves.is_empty() {
                 return;
             }
             out = next;
@@ -1678,6 +1670,32 @@ async fn records_that_the_server_loses_or_sends_again_do_not_run_again() {
 }
 
 #[tokio::test]
+async fn pending_workspace_edits_keep_the_last_change_to_each_file() {
+    let server = Arc::new(Mutex::new(Server::default()));
+    let user = Uuid::now_v7();
+    let mut studio = Rig::shared(&server, user, "Studio");
+    studio.instruct("Before.");
+    let mut laptop = Rig::shared(&server, user, "Laptop");
+
+    let mut out = Output::default();
+    studio
+        .engine
+        .write_instructions(Some("First."), &mut out)
+        .unwrap();
+    studio
+        .engine
+        .write_memory(Some("Keep this."), &mut out)
+        .unwrap();
+    studio.engine.write_instructions(None, &mut out).unwrap();
+    studio.apply(out);
+    laptop.nudge();
+
+    let mut read = Output::default();
+    assert!(!laptop.engine.read_instructions(&mut read).edited);
+    assert_eq!(laptop.engine.read_memory(&mut read).text, "Keep this.");
+}
+
+#[tokio::test]
 async fn after_a_fresh_start_the_others_take_the_instructions_of_the_first_computer_back() {
     let server = Arc::new(Mutex::new(Server::default()));
     let user = Uuid::now_v7();
@@ -1697,7 +1715,7 @@ async fn after_a_fresh_start_the_others_take_the_instructions_of_the_first_compu
     drop(lost);
     studio.nudge();
     laptop.nudge();
-    let brief = SharedInstructions {
+    let brief = SharedText {
         text: Some("Be brief.".into()),
     };
     assert_eq!(server.lock().unwrap().instructions, Some(brief));
@@ -1972,7 +1990,7 @@ async fn restoring_the_same_account_keeps_offline_memory_edits_through_the_first
 
     let oversized = "x".repeat(crate::dosi::MAX_MEMORY_BYTES + 1);
     std::fs::write(&path, &oversized).unwrap();
-    server.lock().unwrap().memory = Some(SharedMemory {
+    server.lock().unwrap().memory = Some(SharedText {
         text: Some("From laptop.".to_owned()),
     });
     (rig.engine, rig.messages) = Rig::engine(&rig.base);
