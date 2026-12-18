@@ -374,6 +374,65 @@ func `a rejected part retires the whole pipe before another edit can complete th
 }
 
 @MainActor
+@Test(.timeLimit(.minutes(1))) func `browser downloads reveal only the file delivered on this computer`() async throws {
+    let log = ProjectCommandLog()
+    let commands = CommandSink { data in
+        log.append(data)
+        return 0
+    }
+    let video = VideoPipes()
+    let store = CanvasStore(commands: commands, videoPipes: video)
+    let feed = store.feed("session")
+    let watching = Task { await feed.watch() }
+    defer { watching.cancel() }
+    let pipe = try await opened(log.next("document.open"), on: commands, in: store)
+    _ = try await log.next("document.send")
+
+    func send(_ downloads: String...) {
+        let files = downloads.joined(separator: ",")
+        video.message(pipe, Data(#"""
+        {"width":800,"height":600,"shape":"text","pointers":[],"downloads":[\#(files)]}
+        """#.utf8))
+    }
+    let local = try canvasTerminal(canvas: nil)
+    let remote = try canvasTerminal(canvas: nil, remote: true)
+    let original = #"{"id":"old","name":"App.dmg","path":"/work/App.dmg","done":true}"#
+    send(original)
+    try await waitForUpdate { feed.window.downloads.count == 1 }
+    #expect(feed.download == nil)
+
+    let first = #"{"id":"one","name":"App.dmg","path":"","done":false}"#
+    let second = #"{"id":"two","name":"App.dmg","path":"","done":false}"#
+    send(original, first)
+    try await waitForUpdate { feed.window.downloads.count == 2 }
+    let pending = try #require(feed.download)
+    #expect(pending.fileName == "App.dmg")
+    #expect(pending.localFile(in: local) == nil)
+    feed.dismissDownload(pending)
+    #expect(feed.download == nil)
+    send(original, first, second)
+    try await waitForUpdate { feed.window.downloads.count == 3 }
+    #expect(feed.download?.id == "two")
+
+    let copy = #"{"id":"one","name":"App.dmg","path":"/work/App 2.dmg","done":true}"#
+    send(original, copy, second)
+    try await waitForUpdate { feed.window.downloads.contains { $0.id == "one" && $0.done } }
+    let saved = try #require(feed.download)
+    #expect(saved.fileName == "App 2.dmg")
+    #expect(saved.localFile(in: local) == URL(filePath: "/work/App 2.dmg"))
+    #expect(saved.localFile(in: remote) == nil)
+    feed.dismissDownload(saved)
+    #expect(feed.download?.id == "two")
+
+    send(original, copy, #"{"id":"two","name":"App.dmg","path":"/work/App.dmg","done":true}"#)
+    try await waitForUpdate { feed.window.downloads.last?.done == true }
+    let reused = try #require(feed.download)
+    #expect(reused.localFile(in: local) == URL(filePath: "/work/App.dmg"))
+    feed.dismissDownload(reused)
+    #expect(feed.download == nil)
+}
+
+@MainActor
 @Test(.timeLimit(.minutes(1))) func `an upload finishing after the chooser changes cannot answer the new request`() async throws {
     let log = ProjectCommandLog()
     let commands = CommandSink { data in

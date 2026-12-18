@@ -1,6 +1,9 @@
 import KodosiBridge
 import SwiftUI
 import UniformTypeIdentifiers
+#if os(macOS)
+    import AppKit
+#endif
 
 #if os(iOS)
     private let closeKey: CGFloat = 22
@@ -16,7 +19,7 @@ public struct CanvasBrowserView: View {
     @Namespace private var thumb
     let browser: CanvasBrowser
     let feed: BrowserFeed
-    let computer: String
+    let session: RuntimeSession
     var typing = false
     var ask: CanvasAsk?
     @Environment(\.displayScale) private var displayScale
@@ -31,10 +34,10 @@ public struct CanvasBrowserView: View {
     @State private var copies = 0
     @FocusState private var editing: Bool
 
-    public init(browser: CanvasBrowser, feed: BrowserFeed, computer: String, typing: Bool = false, ask: CanvasAsk? = nil) {
+    public init(browser: CanvasBrowser, feed: BrowserFeed, session: RuntimeSession, typing: Bool = false, ask: CanvasAsk? = nil) {
         self.browser = browser
         self.feed = feed
-        self.computer = computer
+        self.session = session
         self.typing = typing
         self.ask = ask
     }
@@ -130,7 +133,7 @@ public struct CanvasBrowserView: View {
                 } else if !showing.speaks, browser.state == .starting, let getting = browser.getting {
                     GettingBrowser(percent: getting).transition(.opacity)
                 } else {
-                    VideoCover(showing: showing, computer: computer, failed: String(localized: "Can't show the page", bundle: .module),
+                    VideoCover(showing: showing, computer: session.hostLabel, failed: String(localized: "Can't show the page", bundle: .module),
                                failure: feed.failure ?? feed.problem, identifier: "canvas.browser")
                     {
                         tries += 1
@@ -148,6 +151,12 @@ public struct CanvasBrowserView: View {
                         .transition(.opacity)
                 }
                 CopiedNotice(copies: copies)
+            }
+            .overlay(alignment: .topTrailing) {
+                if onScreen, showing == .live, let download = feed.download {
+                    DownloadNotice(download: download, session: session) { feed.dismissDownload(download) }
+                        .padding(12)
+                }
             }
             .animation(theme.motion.fade, value: showing)
             .clipped()
@@ -555,6 +564,54 @@ public struct CanvasBrowserView: View {
         submitted = target
         draft = nil
         feed.send(.open(target))
+    }
+}
+
+private struct DownloadNotice: View {
+    @Environment(\.theme) private var theme
+    let download: BrowserWindow.Download
+    let session: RuntimeSession
+    let dismiss: () -> Void
+
+    var body: some View {
+        let message = if !download.done {
+            String(localized: "Downloading \(download.fileName)", bundle: .module)
+        } else if let host = session.otherComputer {
+            String(localized: "Downloaded \(download.fileName) on \(host)", bundle: .module)
+        } else {
+            String(localized: "Downloaded \(download.fileName)", bundle: .module)
+        }
+        HStack(alignment: download.done ? .firstTextBaseline : .center, spacing: 9) {
+            if download.done {
+                Image(icon: .check).font(scaled: 10, weight: .bold).foregroundStyle(theme.colors.ready)
+            } else {
+                Spinner(size: 12)
+            }
+            VStack(alignment: .leading, spacing: 5) {
+                Text(message).foregroundStyle(theme.colors.ink).lineLimit(1).truncationMode(.middle)
+                #if os(macOS)
+                    if let file = download.localFile(in: session) {
+                        Button {
+                            NSWorkspace.shared.activateFileViewerSelecting([file])
+                            dismiss()
+                        } label: {
+                            Text("Show in Finder", bundle: .module).foregroundStyle(theme.colors.accentStrong)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("canvas.browser.reveal")
+                    }
+                #endif
+            }
+            RemoveKey(size: closeKey, title: String(localized: "Dismiss", bundle: .module),
+                      identifier: "canvas.browser.dismissDownload", action: dismiss)
+        }
+        .appTextStyle(.footnote)
+        .padding(.horizontal, 12).padding(.vertical, 9)
+        .raised(Radius.lg, fill: theme.colors.lifted, elevation: .floating)
+        .accessibilityIdentifier("canvas.browser.download")
+        .onChange(of: download, initial: true) { _, _ in
+            AccessibilityNotification.Announcement(message).post()
+        }
     }
 }
 
