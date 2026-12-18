@@ -730,3 +730,146 @@ test("undo restores files before their links and rolls back on missing bytes", (
   expect(book.body(leaf).text).toBe("");
   book.close();
 });
+
+test("a full sketch batch keeps unsaved typing until a smaller draft saves", () => {
+  const original = { text: "Notes", ink: {}, files: {} };
+  const { book, leaf, sent } = opened(original);
+  const text = "Notes\nKeep this sentence.";
+  const sketch = [{ d: "M0 0L100 100", rgb: 0x282523, tenths: 15 }];
+  const mixed = {
+    text: `${text}\n![](ink:s)\n`,
+    ink: { s: { height: 640, strokes: [], sketch } },
+    files: {},
+  };
+  book.edited(leaf, text, {}, {});
+  book.edited(leaf, mixed.text, mixed.ink, {});
+  book.take({
+    type: "full",
+    to: book.view,
+    leaf,
+    epoch: "original",
+    rev: 5,
+    seq: sent[0]!.seq,
+    seen: 0,
+    body: original,
+  });
+  expect(book.body(leaf)).toEqual(mixed);
+  expect(book.hasFailed(leaf)).toBe(true);
+  book.edited(leaf, text, {}, {});
+  book.flush(leaf);
+  expect(sent[1]?.change).toEqual({ text: { at: 5, remove: 0, insert: "\nKeep this sentence." } });
+  book.take({ type: "saved", to: book.view, epoch: "original", leaf, rev: 6, seq: sent[1]!.seq });
+  expect(book.body(leaf).text).toBe(text);
+  expect(book.hasFailed(leaf)).toBe(false);
+  book.close();
+});
+
+test("a full page rolls back just the sketch and its editor-inserted blank line", () => {
+  const ink = { s: { height: 640, strokes: [], sketch: [{ d: "M0 0L1 1", rgb: 0, tenths: 15 }] } };
+  for (const text of ["Notes\nMore", "Notes\n   \nMore"]) {
+    const original = { text, ink: {}, files: {} };
+    const { book, leaf, sent } = opened(original);
+    book.edited(leaf, "Notes\n![](ink:s)\n\nMore", ink, {});
+    book.take({
+      type: "full",
+      to: book.view,
+      leaf,
+      seq: sent[0]!.seq,
+      epoch: "original",
+      rev: 5,
+      seen: 0,
+      body: original,
+    });
+    expect(book.hasFailed(leaf)).toBe(false);
+    expect(book.body(leaf)).toEqual(original);
+    book.close();
+  }
+});
+
+test("a refused sketch above handwriting rolls back only its own anchor shift", () => {
+  const stroke = { id: 1, row: 1, width: 2, points: [10, 10, 120] };
+  const page = { height: 1000, strokes: [stroke] };
+  const original = { text: "Notes\nMore", ink: { "page:": page }, files: {} };
+  for (const row of [3, 4]) {
+    const { book, leaf, sent } = opened(original);
+    const ink = {
+      "page:": { ...page, strokes: [{ ...stroke, row }] },
+      s: { height: 640, strokes: [], sketch: [{ d: "M0 0L1 1", rgb: 0, tenths: 15 }] },
+    };
+    const text = "Notes\n![](ink:s)\n\nMore";
+    book.edited(leaf, text, ink, {});
+    book.take({
+      type: "full",
+      to: book.view,
+      leaf,
+      seq: sent[0]!.seq,
+      epoch: "original",
+      rev: 5,
+      seen: 0,
+      body: original,
+    });
+    expect(book.hasFailed(leaf)).toBe(row !== 3);
+    expect(book.body(leaf)).toEqual(row === 3 ? original : { text, ink, files: {} });
+    book.close();
+  }
+});
+
+test("a refused sketch insertion or replacement rolls back cleanly and reports the page as full", async () => {
+  const sent: ToNotes[] = [];
+  const fullCalls: string[] = [];
+  const unsavedCalls: string[] = [];
+  const changedCalls: string[] = [];
+  const book = notebook((m) => sent.push(m), {
+    full: (leaf) => fullCalls.push(leaf),
+    unsaved: (leaf) => unsavedCalls.push(leaf),
+    changed: (leaf) => changedCalls.push(leaf),
+  });
+  const leaf = "page:sketch";
+  const stroke = { id: 1, width: 2, points: [10, 10, 120] };
+  const initial = {
+    text: "Notes\n![](ink:s1)",
+    ink: { s1: { height: 240, strokes: [stroke] } },
+    files: {},
+  };
+  book.take({
+    type: "book",
+    to: book.view,
+    epoch: "e1",
+    rev: 1,
+    pages: [],
+    categories: [],
+    days: [],
+    full: false,
+    reach: "here",
+    unsent: false,
+    leaves: [{ leaf, rev: 1, body: initial }],
+  });
+
+  // Replace sketch on existing drawing (keeping pen strokes identical) -> refused as full.
+  const sketch = [{ d: "M0 0L100 100", rgb: 0x282523, tenths: 15 }];
+  const replacing = book.saveAndWait(
+    leaf,
+    initial.text,
+    { s1: { height: 640, strokes: [stroke], sketch } },
+    {},
+  );
+  const edit = sent.at(-1) as Extract<ToNotes, { type: "edit" }>;
+  book.take({
+    type: "full",
+    to: book.view,
+    leaf,
+    epoch: "e1",
+    rev: 1,
+    seq: edit.seq,
+    seen: 0,
+    body: initial,
+  });
+
+  expect(await replacing).toBe("rejected");
+  expect(book.hasFailed(leaf)).toBe(false);
+  expect(fullCalls).toEqual([leaf]);
+  expect(unsavedCalls).toEqual([]);
+  expect(changedCalls).toEqual([leaf]);
+  expect(book.body(leaf)).toEqual(initial);
+  book.close();
+});

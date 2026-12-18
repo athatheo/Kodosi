@@ -5,9 +5,14 @@ use std::{
     time::SystemTime,
 };
 
+use sha2::{Digest as _, Sha256};
 use tempfile::NamedTempFile;
 
 use crate::MOST_FILE_BYTES;
+
+pub(crate) fn hash_of(bytes: &[u8]) -> document::Hash {
+    Sha256::digest(bytes).into()
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Stamp {

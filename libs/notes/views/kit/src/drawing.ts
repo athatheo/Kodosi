@@ -36,8 +36,8 @@ export function redrawn(kept: Ink | undefined, from: Ink, drawn: Ink): Ink {
   const had = new Set(from.strokes.map((stroke) => stroke.id));
   const added = drawn.strokes.filter((stroke) => !had.has(stroke.id));
   if (!kept) {
-    const { sketch: _sketch, ...paper } = drawn;
-    return { ...paper, strokes: added };
+    const { sketch: _sketch, paper: _paper, ...rest } = drawn;
+    return { ...rest, strokes: added };
   }
   const left = new Set(drawn.strokes.map((stroke) => stroke.id));
   return {

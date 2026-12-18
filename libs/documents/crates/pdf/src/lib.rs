@@ -46,7 +46,13 @@ impl Format for Pdf {
         ops::compare(from, to)
     }
 
-    fn can_merge(base: &Model, live: &Model, outside: &Model, since: &[Ordered<Change>]) -> bool {
+    fn can_merge(
+        base: &Model,
+        live: &Model,
+        outside: &Model,
+        _changes: &[Change],
+        since: &[Ordered<Change>],
+    ) -> bool {
         ops::can_merge(base, live, outside, since)
     }
 

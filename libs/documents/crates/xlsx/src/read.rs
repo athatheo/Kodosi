@@ -54,6 +54,7 @@ pub(crate) fn read(file: &[u8]) -> Result<Model, Unreadable> {
     let list = local(workbook.root_element(), "sheets")
         .ok_or_else(|| Unreadable("the workbook has no sheets".to_owned()))?;
     let mut sheets = Vec::new();
+    let mut numbers = BTreeSet::new();
     for entry in locals(list, "sheet") {
         let part = relation_id(entry, "id")
             .and_then(|id| relations.get(id))
@@ -73,7 +74,10 @@ pub(crate) fn read(file: &[u8]) -> Result<Model, Unreadable> {
             .attribute("name")
             .unwrap_or_default()
             .clone_into(&mut sheet.name);
-        sheet.number = sheet.id.parse().unwrap_or_default();
+        sheet.number = sheet.id.parse().map_err(broken)?;
+        if !numbers.insert(sheet.number) {
+            return Err(Unreadable("the workbook repeats a sheet number".into()));
+        }
         sheet.part = Some(part);
         sheets.push(sheet);
     }
@@ -89,7 +93,7 @@ pub(crate) fn read(file: &[u8]) -> Result<Model, Unreadable> {
             })
             .collect()
     });
-    let last_number = sheets.iter().map(|sheet| sheet.number).max().unwrap_or(0);
+    let last_number = numbers.last().copied().unwrap_or(0);
     let looks = package
         .text(STYLES_PART)
         .map(|text| read_looks(&text))

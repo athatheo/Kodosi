@@ -327,7 +327,11 @@ fn publish_new(file: &Path, bytes: &[u8]) -> std::io::Result<()> {
         use std::os::unix::fs::PermissionsExt;
         staging.permissions(std::fs::Permissions::from_mode(0o666));
     }
-    let mut staged = staging.tempfile_in(file.parent().unwrap_or_else(|| Path::new(".")))?;
+    let mut staged = staging.tempfile_in(
+        file.parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new(".")),
+    )?;
     staged.write_all(bytes)?;
     staged.as_file().sync_data()?;
     let Err(refused) = staged.persist_noclobber(file) else {

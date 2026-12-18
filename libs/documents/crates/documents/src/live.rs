@@ -1,6 +1,6 @@
 use std::{collections::HashMap, marker::PhantomData, path::Path, sync::Arc};
 
-use document::{Document, Effect, Format, Input, Restored, Rev, Seq, Unreadable};
+use document::{Document, Effect, FileIds, Format, Input, Restored, Rev, Seq, Unreadable};
 
 pub trait Live: Send {
     fn step(&mut self, input: Input) -> Vec<Effect>;
@@ -9,6 +9,7 @@ pub trait Live: Send {
     fn saved_rev(&self) -> Rev;
     fn needs_seal(&self) -> bool;
     fn seqs(&self) -> HashMap<String, u64>;
+    fn file_ids(&self) -> FileIds;
     fn is_empty(&self) -> bool;
 }
 
@@ -35,6 +36,10 @@ impl<F: Format> Live for Document<F> {
 
     fn seqs(&self) -> HashMap<String, u64> {
         Self::seqs(self).clone()
+    }
+
+    fn file_ids(&self) -> FileIds {
+        Self::file_ids(self)
     }
 
     fn is_empty(&self) -> bool {

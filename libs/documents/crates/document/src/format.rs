@@ -1,6 +1,9 @@
-use std::{collections::HashMap, sync::Arc};
+use std::{
+    collections::{BTreeMap, HashMap},
+    sync::Arc,
+};
 
-use serde::{Serialize, de::DeserializeOwned};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 use sha2::{Digest as _, Sha256};
 
@@ -40,8 +43,21 @@ pub struct Ordered<C> {
     pub change: C,
 }
 
+impl<C> Ordered<C> {
+    pub fn from_file(&self) -> bool {
+        self.seq == 0
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Snapshot(pub Value);
+
+/// Editor identities for parts that the file addresses by number.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FileIds {
+    pub last_number: u32,
+    pub aliases: BTreeMap<u32, String>,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Answer(pub Value);
@@ -134,10 +150,17 @@ pub trait Format: 'static {
         _base: &Self::Model,
         _live: &Self::Model,
         _outside: &Self::Model,
+        _changes: &[Self::Change],
         _since: &[Ordered<Self::Change>],
     ) -> bool {
         true
     }
+
+    fn file_ids(_model: &Self::Model) -> FileIds {
+        FileIds::default()
+    }
+
+    fn match_ids(_file: &mut Self::Model, _ids: &FileIds) {}
 
     fn base_asset(_model: &Self::Model) -> Option<Hash> {
         None

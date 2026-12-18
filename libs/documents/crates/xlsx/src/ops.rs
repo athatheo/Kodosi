@@ -164,7 +164,7 @@ fn bad_name(name: &str) -> Refused {
 type Address<'a> = (&'a str, u32, u32);
 
 #[derive(Default)]
-struct Targets<'a> {
+pub(super) struct Targets<'a> {
     cells: HashSet<Address<'a>>,
     ranges: Vec<(&'a str, [u32; 4])>,
 }
@@ -173,7 +173,29 @@ fn contains([top, left, bottom, right]: [u32; 4], row: u32, column: u32) -> bool
     (top..=bottom).contains(&row) && (left..=right).contains(&column)
 }
 
-impl Targets<'_> {
+impl<'s> Targets<'s> {
+    pub(super) fn add(&mut self, change: &'s Change) {
+        match change {
+            Change::Cells { sheet, cells } => self.cells.extend(
+                cells
+                    .iter()
+                    .map(|cell| (sheet.as_str(), cell.row, cell.column)),
+            ),
+            Change::Clear { sheet, range } | Change::Format { sheet, range, .. } => {
+                self.ranges.push((sheet, *range))
+            }
+            Change::ColumnStyle { sheet, column, .. } => self
+                .ranges
+                .push((sheet, [0, *column, MOST_ROWS - 1, *column])),
+            Change::Merges { sheet, add, remove } => self.ranges.extend(
+                add.iter()
+                    .chain(remove)
+                    .map(|range| (sheet.as_str(), *range)),
+            ),
+            _ => {}
+        }
+    }
+
     fn in_range<'a>(&self, sheet: &'a str, range: [u32; 4]) -> Option<Address<'a>> {
         let [top, left, bottom, right] = range;
         self.ranges
@@ -196,7 +218,7 @@ impl Targets<'_> {
             })
     }
 
-    fn overlap<'a>(&self, change: &'a Change) -> Option<Address<'a>> {
+    pub(super) fn overlap<'a>(&self, change: &'a Change) -> Option<Address<'a>> {
         match change {
             Change::Cells { sheet, cells } => cells
                 .iter()
@@ -214,6 +236,10 @@ impl Targets<'_> {
             Change::ColumnStyle { sheet, column, .. } => {
                 self.in_range(sheet, [0, *column, MOST_ROWS - 1, *column])
             }
+            Change::Merges { sheet, add, remove } => add
+                .iter()
+                .chain(remove)
+                .find_map(|range| self.in_range(sheet, *range)),
             Change::Group { changes } => changes.iter().find_map(|change| self.overlap(change)),
             _ => None,
         }
@@ -230,17 +256,7 @@ pub(crate) fn check_conflicts(
     }
     let mut requested = Targets::default();
     for change in changes {
-        match change {
-            Change::Cells { sheet, cells } => requested.cells.extend(
-                cells
-                    .iter()
-                    .map(|cell| (sheet.as_str(), cell.row, cell.column)),
-            ),
-            Change::Clear { sheet, range } | Change::Format { sheet, range, .. } => {
-                requested.ranges.push((sheet, *range))
-            }
-            _ => {}
-        }
+        requested.add(change);
     }
     for ordered in since {
         if let Some((id, row, column)) = requested.overlap(&ordered.change) {
@@ -348,6 +364,7 @@ pub(crate) fn to_changes(
                 sheet: target(sheet)?,
                 range: grid_range(range).ok_or_else(|| bad_name(range))?,
                 look: look.clone(),
+                style: None,
             },
             Op::InsertRows { sheet, at, count } => Change::Rows {
                 sheet: target(sheet)?,

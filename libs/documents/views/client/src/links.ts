@@ -11,10 +11,10 @@ export function followLink(address: string): void {
   link.click();
 }
 
-function passesOn(address: string): boolean {
+export function passesOn(address: string, origin = globalThis.location?.origin): boolean {
   if (!URL.canParse(address)) return false;
   const url = new URL(address);
-  return !IN_PAGE.has(url.protocol) && url.origin !== globalThis.location?.origin;
+  return !IN_PAGE.has(url.protocol) && url.origin !== origin;
 }
 
 export function opensLink(

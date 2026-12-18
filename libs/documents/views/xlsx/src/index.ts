@@ -101,11 +101,12 @@ import {
   SheetFitting,
   type SheetLink,
   type Snapshot,
+  syncLooks,
   touches,
   withoutSheet,
 } from "./change";
 import { SheetControl } from "./control";
-import { fromUniver, toUniver } from "./look";
+import { fromUniver, type Look, toUniver } from "./look";
 import { visibleMark } from "./marks";
 import "./xlsx.css";
 
@@ -400,7 +401,7 @@ class XlsxEditor implements Editor, Pictures {
   private render: IRender | undefined;
   private pendingMarks = 0;
   private remote = false;
-  private fileLooks: Snapshot["looks"] = [];
+  private fileLooks: (Look | undefined)[] = [];
   private rev = 0;
   private here: Place | null = null;
   private placeWaits = false;
@@ -489,7 +490,7 @@ class XlsxEditor implements Editor, Pictures {
     this.placeWaits = false;
     this.rev = 0;
     this.render = undefined;
-    this.fileLooks = snapshot.looks;
+    this.fileLooks = [...snapshot.looks];
     this.links = snapshot.sheets.flatMap(linksOf);
     this.canEdit = person.canEdit;
     made.univerAPI.createWorkbook(workbookData(snapshot));
@@ -562,7 +563,11 @@ class XlsxEditor implements Editor, Pictures {
       ?.getSheetBySheetId(sheet)
       ?.getRange(row, column);
     const style = range?.getCellData()?.s;
-    if (typeof style === "string" && /^\d+$/.test(style) && Number(style) < this.fileLooks.length) {
+    if (
+      typeof style === "string" &&
+      /^\d+$/.test(style) &&
+      this.fileLooks[Number(style)] !== undefined
+    ) {
       return { row, column, style: Number(style) };
     }
     const look = fromUniver(range?.getCellStyleData("cell") ?? {});
@@ -802,7 +807,9 @@ class XlsxEditor implements Editor, Pictures {
     if (!workbook || !target) return;
     const style =
       "look" in change && change.look
-        ? (workbook.getWorkbook().getStyles().setValue(toUniver(change.look)) ?? null)
+        ? typeof change.style === "number"
+          ? String(change.style)
+          : (workbook.getWorkbook().getStyles().setValue(toUniver(change.look)) ?? null)
         : null;
     if (change.kind === "columnStyle") target.setColumnStyle(change.column, style);
     else if (change.kind === "format" && wholeColumns(change)) {
@@ -1114,12 +1121,24 @@ class XlsxEditor implements Editor, Pictures {
 
   apply(changed: Changed, own: boolean): void {
     const change = changed.body as Change | { kind: "dateSystem" } | { kind: "styles" };
+    if (!this.workbookChanged && change.kind !== "dateSystem" && change.kind !== "styles") {
+      const styles = this.univer?.univerAPI.getActiveWorkbook()?.getWorkbook().getStyles();
+      if (
+        !syncLooks(change, this.fileLooks, (id, look) =>
+          styles?.addCustomStyle(String(id), toUniver(look)),
+        )
+      ) {
+        this.workbookChanged = true;
+      }
+    }
     if (own) {
       if (this.held.length > 0) this.held.push("answer");
       else this.answered();
     } else if (change.kind === "dateSystem" || change.kind === "styles") {
       this.workbookChanged = true;
-    } else this.receive({ rev: changed.rev, change });
+    } else if (!this.workbookChanged) {
+      this.receive({ rev: changed.rev, change });
+    }
     this.rev = changed.rev;
   }
 

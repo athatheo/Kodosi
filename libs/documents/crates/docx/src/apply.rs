@@ -92,6 +92,14 @@ pub(crate) fn apply(
         }
         Change::Merge { ops, keep, sources } => {
             let steps = ops::merge_steps(&model.doc, &ops).map_err(Refused::Invalid)?;
+            if steps.is_empty() {
+                return Ok(Change::Steps {
+                    steps,
+                    touched: Vec::new(),
+                    keep: BTreeMap::new(),
+                    sources: BTreeMap::new(),
+                });
+            }
             (steps, keep, sources)
         }
     };

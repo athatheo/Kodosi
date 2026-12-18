@@ -330,6 +330,27 @@ fn an_unreplayable_edit_leaves_the_saved_file_readable_and_the_history_untouched
 }
 
 #[tokio::test(start_paused = true)]
+async fn closing_after_an_old_file_returns_keeps_the_acknowledged_save() -> TestResult {
+    let rig = rig()?;
+    let original = br#"{"a1":"original"}"#;
+    std::fs::write(&rig.file, original)?;
+    let mut ana = joined(&rig.documents, &rig.file, "ana").await?;
+    change(&ana, 1, 0, "a1", "kept").await?;
+    assert!(matches!(message(&mut ana).await?, ToClient::Changed(_)));
+    assert!(matches!(
+        message(&mut ana).await?,
+        ToClient::Saved {
+            rev: 1,
+            waits: false
+        }
+    ));
+    std::fs::write(&rig.file, original)?;
+    rig.documents.close().await;
+    assert_eq!(file_value(&rig.file, "a1")?.as_deref(), Some("kept"));
+    Ok(())
+}
+
+#[tokio::test(start_paused = true)]
 async fn close_merges_an_external_replacement_before_the_next_file_check() -> TestResult {
     let rig = rig()?;
     std::fs::write(&rig.file, r#"{"b1":"old"}"#)?;
@@ -634,5 +655,65 @@ async fn closing_without_reading_replies_keeps_edits_across_command_batches() ->
     drop(ana);
     rig.documents.close().await;
     assert_eq!(file_value(&rig.file, "last")?.as_deref(), Some("100"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_reopened_sealed_journal_never_rebases_onto_unredacted_original_when_refresh_fails()
+-> TestResult {
+    use std::io::Write as _;
+
+    let rig = rig()?;
+    std::fs::write(&rig.file, r#"{"redacted":"private"}"#)?;
+    let mut ana = joined(&rig.documents, &rig.file, "ana").await?;
+    std::fs::write(&rig.file, b"unfinished")?;
+    change(&ana, 1, 0, "redacted", "removed").await?;
+    assert!(matches!(message(&mut ana).await?, ToClient::Changed(_)));
+    assert!(matches!(
+        message(&mut ana).await?,
+        ToClient::Saved { waits: true, .. }
+    ));
+    drop(ana);
+    rig.documents.close().await;
+
+    // Simulate a prior save of rev 1 whose post-save journal rotation failed,
+    // followed by an unreadable external file on disk.
+    let journal_dir = std::fs::read_dir(&rig.state)?
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .find(|path| path.join("records").exists())
+        .ok_or("no journal")?;
+    let mut records = std::fs::OpenOptions::new()
+        .append(true)
+        .open(journal_dir.join("records"))?;
+    let mut saved_record = Vec::with_capacity(1 + 4 + 8 + 32);
+    saved_record.push(1u8); // SAVED
+    saved_record.extend_from_slice(&40u32.to_be_bytes());
+    saved_record.extend_from_slice(&1u64.to_be_bytes());
+    saved_record.extend_from_slice(&[7u8; 32]);
+    records.write_all(&saved_record)?;
+    records.sync_data()?;
+    drop(records);
+
+    // Reopen without sweep (same Documents manager) while disk is unreadable (refresh() returns Ok(None)).
+    let (_, joined_msg) = connect(&rig.documents, &rig.file, "ben").await?;
+    let ToClient::Joined {
+        rev,
+        catchup: Catchup::Snapshot { snapshot },
+        ..
+    } = joined_msg
+    else {
+        return Err("expected snapshot".into());
+    };
+    assert_eq!(rev, 1);
+    assert_eq!(snapshot["redacted"], "removed");
+
+    // The journal must NOT have rotated onto the stale rev-0 original bytes.
+    let meta: Value = serde_json::from_slice(&std::fs::read(journal_dir.join("meta.json"))?)?;
+    assert_eq!(meta["firstRev"], 0);
+    assert_eq!(
+        file_value(&journal_dir.join("original"), "redacted")?.as_deref(),
+        Some("private")
+    );
     Ok(())
 }

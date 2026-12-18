@@ -54,6 +54,13 @@ impl Format for Docx {
         apply::compare(from, to)
     }
 
+    fn distance(changes: &[Change]) -> usize {
+        match changes {
+            [Change::Merge { ops, .. }] => ops.len(),
+            _ => changes.len(),
+        }
+    }
+
     fn write(model: &Model, file: &[u8], assets: &Assets) -> Result<Vec<u8>, Unwritable> {
         write::write(model, file, assets)
     }

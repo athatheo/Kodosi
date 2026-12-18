@@ -147,9 +147,7 @@ fn a_field_save_keeps_external_page_edits_with_unchanged_geometry() {
     let original = pdf_file();
     let restored = Restored {
         epoch: 1,
-        first_rev: 0,
-        seqs: Default::default(),
-        saved: vec![],
+        ..Restored::default()
     };
     let mut records = vec![
         serde_json::to_vec(&Changed {
@@ -649,4 +647,108 @@ fn removing_a_note_leaves_the_reader_on_the_page() {
         Pdf::retarget(&json!({"page":"p","note":"other"}), &change),
         None
     );
+}
+
+#[test]
+fn page_ops_and_work_are_refused_after_concurrent_page_order_removal_or_base_changes() {
+    let file = pdf_file();
+    let mut assets = Assets::default();
+    let mut model = Pdf::read(&file, &mut assets).unwrap();
+    let page1 = model.pages[0].id.clone();
+    let page2 = model.pages[1].id.clone();
+
+    // Another participant reorders pages: [page2, page1].
+    let reordered = Pdf::apply(
+        &mut model,
+        Change::Work {
+            work: crate::PageWork::Order {
+                pages: vec![page2.clone(), page1.clone()],
+            },
+        },
+        &[],
+        &mut assets,
+    )
+    .unwrap();
+    let since_reorder = [document::Ordered {
+        rev: 1,
+        author: "Ben".into(),
+        client: "ben".into(),
+        seq: 1,
+        change: reordered,
+    }];
+    let before = model.clone();
+
+    // Every 1-based page op from a stale agent must be refused with Refused::Behind.
+    let stale_ops = [
+        Op::Redact {
+            page: 1,
+            rects: vec![[10., 10., 50., 50.]],
+        },
+        Op::RemovePage { page: 1 },
+        Op::MovePage { page: 1, to: 2 },
+        Op::RotatePage {
+            page: 1,
+            degrees: 90,
+        },
+        Op::AddNote {
+            page: 1,
+            text: "hi".into(),
+            x: 10.,
+            y: 10.,
+            width: None,
+            height: None,
+            kind: None,
+        },
+    ];
+    for op in stale_ops {
+        let result = Pdf::apply(
+            &mut model,
+            Change::Ops { ops: vec![op] },
+            &since_reorder,
+            &mut assets,
+        );
+        assert!(matches!(result, Err(document::Refused::Behind(_))));
+        assert_eq!(model, before);
+    }
+
+    // Stale UI PageWork::Order after concurrent Order is refused as Invalid so Client reloads instead of retrying.
+    let stale_order = Pdf::apply(
+        &mut model,
+        Change::Work {
+            work: crate::PageWork::Order {
+                pages: vec![page1.clone(), page2.clone()],
+            },
+        },
+        &since_reorder,
+        &mut assets,
+    );
+    assert!(matches!(stale_order, Err(document::Refused::Invalid(_))));
+    assert_eq!(model, before);
+
+    // After a concurrent Change::Base replacement, UI PageWork::Redact (and other PageWork) is refused as Invalid.
+    let since_base = [document::Ordered {
+        rev: 2,
+        author: "File".into(),
+        client: "file:editor".into(),
+        seq: 0,
+        change: Change::Group {
+            changes: vec![Change::Base {
+                asset: model.asset.clone(),
+                pages: model.pages.clone(),
+            }],
+        },
+    }];
+    let stale_redact = Pdf::apply(
+        &mut model,
+        Change::Work {
+            work: crate::PageWork::Redact {
+                page: page1,
+                rects: vec![[10., 10., 50., 50.]],
+            },
+        },
+        &since_base,
+        &mut assets,
+    );
+    assert!(matches!(stale_redact, Err(document::Refused::Invalid(_))));
+    assert_eq!(model, before);
 }

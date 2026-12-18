@@ -239,11 +239,15 @@ pub enum Change {
         sheet: String,
         range: [u32; 4],
         look: Look,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        style: Option<u32>,
     },
     ColumnStyle {
         sheet: String,
         column: u32,
         look: Option<Look>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        style: Option<u32>,
     },
     Rows {
         sheet: String,

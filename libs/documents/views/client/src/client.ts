@@ -45,7 +45,7 @@ export class Client {
   private connection: Connection | undefined;
   private epoch = 0;
   private rev = 0;
-  private lastSeq = 0;
+  private confirmedSeq = 0;
   private waitingSeq: number | null = null;
   private joining = false;
   private canEdit = false;
@@ -88,7 +88,7 @@ export class Client {
       client: this.id,
       epoch: this.epoch,
       rev: this.rev,
-      fresh: this.lastSeq === 0 && this.waitingSeq === null,
+      fresh: this.confirmedSeq === 0 && this.waitingSeq === null,
     });
   }
 
@@ -116,10 +116,7 @@ export class Client {
     try {
       const frame = await encodeMessage(message);
       if (this.connection?.sending !== sending) return;
-      if (change) {
-        this.waitingSeq = message.seq;
-        this.lastSeq = message.seq;
-      }
+      if (change) this.waitingSeq = message.seq;
       connection.pipe.send(frame);
     } catch (error) {
       console.error(error);
@@ -172,7 +169,7 @@ export class Client {
           throw error;
         }
         this.waitingSeq = null;
-        this.lastSeq = message.seq ?? 0;
+        this.confirmedSeq = message.seq ?? 0;
         this.refused = false;
         this.joining = false;
         editor?.status.joined(message.recovery);
@@ -194,6 +191,7 @@ export class Client {
         this.pull();
         break;
       case "refused":
+        if (this.joining || message.seq !== this.waitingSeq) break;
         this.waitingSeq = null;
         if (message.reason === "invalid") {
           this.refused = true;
@@ -230,8 +228,10 @@ export class Client {
     const own = changed.client === this.id;
     this.rev = changed.rev;
     this.editor?.apply(changed, own);
-    if (own && changed.seq === this.waitingSeq) this.waitingSeq = null;
-    if (own) this.lastSeq = Math.max(this.lastSeq, changed.seq);
+    if (own) {
+      if (changed.seq === this.waitingSeq) this.waitingSeq = null;
+      this.confirmedSeq = Math.max(this.confirmedSeq, changed.seq);
+    }
   }
 
   private sentOf(seq: number | null): Sent {
@@ -240,7 +240,7 @@ export class Client {
     if (waiting === null) return "none";
     if (seq === null) return "unknown";
     if (seq >= waiting) return "taken";
-    return seq === waiting - 1 ? "lost" : "unknown";
+    return seq === this.confirmedSeq ? "lost" : "unknown";
   }
 
   private outOfStep(): void {
@@ -267,7 +267,7 @@ export class Client {
     if (body === null || body === undefined) return;
     this.send({
       type: "change",
-      seq: this.lastSeq + 1,
+      seq: this.confirmedSeq + 1,
       base: this.rev,
       body: body as ToDocumentBody,
     });

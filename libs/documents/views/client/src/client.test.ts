@@ -454,3 +454,45 @@ test("a closed document cannot send more edits and reopens with a fresh snapshot
   await settled();
   expect(next.sent[0]).toMatchObject({ type: "join", epoch: 0, rev: 0 });
 });
+
+test("reconnecting after a behind refusal keeps the unconfirmed batch", async () => {
+  const editor = new OutboxEditor();
+  const client = new Client();
+  client.use(editor);
+  const first = new TestPipe();
+  client.attach(first);
+  await first.deliver(joined(0, 0, 7));
+
+  editor.outbox.add("confirmed");
+  client.pull();
+  await settled();
+  const firstChange = first.sent[1] as Extract<ToDocument, { type: "change" }>;
+  expect(firstChange.seq).toBe(1);
+  const clientId = (first.sent[0] as Extract<ToDocument, { type: "join" }>).client;
+  await first.deliver({
+    type: "changed",
+    rev: 1,
+    author: "Ana",
+    client: clientId,
+    seq: 1,
+    body: "confirmed",
+  });
+
+  editor.outbox.add("retried");
+  client.pull();
+  await settled();
+  expect((first.sent[2] as Extract<ToDocument, { type: "change" }>).seq).toBe(2);
+  await first.deliver({ type: "refused", seq: 2, reason: "behind" });
+  await settled();
+  expect((first.sent[3] as Extract<ToDocument, { type: "change" }>).seq).toBe(2);
+
+  client.detach();
+  const next = new TestPipe();
+  client.attach(next);
+  await next.deliver(joined(2, 1, 8));
+  await settled();
+  expect(editor.dropped).toBe(false);
+  expect(
+    next.sent.map((message) => (message.type === "change" ? message.body : message.type)),
+  ).toEqual(["join", "retried"]);
+});

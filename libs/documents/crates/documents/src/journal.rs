@@ -5,10 +5,13 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use document::{Hash, Restored, Rev, Seq};
+use document::{FileIds, Hash, Restored, Rev, Seq};
 use serde::{Deserialize, Serialize};
 
-use crate::memory::{self, Memory};
+use crate::{
+    disk,
+    memory::{self, Memory},
+};
 
 const ORIGINAL: &str = "original";
 const RECORDS: &str = "records";
@@ -25,6 +28,7 @@ struct Meta {
     epoch: u64,
     first_rev: Rev,
     seqs: HashMap<String, Seq>,
+    ids: FileIds,
 }
 
 pub(crate) struct Found {
@@ -88,6 +92,7 @@ impl Journal {
         epoch: u64,
         first_rev: Rev,
         seqs: HashMap<String, Seq>,
+        ids: FileIds,
     ) -> io::Result<Self> {
         discard(folder)?;
         private_folder(folder)?;
@@ -97,6 +102,7 @@ impl Journal {
             epoch,
             first_rev,
             seqs,
+            ids,
         };
         write_replacing(&folder.join(META), &serde_json::to_vec(&meta)?)?;
         Self::resume(folder, 0)
@@ -131,6 +137,7 @@ impl Journal {
                 epoch: meta.epoch,
                 first_rev: meta.first_rev,
                 seqs: meta.seqs,
+                ids: meta.ids,
                 saved,
             },
             records,
@@ -267,11 +274,13 @@ struct ChangeHead {
 struct Summary {
     rev: Rev,
     saved_rev: Rev,
+    saved_hash: Option<Hash>,
 }
 
 fn summarize(bytes: &[u8], first: Rev, seqs: &mut HashMap<String, Seq>) -> io::Result<Summary> {
     let mut rev = first;
     let mut saved_rev = first;
+    let mut saved_hash = None;
     scan(bytes, first, |record| {
         match record {
             Record::Change {
@@ -287,13 +296,18 @@ fn summarize(bytes: &[u8], first: Rev, seqs: &mut HashMap<String, Seq>) -> io::R
                     seqs.insert(changed.client, changed.seq);
                 }
             }
-            Record::Saved { rev, .. } => {
+            Record::Saved { rev, hash } => {
                 saved_rev = rev;
+                saved_hash = Some(hash);
             }
         }
         Ok(())
     })?;
-    Ok(Summary { rev, saved_rev })
+    Ok(Summary {
+        rev,
+        saved_rev,
+        saved_hash,
+    })
 }
 
 enum Inspection {
@@ -366,6 +380,13 @@ fn inspect(folder: &Path, now: SystemTime) -> Inspection {
         return Inspection::Keep;
     };
     if summary.rev == summary.saved_rev {
+        if let Some(expected) = summary.saved_hash {
+            match disk::read_file(&meta.path) {
+                Ok((file, _)) if disk::hash_of(&file) == expected => {}
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                _ => return Inspection::Keep,
+            }
+        }
         return Inspection::Clean {
             path: meta.path,
             seqs,
@@ -398,6 +419,18 @@ fn journal_modified(folder: &Path) -> Option<SystemTime> {
 mod tests {
     use super::*;
 
+    fn empty(folder: &Path, path: &Path, file: &[u8], epoch: u64, rev: Rev) -> io::Result<Journal> {
+        Journal::start(
+            folder,
+            path,
+            file,
+            epoch,
+            rev,
+            HashMap::new(),
+            FileIds::default(),
+        )
+    }
+
     #[test]
     fn interrupted_cleanup_does_not_roll_back_acknowledgements() {
         let root = tempfile::tempdir().unwrap();
@@ -405,7 +438,8 @@ mod tests {
         let folder = root.path().join("one");
         let memory = Memory::new(root.path().to_owned());
         let before = HashMap::from([("ana".to_owned(), 1)]);
-        let mut journal = Journal::start(&folder, path, b"file", 7, 0, before).unwrap();
+        let mut journal =
+            Journal::start(&folder, path, b"file", 7, 0, before, FileIds::default()).unwrap();
         journal
             .append(br#"{"rev":1,"client":"ana","seq":2,"body":[]}"#)
             .unwrap();
@@ -426,7 +460,12 @@ mod tests {
         let state = tempfile::tempdir().unwrap();
         let folder = state.path().join("one");
         let path = Path::new("/files/a.docx");
-        let mut journal = Journal::start(&folder, path, b"file", 7, 0, HashMap::new()).unwrap();
+        let ids = FileIds {
+            last_number: 5,
+            aliases: [(1, "tab".to_owned())].into(),
+        };
+        let mut journal =
+            Journal::start(&folder, path, b"file", 7, 0, HashMap::new(), ids.clone()).unwrap();
         journal.append(b"change one").unwrap();
         journal.saved(1, &[9; 32]).unwrap();
         journal.append(b"change two").unwrap();
@@ -436,6 +475,7 @@ mod tests {
         let found = Journal::find(&folder, path).unwrap().unwrap();
         assert_eq!(found.original, b"file");
         assert_eq!(found.restored.epoch, 7);
+        assert_eq!(found.restored.ids, ids);
         assert_eq!(found.restored.saved, [1]);
         assert_eq!(found.saved_hash, Some([9; 32]));
         assert_eq!(
@@ -449,7 +489,7 @@ mod tests {
         let state = tempfile::tempdir().unwrap();
         let folder = state.path().join("one");
         let path = Path::new("/files/a.docx");
-        let mut journal = Journal::start(&folder, path, b"file", 7, 0, HashMap::new()).unwrap();
+        let mut journal = empty(&folder, path, b"file", 7, 0).unwrap();
         journal.append(b"whole").unwrap();
         let first = journal.bytes() as usize;
         journal.append(b"second").unwrap();
@@ -485,7 +525,7 @@ mod tests {
         let state = tempfile::tempdir().unwrap();
         let folder = state.path().join("one");
         let path = Path::new("/files/a.docx");
-        let mut journal = Journal::start(&folder, path, b"file", 7, 0, HashMap::new()).unwrap();
+        let mut journal = empty(&folder, path, b"file", 7, 0).unwrap();
         journal.saved(1, &[9; 32]).unwrap();
         journal
             .append(br#"{"rev":1,"client":"ana","seq":4,"body":[]}"#)
@@ -524,19 +564,12 @@ mod tests {
         let state = tempfile::tempdir().unwrap();
         let folder = state.path().join("one");
         let path = Path::new("/files/a.docx");
-        let mut journal = Journal::start(&folder, path, b"file", 7, 0, HashMap::new()).unwrap();
+        let mut journal = empty(&folder, path, b"file", 7, 0).unwrap();
         journal.append(b"change").unwrap();
         journal.sync().unwrap();
         drop(journal);
         let stuck = stuck(&folder, "pc");
-        drop(Journal::start(
-            &folder,
-            path,
-            b"saved",
-            8,
-            1,
-            HashMap::new(),
-        ));
+        drop(empty(&folder, path, b"saved", 8, 1));
         let found = Journal::find(&folder, path).unwrap();
         loose(&stuck);
         assert!(found.is_none_or(|found| found.records.is_empty()));
@@ -557,17 +590,22 @@ mod tests {
             br#"{"rev":1,"author":"Ana","client":"ana","seq":4,"body":["a","b"]}"#.as_slice();
 
         let unedited = state.join("unedited");
-        drop(Journal::start(&unedited, &gone_unedited, b"pdf", 1, 0, HashMap::new()).unwrap());
+        drop(empty(&unedited, &gone_unedited, b"pdf", 1, 0).unwrap());
 
         let saved = state.join("saved");
-        let mut journal =
-            Journal::start(&saved, &gone_saved, b"pdf", 2, 0, HashMap::new()).unwrap();
+        let mut journal = empty(&saved, &gone_saved, b"pdf", 2, 0).unwrap();
         journal.append(change_one).unwrap();
         journal.saved(1, &[7; 32]).unwrap();
         drop(journal);
 
+        let replaced = state.join("replaced");
+        let mut journal = empty(&replaced, &existing, b"live", 3, 0).unwrap();
+        journal.append(change_one).unwrap();
+        journal.saved(1, &[8; 32]).unwrap();
+        drop(journal);
+
         let gap = state.join("gap");
-        let mut journal = Journal::start(&gap, &existing, b"old", 5, 1, HashMap::new()).unwrap();
+        let mut journal = empty(&gap, &existing, b"old", 5, 1).unwrap();
         journal.append(change_one).unwrap();
         drop(journal);
 
@@ -580,21 +618,12 @@ mod tests {
         std::fs::write(broken.join(META), b"{}").unwrap();
 
         let live_unsaved = state.join("live-unsaved");
-        let mut journal =
-            Journal::start(&live_unsaved, &existing, b"live", 3, 0, HashMap::new()).unwrap();
+        let mut journal = empty(&live_unsaved, &existing, b"live", 3, 0).unwrap();
         journal.append(change_one).unwrap();
         drop(journal);
 
         let missing_unsaved = state.join("missing-unsaved");
-        let mut journal = Journal::start(
-            &missing_unsaved,
-            &gone_unsaved,
-            b"pdf",
-            4,
-            0,
-            HashMap::new(),
-        )
-        .unwrap();
+        let mut journal = empty(&missing_unsaved, &gone_unsaved, b"pdf", 4, 0).unwrap();
         journal.append(change_one).unwrap();
         drop(journal);
 
@@ -602,6 +631,10 @@ mod tests {
         sweep_at(&state, &memory, now);
         assert!(!unedited.exists());
         assert!(!saved.exists());
+        assert!(
+            replaced.exists(),
+            "the file no longer holds the acknowledged save"
+        );
         assert!(!broken.exists());
         assert!(gap.exists());
         assert!(Journal::find(&orphan, &existing).is_err());

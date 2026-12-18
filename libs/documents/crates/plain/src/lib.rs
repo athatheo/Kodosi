@@ -153,9 +153,7 @@ impl Format for Plain {
                 let text = Text::new(&model.doc);
                 let edits = merge::edits(&text, &written);
                 if edits.is_empty() {
-                    return Err(Refused::Invalid(
-                        "The file has these lines already.".to_owned(),
-                    ));
+                    return Ok(Change::Steps { steps: Vec::new() });
                 }
                 text.steps(&model.doc, edits).map_err(invalid)?
             }

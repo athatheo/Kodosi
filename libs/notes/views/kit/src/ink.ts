@@ -177,6 +177,20 @@ export function sameSketch(a: Ink["sketch"], b: Ink["sketch"]): boolean {
   });
 }
 
+export function sameInk(mine: Ink, theirs: Ink): boolean {
+  return (
+    mine === theirs ||
+    (mine.height === theirs.height &&
+      mine.paper === theirs.paper &&
+      sameSketch(mine.sketch, theirs.sketch) &&
+      mine.strokes.length === theirs.strokes.length &&
+      mine.strokes.every((stroke, at) => {
+        const other = theirs.strokes[at];
+        return stroke.id === other?.id && stroke.row === other.row;
+      }))
+  );
+}
+
 export function sameInks(
   one: Readonly<Record<string, Ink>>,
   other: Readonly<Record<string, Ink>>,
@@ -186,18 +200,7 @@ export function sameInks(
   if (ids.length !== Object.keys(other).length) return false;
   return ids.every((id) => {
     const [mine, theirs] = [one[id], other[id]];
-    return (
-      mine !== undefined &&
-      theirs !== undefined &&
-      mine.height === theirs.height &&
-      mine.paper === theirs.paper &&
-      sameSketch(mine.sketch, theirs.sketch) &&
-      mine.strokes.length === theirs.strokes.length &&
-      mine.strokes.every((stroke, at) => {
-        const other = theirs.strokes[at];
-        return stroke.id === other?.id && stroke.row === other.row;
-      })
-    );
+    return mine !== undefined && theirs !== undefined && sameInk(mine, theirs);
   });
 }
 

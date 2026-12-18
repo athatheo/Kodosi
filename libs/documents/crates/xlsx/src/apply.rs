@@ -7,7 +7,7 @@ use crate::{
         MOST_COLUMNS, MOST_ROWS, SheetEdits, Shift, edit_sheets, parse_range, shift_formula,
         shift_ranges,
     },
-    model::{Cell, CellChange, Change, Frozen, Look, Model, Sheet, SheetSource},
+    model::{Cell, CellChange, Change, Frozen, Look, Model, Sheet, SheetSource, Value},
     ops,
 };
 
@@ -339,9 +339,15 @@ fn apply_one(model: &mut Model, change: &mut Change) -> Result<(), Refused> {
                 })
                 .for_each(drop);
         }
-        Change::Format { sheet, range, look } => {
+        Change::Format {
+            sheet,
+            range,
+            look,
+            style: assigned,
+        } => {
             let target = sheet_with_cells(&mut model.sheets, sheet)?;
             let style = look_index(&mut model.looks, look);
+            *assigned = Some(style);
             let [top, left, bottom, right] = *range;
             if whole_columns(*range) {
                 target
@@ -364,14 +370,16 @@ fn apply_one(model: &mut Model, change: &mut Change) -> Result<(), Refused> {
             sheet,
             column,
             look,
+            style: assigned,
         } => {
             within([*column], false)?;
             let target = sheet_with_cells(&mut model.sheets, sheet)?;
             if let Some(look) = look {
-                target
-                    .column_styles
-                    .insert(*column, look_index(&mut model.looks, look));
+                let style = look_index(&mut model.looks, look);
+                *assigned = Some(style);
+                target.column_styles.insert(*column, style);
             } else {
+                *assigned = None;
                 target.column_styles.remove(column);
             }
         }
@@ -394,6 +402,16 @@ fn apply_one(model: &mut Model, change: &mut Change) -> Result<(), Refused> {
                 ..Sheet::default()
             };
             if let Some(source) = source {
+                if model
+                    .sheets
+                    .iter()
+                    .any(|known| known.number == source.number)
+                {
+                    return Err(Refused::Invalid(format!(
+                        "The sheet number {} is already in use.",
+                        source.number
+                    )));
+                }
                 sheet.number = source.number;
                 sheet.part = Some(source.part.clone());
                 sheet.chart = source.chart;
@@ -672,10 +690,7 @@ fn moved_keys<Value: Clone>(lines: &BTreeMap<u32, Value>, shift: Shift) -> BTree
         .collect()
 }
 
-pub(crate) fn can_merge(base: &Model, live: &Model, outside: &Model) -> bool {
-    if outside.looks.starts_with(&base.looks) {
-        return true;
-    }
+fn styles_safe(base: &Model, live: &Model, outside: &Model) -> bool {
     let changed = |id: u32| {
         let slot = id as usize;
         slot < base.looks.len() && base.looks.get(slot) != outside.looks.get(slot)
@@ -699,6 +714,176 @@ pub(crate) fn can_merge(base: &Model, live: &Model, outside: &Model) -> bool {
         }
     }
     true
+}
+
+fn is_tab_edit(change: &Change) -> bool {
+    matches!(
+        change,
+        Change::AddSheet { .. } | Change::RenameSheet { .. } | Change::RemoveSheet { .. }
+    )
+}
+
+fn sheet_of(change: &Change) -> Option<&str> {
+    match change {
+        Change::Cells { sheet, .. }
+        | Change::Clear { sheet, .. }
+        | Change::Format { sheet, .. }
+        | Change::ColumnStyle { sheet, .. }
+        | Change::Rows { sheet, .. }
+        | Change::Columns { sheet, .. }
+        | Change::RenameSheet { sheet, .. }
+        | Change::RemoveSheet { sheet }
+        | Change::Size { sheet, .. }
+        | Change::Merges { sheet, .. }
+        | Change::Hidden { sheet, .. }
+        | Change::Freeze { sheet, .. } => Some(sheet),
+        Change::AddSheet { id, .. } => Some(id),
+        _ => None,
+    }
+}
+
+fn has_formula(change: &Change) -> bool {
+    matches!(change, Change::Cells { cells, .. } if cells.iter().any(|cell| matches!(cell.formula, Some(Some(_)))))
+}
+
+#[derive(Default)]
+struct LocalEdits<'a> {
+    targets: ops::Targets<'a>,
+    sheets: HashSet<&'a str>,
+    widths: HashSet<(&'a str, u32)>,
+    heights: HashSet<(&'a str, u32)>,
+    hidden_rows: HashSet<(&'a str, u32)>,
+    hidden_columns: HashSet<(&'a str, u32)>,
+    frozen: HashSet<&'a str>,
+    shifted: HashSet<&'a str>,
+    renamed_or_removed: HashSet<&'a str>,
+    has_tab_edit: bool,
+    has_formula: bool,
+    has_number: bool,
+}
+
+impl<'a> LocalEdits<'a> {
+    fn add(&mut self, change: &'a Change) {
+        self.has_tab_edit |= is_tab_edit(change);
+        self.has_formula |= has_formula(change);
+        self.has_number |= matches!(change, Change::Cells { cells, .. }
+            if cells.iter().any(|cell| matches!(cell.value, Some(Some(Value::Number(_))))));
+        self.sheets.extend(sheet_of(change));
+        match change {
+            Change::Group { changes } => {
+                for inner in changes {
+                    self.add(inner);
+                }
+            }
+            Change::Rows { sheet, .. } | Change::Columns { sheet, .. } => {
+                self.shifted.insert(sheet);
+            }
+            Change::RenameSheet { sheet, .. } | Change::RemoveSheet { sheet } => {
+                self.renamed_or_removed.insert(sheet);
+            }
+            Change::Size {
+                sheet,
+                widths,
+                heights,
+            } => {
+                self.widths
+                    .extend(widths.keys().map(|col| (sheet.as_str(), *col)));
+                self.heights
+                    .extend(heights.keys().map(|row| (sheet.as_str(), *row)));
+            }
+            Change::Hidden {
+                sheet,
+                rows,
+                columns,
+            } => {
+                self.hidden_rows
+                    .extend(rows.keys().map(|row| (sheet.as_str(), *row)));
+                self.hidden_columns
+                    .extend(columns.keys().map(|col| (sheet.as_str(), *col)));
+            }
+            Change::Freeze { sheet, .. } => {
+                self.frozen.insert(sheet);
+            }
+            _ => self.targets.add(change),
+        }
+    }
+
+    fn conflicts(&self, change: &Change) -> bool {
+        if is_tab_edit(change) && self.has_tab_edit {
+            return true;
+        }
+        if matches!(
+            change,
+            Change::RenameSheet { .. } | Change::RemoveSheet { .. }
+        ) {
+            if self.has_formula {
+                return true;
+            }
+            if let Some(sheet) = sheet_of(change)
+                && self.sheets.contains(sheet)
+            {
+                return true;
+            }
+        }
+        if let Some(sheet) = sheet_of(change)
+            && (self.shifted.contains(sheet) || self.renamed_or_removed.contains(sheet))
+        {
+            return true;
+        }
+        if has_formula(change) && (!self.shifted.is_empty() || !self.renamed_or_removed.is_empty())
+        {
+            return true;
+        }
+        match change {
+            Change::Group { changes } => changes.iter().any(|inner| self.conflicts(inner)),
+            // Excel stores dates as numbers relative to the workbook calendar.
+            Change::DateSystem { .. } => self.has_number || self.has_formula,
+            Change::Size {
+                sheet,
+                widths,
+                heights,
+            } => {
+                widths
+                    .keys()
+                    .any(|col| self.widths.contains(&(sheet.as_str(), *col)))
+                    || heights
+                        .keys()
+                        .any(|row| self.heights.contains(&(sheet.as_str(), *row)))
+            }
+            Change::Hidden {
+                sheet,
+                rows,
+                columns,
+            } => {
+                rows.keys()
+                    .any(|row| self.hidden_rows.contains(&(sheet.as_str(), *row)))
+                    || columns
+                        .keys()
+                        .any(|col| self.hidden_columns.contains(&(sheet.as_str(), *col)))
+            }
+            Change::Freeze { sheet, .. } => self.frozen.contains(sheet.as_str()),
+            _ => self.targets.overlap(change).is_some(),
+        }
+    }
+}
+
+pub(crate) fn can_merge(
+    base: &Model,
+    live: &Model,
+    outside: &Model,
+    changes: &[Change],
+    since: &[Ordered<Change>],
+) -> bool {
+    if !outside.looks.starts_with(&base.looks) && !styles_safe(base, live, outside) {
+        return false;
+    }
+    let mut local = LocalEdits::default();
+    for ordered in since {
+        if !ordered.from_file() {
+            local.add(&ordered.change);
+        }
+    }
+    !changes.iter().any(|change| local.conflicts(change))
 }
 
 pub(crate) fn compare(from: &Model, to: &Model) -> Vec<Change> {
@@ -765,6 +950,7 @@ pub(crate) fn compare(from: &Model, to: &Model) -> Vec<Change> {
                     sheet: sheet.id.clone(),
                     column,
                     look: look.cloned(),
+                    style: None,
                 });
             }
         }
@@ -864,12 +1050,12 @@ fn cells_change(old: &Sheet, new: &Sheet) -> Option<Change> {
         let empty = Cell::default();
         let before = before.unwrap_or(&empty);
         let after = after.unwrap_or(&empty);
-        let content = before.value != after.value || before.formula != after.formula;
+        let formula_changed = before.formula != after.formula;
         cells.push(CellChange {
             row: key.0,
             column: key.1,
-            value: content.then(|| after.value.clone()),
-            formula: content.then(|| after.formula.clone()),
+            value: (formula_changed || before.value != after.value).then(|| after.value.clone()),
+            formula: formula_changed.then(|| after.formula.clone()),
             style: (before.style != after.style).then_some(after.style),
             look: None,
         });

@@ -170,6 +170,30 @@ fn only_an_outside_workbook_change_can_switch_the_calendar() {
 }
 
 #[test]
+fn an_outside_calendar_change_cannot_reinterpret_a_pending_date() {
+    use document::{Effect, Input};
+
+    let mut live = edited(
+        &xlsx_file(),
+        json!({
+            "kind":"cells", "sheet":"1",
+            "cells":[{"row":0,"column":2,"value":40729}, {"row":0,"column":3,"formula":"YEAR(C1)"}]
+        }),
+    );
+    let file = xlsx_file_with(
+        &SHEET.replace(" x14ac:custom=\"kept\"", " ht=\"20\""),
+        &WORKBOOK.replace("<sheets>", r#"<workbookPr date1904="true"/><sheets>"#),
+        STYLES,
+    );
+    let effects = live.step(Input::FileChanged {
+        file,
+        writer: "Excel".into(),
+    });
+    assert_eq!(cell_value(live.model(), "D1"), 2011.0);
+    assert!(!effects.contains(&Effect::FileTaken));
+}
+
+#[test]
 fn an_edit_changes_one_cell_and_the_results_that_follow_it() {
     let file = xlsx_file();
     let mut model = read(&file);
@@ -455,8 +479,8 @@ fn replacing_a_style_slot_cannot_retarget_pending_or_stale_editor_changes() {
     };
     let mut edited = base.clone();
     change(&mut edited, paint());
-    assert!(!Xlsx::can_merge(&base, &edited, &outside, &[]));
-    assert!(Xlsx::can_merge(&base, &base, &outside, &[]));
+    assert!(!Xlsx::can_merge(&base, &edited, &outside, &updates, &[]));
+    assert!(Xlsx::can_merge(&base, &base, &outside, &updates, &[]));
 
     let mut current = base;
     let since: Vec<_> = updates
@@ -1323,4 +1347,363 @@ fn replacing_a_sheet_does_not_revive_a_selection_on_it() {
         Xlsx::retarget(&json!({"sheet":"other","row":1,"column":2}), &change),
         None
     );
+}
+
+fn edited(original: &[u8], body: serde_json::Value) -> document::Document<Xlsx> {
+    use document::{CONTRACT, Document, Input, ToDocument, Viewer, contract};
+
+    let mut live = Document::<Xlsx>::open(original.to_vec(), 1, Default::default()).unwrap();
+    live.step(Input::Connected {
+        recovery: false,
+        pipe: 1,
+        viewer: Viewer {
+            id: "ana".into(),
+            name: "Ana".into(),
+            can_edit: true,
+        },
+    });
+    live.step(Input::Message {
+        pipe: 1,
+        frame: contract::encode_message(&ToDocument::Join {
+            contract: CONTRACT,
+            client: "ana".into(),
+            epoch: 0,
+            rev: 0,
+            fresh: true,
+        }),
+    });
+    live.step(Input::Message {
+        pipe: 1,
+        frame: contract::encode_message(&ToDocument::Change {
+            seq: 1,
+            base: 0,
+            body,
+        }),
+    });
+    live
+}
+
+fn with_local_tab(original: &[u8]) -> document::Document<Xlsx> {
+    let live = edited(
+        original,
+        json!({
+            "kind": "group",
+            "changes": [
+                { "kind": "addSheet", "id": "k9a8s7d6", "name": "LocalTab" },
+                { "kind": "cells", "sheet": "k9a8s7d6", "cells": [{ "row": 0, "column": 0, "value": 99 }] }
+            ]
+        }),
+    );
+    assert_eq!(live.model().sheets.len(), 2);
+    assert_eq!(live.model().sheets[1].number, 2);
+    live
+}
+
+#[test]
+fn a_journal_rotated_after_adding_a_tab_can_recover_the_next_unsaved_cell() {
+    use document::{Document, Effect, Input, Restored, ToDocument, contract};
+
+    let original = xlsx_file();
+    let mut live = with_local_tab(&original);
+    let written = saved(live.model(), &original);
+    live.step(Input::Saved { rev: live.rev() });
+    let restored = Restored {
+        epoch: 2,
+        first_rev: live.rev(),
+        seqs: live.seqs().clone(),
+        ids: live.file_ids(),
+        saved: vec![],
+    };
+    live.step(Input::Rebased {
+        file: written.clone(),
+        epoch: 2,
+    });
+    let effects = live.step(Input::Message {
+        pipe: 1,
+        frame: contract::encode_message(&ToDocument::Change {
+            seq: 2,
+            base: live.rev(),
+            body: json!({"kind":"cells", "sheet":"k9a8s7d6", "cells":[{"row":2,"column":1,"value":123}]}),
+        }),
+    });
+    let record = effects
+        .into_iter()
+        .find_map(|effect| match effect {
+            Effect::Append(record) => Some(record),
+            _ => None,
+        })
+        .unwrap();
+    let reopened = Document::<Xlsx>::restore(written.clone(), restored, &[record]).unwrap();
+    let disk = read(&saved(reopened.model(), &written));
+    assert_eq!(
+        disk.sheets[1].cells[&(2, 1)].value,
+        Some(Value::Number(123.0))
+    );
+}
+
+#[test]
+fn a_new_tab_cannot_inherit_a_deleted_tabs_editor_id_from_a_losing_save() {
+    use document::{Effect, Input, ToDocument, contract};
+
+    let original = xlsx_file();
+    let mut live = with_local_tab(&original);
+    live.step(Input::Saved { rev: live.rev() });
+    live.step(Input::Message {
+        pipe: 1,
+        frame: contract::encode_message(&ToDocument::Change {
+            seq: 2,
+            base: live.rev(),
+            body: json!({"kind":"removeSheet","sheet":"k9a8s7d6"}),
+        }),
+    });
+    live.step(Input::Saved { rev: live.rev() });
+    let mut outside = read(&original);
+    change(
+        &mut outside,
+        Change::AddSheet {
+            id: "2".into(),
+            name: "New".into(),
+            index: None,
+            source: None,
+        },
+    );
+    let effects = live.step(Input::FileChanged {
+        file: saved(&outside, &original),
+        writer: "Excel".into(),
+    });
+    assert!(effects.contains(&Effect::FileTaken));
+    assert!(live.model().sheet("k9a8s7d6").is_none());
+    assert_eq!(live.model().sheet("2").unwrap().name, "New");
+}
+
+#[test]
+fn filling_a_gap_in_sheet_numbers_cannot_overwrite_a_tab_with_that_editor_id() {
+    let original = xlsx_file();
+    let add = |id: &str, name: &str| Change::AddSheet {
+        id: id.into(),
+        name: name.into(),
+        index: None,
+        source: None,
+    };
+    let mut live = read(&original);
+    change(&mut live, add("temporary", "Temporary"));
+    change(
+        &mut live,
+        Change::RemoveSheet {
+            sheet: "temporary".into(),
+        },
+    );
+    ops(
+        &mut live,
+        vec![Op::AddSheet {
+            name: "Agent".into(),
+        }],
+    )
+    .unwrap();
+    let written = saved(&live, &original);
+    let mut outside = read(&written);
+    change(&mut outside, add("2", "External"));
+    outside.sheets.last_mut().unwrap().number = 2;
+    let mut incoming = read(&saved(&outside, &written));
+    Xlsx::match_ids(&mut incoming, &Xlsx::file_ids(&live));
+    for edit in Xlsx::compare(&live, &incoming) {
+        change(&mut live, edit);
+    }
+    assert_eq!(live.sheet("2").unwrap().name, "Agent");
+    assert_eq!(live.named("External").unwrap().number, 2);
+}
+
+#[test]
+fn concurrent_local_and_external_sheet_additions_cannot_collide_or_corrupt_workbook() {
+    use document::{Effect, Input, ToDocument, contract};
+
+    let original = xlsx_file();
+    let mut live = with_local_tab(&original);
+
+    // Concurrently, an external program adds a sheet with sheetId="2".
+    let mut external_model = read(&original);
+    change(
+        &mut external_model,
+        Change::AddSheet {
+            id: "2".into(),
+            name: "OutsideTab".into(),
+            index: None,
+            source: None,
+        },
+    );
+    let external_file = saved(&external_model, &original);
+    let effects = live.step(Input::FileChanged {
+        file: external_file.clone(),
+        writer: "Excel".into(),
+    });
+    assert!(!effects.contains(&Effect::FileTaken));
+    assert_eq!(live.model().sheets.len(), 2);
+
+    // Direct apply also refuses a duplicate sheet.number.
+    let mut copy = live.model().clone();
+    let colliding = Xlsx::compare(&read(&original), &read(&external_file));
+    assert!(
+        colliding
+            .into_iter()
+            .try_for_each(|c| Xlsx::apply(&mut copy, c, &[], &mut Assets::default()).map(drop))
+            .is_err()
+    );
+
+    // Local sheet and its cell survive save intact without duplicate sheetId entries.
+    let written = saved(live.model(), &original);
+    let reopened = read(&written);
+    assert_eq!(reopened.sheets.len(), 2);
+    assert_eq!(reopened.sheets[1].name, "LocalTab");
+    assert_eq!(
+        reopened.sheets[1].cells[&(0, 0)].value,
+        Some(Value::Number(99.0))
+    );
+    live.step(Input::Saved { rev: live.rev() });
+    let mut outside = reopened;
+    ops(&mut outside, vec![set("A1", Value::Number(27.0))]).unwrap();
+    let from_disk = |model: &Model| Input::FileChanged {
+        file: saved(model, &written),
+        writer: "Excel".into(),
+    };
+    assert!(live.step(from_disk(&outside)).contains(&Effect::FileTaken));
+    assert_eq!(cell_value(live.model(), "A1"), 27.0);
+    assert!(live.model().sheet("k9a8s7d6").is_some());
+    ops(
+        &mut outside,
+        vec![Op::SetCell {
+            sheet: "LocalTab".into(),
+            cell: "B2".into(),
+            value: Some(Value::Number(42.0)),
+            formula: None,
+        }],
+    )
+    .unwrap();
+    assert!(live.step(from_disk(&outside)).contains(&Effect::FileTaken));
+    let tab = live.model().sheet("k9a8s7d6").unwrap();
+    assert_eq!(tab.cells[&(0, 0)].value, Some(Value::Number(99.0)));
+    assert_eq!(tab.cells[&(1, 1)].value, Some(Value::Number(42.0)));
+    live.step(Input::Saved { rev: live.rev() });
+    live.step(Input::Message {
+        pipe: 1,
+        frame: contract::encode_message(&ToDocument::Change {
+            seq: 2,
+            base: live.rev(),
+            body: json!({"kind":"removeSheet","sheet":"k9a8s7d6"}),
+        }),
+    });
+    ops(&mut outside, vec![set("A1", Value::Number(33.0))]).unwrap();
+    assert!(live.step(from_disk(&outside)).contains(&Effect::FileTaken));
+    assert_eq!(cell_value(live.model(), "A1"), 33.0);
+    assert_eq!(live.model().sheets.len(), 1);
+}
+
+#[test]
+fn outside_writes_cannot_overwrite_conflicting_local_edits_or_misalign_shifted_sheets() {
+    use document::{Effect, Input};
+
+    let original = xlsx_file();
+    let open_with = |body| edited(&original, body);
+
+    let mut outside_b2 = read(&original);
+    ops(&mut outside_b2, vec![set("B2", Value::Number(77.0))]).unwrap();
+    let outside_b2_file = saved(&outside_b2, &original);
+
+    // 1. Local row shift + external cell edit on the same sheet -> refused.
+    let mut shifted = open_with(json!({ "kind": "rows", "sheet": "1", "at": 0, "count": 2 }));
+    assert!(
+        !shifted
+            .step(Input::FileChanged {
+                file: outside_b2_file.clone(),
+                writer: "Excel".into(),
+            })
+            .contains(&Effect::FileTaken)
+    );
+
+    // 2. Local cell edit on B2 + external cell edit on B2 -> refused.
+    let mut conflicting = open_with(json!({
+        "kind": "cells",
+        "sheet": "1",
+        "cells": [{ "row": 1, "column": 1, "value": 11 }]
+    }));
+    assert!(
+        !conflicting
+            .step(Input::FileChanged {
+                file: outside_b2_file.clone(),
+                writer: "Excel".into(),
+            })
+            .contains(&Effect::FileTaken)
+    );
+    assert_eq!(cell_value(conflicting.model(), "B2"), 11.0);
+
+    // 3. Disjoint local edit on C1 + external edit on B2 -> merges cleanly.
+    let mut disjoint = open_with(json!({
+        "kind": "cells",
+        "sheet": "1",
+        "cells": [{ "row": 0, "column": 2, "value": 55 }]
+    }));
+    assert!(
+        disjoint
+            .step(Input::FileChanged {
+                file: outside_b2_file,
+                writer: "Excel".into(),
+            })
+            .contains(&Effect::FileTaken)
+    );
+    assert_eq!(cell_value(disjoint.model(), "C1"), 55.0);
+    assert_eq!(cell_value(disjoint.model(), "B2"), 77.0);
+}
+
+#[test]
+fn format_and_column_style_broadcast_their_assigned_style_index() {
+    let mut model = read(&xlsx_file());
+    let look = crate::model::Look {
+        bold: true,
+        color: Some("112233".into()),
+        ..Default::default()
+    };
+    let formatted = Xlsx::apply(
+        &mut model,
+        Change::Format {
+            sheet: "1".into(),
+            range: [0, 0, 0, 0],
+            look: look.clone(),
+            style: None,
+        },
+        &[],
+        &mut Assets::default(),
+    )
+    .unwrap();
+    let Change::Format {
+        style: Some(fmt_idx),
+        ..
+    } = formatted
+    else {
+        panic!("expected assigned style index on Format: {formatted:?}");
+    };
+    assert_eq!(model.looks[fmt_idx as usize], look);
+
+    let col_look = crate::model::Look {
+        italic: true,
+        ..Default::default()
+    };
+    let col = Xlsx::apply(
+        &mut model,
+        Change::ColumnStyle {
+            sheet: "1".into(),
+            column: 2,
+            look: Some(col_look.clone()),
+            style: None,
+        },
+        &[],
+        &mut Assets::default(),
+    )
+    .unwrap();
+    let Change::ColumnStyle {
+        style: Some(col_idx),
+        ..
+    } = col
+    else {
+        panic!("expected assigned style index on ColumnStyle: {col:?}");
+    };
+    assert_eq!(model.looks[col_idx as usize], col_look);
 }

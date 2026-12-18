@@ -283,29 +283,34 @@ pub(crate) fn reuse(next: &mut Body, was: &Body, stored: &Body) {
 }
 
 impl Unit {
-    pub(crate) fn edit_content(&self) -> Self {
-        fn content(body: &Body) -> Body {
+    pub(crate) fn has_sketch(&self) -> bool {
+        self.bodies()
+            .any(|body| body.ink.values().any(|ink| ink.sketch.is_some()))
+    }
+
+    pub(crate) fn edit_content(&self, include_sketches: bool) -> Self {
+        let content = |body: &Body| {
+            let mut ink = BTreeMap::new();
+            if include_sketches {
+                for (name, drawing) in &body.ink {
+                    if let Some(paths) = &drawing.sketch {
+                        ink.insert(
+                            name.clone(),
+                            Ink {
+                                height: drawing.height,
+                                sketch: Some(paths.clone()),
+                                ..Ink::default()
+                            },
+                        );
+                    }
+                }
+            }
             Body {
                 text: body.text.clone(),
                 files: body.files.clone(),
-                ink: body
-                    .ink
-                    .iter()
-                    .filter_map(|(name, ink)| {
-                        ink.sketch.as_ref().map(|paths| {
-                            (
-                                name.clone(),
-                                Ink {
-                                    height: ink.height,
-                                    sketch: Some(paths.clone()),
-                                    ..Ink::default()
-                                },
-                            )
-                        })
-                    })
-                    .collect(),
+                ink,
             }
-        }
+        };
         match self {
             Self::Page { body } => Self::Page {
                 body: content(body),

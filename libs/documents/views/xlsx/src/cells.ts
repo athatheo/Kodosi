@@ -80,8 +80,8 @@ export function cellPatch(
       if (cell.value === null) Object.assign(shown, { v: null, t: null });
       else if (cell.value !== undefined) Object.assign(shown, cellOf({ value: cell.value }));
       if (cell.formula !== undefined) shown.f = cell.formula ? `=${cell.formula}` : null;
-      if (cell.look) shown.s = toUniver(cell.look);
-      else if (cell.style !== undefined) shown.s = cell.style === null ? null : String(cell.style);
+      if (cell.style !== undefined) shown.s = cell.style === null ? null : String(cell.style);
+      else if (cell.look) shown.s = toUniver(cell.look);
       put(cell.row, cell.column, shown);
     }
     return patch;

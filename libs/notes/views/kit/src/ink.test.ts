@@ -5,7 +5,7 @@ import { PAGE, pack, unpack } from "./ink";
 import { parse } from "./lines";
 import { pencil, readSketch } from "./pencil";
 import { lowest, shifted } from "./shapes";
-import { reanchor } from "./writing";
+import { lineRows, reanchor, rowElement } from "./writing";
 
 const line = [
   { x: 10, y: 10, p: 0.5 },
@@ -106,9 +106,13 @@ test("a shallow ruler line reopens as the same straight segment, including fract
 test("lifting after a remote deletion only restores newly drawn marks", () => {
   const old = pack(1, { width: 4 }, line);
   const added = pack(2, { width: 2 }, line);
-  const from = { height: 240, strokes: [old] };
-  expect(redrawn(undefined, from, { ...from, strokes: [old, added] }).strokes).toEqual([added]);
-  expect(redrawn(undefined, from, { ...from, strokes: [] }).strokes).toEqual([]);
+  const from = { height: 240, paper: "ruled" as const, strokes: [old] };
+  const withAdded = redrawn(undefined, from, { ...from, strokes: [old, added] });
+  expect(withAdded.strokes).toEqual([added]);
+  expect(withAdded.paper).toBeUndefined();
+  const erasedAll = redrawn(undefined, from, { ...from, strokes: [] });
+  expect(erasedAll.strokes).toEqual([]);
+  expect(erasedAll.paper).toBeUndefined();
 });
 
 test("local strokes and erasures keep remote additions, paper and height", () => {
@@ -216,4 +220,24 @@ test("large drawings can be measured without spreading every point onto the stac
   const stroke = pack(1, { width: 2 }, line);
   expect(lowest(Array(32_000).fill(stroke))).toBe(60);
   expect(lowest([])).toBe(0);
+});
+
+test("strokes remapped onto non-opening lines of a fenced code block stay anchored to that block", () => {
+  const before = parse("Line 0\nLine 1\n```\nconst a = 1;\n```\nBelow code");
+  const after = parse("Line 0\nLine 1\n```\nconst a = 1;\n```");
+  const anchored = {
+    height: 1000,
+    strokes: [{ ...pack(1, { width: 3 }, line), row: 5 }],
+  };
+  const remapped = reanchor(anchored, before, after);
+  expect(remapped.strokes[0]?.row).toBe(4);
+
+  const elements = ["el-0", "el-1", "el-code", "below"];
+  const rows = lineRows(before);
+  for (const row of [2, 3, 4]) expect(rowElement(rows, elements, row)).toBe("el-code");
+  expect(rowElement(rows, elements, 5)).toBe("below");
+  expect(rowElement(rows, elements, 99)).toBe("below");
+  expect(rowElement(lineRows(after), elements.slice(0, -1), remapped.strokes[0]!.row!)).toBe(
+    "el-code",
+  );
 });

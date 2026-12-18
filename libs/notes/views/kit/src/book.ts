@@ -19,7 +19,9 @@ import {
 } from "@notes/contract";
 import { changes, compose, sameFiles, splice, type TextStep } from "./changes";
 import { mondayOf } from "./dates";
-import { sameInks } from "./ink";
+import { PAGE, sameInk, sameInks } from "./ink";
+import { parse, printSingleLine } from "./lines";
+import { reanchor } from "./writing";
 
 const QUIET = 250;
 const SAVE_WITHIN = 2000;
@@ -102,6 +104,29 @@ function same(one: Body | undefined, other: Body): boolean {
   return (
     one?.text === other.text && sameInks(one.ink, other.ink) && sameFiles(one.files, other.files)
   );
+}
+
+function canRollBack(before: Body, after: Body, change: Changes): boolean {
+  if (!change.ink) return true;
+  if (change.files) return false;
+  const { [PAGE]: page, ...drawings } = change.ink;
+  const edits = Object.entries(drawings);
+  if (edits.length !== 1) return false;
+  const [id, ink] = edits[0]!;
+  if (!ink?.sketch || ink.insert || ink.remove || ink.rows || ink.paper !== before.ink[id]?.paper)
+    return false;
+  if (!change.text) return page === undefined;
+  // An inserted sketch brings its own marker and a blank line, but never other typing.
+  const { at, remove, insert } = change.text;
+  if (before.ink[id] || before.text.slice(at, at + remove).trim()) return false;
+  const marker = printSingleLine({ kind: "ink", text: id });
+  if (insert.trim() !== marker) return false;
+  if (page === undefined) return true;
+  const original = before.ink[PAGE];
+  const moved = after.ink[PAGE];
+  if (!original || !moved) return false;
+  const expected = reanchor(original, parse(before.text), parse(after.text));
+  return sameInk(expected, moved);
 }
 
 export function samePage(page: PageEntry, other: PageEntry | undefined): boolean {
@@ -971,9 +996,9 @@ export class Book {
         const from = draft.flights.find((f) => f.edit.seq === seen)?.body ?? draft.origin.body;
         this.leaves.set(leaf, { epoch, rev, body });
         const refused = message.type === "full" && (!draft.pending || draft.fullRebased);
-        if (refused && sameInks(from.ink, draft.body.ink)) {
+        const next = changes(from, draft.body);
+        if (refused && canRollBack(from, draft.body, next)) {
           this.forget(leaf);
-          this.failed.delete(leaf);
           this.settleSaveWaiters(leaf, draft.version, false);
           this.hooks.changed(leaf);
           this.hooks.full(leaf);
@@ -981,7 +1006,7 @@ export class Book {
         }
         draft.origin = { epoch, base: rev, body: from, restore: changes(body, from) };
         draft.retrySeq = seq;
-        draft.next = changes(from, draft.body);
+        draft.next = next;
         draft.pending = true;
         draft.flights.length = 0;
         if (message.type === "full") draft.fullRebased = true;

@@ -379,41 +379,63 @@ fn to_changes(model: &Model, ops: Vec<Op>) -> Result<Vec<Change>, Refused> {
     Ok(changes)
 }
 
-fn check_conflicts(ops: &[Op], since: &[Ordered<Change>]) -> Result<(), Refused> {
-    for ordered in since {
-        let (notes, fields) = keys_of(&ordered.change);
-        for op in ops {
-            let met = match op {
-                Op::RemoveNote { note } => notes.contains(note),
-                Op::SetField { name, .. } => fields.contains(name),
-                _ => false,
-            };
-            if met {
-                return Err(Refused::Behind(format!(
-                    "{} changed this after you read it. Read again.",
-                    ordered.author
-                )));
-            }
-        }
+fn op_conflicts_with(op: &Op, prior: &Change) -> bool {
+    if let Change::Group { changes } = prior {
+        return changes.iter().any(|change| op_conflicts_with(op, change));
     }
-    Ok(())
+    match op {
+        Op::RemoveNote { note } => matches!(prior, Change::Note { id, .. } if note == id),
+        Op::SetField { name, .. } => matches!(prior, Change::Field { name: id, .. } if name == id),
+        Op::AddNote { .. }
+        | Op::MovePage { .. }
+        | Op::RotatePage { .. }
+        | Op::RemovePage { .. }
+        | Op::Redact { .. } => matches!(prior, Change::Worked { .. } | Change::Base { .. }),
+    }
 }
 
-fn keys_of(change: &Change) -> (Vec<String>, Vec<String>) {
+fn work_conflicts_with(work: &PageWork, prior: &Change) -> bool {
+    match prior {
+        Change::Base { .. } => true,
+        Change::Worked { work: earlier, .. } => match work {
+            PageWork::Order { .. } => matches!(
+                earlier,
+                PageWork::Order { .. } | PageWork::Remove { .. } | PageWork::Redact { .. }
+            ),
+            PageWork::Rotate { page, .. }
+            | PageWork::Remove { page }
+            | PageWork::Redact { page, .. } => match earlier {
+                PageWork::Rotate { page: p, .. }
+                | PageWork::Remove { page: p }
+                | PageWork::Redact { page: p, .. } => p == page,
+                PageWork::Order { .. } => false,
+            },
+        },
+        Change::Group { changes } => changes.iter().any(|inner| work_conflicts_with(work, inner)),
+        _ => false,
+    }
+}
+
+fn check_work_conflicts(change: &Change, since: &[Ordered<Change>]) -> Result<(), Refused> {
+    if since.is_empty() {
+        return Ok(());
+    }
     match change {
-        Change::Note { id, .. } => (vec![id.clone()], Vec::new()),
-        Change::Field { name, .. } => (Vec::new(), vec![name.clone()]),
-        Change::Group { changes } => {
-            let mut notes = Vec::new();
-            let mut fields = Vec::new();
-            for change in changes {
-                let (more_notes, more_fields) = keys_of(change);
-                notes.extend(more_notes);
-                fields.extend(more_fields);
+        Change::Work { work } => {
+            for ordered in since {
+                if work_conflicts_with(work, &ordered.change) {
+                    return Err(Refused::Invalid(format!(
+                        "{} changed this page first. Read it again before editing.",
+                        ordered.author
+                    )));
+                }
             }
-            (notes, fields)
+            Ok(())
         }
-        _ => (Vec::new(), Vec::new()),
+        Change::Group { changes } => changes
+            .iter()
+            .try_for_each(|inner| check_work_conflicts(inner, since)),
+        _ => Ok(()),
     }
 }
 
@@ -424,11 +446,19 @@ pub(crate) fn apply(
     assets: &mut Assets,
 ) -> Result<Change, Refused> {
     let change = if let Change::Ops { ops } = change {
-        check_conflicts(&ops, since)?;
+        for ordered in since {
+            if ops.iter().any(|op| op_conflicts_with(op, &ordered.change)) {
+                return Err(Refused::Behind(format!(
+                    "{} changed this after you read it. Read again.",
+                    ordered.author
+                )));
+            }
+        }
         Change::Group {
             changes: to_changes(model, ops)?,
         }
     } else {
+        check_work_conflicts(&change, since)?;
         change
     };
     let mut copy = model.clone();
@@ -474,7 +504,7 @@ pub(crate) fn can_merge(
     }
     since
         .iter()
-        .filter(|ordered| !ordered.client.starts_with("file:"))
+        .filter(|ordered| !ordered.from_file())
         .all(|ordered| safe_change(&ordered.change, base, live, outside))
 }
 
