@@ -546,15 +546,23 @@ private struct ProseMark: View {
                     .foregroundStyle(mark == .bullet ? theme.colors.inkFaint : theme.colors.inkMuted)
                     .accessibilityHidden(mark == .bullet)
             case .done:
-                Image(icon: .checked.fill).font(mac: 12, ios: .subheadline, weight: .medium)
+                taskMark(mark)
                     .foregroundStyle(theme.colors.inkMuted)
                     .accessibilityRepresentation { Text("Completed", bundle: .module) }
             case .todo:
-                Image(icon: .checkbox).font(mac: 12, ios: .subheadline, weight: .medium)
+                taskMark(mark)
                     .foregroundStyle(theme.colors.inkFaint)
                     .accessibilityRepresentation { Text("Not completed", bundle: .module) }
             }
         }
+    }
+
+    private func taskMark(_ mark: ProseBlock.Mark) -> some View {
+        #if os(macOS)
+            Text(verbatim: mark.label(at: level)).appTextStyle(.body)
+        #else
+            Image(icon: mark == .done ? .checked.fill : .checkbox).font(mac: 12, ios: .subheadline, weight: .medium)
+        #endif
     }
 }
 

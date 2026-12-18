@@ -157,7 +157,9 @@
                 }
                 if view.textStorage !== text {
                     let selection = view.string.utf16.elementsEqual(text.string.utf16) ? view.selectedRanges : nil
-                    layout.replaceTextStorage(text)
+                    // replaceTextStorage would also move the previous page's measurement manager.
+                    view.textStorage?.removeLayoutManager(layout)
+                    text.addLayoutManager(layout)
                     view.selectedRanges = selection ?? [NSValue(range: NSRange())]
                     view.invalidateIntrinsicContentSize()
                 }
