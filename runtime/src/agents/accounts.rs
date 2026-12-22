@@ -72,8 +72,11 @@ fn accounts(home: &Path, facts: &Facts, agent: Agent) -> Vec<AgentAccount> {
             .filter(|path| path.is_dir())
             .map(|path| (folder_name(&path, usual, program), path)),
     );
+    if chosen == home.join(usual) {
+        others.retain(|(_, path)| *path != chosen);
+    }
     others.sort();
-    let mut folders = vec![chosen.clone()];
+    let mut folders = Vec::new();
     let mut names = vec!["default".to_owned()];
     let mut accounts = Vec::new();
     for (name, path) in others {
@@ -87,8 +90,23 @@ fn accounts(home: &Path, facts: &Facts, agent: Agent) -> Vec<AgentAccount> {
             folders.push(path);
         }
     }
+    let mut first = folders
+        .iter()
+        .position(|folder| *folder == chosen)
+        .map_or_else(
+            || account(agent, home, "default", program, &chosen),
+            |place| accounts.remove(place),
+        );
+    let moved = facts.definitions.iter().any(|definition| {
+        definition.name == program
+            && definition.text.contains(variable)
+            && referenced_home(&definition.text, home, variable).as_ref() != Some(&chosen)
+    });
+    if facts.defines(program) && !moved {
+        program.clone_into(&mut first.command);
+    }
     accounts.sort_by(|left, right| left.name.cmp(&right.name));
-    accounts.insert(0, account(agent, home, "default", program, &chosen));
+    accounts.insert(0, first);
     accounts
 }
 
@@ -346,7 +364,7 @@ pub(super) fn add(
     {
         return Err(text!("Name the account with letters, digits and hyphens."));
     }
-    if taken.contains(&name) {
+    if name == "default" || taken.contains(&name) {
         return Err(text!(
             "There is already an account named {name}.",
             name = &name

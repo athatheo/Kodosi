@@ -3,7 +3,11 @@ use std::path::Path;
 
 use super::*;
 #[cfg(unix)]
-use super::{accounts, models, shell::Facts, usage};
+use super::{
+    accounts, models,
+    shell::{Definition, Facts},
+    usage,
+};
 
 #[cfg(unix)]
 struct FakeAntigravity {
@@ -311,6 +315,7 @@ fn a_new_account_gets_a_private_empty_folder() {
     assert!(accounts::add(home, Agent::Codex, "night shift", &[]).is_err());
     assert!(accounts::add(home, Agent::Codex, "../x", &[]).is_err());
     assert!(accounts::add(home, Agent::Cursor, "work", &[]).is_err());
+    assert!(accounts::add(home, Agent::Codex, "Default", &["work".to_owned()]).is_err());
     assert_eq!(
         accounts::add(
             home,
@@ -322,6 +327,79 @@ fn a_new_account_gets_a_private_empty_folder() {
         .to_string(),
         "There is already an account named work."
     );
+}
+
+#[cfg(unix)]
+#[test]
+fn an_account_stays_the_same_when_the_shell_picks_its_folder() {
+    let root = tempfile::tempdir().unwrap();
+    let [home, programs, club] = ["home", "programs", "club"].map(|name| root.path().join(name));
+    for folder in [
+        &programs,
+        &club,
+        &home.join(".claude-default"),
+        &home.join(".claude-work"),
+        &home.join(".claude_work"),
+    ] {
+        fs::create_dir_all(folder).unwrap();
+    }
+    kodosi_os::process::write_program(&programs.join("claude"), "#!/bin/sh\n").unwrap();
+    let definition = |name: &str, text: String| Definition {
+        name: name.to_owned(),
+        text,
+    };
+    let picks = |folder: &str| vec![("CLAUDE_CONFIG_DIR".to_owned(), folder.to_owned())];
+    let mut facts = Facts {
+        path: Some(programs.into()),
+        variables: Vec::new(),
+        definitions: vec![
+            definition(
+                "club",
+                format!("CLAUDE_CONFIG_DIR={} claude", club.display()),
+            ),
+            definition("usual", "CLAUDE_CONFIG_DIR=~/.claude claude".to_owned()),
+        ],
+    };
+    let listed = |facts: &Facts| {
+        accounts::catalog(&home, facts)
+            .agents
+            .into_iter()
+            .find(|info| info.agent == Agent::Claude)
+            .unwrap()
+            .accounts
+    };
+
+    let accounts = listed(&facts);
+    let names = accounts.iter().map(|account| account.name.as_str());
+    assert_eq!(
+        names.collect::<Vec<_>>(),
+        ["default", "club", "default-2", "work", "work-2"]
+    );
+    for account in &accounts[1..] {
+        facts.variables = picks(&format!("{}/", account.folder.as_deref().unwrap()));
+        let picked = listed(&facts);
+        assert_eq!(picked[0], *account);
+        assert!(accounts[1..].iter().all(|other| picked.contains(other)));
+    }
+
+    let own = accounts[4].command.as_str();
+    facts.definitions[0] = definition("claude", "command claude".to_owned());
+    for (alias, command) in [
+        ("claude --verbose", "claude"),
+        ("CLAUDE_CONFIG_DIR=~/.claude_work claude", "claude"),
+        ("CLAUDE_CONFIG_DIR=~/.claude-work claude", own),
+        ("set -lx CLAUDE_CONFIG_DIR ~/.claude-work; claude", own),
+    ] {
+        facts.definitions[1] = definition("claude", alias.to_owned());
+        let first = listed(&facts).remove(0);
+        assert_eq!(
+            (first.name.as_str(), first.command.as_str()),
+            ("work-2", command)
+        );
+    }
+
+    facts.variables = picks("~/.config/claude");
+    assert_eq!(listed(&facts)[0].name, "default");
 }
 
 #[test]
