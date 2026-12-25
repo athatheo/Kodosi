@@ -9,7 +9,7 @@ use std::{
 };
 
 #[cfg(target_os = "macos")]
-use std::sync::{Mutex, PoisonError, Weak};
+use std::sync::Weak;
 
 use futures_util::{SinkExt as _, StreamExt as _};
 use serde_json::{Value, json};
@@ -31,9 +31,17 @@ use super::{
 
 /// The app-server records its first client as its primary user agent, so Codex connects first.
 const AFTER_CODEX: Duration = Duration::from_millis(600);
-const START: Duration = Duration::from_secs(15);
+/// Codex waits 10 seconds for its server.
+const START: Duration = Duration::from_secs(10);
+/// The rest of that time lets the installed program start when a new copy takes longer.
+#[cfg(target_os = "macos")]
+const CHECK: Duration = Duration::from_secs(5);
+/// The first run of a new copy took 14 seconds when a restarted Mac opened 32 terminals.
+#[cfg(target_os = "macos")]
+const LONGEST_CHECK: Duration = Duration::from_secs(60);
 const START_STEP: Duration = Duration::from_millis(10);
 const END: Duration = Duration::from_secs(2);
+const ANSWER: Duration = Duration::from_secs(15);
 const ASK_AGAIN: Duration = Duration::from_secs(20);
 const MOST_WAITING: usize = 64;
 
@@ -253,31 +261,79 @@ struct Server {
 
 #[cfg(target_os = "macos")]
 struct Package {
-    installed: (u64, u64),
-    folder: tempfile::TempDir,
+    folder: PathBuf,
 }
 
 #[cfg(target_os = "macos")]
 impl Package {
     fn program(&self) -> PathBuf {
-        self.folder.path().join("bin/codex")
+        self.folder.join("package/bin/codex")
+    }
+
+    fn installed(&self) -> PathBuf {
+        self.folder.join("installed")
+    }
+
+    /// The name also changes when the installed program is overwritten in place.
+    fn name_for(installed: &Path) -> std::io::Result<String> {
+        use std::os::unix::fs::MetadataExt as _;
+
+        let file = installed.metadata()?;
+        Ok(format!(
+            "{}-{}-{}",
+            file.ino(),
+            file.mtime(),
+            file.mtime_nsec()
+        ))
+    }
+
+    /// Any failure counts, because a new copy costs only one slow start.
+    async fn runs(&self) -> bool {
+        let program = self.program();
+        if !program.with_file_name("codex-code-mode-host").is_file() {
+            return false;
+        }
+        let mut version = tokio::process::Command::new(program);
+        version
+            .arg("--version")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .kill_on_drop(true);
+        kodosi_os::process::without_terminal(version.as_std_mut());
+        tokio::time::timeout(LONGEST_CHECK, version.status())
+            .await
+            .is_ok_and(|ended| ended.is_ok_and(|status| status.success()))
+    }
+}
+
+/// macOS holds the first run of a new file until it has checked it, for longer than Codex waits
+/// when the computer is busy. A copy therefore stays while its link leads to the same program.
+#[cfg(target_os = "macos")]
+impl Drop for Package {
+    fn drop(&mut self) {
+        let name = Self::name_for(&self.installed());
+        if !name.is_ok_and(|name| self.folder.ends_with(name)) {
+            drop(std::fs::remove_dir_all(&self.folder));
+        }
     }
 }
 
 #[cfg(target_os = "macos")]
 pub(super) struct Packages {
     folder: PathBuf,
-    current: Mutex<Weak<Package>>,
+    used: Arc<tokio::sync::Mutex<Vec<Weak<Package>>>>,
 }
 
 #[cfg(target_os = "macos")]
 impl Packages {
     pub(super) async fn open(root: &Path) -> Arc<Self> {
         let folder = root.join("codex-packages");
-        drop(tokio::fs::remove_dir_all(&folder).await);
+        let packages = folder.clone();
+        drop(tokio::task::spawn_blocking(move || Self::remove_others(&packages, &[])).await);
         Arc::new(Self {
             folder,
-            current: Mutex::new(Weak::new()),
+            used: Arc::default(),
         })
     }
 
@@ -288,39 +344,72 @@ impl Packages {
         }
         let source = source.to_owned();
         let packages = Arc::clone(self);
-        tokio::task::spawn_blocking(move || packages.keep(&source))
+        let kept = async {
+            let used = Arc::clone(&self.used).lock_owned().await;
+            tokio::spawn(async move { packages.keep(source, used).await }).await?
+        };
+        tokio::time::timeout(CHECK, kept)
             .await
-            .ok()?
+            .unwrap_or_else(|late| Err(late.into()))
             .inspect_err(
                 |error| tracing::warn!(%error, "could not keep Codex's package for this session"),
             )
             .ok()
     }
 
-    fn keep(&self, source: &Path) -> std::io::Result<Arc<Package>> {
-        use std::os::unix::fs::MetadataExt as _;
-
-        const MOST_ENTRIES: usize = 128;
-
-        let mut current = self.current.lock().unwrap_or_else(PoisonError::into_inner);
-        let metadata = source.join("bin/codex").metadata()?;
-        let installed = (metadata.dev(), metadata.ino());
-        if let Some(package) = current.upgrade()
-            && package.installed == installed
-        {
-            return Ok(package);
+    /// This runs in its own task because a new copy stays unchecked when its first run ends early.
+    async fn keep(
+        &self,
+        source: PathBuf,
+        mut used: tokio::sync::OwnedMutexGuard<Vec<Weak<Package>>>,
+    ) -> std::io::Result<Arc<Package>> {
+        used.retain(|package| package.strong_count() > 0);
+        let folder = self
+            .folder
+            .join(Package::name_for(&source.join("bin/codex"))?);
+        let current: Vec<_> = used.iter().filter_map(Weak::upgrade).collect();
+        if let Some(package) = current.iter().find(|package| package.folder == folder) {
+            return Ok(Arc::clone(package));
         }
-        kodosi_os::fs::create_private_dir(&self.folder)?;
-        let folder = tempfile::tempdir_in(&self.folder)?;
-        kodosi_os::fs::clone_dir(source, folder.path(), MOST_ENTRIES)?;
-        if !folder.path().join("bin/codex-code-mode-host").is_file() {
+        let packages = self.folder.clone();
+        let package = tokio::task::spawn_blocking(move || {
+            if !folder.exists() {
+                Self::remove_others(&packages, &current);
+                Self::copy(&source, &packages, &folder)?;
+            }
+            std::io::Result::Ok(Package { folder })
+        })
+        .await??;
+        if !package.runs().await {
+            std::fs::remove_file(package.installed())?;
             return Err(std::io::Error::other(
-                "the Codex package has no tool runner",
+                "the copy of Codex is not complete or does not run",
             ));
         }
-        let package = Arc::new(Package { installed, folder });
-        *current = Arc::downgrade(&package);
+        let package = Arc::new(package);
+        used.push(Arc::downgrade(&package));
         Ok(package)
+    }
+
+    fn copy(source: &Path, packages: &Path, folder: &Path) -> std::io::Result<()> {
+        const MOST_ENTRIES: usize = 128;
+
+        kodosi_os::fs::create_private_dir(packages)?;
+        let stage = tempfile::tempdir_in(packages)?;
+        let package = stage.path().join("package");
+        std::fs::create_dir(&package)?;
+        kodosi_os::fs::clone_dir(source, &package, MOST_ENTRIES)?;
+        std::os::unix::fs::symlink(source.join("bin/codex"), stage.path().join("installed"))?;
+        std::fs::rename(stage.path(), folder)
+    }
+
+    fn remove_others(packages: &Path, used: &[Arc<Package>]) {
+        for entry in std::fs::read_dir(packages).into_iter().flatten().flatten() {
+            let folder = entry.path();
+            if !used.iter().any(|package| package.folder == folder) {
+                drop(Package { folder });
+            }
+        }
     }
 }
 
@@ -356,6 +445,7 @@ impl Server {
         start: &kodosi_pty::ProcessStart,
         address: &ServerAddress,
     ) -> std::io::Result<Self> {
+        let begun = tokio::time::Instant::now();
         let socket = &address.socket;
         if socket.symlink_metadata().is_ok() {
             std::fs::remove_file(socket)?;
@@ -384,7 +474,6 @@ impl Server {
             #[cfg(target_os = "macos")]
             _package: package,
         };
-        let begun = tokio::time::Instant::now();
         loop {
             if kodosi_os::ipc::connect_file(socket).await.is_ok() {
                 return Ok(server);
@@ -663,7 +752,7 @@ where
         }
         None
     };
-    tokio::time::timeout(START, answer).await.ok().flatten()
+    tokio::time::timeout(ANSWER, answer).await.ok().flatten()
 }
 
 async fn ask_for_commands(room: mpsc::Sender<Job>, link: String, commands: mpsc::Sender<Value>) {
@@ -718,47 +807,167 @@ async fn wait_for_decision(
 #[cfg(test)]
 mod tests {
     #[cfg(target_os = "macos")]
-    #[tokio::test]
-    async fn codex_tools_survive_upgrade_until_the_last_server_stops() {
-        use std::fs;
-
-        let temp = tempfile::tempdir().unwrap();
-        let root = kodosi_os::fs::canonicalize(temp.path()).unwrap();
-        let packages = super::Packages::open(&root).await;
-        let cask = root.join("Caskroom/codex");
-        let tool = "codex-code-mode-host";
-        let install = |version: &str| {
-            let bin = cask.join(version).join("bin");
-            fs::create_dir_all(&bin).unwrap();
-            fs::write(bin.join("codex"), "server").unwrap();
-            fs::write(bin.join(tool), version).unwrap();
-            bin.join("codex")
+    mod packages {
+        use std::{
+            fs,
+            os::unix::fs::MetadataExt as _,
+            path::{Path, PathBuf},
+            sync::Arc,
         };
-        let old = install("first");
-        let first = packages.for_server(&old).await.unwrap();
-        let second = packages.for_server(&old).await.unwrap();
-        assert_eq!(first.program(), second.program());
-        let kept = first.program().with_file_name(tool);
-        drop(first);
 
-        let new = install("second");
-        fs::remove_dir_all(cask.join("first")).unwrap();
-        let next = packages.for_server(&new).await.unwrap();
-        assert_eq!(fs::read_to_string(&kept).unwrap(), "first");
-        assert_eq!(
-            fs::read_to_string(next.program().with_file_name(tool)).unwrap(),
-            "second"
-        );
-        drop(second);
-        assert!(!kept.exists());
-        let left = std::sync::Arc::into_inner(next).unwrap().folder.keep();
+        use kodosi_os::process::write_program;
 
-        drop(super::Packages::open(&root).await);
-        assert!(!left.exists());
-        assert_eq!(
-            fs::read_to_string(new.with_file_name(tool)).unwrap(),
-            "second"
-        );
+        use super::super::{LONGEST_CHECK, Package, Packages};
+
+        const PROGRAM: &str = "#!/bin/sh\nexit 0\n";
+        const HELD: &str = r#"#!/bin/sh
+until [ -e "$0.checked" ]; do sleep 0.01; done
+echo "$1" >> "$0.runs"
+"#;
+        const TOOL: &str = "codex-code-mode-host";
+
+        fn root(temp: &tempfile::TempDir) -> PathBuf {
+            kodosi_os::fs::canonicalize(temp.path()).unwrap()
+        }
+
+        fn install(root: &Path, version: &str) -> PathBuf {
+            let bin = root.join("Caskroom/codex").join(version).join("bin");
+            fs::create_dir_all(&bin).unwrap();
+            write_program(&bin.join("codex"), PROGRAM).unwrap();
+            fs::write(bin.join(TOOL), version).unwrap();
+            bin.join("codex")
+        }
+
+        fn copy_of(program: &Path, packages: &Packages) -> PathBuf {
+            let name = Package::name_for(program).unwrap();
+            packages.folder.join(name).join("package/bin/codex")
+        }
+
+        async fn keep(packages: &Packages, program: &Path) -> std::io::Result<Arc<Package>> {
+            let source = program.ancestors().nth(2).unwrap().to_owned();
+            let used = Arc::clone(&packages.used).lock_owned().await;
+            packages.keep(source, used).await
+        }
+
+        fn uninstall(root: &Path, version: &str) {
+            fs::remove_dir_all(root.join("Caskroom/codex").join(version)).unwrap();
+        }
+
+        #[tokio::test]
+        async fn codex_tools_survive_upgrade_until_the_last_server_stops() {
+            let temp = tempfile::tempdir().unwrap();
+            let root = root(&temp);
+            let packages = Packages::open(&root).await;
+            let old = install(&root, "first");
+            let first = keep(&packages, &old).await.unwrap();
+            let second = keep(&packages, &old).await.unwrap();
+            assert_eq!(first.program(), second.program());
+            let kept = first.program().with_file_name(TOOL);
+            drop(first);
+
+            let new = install(&root, "second");
+            uninstall(&root, "first");
+            let next = keep(&packages, &new).await.unwrap();
+            assert_eq!(fs::read_to_string(&kept).unwrap(), "first");
+            assert_eq!(
+                fs::read_to_string(next.program().with_file_name(TOOL)).unwrap(),
+                "second"
+            );
+            drop(second);
+            assert!(!kept.exists());
+        }
+
+        #[tokio::test]
+        async fn the_next_host_runs_the_copy_of_codex_that_macos_has_checked() {
+            let temp = tempfile::tempdir().unwrap();
+            let root = root(&temp);
+            let old = install(&root, "first");
+            let packages = Packages::open(&root).await;
+            let checked = keep(&packages, &old).await.unwrap().program();
+            let file = fs::metadata(&checked).unwrap().ino();
+            drop(packages);
+
+            let packages = Packages::open(&root).await;
+            let package = keep(&packages, &old).await.unwrap();
+            assert_eq!(package.program(), checked);
+            assert_eq!(fs::metadata(&checked).unwrap().ino(), file);
+            drop(package);
+
+            let new = install(&root, "second");
+            uninstall(&root, "first");
+            let upgraded = keep(&packages, &new).await.unwrap().program();
+            assert!(!checked.exists());
+            drop(packages);
+
+            uninstall(&root, "second");
+            drop(Packages::open(&root).await);
+            assert!(!upgraded.exists());
+        }
+
+        #[tokio::test]
+        async fn a_copy_of_codex_that_does_not_run_is_replaced() {
+            let temp = tempfile::tempdir().unwrap();
+            let root = root(&temp);
+            let program = install(&root, "first");
+            let packages = Packages::open(&root).await;
+            let copy = keep(&packages, &program).await.unwrap().program();
+
+            for damage in [
+                |copy: &Path| write_program(copy, "#!/bin/sh\nexit 1\n").unwrap(),
+                |copy: &Path| fs::remove_file(copy).unwrap(),
+                |copy: &Path| fs::remove_file(copy.with_file_name(TOOL)).unwrap(),
+            ] {
+                damage(&copy);
+                assert!(keep(&packages, &program).await.is_err());
+                assert_eq!(keep(&packages, &program).await.unwrap().program(), copy);
+            }
+        }
+
+        #[tokio::test]
+        async fn a_program_written_over_codex_gets_a_new_copy() {
+            let temp = tempfile::tempdir().unwrap();
+            let root = root(&temp);
+            let program = install(&root, "first");
+            let packages = Packages::open(&root).await;
+            let old = keep(&packages, &program).await.unwrap().program();
+            write_program(&program, PROGRAM).unwrap();
+            let new = keep(&packages, &program).await.unwrap().program();
+            assert_ne!(new, old);
+            assert!(!old.exists());
+        }
+
+        #[tokio::test(start_paused = true)]
+        async fn sessions_of_codex_start_while_macos_checks_a_new_copy() {
+            let temp = tempfile::tempdir().unwrap();
+            let root = root(&temp);
+            let program = install(&root, "first");
+            write_program(&program, HELD).unwrap();
+            let packages = Packages::open(&root).await;
+            assert!(packages.for_server(&program).await.is_none());
+            assert!(packages.for_server(&program).await.is_none());
+
+            tokio::time::resume();
+            let copy = copy_of(&program, &packages);
+            fs::write(copy.with_extension("checked"), "").unwrap();
+            drop(packages.used.lock().await);
+            let runs = fs::read_to_string(copy.with_extension("runs")).unwrap();
+            assert_eq!(runs, "--version\n");
+        }
+
+        #[tokio::test(start_paused = true)]
+        async fn a_copy_that_macos_does_not_finish_checking_is_removed() {
+            let temp = tempfile::tempdir().unwrap();
+            let root = root(&temp);
+            let program = install(&root, "first");
+            write_program(&program, HELD).unwrap();
+            let packages = Packages::open(&root).await;
+            assert!(packages.for_server(&program).await.is_none());
+            let copy = copy_of(&program, &packages);
+            assert!(copy.exists());
+            let ended = tokio::time::timeout(LONGEST_CHECK * 2, packages.used.lock()).await;
+            drop(ended.unwrap());
+            assert!(!copy.exists());
+        }
     }
 
     #[test]
