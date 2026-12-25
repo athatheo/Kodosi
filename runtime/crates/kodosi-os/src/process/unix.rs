@@ -1,7 +1,10 @@
 use std::{
     ffi::{OsStr, OsString},
     path::{Path, PathBuf},
+    sync::OnceLock,
 };
+
+use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
 
 #[cfg(target_os = "linux")]
 pub(super) fn birth(pid: u32) -> Option<(u64, u32)> {
@@ -126,11 +129,11 @@ pub(super) fn without_terminal(command: &mut std::process::Command) {
     unsafe {
         command.pre_exec(|| rustix::process::setsid().map(drop).map_err(Into::into));
     }
-    with_default_signals(command);
+    with_default_signals_and_limits(command);
 }
 
 #[allow(unsafe_code)]
-pub(super) fn with_default_signals(command: &mut std::process::Command) {
+pub(super) fn with_default_signals_and_limits(command: &mut std::process::Command) {
     use nix::sys::signal::{SaFlags, SigAction, SigHandler, SigSet, Signal, sigaction};
     use std::os::unix::process::CommandExt as _;
     unsafe {
@@ -142,6 +145,9 @@ pub(super) fn with_default_signals(command: &mut std::process::Command) {
                 sigaction(signal, &default)?;
             }
             SigSet::empty().thread_set_mask()?;
+            if let Some(given) = GIVEN_OPEN_FILES.get() {
+                setrlimit(Resource::Nofile, *given)?;
+            }
             Ok(())
         });
     }
@@ -152,6 +158,29 @@ pub(super) fn reset_signals() {
     use nix::sys::signal::{SigHandler, SigSet, Signal, signal};
     let _ = SigSet::empty().thread_set_mask();
     let _ = unsafe { signal(Signal::SIGPIPE, SigHandler::SigIgn) };
+}
+
+/// Terminals and agents get this limit. Programs that use `select` can fail with a higher one.
+static GIVEN_OPEN_FILES: OnceLock<Rlimit> = OnceLock::new();
+
+pub(super) fn raise_open_file_limit() -> std::io::Result<()> {
+    const OPEN_FILES: u64 = 10_240;
+
+    let given = getrlimit(Resource::Nofile);
+    let raised = given
+        .maximum
+        .map_or(OPEN_FILES, |most| most.min(OPEN_FILES));
+    if given.current.is_some_and(|current| current < raised) {
+        let given = GIVEN_OPEN_FILES.get_or_init(|| given);
+        setrlimit(
+            Resource::Nofile,
+            Rlimit {
+                current: Some(raised),
+                ..*given
+            },
+        )?;
+    }
+    Ok(())
 }
 
 pub(super) struct Group(u32);
@@ -218,7 +247,25 @@ pub(super) const fn allow_foreground(_pid: u32) {}
 #[cfg(test)]
 mod tests {
     use nix::sys::signal::{SigHandler, SigSet, Signal, signal};
+    use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
     use std::{io::Write as _, os::unix::process::ExitStatusExt as _};
+
+    fn passes_in_its_own_process(test: &str) -> bool {
+        const CHILD: &str = "KODOSI_TEST_OWN_PROCESS";
+        if std::env::var_os(CHILD).is_some() {
+            return false;
+        }
+        let name = format!("process::unix::tests::{test}");
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", &name, "--test-threads=1"])
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+        let printed = String::from_utf8_lossy(&output.stdout);
+        assert!(output.status.success(), "{printed}");
+        assert!(printed.contains("1 passed"), "{printed}");
+        true
+    }
 
     #[test]
     fn a_program_started_without_a_terminal_ends_on_a_signal_its_host_blocks() {
@@ -235,21 +282,30 @@ mod tests {
     }
 
     #[test]
+    fn a_program_gets_the_open_file_limit_that_its_host_was_given() {
+        if passes_in_its_own_process("a_program_gets_the_open_file_limit_that_its_host_was_given") {
+            return;
+        }
+        let limit = || getrlimit(Resource::Nofile);
+        let given = Rlimit {
+            current: Some(256),
+            ..limit()
+        };
+        setrlimit(Resource::Nofile, given).unwrap();
+        super::raise_open_file_limit().unwrap();
+        assert!(limit().current.is_none_or(|current| current > 256));
+        let mut program = std::process::Command::new("/bin/sh");
+        program.args(["-c", "ulimit -n"]);
+        super::without_terminal(&mut program);
+        assert_eq!(program.output().unwrap().stdout, b"256\n");
+    }
+
+    #[test]
     #[allow(unsafe_code)]
     fn a_program_started_with_blocked_signals_hears_them_and_survives_a_closed_pipe() {
-        const NAME: &str = "process::unix::tests::a_program_started_with_blocked_signals_hears_them_and_survives_a_closed_pipe";
-        const CHILD: &str = "KODOSI_TEST_BLOCKED_SIGNALS";
-        if std::env::var_os(CHILD).is_none() {
-            let output = std::process::Command::new(std::env::current_exe().unwrap())
-                .args(["--exact", NAME, "--test-threads=1"])
-                .env(CHILD, "1")
-                .output()
-                .unwrap();
-            assert!(
-                output.status.success(),
-                "{}",
-                String::from_utf8_lossy(&output.stdout)
-            );
+        if passes_in_its_own_process(
+            "a_program_started_with_blocked_signals_hears_them_and_survives_a_closed_pipe",
+        ) {
             return;
         }
         unsafe { signal(Signal::SIGPIPE, SigHandler::SigDfl) }.unwrap();

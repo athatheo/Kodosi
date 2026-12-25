@@ -238,6 +238,10 @@ pub(super) fn detach(command: &mut std::process::Command) {
 
 pub(super) const fn reset_signals() {}
 
+pub(super) const fn raise_open_file_limit() -> std::io::Result<()> {
+    Ok(())
+}
+
 pub(super) fn is_running(pid: u32) -> bool {
     let Some(handle) = opened(pid) else {
         return std::io::Error::last_os_error().raw_os_error()

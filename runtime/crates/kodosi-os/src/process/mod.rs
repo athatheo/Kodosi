@@ -126,12 +126,16 @@ pub fn without_terminal(command: &mut std::process::Command) {
 }
 
 #[cfg(unix)]
-pub fn with_default_signals(command: &mut std::process::Command) {
-    imp::with_default_signals(command);
+pub fn with_default_signals_and_limits(command: &mut std::process::Command) {
+    imp::with_default_signals_and_limits(command);
 }
 
 pub fn reset_signals() {
     imp::reset_signals();
+}
+
+pub fn raise_open_file_limit() -> std::io::Result<()> {
+    imp::raise_open_file_limit()
 }
 
 pub struct EndRequest(imp::EndRequest);

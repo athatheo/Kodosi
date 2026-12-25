@@ -217,7 +217,7 @@ impl KodosiPty {
                 Ok(())
             });
         }
-        kodosi_os::process::with_default_signals(command.as_std_mut());
+        kodosi_os::process::with_default_signals_and_limits(command.as_std_mut());
 
         let child = command.spawn()?;
         let child_pid = child.id().ok_or_else(|| {
