@@ -12,10 +12,17 @@ use std::sync::Arc;
 #[cfg(unix)]
 use super::NAME;
 use super::{END, address};
+use crate::agents::server::Lines;
 
 /// Codex gives up on its server after this long.
+#[cfg(target_os = "macos")]
 const CODEX_WAIT: Duration = Duration::from_secs(10);
 const START_STEP: Duration = Duration::from_millis(10);
+/// A server can have much to do before it takes programs: it fetches the settings of a company, and
+/// reads in every conversation after an update. One that is stopped there blocks all others of its
+/// account for a quarter of an hour, so it goes on when its Codex has left.
+const START_LIMIT: Duration = Duration::from_mins(5);
+const MOST_COMPLAINT: usize = 4 * 1024;
 
 #[cfg(unix)]
 pub(in super::super) async fn end_left_servers(folder: &Path) {
@@ -184,7 +191,7 @@ impl Server {
             .current_dir(&start.directory)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
+            .stderr(Stdio::piped())
             .kill_on_drop(true);
         kodosi_os::process::without_terminal(command.as_std_mut());
         command.spawn()
@@ -201,7 +208,7 @@ impl Server {
         }
         let spawn = |program: &Path| Self::spawn(start, socket, program);
         #[cfg(target_os = "macos")]
-        let child = if let Some(copy) = address.packages.for_server(&start.program).await
+        let mut child = if let Some(copy) = address.packages.for_server(&start.program).await
             && let Ok(child) = spawn(&copy).inspect_err(
                 |error| tracing::warn!(%error, "starting Codex from the installed package"),
             ) {
@@ -210,7 +217,8 @@ impl Server {
             spawn(&start.program)?
         };
         #[cfg(not(target_os = "macos"))]
-        let child = spawn(&start.program)?;
+        let mut child = spawn(&start.program)?;
+        let complaint = tokio::spawn(last_line(child.stderr.take()));
         let pid = child
             .id()
             .ok_or_else(|| std::io::Error::other("the server ended as it started"))?;
@@ -224,7 +232,11 @@ impl Server {
             if kodosi_os::ipc::connect_file(socket).await.is_ok() {
                 return Ok(server);
             }
-            if server.child.try_wait()?.is_some() || begun.elapsed() > CODEX_WAIT {
+            if server.child.try_wait()?.is_some() {
+                let why = complaint.await.ok().flatten().unwrap_or_default();
+                return Err(std::io::Error::other(format!("the server ended: {why}")));
+            }
+            if begun.elapsed() > START_LIMIT {
                 return Err(std::io::Error::other("the server does not take programs"));
             }
             tokio::time::sleep(START_STEP).await;
@@ -245,6 +257,18 @@ impl Drop for Server {
         self.group.end(true);
         drop(std::fs::remove_file(&self.socket));
     }
+}
+
+/// The last that a program says on this pipe. It is read to its end, so that it never fills up.
+async fn last_line(pipe: Option<tokio::process::ChildStderr>) -> Option<String> {
+    let mut lines = Lines::new(pipe?, MOST_COMPLAINT);
+    let mut last = None;
+    while let Some(line) = lines.next().await {
+        last = Some(line)
+            .filter(|line| !line.trim_ascii().is_empty())
+            .or(last);
+    }
+    last.map(|line| String::from_utf8_lossy(&line).into_owned())
 }
 
 fn settings(arguments: &[String]) -> Vec<&str> {
