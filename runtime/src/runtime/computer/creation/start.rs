@@ -140,10 +140,14 @@ impl Start {
             started.opens_chat = true;
         }
         if let Some(line) = line {
+            // The session is there at once. What the line needs can take its time.
+            let terminal = started.terminal.clone().ok_or(Error::Stopped)?;
             let folder = Some(started.directory.clone());
-            launcher.prepare(&line, folder).await;
-            let terminal = started.terminal.as_ref().ok_or(Error::Stopped)?;
-            terminal.start(line.line)?;
+            terminal.start(None)?;
+            tokio::spawn(async move {
+                launcher.prepare(&line, folder).await;
+                drop(terminal.start(Some(line.line)));
+            });
         }
         Ok(started)
     }

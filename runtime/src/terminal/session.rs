@@ -190,8 +190,9 @@ impl TerminalSession {
         self.ask(move |task| Box::pin(ready(task.run_line(&line))))
     }
 
-    /// Types this line as soon as the new shell waits at its prompt.
-    pub(crate) fn start(&self, line: String) -> Result<()> {
+    /// Types this line as soon as the new shell waits at its prompt. Without a line it only says
+    /// that one comes.
+    pub(crate) fn start(&self, line: Option<String>) -> Result<()> {
         self.step(|task| {
             task.typing.starts_with(line);
             done()

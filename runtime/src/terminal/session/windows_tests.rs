@@ -5,7 +5,7 @@ async fn runs_start_line(shell: PathBuf, arguments: &[&str], line: &str, output:
     let (new, _changes) = NewSession::of(shell, arguments, root.path());
     let session = TerminalSession::spawn(new).await.expect("shell");
     let mut subscription = session.subscribe().await.expect("subscribe");
-    session.start(line.to_owned()).expect("start line");
+    session.start(Some(line.to_owned())).expect("start line");
     let mut bytes = Vec::new();
     let outcome = tokio::time::timeout(Duration::from_secs(20), async {
         while !bytes.windows(output.len()).any(|window| window == output) {
@@ -37,7 +37,7 @@ async fn a_screen_that_a_console_starts_with_stays_in_its_history() {
     let session = TerminalSession::spawn(new).await.expect("shell");
     let mut subscription = session.subscribe().await.expect("subscribe");
     session
-        .start("set /a 6*7+1000".to_owned())
+        .start(Some("set /a 6*7+1000".to_owned()))
         .expect("start line");
     let history = tokio::time::timeout(Duration::from_secs(20), async {
         loop {

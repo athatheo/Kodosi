@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::{path::Path, time::Duration};
 
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD_INDIFFERENT};
 use serde_json::{Value, json};
@@ -24,6 +24,9 @@ use crate::{
 
 /// Its own server, which answers for its plan and its conversations.
 const SERVER: &[&str] = &["app-server"];
+/// One that is stopped while it reads in the conversations of an earlier version blocks all others
+/// of its account for a quarter of an hour.
+const FIRST_ANSWER: Duration = Duration::from_mins(5);
 
 const SANDBOXES: &[(&str, Permissions)] = &[
     ("read-only", Permissions::Ask),
@@ -250,12 +253,17 @@ async fn plan(server: &mut Process) -> Result<Vec<UsageLimit>, String> {
     Ok(codex_limits(&limits))
 }
 
-/// Says hello to the server, and asks it one thing.
-async fn ask(server: &mut Process, method: &str, params: Value) -> Result<Value, String> {
+async fn greet(server: &mut Process) -> Result<(), String> {
     let client = json!({"name": "kodosi", "title": "Kodosi", "version": env!("CARGO_PKG_VERSION")});
     let hello = json!({"method": "initialize", "id": 0, "params": {"clientInfo": client}});
     server.send_line(&hello).await?;
     server.line_answer(0).await?;
+    Ok(())
+}
+
+/// Says hello to the server, and asks it one thing.
+async fn ask(server: &mut Process, method: &str, params: Value) -> Result<Value, String> {
+    greet(server).await?;
     server.send_line(&json!({"method": "initialized"})).await?;
     let question = json!({"method": method, "id": 1, "params": params});
     server.send_line(&question).await?;
@@ -263,12 +271,36 @@ async fn ask(server: &mut Process, method: &str, params: Value) -> Result<Value,
 }
 
 impl Launcher {
+    /// Waits until a server of Codex has answered once. After an update or for a company the first
+    /// one can need long, and a Codex that starts meanwhile gives up on its own after ten seconds.
+    pub(in crate::agents::host) async fn until_codex_answers(&self, runner: &Runner) {
+        let changed = std::fs::metadata(&runner.program).and_then(|facts| facts.modified());
+        let version = (runner.program.clone(), changed.ok());
+        let answered = self.codex_answered.of((version, runner.variables.clone()));
+        let first = async {
+            let answer = self.first_answer(runner).await;
+            if let Err(error) = &answer {
+                tracing::warn!(%error, "Codex's server did not answer before a session starts");
+            }
+            answer.is_ok()
+        };
+        answered.get(|_, answered| *answered, first).await;
+    }
+
+    async fn first_answer(&self, runner: &Runner) -> Result<(), String> {
+        let mut server = Process::start(Agent::Codex, runner, &self.home, SERVER, true)?;
+        let answer = tokio::time::timeout(FIRST_ANSWER, greet(&mut server)).await;
+        server.finish().await;
+        answer.unwrap_or_else(|_| Err("no answer in time".to_owned()))
+    }
+
     /// What the server of Codex says about the account in the person's shell. It runs only for this
     /// question.
     pub(crate) async fn ask_codex(&self, method: &str, params: Value) -> crate::Result<Value> {
         let agent = Agent::Codex;
         let runner = Runner::usual(&facts(&self.shell, false).await, agent);
         let runner = runner.ok_or_else(|| Error::Refused(agent.not_installed()))?;
+        self.until_codex_answers(&runner).await;
         let server = Process::start(agent, &runner, &self.home, SERVER, true);
         let mut server = server.map_err(Error::Other)?;
         let answer = in_time(agent, ask(&mut server, method, params)).await;

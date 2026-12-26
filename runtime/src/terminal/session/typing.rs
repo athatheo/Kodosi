@@ -137,7 +137,11 @@ impl PendingWrite {
 
 /// The first line of a new shell, and what was typed before the shell was ready for it.
 struct StartLine {
-    line: String,
+    /// Nothing while what it starts is still being prepared. The shell belongs to the person until
+    /// then.
+    line: Option<String>,
+    /// Something was typed until then, so the line goes over what stands there.
+    over: bool,
     since: Instant,
     early: VecDeque<PendingWrite>,
 }
@@ -181,9 +185,12 @@ impl Typing {
         self.queue.clear();
     }
 
-    pub(super) fn starts_with(&mut self, line: String) {
+    /// Takes the first line, or without one the news that it comes.
+    pub(super) fn starts_with(&mut self, line: Option<String>) {
+        let over = self.start.take().is_some_and(|start| start.over);
         self.start = Some(StartLine {
             line,
+            over,
             since: Instant::now(),
             early: VecDeque::new(),
         });
@@ -191,22 +198,31 @@ impl Typing {
 
     /// How long the first line has waited for the shell, if one waits.
     pub(super) fn start_waits(&self) -> Option<Duration> {
-        self.start.as_ref().map(|start| start.since.elapsed())
+        let start = self.start.as_ref()?;
+        start.line.is_some().then(|| start.since.elapsed())
     }
 
     /// The wait for the shell is over. At its prompt the first line is typed, else it is let go,
     /// and what was typed early follows.
     pub(super) fn type_start_line(&mut self, at_prompt: bool) {
-        let Some(start) = self.start.take() else {
+        let start = self.start.take_if(|start| start.line.is_some());
+        let Some(StartLine {
+            line: Some(line),
+            over,
+            early,
+            ..
+        }) = start
+        else {
             return;
         };
-        let line = format!("{}\r", start.line);
+        let clear = if over { self.clear_line } else { "" };
+        let line = format!("{clear}{line}\r");
         if !at_prompt {
             tracing::info!(id = %self.id, "the start line was dropped because the shell runs another program");
         } else if let Err(error) = self.add(Bytes::from(line), None) {
             tracing::warn!(id = %self.id, %error, "the start line was not typed");
         }
-        self.queue.extend(start.early);
+        self.queue.extend(early);
     }
 
     /// Types a line at the prompt of the shell, over what stands there.
@@ -315,9 +331,11 @@ impl Typing {
     /// Before the shell is ready, its first line waits, and what others type waits behind that.
     fn add_behind_start(&mut self, write: PendingWrite) {
         match &mut self.start {
-            Some(start) => start.early.push_back(write),
-            None => self.queue.push_back(write),
+            Some(start) if start.line.is_some() => return start.early.push_back(write),
+            Some(start) => start.over = true,
+            None => {}
         }
+        self.queue.push_back(write);
     }
 
     /// Lets go of input whose writer left before it began. For what began the writer hears now that

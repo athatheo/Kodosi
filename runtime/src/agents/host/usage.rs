@@ -137,6 +137,9 @@ impl Launcher {
         let runner = runner(&self.shell, &self.home, agent, account)
             .await
             .ok_or_else(|| agent.not_installed().to_string())?;
+        if agent == Agent::Codex {
+            self.until_codex_answers(&runner).await;
+        }
         let mut process =
             Process::start(agent, &runner, &self.home, plan.arguments, plan.is_asked)?;
         let limits = in_time(agent, (plan.read)(&mut process)).await?;

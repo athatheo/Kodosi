@@ -5,7 +5,7 @@ use std::{
     collections::HashMap,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, OnceLock},
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime},
 };
 
 use serde::{Deserialize, Serialize};
@@ -53,6 +53,8 @@ pub struct Launcher {
     /// The version that comes after the installed one.
     pub(super) newest: KeptBy<Agent, (Current, Option<String>)>,
     codex_servers: OnceLock<String>,
+    /// Whether Codex has answered once, by its program and its account.
+    pub(super) codex_answered: KeptBy<(ProgramVersion, Vec<(String, String)>), bool>,
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -71,6 +73,9 @@ impl Saved {
         self.choice.apply(change);
     }
 }
+
+/// A program and when it changed last.
+type ProgramVersion = (PathBuf, Option<SystemTime>);
 
 impl Launcher {
     pub fn load(data_root: &Path, home: &Path, shell: &Path, manages_home: bool) -> Self {
@@ -92,6 +97,7 @@ impl Launcher {
             answers: KeptBy::default(),
             newest: KeptBy::default(),
             codex_servers: OnceLock::new(),
+            codex_answered: KeptBy::default(),
         }
     }
 
