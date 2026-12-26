@@ -61,6 +61,9 @@ impl Runtime {
             status.is_some_and(|status| status.state == ProgramState::Working)
         };
         let other_status = local.record.status != before.status;
+        if other_status && local.record.status.is_some() && local.agent().is_some() {
+            local.conversation.came_up();
+        }
         let ended_turn = works(&before) && !works(&local.record);
         self.publish_catalog();
         if other_program {

@@ -82,7 +82,7 @@ impl Launcher {
 
         let folder = front.folder.as_deref();
         self.prepare_here(agent, Some(&account), folder);
-        let shown = || (known.shown)(&account, front.group?, folder);
+        let shown = || (known.shown)(&account, front, &notes);
         let conversation = front.conversation.clone().or_else(shown);
         if let (Some(own), Some(conversation)) = (background, &conversation)
             && let Some(session) = (own.session)(&account, folder, conversation)

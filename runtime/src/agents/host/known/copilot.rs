@@ -66,7 +66,7 @@ pub(super) static KNOWN: Known = Known {
     model_line: Some(ModelLine::Together("--effort=", "--context=")),
     resume: Some("--resume="),
     lists_conversations: true,
-    shown: |account, group, _| copilot_shown(account, group),
+    shown: |account, front, _| copilot_shown(account, front.group?),
     chat: Chat::Linked,
     chat_note: extension::chat_note,
     questions: &["Do you trust the files in this folder?"],

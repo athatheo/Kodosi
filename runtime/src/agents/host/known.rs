@@ -7,7 +7,7 @@ use futures_util::future::BoxFuture;
 use reqwest::Client;
 
 use super::{
-    CONTEXT_VARIABLE, Launcher, Notes, as_shell_word,
+    CONTEXT_VARIABLE, Front, Launcher, Notes, as_shell_word,
     manage::{Current, is_higher, version_in},
     models::Cli,
     running::last_value,
@@ -76,9 +76,9 @@ pub(crate) struct Known {
     pub(super) lists_conversations: bool,
     /// The flags with which its words say where it starts: with a value, and alone.
     pub(super) starts_at: [&'static [&'static str]; 2],
-    /// The conversation that a running one shows, by the folder of its account, its process group and
-    /// the folder that it works in.
-    pub(super) shown: fn(&Path, u32, Option<&Path>) -> Option<String>,
+    /// The conversation that a running one shows, as far as its files tell, by the folder of its
+    /// account.
+    pub(super) shown: fn(&Path, &Front, &Notes) -> Option<String>,
     pub(super) background: Option<Background>,
     /// Whether it wrote this conversation down, by the folder of its account. Some do so only with the
     /// first message, and cannot come back to it before.

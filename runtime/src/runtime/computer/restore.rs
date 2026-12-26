@@ -26,7 +26,7 @@ use crate::{
 mod conversation;
 mod screens;
 
-pub(super) use conversation::Conversation;
+pub(super) use conversation::{Conversation, Returning};
 use screens::Screens;
 pub(super) use screens::earlier_screen;
 
@@ -68,6 +68,14 @@ impl Saved {
         Earlier {
             id: self.id,
             run: self.run,
+        }
+    }
+
+    pub(super) fn returning(&self) -> Returning {
+        Returning {
+            line: self.line.clone(),
+            chat: self.chat,
+            busy: self.busy,
         }
     }
 }
@@ -441,17 +449,22 @@ impl Runtime {
             .into_iter()
             .map(|id| {
                 let local = &self.here.local[&id];
-                let back = local.conversation.line_back(lines.remove(&id), now);
-                let line = match back {
-                    Some(back) => Some(back.line),
-                    None => local
-                        .agent()
-                        .and_then(|agent| agent.usual_line_back(&notes)),
-                };
-                let chat = line
-                    .as_ref()
-                    .filter(|_| local.record.face == Some(crate::agents::SessionFace::Chat))
-                    .and_then(|_| local.agent());
+                let fresh = lines.remove(&id);
+                let returning = local.conversation.still_returning(fresh.as_ref()).cloned();
+                let Returning { line, chat, busy } = returning.unwrap_or_else(|| {
+                    let agent = local.agent();
+                    let line = match local.conversation.line_back(fresh, now) {
+                        Some(back) => Some(back.line),
+                        None => agent.and_then(|agent| agent.usual_line_back(&notes)),
+                    };
+                    let in_chat = local.record.face == Some(crate::agents::SessionFace::Chat);
+                    Returning {
+                        chat: agent.filter(|_| in_chat && line.is_some()),
+                        line,
+                        busy: agent.is_some()
+                            && self.local_entry(id).as_ref().is_some_and(restart::busy),
+                    }
+                });
                 Saved {
                     id,
                     run: local.terminal.incarnation_id,
@@ -464,8 +477,7 @@ impl Runtime {
                     files: (local.files.0 != id).then_some(local.files.0),
                     on_canvas: local.terminal.canvas.saved(),
                     chat,
-                    busy: local.agent().is_some()
-                        && self.local_entry(id).as_ref().is_some_and(restart::busy),
+                    busy,
                 }
             })
             .collect();

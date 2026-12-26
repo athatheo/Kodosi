@@ -111,7 +111,7 @@ pub(super) static KNOWN: Known = Known {
     model_line: Some(ModelLine::Apart),
     resume: Some("--resume"),
     lists_conversations: true,
-    shown: |account, group, _| claude_shown(account, group),
+    shown: |account, front, _| claude_shown(account, front.group?),
     background: Some(Background {
         word: "attach",
         session: claude_background,

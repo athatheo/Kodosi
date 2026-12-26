@@ -9,7 +9,7 @@ use crate::{
     agents::{
         Agent, AgentModels, Output, Permissions, UsageLimit,
         host::{
-            CODEX_VARIABLE, CONTEXT_VARIABLE, Launcher, Notes, Runner,
+            CODEX_VARIABLE, CONTEXT_VARIABLE, Front, Launcher, Notes, Runner,
             accounts::read_json,
             manage::newest_release,
             models::{Cli, MOST_MODELS, every_level, model},
@@ -154,7 +154,7 @@ pub(super) static KNOWN: Known = Known {
     questions: &["Implement this plan?"],
     changes_any_time: true,
     lists_conversations: true,
-    shown: codex_shown,
+    shown,
     keeps: codex_keeps,
     keeps_permissions: |notes| notes.codex_servers.is_some(),
     chat: Chat::Linked,
@@ -191,22 +191,35 @@ fn noted(command: &str, notes: &Notes) -> Option<String> {
 }
 
 fn lacks_note(arguments: &[String], _: Option<&str>, notes: &Notes) -> bool {
-    let on_server = |address: &str| {
-        notes
-            .codex_servers
-            .as_deref()
-            .is_some_and(|start| address.starts_with(start))
+    let noted =
+        |word: &String| word.starts_with("developer_instructions=") && word.contains("Kodosi");
+    !is_served(arguments, notes) && !arguments.iter().any(noted)
+}
+
+/// Whether it works with the server that Kodosi runs for its session.
+fn is_served(arguments: &[String], notes: &Notes) -> bool {
+    let Some(servers) = &notes.codex_servers else {
+        return false;
     };
-    let mut remote = false;
-    !arguments.iter().any(|argument| {
-        let address = if std::mem::replace(&mut remote, argument == "--remote") {
-            Some(argument.as_str())
-        } else {
-            argument.strip_prefix("--remote=")
-        };
-        address.is_some_and(on_server)
-            || argument.starts_with("developer_instructions=") && argument.contains("Kodosi")
-    })
+    let mut words = arguments.iter().map(String::as_str);
+    let address = words.find_map(|word| match word {
+        "--remote" => Some(""),
+        word => word.strip_prefix("--remote="),
+    });
+    let address = match address {
+        Some("") => words.next(),
+        joined => joined,
+    };
+    address.is_some_and(|address| address.starts_with(servers))
+}
+
+/// One on Kodosi's server tells its conversation through that, once it is up. What others write in
+/// the same folder is not its own.
+fn shown(account: &Path, front: &Front, notes: &Notes) -> Option<String> {
+    if is_served(&front.arguments, notes) {
+        return None;
+    }
+    codex_shown(account, front.group?, front.folder.as_deref())
 }
 
 async fn models(cli: &Cli<'_>) -> AgentModels {

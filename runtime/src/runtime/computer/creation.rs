@@ -220,6 +220,7 @@ impl Runtime {
 /// What the session had before this computer stopped.
 fn bring_back(saved: Saved, local: &mut Local, folder: &Path) {
     local.restored_from = Some(saved.earlier());
+    local.conversation.returns_with(saved.returning());
     local.terminal.canvas.restore(saved.on_canvas, saved.id);
     local.wanted = saved.sharing;
     let tree = saved.worktree.filter(|tree| folder.starts_with(&tree.path));
