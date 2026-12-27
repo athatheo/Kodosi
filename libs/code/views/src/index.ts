@@ -58,8 +58,8 @@ function hosted(options: Options, post: (base64: string) => void) {
     pipe,
     surface,
     () => ({ path: page.route.path, file: page.file, generation }),
-    ({ path, line, column, endColumn }) =>
-      open({ kind: "file", path }, undefined, {
+    async ({ path, line, column, endColumn }) => {
+      const target: Target = {
         kind: "file",
         at: 0,
         root: status!.root,
@@ -67,7 +67,10 @@ function hosted(options: Options, post: (base64: string) => void) {
         to: line,
         startColumn: column - 1,
         endColumn: endColumn === undefined ? undefined : endColumn - 1,
-      }),
+      };
+      if (page.file && page.route.path === path) surface.show(target);
+      else await open({ kind: "file", path }, undefined, target);
+    },
   );
 
   function watch() {

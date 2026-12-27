@@ -46,6 +46,12 @@ struct Route {
     git: bool,
 }
 
+impl Route {
+    fn parent(&self) -> Option<&Path> {
+        Path::new(self.path.as_ref()?).parent()
+    }
+}
+
 struct View {
     route: Route,
     answers: mpsc::WeakSender<Vec<u8>>,
@@ -79,6 +85,22 @@ impl Subscriptions {
         self.views.send_if_modified(|views| {
             if let Some(i) = views.iter().position(|v| v.belongs(answers)) {
                 if views[i].route == route {
+                    return false;
+                }
+                // Siblings share the same watch. Change only the selected
+                // name, preserving any pending Git and folder invalidations.
+                // Callbacks read this table under the watch lock. Wake the
+                // delivery task without signalling a change of watched paths.
+                if !route.paused
+                    && let Some(view) = Arc::get_mut(&mut views[i])
+                    && !view.fallback.load(Relaxed)
+                    && view.route.git == route.git
+                    && view.route.directories == route.directories
+                    && view.route.parent() == route.parent()
+                {
+                    view.route.path = route.path;
+                    view.pending.fetch_or(FILE, Relaxed);
+                    self.wake.notify_one();
                     return false;
                 }
                 views.swap_remove(i);
@@ -120,17 +142,14 @@ impl View {
         FILE | GIT | ((1 << self.route.directories.len()) - 1)
     }
 
-    fn parent(&self) -> Option<&Path> {
-        Path::new(self.route.path.as_ref()?).parent()
-    }
-
     fn folders(&self) -> impl Iterator<Item = &Path> {
         self.route.directories.iter().map(Path::new)
     }
 
     fn ready(&self, root: &Path, listening: Option<&Listening>) {
         let missing = listening.is_none_or(|c| {
-            self.parent()
+            self.route
+                .parent()
                 .into_iter()
                 .chain(self.folders())
                 .any(|p| !c.paths.contains(&root.join(p)))
@@ -245,7 +264,7 @@ fn listen(
         }
     }
     // Prefer open files to expanded folders when there are many viewers.
-    let parents = views.iter().filter_map(|v| v.parent());
+    let parents = views.iter().filter_map(|v| v.route.parent());
     let containers = parents.clone().filter_map(Path::parent);
     let folders = views.iter().flat_map(|v| v.folders());
     for name in parents.chain(containers).chain(folders) {
@@ -336,6 +355,42 @@ async fn follow(root: PathBuf, mut views: watch::Receiver<Views>, wake: Arc<Noti
 mod tests {
     use super::*;
     use notify::event::RenameMode;
+
+    #[test]
+    fn switching_between_siblings_preserves_pending_changes_without_a_tree_rescan() {
+        let changes = Subscriptions::default();
+        let (pane, mut replies) = mpsc::channel(1);
+        changes.update(&pane, br#"{"path":"src/a.rs","directories":["src"]}"#);
+        let root = Path::new("checkout");
+        let edit = Ok(
+            Event::new(EventKind::Create(notify::event::CreateKind::File))
+                .add_path(root.join("src/third.rs")),
+        );
+        {
+            let views = changes.views.borrow();
+            let view = &views[0];
+            view.pending.store(view.flags(root, &edit), Relaxed);
+        }
+        for path in ["src/b.rs", "src/a.rs"] {
+            changes.update(
+                &pane,
+                serde_json::json!({"path":path,"directories":["src"]})
+                    .to_string()
+                    .as_bytes(),
+            );
+            changes.views.borrow()[0].flush(&changes.wake);
+            let event: serde_json::Value =
+                serde_json::from_slice(&replies.try_recv().unwrap()).unwrap();
+            assert_eq!(event["file"], true);
+            assert_eq!(event["git"], path == "src/b.rs");
+            let folders = if path == "src/b.rs" {
+                vec!["src"]
+            } else {
+                vec![]
+            };
+            assert_eq!(event["directories"], serde_json::json!(folders));
+        }
+    }
 
     #[test]
     fn a_replacement_wakes_both_views_without_sending_other_viewers_paths() {

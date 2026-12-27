@@ -141,6 +141,7 @@ export class Sidebar {
       this.path === path &&
       this.route.commit === route.commit;
     const git = status.git && (same ? this.git : route.kind !== "file");
+    const changed = status !== this.status;
     const reuse = !force && this.status?.root === status.root && this.git === git && this.tree;
     this.revealGitRow =
       git &&
@@ -159,7 +160,7 @@ export class Sidebar {
 
     this.git = git;
     if (reuse && path && reuse.getItem(path)) {
-      reuse.setGitStatus(marks(status));
+      if (changed) reuse.setGitStatus(marks(status));
       reuse.restoreSelection([path], path);
       reuse.scrollToPath(path, { focus: false });
       return;
