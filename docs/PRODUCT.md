@@ -186,6 +186,11 @@ person's ink.
 when you already have a conversation with it. To use it from a phone, enable it on a computer
 as well. Turning it off keeps the conversation.
 
+Each computer keeps its own Dosi agent, account, model and effort. You can change them from
+your phone for the computer you picked. Changes apply to the next message and leave the
+choices for new sessions alone. Spoken replies still use low effort or less to keep the
+conversation moving.
+
 Dosi is your independent personal assistant in Kodosi. It runs on one of your computers with full
 access to its shell, files, web, and tools, helps with anything you ask (Kodosi-related or not),
 and inspects or acts on your sessions, agents, and projects via the `kodosi` CLI when needed,

@@ -475,10 +475,13 @@ puis `kodosi desktop use @REF` avec la bonne référence. `kodosi skill desktop`
 
 ## 5. Demander à Dosi
 
-Dosi est l'agent chargé de coordonner vos autres agents. Activez **Utiliser Dosi** dans **Réglages ›
-Dosi**, puis cliquez sur le visage de Dosi en bas de la barre latérale (ou appuyez sur ⌘J). Dosi
-s'appuie sur Claude Code, Codex ou Copilot CLI, que vous pouvez configurer avec son compte, son modèle
-et son niveau d'effort dans **Réglages › Dosi**.
+Dosi coordonne vos autres agents. Activez **Utiliser Dosi** dans **Réglages › Dosi**, puis
+cliquez sur le visage de Dosi en bas de la barre latérale (ou appuyez sur ⌘J) pour ouvrir la
+conversation.
+
+Dans les réglages de Dosi, choisissez l'agent (Claude Code, Codex ou Copilot CLI), le compte,
+le modèle et le niveau d'effort. Sur votre téléphone, touchez la roue dentée en haut de la
+conversation pour modifier ces réglages sur l'ordinateur sélectionné.
 
 <p align="center">
   <picture>
@@ -492,7 +495,7 @@ sessions et projets, répondre aux demandes, démarrer ou fermer des sessions et
 messages. Lorsqu'une décision est nécessaire, Dosi affiche des boutons de choix accompagnés d'un
 champ pour répondre avec vos propres mots.
 
-Votre conversation avec Dosi reste synchronisée sur tous vos appareils. Sur iPhone et iPad,
+Votre conversation avec Dosi reste synchronisée sur tous vos appareils. Sur iPhone, iPad et Android,
 choisissez à quel ordinateur adresser votre message juste au-dessus du champ de saisie (par défaut
 celui qui a répondu en dernier). Les messages envoyés à un ordinateur hors ligne restent en file
 d'attente jusqu'à sa reconnexion, et vous pouvez annuler un message en attente avec **Ne pas

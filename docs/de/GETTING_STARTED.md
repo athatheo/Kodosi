@@ -469,10 +469,13 @@ Bedienelemente. Bei mehreren Treffern nutze `kodosi desktop windows --find "Edit
 
 ## 5. Dosi fragen
 
-Dosi ist dein Agent zum Koordinieren deiner anderen Agents. Schalte unter **Einstellungen › Dosi** die Option
-**Dosi verwenden** ein und klicke dann unten in der Seitenleiste auf Dosis Gesicht (oder drücke ⌘J). Dosi
-läuft über Claude Code, Codex oder Copilot CLI; den Anbieter sowie Konto, Modell und Denkaufwand legst du
-unter **Einstellungen › Dosi** fest.
+Dosi koordiniert deine anderen Agents. Schalte unter **Einstellungen › Dosi** die Option
+**Dosi verwenden** ein. Klicke unten in der Seitenleiste auf Dosis Gesicht oder drücke ⌘J,
+um den Chat zu öffnen.
+
+In den Einstellungen von Dosi wählst du den Agent (Claude Code, Codex oder Copilot CLI), das Konto,
+das Modell und den Denkaufwand. Tippe auf dem Handy oben im Chat auf das Zahnrad, um diese
+Einstellungen für den ausgewählten Computer zu ändern.
 
 <p align="center">
   <picture>
@@ -486,7 +489,7 @@ deine Sessions und Projekte prüfen, Rückfragen beantworten, Sessions starten o
 Nachrichten weiterleiten. Steht eine Entscheidung an, zeigt Dosi Auswahlbuttons zusammen mit einem
 Eingabefeld für eine Antwort in eigenen Worten.
 
-Deine Unterhaltung mit Dosi bleibt auf all deinen Geräten synchron. Auf dem iPhone und iPad wählst
+Deine Unterhaltung mit Dosi bleibt auf all deinen Geräten synchron. Auf iPhone, iPad und Android wählst
 du direkt über dem Eingabefeld den Computer aus, dessen Dosi du schreiben möchtest (standardmäßig
 derjenige, der zuletzt geantwortet hat). Nachrichten an einen Computer im Offline-Zustand bleiben
 in der Warteschlange, bis er wieder online ist; mit **Nicht senden** kannst du eine wartende

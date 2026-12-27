@@ -409,9 +409,12 @@ For multiple matches, use `kodosi desktop windows --find "Editor"`, then
 
 ## 5. Ask Dosi
 
-Dosi is your agent for coordinating your other agents. Turn on **Use Dosi** in **Settings › Dosi**, then
-click Dosi's face at the bottom of the sidebar (or press ⌘J). Dosi runs on Claude Code, Codex, or Copilot
-CLI, configured along with its account, model, and effort in **Settings › Dosi**.
+Dosi coordinates your other agents. Turn on **Use Dosi** in **Settings › Dosi**, then click Dosi's
+face at the bottom of the sidebar (or press ⌘J) to open the chat.
+
+In Dosi's settings, choose the agent (Claude Code, Codex, or Copilot CLI), account, model, and
+effort level. On your phone, tap the gear at the top of the chat to change these settings for the
+selected computer.
 
 <p align="center">
   <picture>
@@ -424,8 +427,8 @@ Ask Dosi what needs your attention, or tell it to handle something. It can inspe
 and projects, answer prompts, start or close sessions, and relay messages. When a decision is
 needed, Dosi presents buttons for choices alongside a box to reply in your own words.
 
-Your conversation with Dosi stays in sync across all your devices. On iPhone and iPad, pick which
-computer's Dosi to message right above the input box (defaulting to the one that replied last).
+Your conversation with Dosi stays in sync across all your devices. On iPhone, iPad and Android,
+choose a computer above the message field. By default, Dosi uses the one that replied last.
 Messages sent to an offline computer queue up until it comes back online, and you can cancel a
 queued message with **Do not send**.
 

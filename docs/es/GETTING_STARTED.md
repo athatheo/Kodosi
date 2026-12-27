@@ -456,10 +456,12 @@ controles. Si hay varias coincidencias, usa `kodosi desktop windows --find "Edit
 
 ## 5. Pregúntale a Dosi
 
-Dosi es tu agente para coordinar a tus otros agentes. Activa **Usar Dosi** en **Ajustes › Dosi** y haz
-clic en la cara de Dosi, en la parte inferior de la barra lateral (o pulsa ⌘J). Dosi funciona con Claude
-Code, Codex o Copilot CLI, que puedes configurar junto con su cuenta, modelo y esfuerzo en **Ajustes ›
-Dosi**.
+Dosi coordina a tus otros agentes. Activa **Usar Dosi** en **Ajustes › Dosi** y haz clic en la
+cara de Dosi, en la parte inferior de la barra lateral, o pulsa ⌘J para abrir el chat.
+
+En los ajustes de Dosi, elige el agente (Claude Code, Codex o Copilot CLI), la cuenta, el modelo
+y el nivel de esfuerzo. En el móvil, toca el engranaje de la parte superior del chat para cambiar
+estos ajustes en el ordenador seleccionado.
 
 <p align="center">
   <picture>
@@ -473,7 +475,7 @@ sesiones y proyectos, responder a solicitudes, empezar o cerrar sesiones y trans
 Cuando hace falta tomar una decisión, Dosi presenta botones con opciones junto a un cuadro para
 responder con tus propias palabras.
 
-Tu conversación con Dosi se mantiene sincronizada en todos tus dispositivos. En el iPhone y el iPad,
+Tu conversación con Dosi se mantiene sincronizada en todos tus dispositivos. En iPhone, iPad y Android,
 elige justo encima del cuadro de texto al Dosi de qué ordenador quieres escribir (por defecto, el
 último que respondió). Los mensajes enviados a un ordenador sin conexión quedan en cola hasta que
 vuelva a conectarse, y puedes cancelar un mensaje en cola con **No enviar**.
