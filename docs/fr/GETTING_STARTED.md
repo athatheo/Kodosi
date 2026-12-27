@@ -330,6 +330,41 @@ Dès que le canvas contient un élément, l'en-tête de la session ajoute les bo
 - Sur iPhone, iPad et Android, le bouton du canvas se trouve dans la barre de la session, et un
   bandeau nomme chaque élément ajouté ou mis à jour. Touchez le bandeau pour ouvrir l'élément.
 
+### Le code sur ordinateur
+
+Dans **Réglages › Général › Code**, activez **Afficher Code dans le canvas**. Dans le canvas de la
+session, choisissez **Code** pour parcourir les fichiers, examiner les modifications Git ou consulter
+un commit. Cliquez dans un fichier et tapez. Kodosi écrit le fichier sur l’ordinateur qui exécute
+la session une demi-seconde après votre dernière touche : il n’y a rien à enregistrer. Dans un
+fichier modifié, **Modifications** affiche ses modifications au même endroit. Appuyez de nouveau
+pour revenir au fichier.
+
+L’agent n’ouvre Code qu’à votre demande. Il peut surligner des lignes avec
+`kodosi ide file src/retry.ts --lines 16-18`, afficher les modifications avec `kodosi ide diff`
+ou ouvrir le dernier commit avec `kodosi ide commit HEAD`. Les agents d’un ordinateur ne
+connaissent ces commandes que lorsque Code y est activé.
+
+Code suit le fichier sur l’ordinateur de la session. Si un agent ou une autre session le modifie
+pendant la saisie, la dernière version s’affiche, et les touches qui n’étaient pas encore écrites
+sont perdues. Cmd+S sur Mac ou Ctrl+S sous Linux et Windows écrit le fichier tout de suite.
+
+Si Code indique **Enregistrement en attente**, faute de connexion ou pendant un commit, laissez
+Code ouvert. Kodosi écrit votre saisie dès que possible. Si la connexion est perdue pendant un
+commit, vérifiez Git avant de réessayer.
+
+Faites un clic droit sur un nom pour trouver sa définition ou son implémentation dans ce
+dossier. Pendant la modification, utilisez F12 pour la définition ou Alt+F12 pour
+l’implémentation. Pour des résultats précis, Code utilise un outil de langage sur
+l’ordinateur de la session. Pendant son chargement ou en son absence, vous pouvez choisir
+une correspondance possible par nom. Appuyez sur Échap pour annuler. Si vous installez
+l’outil proposé, choisissez **Réessayer** sans quitter Code.
+
+Un outil de langage peut occuper plusieurs gigaoctets de mémoire dans un grand projet pendant
+qu’il fonctionne. Pour lire sans lui, désactivez **Naviguer avec les serveurs de langage** dans
+**Réglages › Général › Code**. Une navigation propose alors des correspondances possibles par nom
+et ne démarre rien. Dans cette liste, **Demander au serveur de langage** obtient une réponse
+précise.
+
 ### Documents en direct et pages
 
 - Les documents (`.docx`), feuilles de calcul (`.xlsx`), présentations (`.pptx`), PDF et fichiers

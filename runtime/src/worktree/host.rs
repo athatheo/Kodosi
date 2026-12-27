@@ -45,16 +45,42 @@ pub(crate) fn main_repository(directory: &Path) -> Option<PathBuf> {
     crate::paths::is_folder(&resolved.to_string_lossy()).then_some(resolved)
 }
 
-fn linked_main_repository(root: &Path, dot_git: &Path) -> Option<PathBuf> {
+/// Only watch external Git metadata for a linked worktree whose registered
+/// checkout points back to our actual .git file.
+pub(crate) fn git_directory(root: &Path) -> Option<PathBuf> {
+    let marker = root.join(".git");
+    let metadata = std::fs::symlink_metadata(&marker).ok()?;
+    if metadata.is_dir() {
+        return Some(marker);
+    }
+    if !metadata.is_file() {
+        return None;
+    }
+    let dir = linked_gitdir(root, &marker)?;
+    let parent = dir.parent()?;
+    if parent.file_name()? != "worktrees" || parent.parent()?.file_name()? != ".git" {
+        return None;
+    }
+    let link = dir.join("gitdir");
+    if !std::fs::symlink_metadata(&link).ok()?.is_file() {
+        return None;
+    }
+    let target = read_small_text(&link)?;
+    (kodosi_os::fs::canonicalize(&dir.join(target.trim())).ok()? == marker).then_some(dir)
+}
+
+fn linked_gitdir(root: &Path, dot_git: &Path) -> Option<PathBuf> {
     let content = read_small_text(dot_git)?;
     let raw_gitdir = content.trim().strip_prefix("gitdir:")?.trim();
     if raw_gitdir.is_empty() {
         return None;
     }
     let gitdir = kodosi_os::fs::canonicalize(&root.join(raw_gitdir)).ok()?;
-    if !gitdir.is_dir() {
-        return None;
-    }
+    gitdir.is_dir().then_some(gitdir)
+}
+
+fn linked_main_repository(root: &Path, dot_git: &Path) -> Option<PathBuf> {
+    let gitdir = linked_gitdir(root, dot_git)?;
     let common_raw = read_small_text(&gitdir.join("commondir"))?;
     let common_raw = common_raw.trim();
     if common_raw.is_empty() {

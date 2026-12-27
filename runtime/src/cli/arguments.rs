@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use clap::{Parser, Subcommand, ValueEnum};
 use uuid::Uuid;
 
-use super::{canvas, desktop, meeting, projects};
+use super::{canvas, desktop, ide, meeting, projects};
 use crate::{
     agents::{Output, Permissions},
     provider::Provider,
@@ -83,6 +83,10 @@ pub(super) enum Action {
         #[command(subcommand)]
         action: Option<canvas::CanvasAction>,
     },
+    /// Show a place in the IDE when the user asks to see it. Agents learn of it from the IDE
+    /// manual, which they have only while this computer shows Code, so the help leaves it out.
+    #[command(subcommand, hide = true)]
+    Ide(ide::Action),
     /// Find and operate native apps on the session host or another computer.
     #[command(subcommand)]
     Desktop(desktop::Action),
@@ -148,6 +152,8 @@ const LIVE_FAST: &str =
 pub(super) enum SkillTopic {
     Context,
     Canvas,
+    #[value(hide = true)]
+    Ide,
     Desktop,
     Documents,
     Meeting,

@@ -319,6 +319,40 @@ En cuanto el lienzo tiene contenido, la cabecera de la sesión añade los botone
 - En el iPhone, el iPad y Android, el botón del lienzo está en la barra de la sesión, y un aviso
   nombra cada elemento nuevo o actualizado. Toca el aviso para abrir el elemento.
 
+### Código en el ordenador
+
+En **Ajustes › General › Código**, activa **Mostrar Código en el lienzo**. Elige **Código** en
+el lienzo de la sesión para explorar archivos, revisar cambios de Git o ver un commit. Haz clic
+en un archivo y escribe. Kodosi escribe el archivo en el ordenador donde se ejecuta la sesión medio
+segundo después de tu última tecla, así que no hay nada que guardar.
+En un archivo con cambios, **Cambios** muestra sus cambios en el mismo lugar. Púlsalo de nuevo
+para volver al archivo.
+
+El agente solo abre Código cuando se lo pides. Puede resaltar líneas con
+`kodosi ide file src/retry.ts --lines 16-18`, mostrar cambios con `kodosi ide diff` o abrir el
+último commit con `kodosi ide commit HEAD`. Los agentes de un ordenador solo conocen estos
+comandos mientras Código está activado en él.
+
+Código muestra el archivo del ordenador de la sesión. Si un agente u otra sesión lo cambia
+mientras escribes, verás la versión más reciente, y las teclas que aún no se habían escrito se
+pierden. Cmd+S en Mac o Ctrl+S en Linux y Windows escribe el archivo al momento.
+
+Si Código indica **Guardado pendiente**, por una conexión o un commit, mantén Código abierto.
+Kodosi escribe lo que tecleaste en cuanto puede. Si se pierde la conexión durante un commit,
+comprueba Git antes de volver a intentarlo.
+
+Haz clic con el botón derecho en un nombre para buscar su definición o implementación
+en esta carpeta. Al editar, usa F12 para la definición o Alt+F12 para la implementación.
+Para obtener resultados precisos, Código usa una herramienta de lenguaje en el ordenador de la
+sesión. Mientras se carga o si falta, puedes elegir una posible coincidencia por nombre.
+Pulsa Esc para cancelar. Si instalas la herramienta sugerida, elige **Reintentar** sin
+salir de Código.
+
+Una herramienta de lenguaje puede ocupar varios gigabytes de memoria en un proyecto grande
+mientras se ejecuta. Para leer sin ella, desactiva **Saltar con servidores de lenguaje** en
+**Ajustes › General › Código**. Entonces un salto muestra posibles coincidencias por nombre y no
+inicia nada. **Preguntar al servidor de lenguaje**, en esa lista, obtiene una respuesta precisa.
+
 ### Documentos en directo y páginas
 
 - Los documentos (`.docx`), hojas de cálculo (`.xlsx`), presentaciones (`.pptx`), PDF y archivos de

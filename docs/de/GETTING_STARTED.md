@@ -327,6 +327,42 @@ und **Browser**, jeweils mit einem kupferfarbenen Punkt bei neuen Inhalten:
 - Auf iPhone, iPad und Android ist der Canvas-Button in der Leiste der Session, und ein Banner nennt
   jeden neuen oder aktualisierten Eintrag. Tippe auf das Banner, um den Eintrag zu öffnen.
 
+### Code auf dem Computer
+
+Aktiviere unter **Einstellungen › Allgemein › Code** die Option **Code im Canvas anzeigen**.
+Wähle im Canvas der Session **Code**, um Dateien zu durchsuchen, Änderungen in Git zu prüfen
+oder einen Commit anzusehen. Klicke in eine Datei und tippe. Kodosi schreibt die Datei auf dem
+Computer, auf dem die Session läuft, eine halbe Sekunde nach deinem letzten Tastendruck. Du
+musst also nichts speichern. In einer Datei mit Änderungen zeigt **Änderungen** ihre Änderungen
+an derselben Stelle. Ein weiterer Klick führt zur Datei zurück.
+
+Dein Agent öffnet Code nur auf deine Bitte. Mit `kodosi ide file src/retry.ts --lines 16-18`
+kann er Zeilen hervorheben, mit `kodosi ide diff` Änderungen anzeigen und mit
+`kodosi ide commit HEAD` den letzten Commit öffnen. Agenten auf einem Computer kennen diese
+Befehle nur, solange Code dort eingeschaltet ist.
+
+Code zeigt den aktuellen Stand der Datei auf dem Computer der Session. Ändert ein Agent oder
+eine andere Session die Datei während der Eingabe, siehst du die neue Version, und Eingaben, die
+noch nicht geschrieben waren, sind weg. Mit Cmd+S auf dem Mac oder Strg+S unter Linux und
+Windows schreibst du sofort.
+
+Wenn Code **Speichern ausstehend** meldet, weil eine Verbindung oder ein Commit fehlt, lass Code
+geöffnet. Kodosi schreibt deine Eingaben, sobald es geht. Bricht die Verbindung bei einem Commit
+ab, prüfe Git vor einem neuen Versuch.
+
+Klicke mit der rechten Maustaste auf einen Namen, um in diesem Ordner seine Definition
+oder Implementierung zu finden. Beim Bearbeiten führt F12 zur Definition und Alt+F12 zur
+Implementierung. Für genaue Ergebnisse nutzt Code ein Sprachwerkzeug auf dem Computer der
+Session. Während es lädt oder falls es fehlt, kannst du einen möglichen Treffer nach Namen
+auswählen. Mit Esc brichst du ab. Nach der Installation des vorgeschlagenen Werkzeugs
+klicke in Code auf **Erneut versuchen**.
+
+Ein Sprachwerkzeug kann in einem großen Projekt mehrere Gigabyte Arbeitsspeicher belegen,
+solange es läuft. Wenn du ohne lesen möchtest, schalte unter **Einstellungen › Allgemein › Code**
+die Option **Mit Sprachservern springen** aus. Ein Sprung zeigt dann mögliche Treffer nach Namen
+und startet nichts. Mit **Sprachserver fragen** in dieser Liste bekommst du eine einzelne genaue
+Antwort.
+
 ### Live-Dokumente und Seiten
 
 - Dokumente (`.docx`), Tabellen (`.xlsx`), Präsentationen (`.pptx`), PDFs und Textdateien sind

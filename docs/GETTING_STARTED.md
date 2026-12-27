@@ -288,6 +288,38 @@ copper dot whenever something is new:
 - On iPhone, iPad and Android, the canvas button is in the session's bar, and a banner names each
   new or updated item. Tap the banner to open the item.
 
+### Code on a computer
+
+In **Settings › General › Code**, turn on **Show Code in Canvas**. Choose **Code** on the
+session’s canvas to browse files, review Git changes or inspect a commit. Click into a file
+and type. Kodosi writes the file on the computer running the session half a second after your
+last key, so there is nothing to save. In a file with changes, **Changes** shows its diff in
+place. Press it again for the file.
+
+Your agent opens Code only when you ask. It can highlight lines with
+`kodosi ide file src/retry.ts --lines 16-18`, show changes with `kodosi ide diff` or open the
+latest commit with `kodosi ide commit HEAD`. Agents on a computer know these commands only
+while Code is turned on there.
+
+Code follows the file on the session computer. If an agent or another session changes it while
+you type, the latest file takes its place, and keys that were not written yet are gone. Cmd+S
+on Mac or Ctrl+S on Linux and Windows writes at once.
+
+If Code says **Waiting to save**, for a connection or a commit, keep Code open. Kodosi writes
+what you typed as soon as it can. If a commit loses its connection, check Git before trying
+again.
+
+Right-click a name to find its definition or implementation in this folder. While editing,
+press F12 for the definition or Alt+F12 for the implementation. Code uses a language tool
+on the session computer for exact results. While it loads or if it’s missing, you can choose
+a possible match by name. Press Escape to cancel. If you install the suggested tool, choose
+**Retry** without leaving Code.
+
+A language tool can take gigabytes of memory in a large project while it runs. To read without
+one, turn off **Jump with language servers** in **Settings › General › Code**. A jump then lists
+possible matches by name and starts nothing. **Ask the language server** in that list gets one
+exact answer.
+
 ### Live documents and pages
 
 - Documents (`.docx`), spreadsheets (`.xlsx`), presentations (`.pptx`), PDFs, and text files are

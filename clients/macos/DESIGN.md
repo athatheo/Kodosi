@@ -211,6 +211,20 @@ Where the canvas covers the session, the session's mark and name lead the header
 not a key, because people rarely change it; a double click on the seam and a click on the small
 session do the same. Dosi's canvas has the same header without a session's keys.
 
+When enabled, Code follows Screen in the switch. Show the folder tree and Git review in
+one collapsible sidebar with two tabs. Folder and document icons are ink in both tabs, and
+the Git letter beside a name carries the color. Nest changed files under their folders and
+show the parent connections beside the commits. Open a commit in place to see its files
+without losing the graph. Up to 620 points wide the code has the whole page and the sidebar
+opens over it, with whole names.
+Use one row for the current file, navigation, Find and Changes. Changes turns a
+file's diff on and off in the same place and is raised while the diff shows. The code has
+the rest of the height. A file that can be written is the editor itself: a click puts the
+caret there, no key starts or ends editing, and no box marks the line of the caret. Use copper corners to point out a requested range without replacing
+a selection. A location offered while the person edits or selects says so in one line above
+the code, with Show and a close mark, and leaves a dot on Code. A line with several choices
+puts them below its sentence.
+
 The pencil before the canvas toggle marks up either a file or the browser. A dot means marks are waiting.
 While the marks are open, the key is raised and copper like the chosen part of the switch. While they
 are closed, a dot on it says that some wait. The marks cover only the thing that they are about, so

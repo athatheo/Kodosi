@@ -44,6 +44,50 @@ func canvasTerminal(canvas: JSONValue?, remote: Bool = false, overrides: [String
     return try JSONDecoder().decode(RuntimeSession.self, from: JSONEncoder().encode(fields))
 }
 
+#if os(macOS)
+    @MainActor
+    @Test func `where Code was follows a reconnect but not another computer, owner or account`() throws {
+        let commands = CommandSink()
+        let store = canvasStore(commands: commands)
+        func remote(_ run: String, host: String = "computer", owner: String = "owner") throws -> RuntimeSession {
+            try canvasTerminal(canvas: nil, remote: true, overrides: [
+                "incarnationId": .string(run), "hostDeviceId": .string(host), "ownerUserId": .string(owner),
+            ])
+        }
+        let route = #"{"root":"/checkout","kind":"file","path":"main.swift"}"#
+        let first = try remote("first")
+        store.observe([first])
+        store.codeSession(first).routeJSON = route
+        let again = try remote("again")
+        store.observe([again])
+        #expect(store.codeSession(again).routeJSON == route)
+        let moved = try remote("again", host: "elsewhere")
+        store.observe([moved])
+        #expect(store.codeSession(moved).routeJSON == nil)
+        store.codeSession(moved).routeJSON = route
+        let owned = try remote("again", host: "elsewhere", owner: "another owner")
+        store.observe([owned])
+        #expect(store.codeSession(owned).routeJSON == nil)
+        store.codeSession(owned).routeJSON = route
+        commands.setAccount(userId: "another viewer", epoch: 1)
+        #expect(store.codeSession(owned).routeJSON == nil)
+    }
+
+    @MainActor
+    @Test func `turning Code off tells the runtime and forgets where Code was`() throws {
+        let rig = CanvasRig()
+        let store = rig.store
+        store.codeEnabled = true
+        let session = try canvasTerminal(canvas: nil)
+        store.observe([session])
+        store.codeSession(session).routeJSON = #"{"root":"/repo","kind":"file","path":"main.swift"}"#
+        store.codeEnabled = false
+        store.tellCode()
+        #expect(rig.log.take("code.show")?["enabled"] as? Bool == false)
+        #expect(store.codeSession(session).routeJSON == nil)
+    }
+#endif
+
 func canvasFile(_ name: String) throws -> CanvasItem {
     let fields: JSONValue = [
         "key": .string(name), "name": .string(name), "kind": "document", "view": "text",

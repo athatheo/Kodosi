@@ -148,6 +148,7 @@ targets:
         outputFiles:
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/DocumentViews
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/NotesViews
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/CodeViews
         script: |
           "$PROJECT_DIR/../apple/scripts/install-views.sh"
       - name: Install Kodosi Screen and desktop control

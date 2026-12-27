@@ -194,3 +194,20 @@ async fn kodosi_leaves_no_plugin_in_antigravity_s_folder_when_it_stops() {
     launcher.clear_up();
     assert!(!target.exists());
 }
+
+#[tokio::test]
+async fn agents_have_the_ide_manual_only_while_this_computer_shows_code() {
+    let root = tempfile::tempdir().unwrap();
+    let root = kodosi_os::fs::canonicalize(root.path()).unwrap();
+    let load = || Launcher::load(&root, &root, Path::new("sh"), false);
+    let manual = root.join("agents/plugin/skills/kodosi-ide/SKILL.md");
+
+    load().settle_in();
+    assert!(!manual.exists());
+    load().tell_ide(true);
+    load().settle_in();
+    assert!(manual.is_file());
+    load().tell_ide(false);
+    load().settle_in();
+    assert!(!manual.exists());
+}

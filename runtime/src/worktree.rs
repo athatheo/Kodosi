@@ -5,7 +5,9 @@ use crate::{Error, Result};
 #[cfg(feature = "host")]
 mod host;
 #[cfg(feature = "host")]
-pub(crate) use host::{Worktree, create, main_repository, remove_unchanged, repository};
+pub(crate) use host::{
+    Worktree, create, git_directory, main_repository, remove_unchanged, repository,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

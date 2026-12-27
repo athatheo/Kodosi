@@ -37,6 +37,8 @@ mod check;
 #[cfg(feature = "host")]
 pub mod cli;
 mod clock;
+#[cfg(feature = "host")]
+mod code;
 mod config;
 mod deeds;
 pub mod desktop;

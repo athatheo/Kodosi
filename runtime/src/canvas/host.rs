@@ -33,7 +33,10 @@ pub(crate) use viewers::Viewers;
 
 impl Canvas {
     fn is_empty(&self) -> bool {
-        self.items.is_empty() && self.browser.is_none() && self.screen.is_none()
+        self.items.is_empty()
+            && self.browser.is_none()
+            && self.screen.is_none()
+            && self.code.is_none()
     }
 }
 

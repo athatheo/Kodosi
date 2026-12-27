@@ -197,7 +197,12 @@ struct SessionTileTrailingControls: View {
     }
 
     private var hasCanvas: Bool {
-        !(session.canvas?.sections.isEmpty ?? true)
+        !(session.canvas?.sections.isEmpty ?? true) || deps.canvas.hasCode(session)
+    }
+
+    /// The compact header has no section switch until the canvas opens.
+    private var pointsToCode: Bool {
+        compact && !canvasOpen && deps.canvas.waitingForCode(session)
     }
 
     var body: some View {
@@ -217,7 +222,13 @@ struct SessionTileTrailingControls: View {
                 if canvasOpen {
                     canvasPlace.hide()
                 } else {
-                    canvasPlace.show(session, nil)
+                    canvasPlace.show(session, pointsToCode ? .code : nil)
+                }
+            }
+            .overlay(alignment: .topTrailing) {
+                if pointsToCode {
+                    BreathingDot(color: theme.colors.glowOrange, size: 6).offset(x: -1, y: 1)
+                        .allowsHitTesting(false)
                 }
             }
             Rectangle()

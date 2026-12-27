@@ -474,6 +474,9 @@ pub enum Command {
         browser: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         screen: Option<crate::shared_screen::ScreenShown>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[check]
+        code: Option<crate::canvas::CodeTarget>,
         #[check(directory)]
         folder: String,
     },
@@ -617,6 +620,9 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         small: bool,
     },
+    /// The desktop's setting for Code. Off also takes the IDE manual from the agents.
+    #[serde(rename = "code.show")]
+    ShowCode { request_id: String, enabled: bool },
     #[serde(rename = "draft.read")]
     ReadDraft {
         request_id: String,
@@ -1090,6 +1096,7 @@ impl Command {
     /// Why neither the `kodosi` command nor another device may send this, if so.
     pub(crate) fn only_from_the_app(&self) -> Option<&'static str> {
         Some(match self {
+            Self::ShowCode { .. } => "Only the app can change its settings.",
             Self::ReadDraft { .. } | Self::SaveDraft { .. } | Self::AppendDraft { .. } => {
                 "Only the app can access unsent words."
             }

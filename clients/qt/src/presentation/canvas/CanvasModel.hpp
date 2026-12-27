@@ -5,6 +5,7 @@
 #include <QJsonObject>
 #include <QObject>
 #include <QString>
+#include <QStringList>
 #include <QUrl>
 #include <QVariantMap>
 
@@ -32,6 +33,11 @@ class CanvasModel final : public QObject {
 public:
     CanvasModel(CommandSink& commands, SessionCatalogModel& sessions, Links& links,
         quint64 started = static_cast<quint64>(QDateTime::currentMSecsSinceEpoch()), QObject* parent = nullptr);
+
+    void setCodeEnabled(bool enabled);
+    /// Where the person last was in Code. It survives closing the page, outside its renderer.
+    Q_INVOKABLE [[nodiscard]] QVariantMap codeState(const QString& sessionId) const;
+    Q_INVOKABLE void visitedCode(const QString& sessionId, const QString& run, const QVariantMap& route, double acceptedAt);
 
     Q_INVOKABLE void pick(const QString& sessionId, const QString& key);
     [[nodiscard]] bool showsSomething(const QString& sessionId) const;
@@ -109,10 +115,18 @@ private:
         bool woken = false;
     };
 
+    struct CodeState {
+        QStringList identity;
+        QVariantMap page;
+    };
+
     CommandSink& m_commands;
     SessionCatalogModel& m_sessions;
     Links& m_links;
     quint64 m_started = 0;
+    bool m_codeEnabled = false;
+    bool m_codeTold = false;
+    QHash<QString, CodeState> m_code;
     QHash<QString, Canvas> m_canvases;
     QVariantMap m_views;
     /// The windows that sessions use, as the engine tells the owner of each.
@@ -121,6 +135,7 @@ private:
     QHash<QString, int> m_watched;
 
     void observe();
+    CodeState* writableCode(const QString& sessionId, const QString& run);
     [[nodiscard]] QString controlledSession() const;
     QJsonObject step(const QString& sessionId, const QJsonObject& action);
     void request(const QString& sessionId, const QJsonObject& request);

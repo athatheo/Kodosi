@@ -740,6 +740,25 @@
     </message>
 </context>
 <context>
+    <name>CanvasCode</name>
+    <message>
+        <source>Code stopped responding</source>
+        <translation>コードが応答しなくなりました</translation>
+    </message>
+    <message>
+        <source>Recent typing may be missing.</source>
+        <translation>直前の入力内容が失われている可能性があります。</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>閉じる</translation>
+    </message>
+    <message>
+        <source>Reopen Code</source>
+        <translation>コードを再度開く</translation>
+    </message>
+</context>
+<context>
     <name>CanvasFile</name>
     <message>
         <source>This computer does not let Kodosi show pages in a sandbox.</source>
@@ -964,6 +983,10 @@
     <message>
         <source>Open Screen</source>
         <translation>画面を開く</translation>
+    </message>
+    <message>
+        <source>Code</source>
+        <translation>コード</translation>
     </message>
 </context>
 <context>
@@ -2683,6 +2706,18 @@
         <translation>言語とウインドウ</translation>
     </message>
     <message>
+        <source>Jump with language servers</source>
+        <translation>言語サーバーで移動する</translation>
+    </message>
+    <message>
+        <source>Jumps are exact. The server starts at your first jump and can take gigabytes of memory in a large project.</source>
+        <translation>正確な位置に移動します。サーバーは最初の移動時に起動し、大きなプロジェクトでは数ギガバイトのメモリを使うことがあります。</translation>
+    </message>
+    <message>
+        <source>Jumps list possible matches by name. No server starts.</source>
+        <translation>移動では、名前が一致する候補を一覧表示します。サーバーは起動しません。</translation>
+    </message>
+    <message>
         <source>This computer</source>
         <translation>このコンピュータ</translation>
     </message>
@@ -2713,6 +2748,14 @@
     <message>
         <source>Support</source>
         <translation>サポート</translation>
+    </message>
+    <message>
+        <source>Code</source>
+        <translation>コード</translation>
+    </message>
+    <message>
+        <source>Show Code in Canvas</source>
+        <translation>キャンバスにコードを表示</translation>
     </message>
 </context>
 <context>

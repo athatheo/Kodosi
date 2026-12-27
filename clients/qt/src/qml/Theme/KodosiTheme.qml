@@ -60,21 +60,25 @@ QtObject {
     readonly property color onTint: "#ffffff"
     // What a browser puts behind a page that sets no ground of its own.
     readonly property color pageGround: "#ffffff"
-    readonly property var viewLook: ({
-            "surface": String(surface),
-            "surface-behind": String(well),
-            "raised": String(raised),
-            "lifted": String(lifted),
-            "well": String(well),
-            "ink": String(ink),
-            "ink-soft": String(inkMuted),
-            "ink-faint": String(inkFaint),
-            "line": String(hairline),
-            "accent": String(accentStrong),
-            "scheme": isDark ? "dark" : "light",
+    readonly property var viewLook: pageTheme(look)
+
+    function pageTheme(palette: Look): var {
+        return ({
+            "surface": String(palette.surface),
+            "surface-behind": String(palette.well),
+            "raised": String(palette.raised),
+            "lifted": String(palette.lifted),
+            "well": String(palette.well),
+            "ink": String(palette.ink),
+            "ink-soft": String(palette.inkMuted),
+            "ink-faint": String(palette.inkFaint),
+            "line": String(palette.hairline),
+            "accent": String(palette.accentStrong),
+            "scheme": palette.dark ? "dark" : "light",
             "typeface": Models.DesktopSettings.appFont === "kodosi" ? "app" : "system",
             "motion": reduceMotion ? "reduce" : "full"
         })
+    }
 
     readonly property int fontLarge: scaled(28)
     readonly property int fontTitle: scaled(20)

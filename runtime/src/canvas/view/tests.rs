@@ -79,3 +79,36 @@ fn marks_open_by_themselves_only_on_what_the_person_sees_and_not_over_their_writ
     assert!(!opens(away(false), false));
     assert!(opens(holds("plan", 4, true), false), "nothing was away");
 }
+
+#[test]
+fn code_reveals_follow_only_an_enabled_view_and_never_replay_on_connect() {
+    let observe = |code, at: Option<u64>, connected| Action::Observe {
+        canvas: Some(Held {
+            code,
+            open: at.map(|at| CanvasOpen {
+                at,
+                key: CODE_PIPE.into(),
+            }),
+            ..Held::default()
+        }),
+        started: None,
+        connected,
+    };
+    let follow = || Action::Follow {
+        open: false,
+        opens: true,
+    };
+    let waiting = step(View::default(), observe(Some(0), None, false));
+    let initial = step(waiting.view, observe(Some(3), Some(3), true));
+    let restored = step(initial.view, follow());
+    assert!(!restored.revealed);
+    assert_eq!(restored.drawn.current.as_deref(), Some(CODE_PIPE));
+    let next = step(restored.view, observe(Some(4), Some(4), true));
+    let visible = step(next.view, follow());
+    assert!(visible.revealed);
+    assert_eq!(visible.drawn.current.as_deref(), Some(CODE_PIPE));
+    let disabled = step(visible.view, observe(None, Some(5), true));
+    let quiet = step(disabled.view, follow());
+    assert!(!quiet.revealed);
+    assert!(quiet.drawn.current.is_none());
+}

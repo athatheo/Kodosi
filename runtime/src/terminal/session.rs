@@ -72,6 +72,15 @@ impl TerminalSession {
         self.mailbox.is_closed()
     }
 
+    /// A command can follow `cd` before the shell reports the new folder.
+    /// Only the terminal can update the session's working directory.
+    pub(crate) fn refresh_directory(&self) -> Answer<()> {
+        self.ask(|task| {
+            task.observe_directory();
+            Box::pin(ready(Ok(())))
+        })
+    }
+
     fn step(
         &self,
         work: impl for<'a> FnOnce(&'a mut Task) -> BoxFuture<'a, ()> + Send + 'static,

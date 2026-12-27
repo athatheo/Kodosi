@@ -742,6 +742,25 @@
     </message>
 </context>
 <context>
+    <name>CanvasCode</name>
+    <message>
+        <source>Code stopped responding</source>
+        <translation>Ο κώδικας σταμάτησε να αποκρίνεται</translation>
+    </message>
+    <message>
+        <source>Recent typing may be missing.</source>
+        <translation>Μπορεί να λείπουν οι τελευταίες αλλαγές.</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Κλείσιμο</translation>
+    </message>
+    <message>
+        <source>Reopen Code</source>
+        <translation>Άνοιγμα κώδικα ξανά</translation>
+    </message>
+</context>
+<context>
     <name>CanvasFile</name>
     <message>
         <source>This computer does not let Kodosi show pages in a sandbox.</source>
@@ -966,6 +985,10 @@
     <message>
         <source>Open Screen</source>
         <translation>Άνοιγμα οθόνης</translation>
+    </message>
+    <message>
+        <source>Code</source>
+        <translation>Κώδικας</translation>
     </message>
 </context>
 <context>
@@ -2698,6 +2721,18 @@
         <translation>Γλώσσα και παράθυρο</translation>
     </message>
     <message>
+        <source>Jump with language servers</source>
+        <translation>Μετάβαση με διακομιστές γλώσσας</translation>
+    </message>
+    <message>
+        <source>Jumps are exact. The server starts at your first jump and can take gigabytes of memory in a large project.</source>
+        <translation>Οι μεταβάσεις είναι ακριβείς. Ο διακομιστής ξεκινά στην πρώτη σας μετάβαση και σε ένα μεγάλο έργο μπορεί να πιάσει αρκετά gigabyte μνήμης.</translation>
+    </message>
+    <message>
+        <source>Jumps list possible matches by name. No server starts.</source>
+        <translation>Οι μεταβάσεις δείχνουν πιθανές αντιστοιχίες με βάση το όνομα. Δεν ξεκινά κανένας διακομιστής.</translation>
+    </message>
+    <message>
         <source>This computer</source>
         <translation>Αυτός ο υπολογιστής</translation>
     </message>
@@ -2728,6 +2763,14 @@
     <message>
         <source>Support</source>
         <translation>Υποστήριξη</translation>
+    </message>
+    <message>
+        <source>Code</source>
+        <translation>Κώδικας</translation>
+    </message>
+    <message>
+        <source>Show Code in Canvas</source>
+        <translation>Εμφάνιση κώδικα στο Canvas</translation>
     </message>
 </context>
 <context>

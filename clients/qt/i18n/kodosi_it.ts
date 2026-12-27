@@ -742,6 +742,25 @@
     </message>
 </context>
 <context>
+    <name>CanvasCode</name>
+    <message>
+        <source>Code stopped responding</source>
+        <translation>Codice non risponde più</translation>
+    </message>
+    <message>
+        <source>Recent typing may be missing.</source>
+        <translation>Potrebbero mancare le ultime modifiche.</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Chiudi</translation>
+    </message>
+    <message>
+        <source>Reopen Code</source>
+        <translation>Riapri Codice</translation>
+    </message>
+</context>
+<context>
     <name>CanvasFile</name>
     <message>
         <source>This computer does not let Kodosi show pages in a sandbox.</source>
@@ -966,6 +985,10 @@
     <message>
         <source>Open Screen</source>
         <translation>Apri schermo</translation>
+    </message>
+    <message>
+        <source>Code</source>
+        <translation>Codice</translation>
     </message>
 </context>
 <context>
@@ -2698,6 +2721,18 @@
         <translation>Lingua e finestra</translation>
     </message>
     <message>
+        <source>Jump with language servers</source>
+        <translation>Naviga con i server di linguaggio</translation>
+    </message>
+    <message>
+        <source>Jumps are exact. The server starts at your first jump and can take gigabytes of memory in a large project.</source>
+        <translation>La navigazione è precisa. Il server si avvia alla tua prima navigazione e in un progetto grande può occupare diversi gigabyte di memoria.</translation>
+    </message>
+    <message>
+        <source>Jumps list possible matches by name. No server starts.</source>
+        <translation>La navigazione elenca le possibili corrispondenze per nome. Non si avvia nessun server.</translation>
+    </message>
+    <message>
         <source>This computer</source>
         <translation>Questo computer</translation>
     </message>
@@ -2728,6 +2763,14 @@
     <message>
         <source>Support</source>
         <translation>Assistenza</translation>
+    </message>
+    <message>
+        <source>Code</source>
+        <translation>Codice</translation>
+    </message>
+    <message>
+        <source>Show Code in Canvas</source>
+        <translation>Mostra Codice nel canvas</translation>
     </message>
 </context>
 <context>

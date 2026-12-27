@@ -295,7 +295,10 @@ Rectangle {
                     readonly property var canvas: root.session.canvas
 
                     anchors.verticalCenter: parent.verticalCenter
-                    active: !root.compact && !!canvas && ((canvas.items || []).length > 0 || !!canvas.browser || !!canvas.screen)
+                    readonly property bool hasCode: Models.DesktopSettings.showsCode && Models.CanvasWeb.available
+                        && !root.session.noAccess && (!!canvas?.code || Models.Canvas.views[root.sessionId]?.current === "code")
+
+                    active: !root.compact && (hasCode || (!!canvas && ((canvas.items || []).length > 0 || !!canvas.browser || !!canvas.screen)))
                     visible: active
                     sourceComponent: CanvasSwitch {
                         session: root.session

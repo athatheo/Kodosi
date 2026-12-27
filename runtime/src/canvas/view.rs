@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use super::{CanvasMarks, CanvasOpen};
 use crate::{
     paths::Place,
-    pipe::{BROWSER_PIPE, SCREEN_PIPE},
+    pipe::{BROWSER_PIPE, CODE_PIPE, SCREEN_PIPE},
     text::{Arg, is_hidden, language, written_out},
 };
 
@@ -25,6 +25,7 @@ pub enum Kind {
     Files,
     Browser,
     Screen,
+    Code,
 }
 
 impl Kind {
@@ -32,6 +33,7 @@ impl Kind {
         match key {
             BROWSER_PIPE => Self::Browser,
             SCREEN_PIPE => Self::Screen,
+            CODE_PIPE => Self::Code,
             _ => Self::Files,
         }
     }
@@ -52,6 +54,8 @@ pub struct Held {
     /// When the browser last changed.
     pub browser: Option<u64>,
     pub screen: bool,
+    /// Zero if enabled without a reveal. Absent when disabled.
+    pub code: Option<u64>,
     /// The last thing the host asked every device to show.
     pub open: Option<CanvasOpen>,
     /// The last thing that changed on its own.
@@ -80,6 +84,7 @@ impl Held {
             Kind::Files => self.files.iter().map(|file| file.changed).max(),
             Kind::Browser => self.browser,
             Kind::Screen => self.screen.then_some(0),
+            Kind::Code => self.code,
         }
     }
 
@@ -95,11 +100,13 @@ impl Held {
         files
             .chain(self.browser.map(|changed| (BROWSER_PIPE, changed)))
             .chain(self.screen.then_some((SCREEN_PIPE, 0)))
+            .chain(self.code.filter(|at| *at != 0).map(|at| (CODE_PIPE, at)))
     }
 
     /// The thing that changed last, of one kind or of all. The first one wins a tie.
     fn newest(&self, kind: Option<Kind>) -> Option<&str> {
         self.things()
+            .filter(|(key, _)| *key != CODE_PIPE || kind == Some(Kind::Code))
             .filter(|(key, _)| kind.is_none_or(|kind| kind == Kind::of(key)))
             .reduce(|newest, next| if next.1 > newest.1 { next } else { newest })
             .map(|(key, _)| key)
@@ -280,7 +287,12 @@ impl View {
         match &self.picked {
             Some(Picked::EmptyFiles) => None,
             Some(Picked::Item(key)) if self.held.changed(key).is_some() => Some(key),
-            _ => self.held.newest(None),
+            // An older Code pointer never replaces another section. When
+            // it is the only item, manually opening Canvas should show it.
+            _ => self
+                .held
+                .newest(None)
+                .or_else(|| self.held.newest(Some(Kind::Code))),
         }
     }
 
@@ -306,7 +318,12 @@ impl View {
 
     fn observe(&mut self, canvas: Option<Held>, started: Option<u64>, connected: bool) {
         let heard = canvas.is_some();
-        let known = started.is_some() || connected || heard;
+        // An enabled Code switch alone tells us nothing about a peer's state.
+        let known = started.is_some()
+            || connected
+            || canvas
+                .as_ref()
+                .is_some_and(|held| held.code != Some(0) || held.things().next().is_some());
         let before = std::mem::replace(&mut self.held, canvas.unwrap_or_default());
         let held = &self.held;
         if self.since.is_none() && known {
@@ -362,6 +379,7 @@ impl View {
         self.picked = Some(match kind {
             Kind::Browser => Picked::Item(BROWSER_PIPE.to_owned()),
             Kind::Screen => Picked::Item(SCREEN_PIPE.to_owned()),
+            Kind::Code => Picked::Item(CODE_PIPE.to_owned()),
             Kind::Files => self
                 .last_file
                 .as_deref()
@@ -470,6 +488,7 @@ pub fn question(folder: &str, key: &str, address: &str, words: &str) -> String {
         }
         Kind::Browser if !address.is_empty() => Arg::from(written_out(address)),
         Kind::Browser => Arg::from(crate::text!("the shared browser")),
+        Kind::Code => Arg::from(written_out(key)),
         Kind::Screen => Arg::from(crate::text!("the screen of this computer")),
     };
     let shown: String = words

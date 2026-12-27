@@ -63,6 +63,59 @@
         }
     }
 
+    /// Holds the keyboard only between losing a page and its replacement being ready.
+    /// If another view took it in the meantime, the replacement has no claim on it.
+    struct PageKeyReturn: NSViewRepresentable {
+        let scheme: String
+        let ready: Bool
+        let attach: (Holder) -> Void
+
+        func makeNSView(context _: Context) -> Holder {
+            Holder(frame: .zero)
+        }
+
+        func updateNSView(_ holder: Holder, context _: Context) {
+            attach(holder)
+            guard ready, holder.holding else { return }
+            Task { [weak holder] in
+                await Task.yield()
+                holder?.restore(scheme)
+            }
+        }
+
+        final class Holder: NSView {
+            private(set) var holding = false
+            override var acceptsFirstResponder: Bool { holding }
+
+            override func hitTest(_: NSPoint) -> NSView? { nil }
+
+            override func resignFirstResponder() -> Bool {
+                holding = false
+                return true
+            }
+
+            func hold(_ scheme: String) {
+                guard let window, window.isKeyWindow, !isHiddenOrHasHiddenAncestor,
+                      let page = window.contentView?.page(of: scheme, at: place),
+                      let responder = window.firstResponder as? NSView, responder.isDescendant(of: page) else { return }
+                holding = true
+                if !window.makeFirstResponder(self) { holding = false }
+            }
+
+            func cancel() {
+                if let window, window.firstResponder === self { window.makeFirstResponder(nil) }
+                holding = false
+            }
+
+            func restore(_ scheme: String) {
+                guard holding, let window, window.firstResponder === self else { return }
+                guard window.isKeyWindow, !isHiddenOrHasHiddenAncestor,
+                      let page = window.contentView?.page(of: scheme, at: place),
+                      window.makeFirstResponder(page) else { return cancel() }
+            }
+        }
+    }
+
     public extension CanvasMarksPages {
         /// Marks that just closed had the keyboard of this window. Their page can still be there, and else nobody has it.
         static func hadKeys(of window: NSWindow?) -> Bool {

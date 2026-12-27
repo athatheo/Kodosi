@@ -45,6 +45,8 @@ final class DesktopSettings {
         static let keepRunningChosen = "app.keepRunningChosen"
         static let shortcuts = "app.shortcuts"
         static let opensCanvas = "canvas.opensItself"
+        static let showsCode = "canvas.showsCode"
+        static let codeServers = "canvas.codeServers"
         static let notesKeepOnTop = "notes.keepOnTop"
     }
 
@@ -81,6 +83,15 @@ final class DesktopSettings {
         didSet { defaults.set(opensCanvas, forKey: Key.opensCanvas) }
     }
 
+    var showsCode: Bool {
+        didSet { defaults.set(showsCode, forKey: Key.showsCode) }
+    }
+
+    /// Whether a jump in Code asks the language's server. Someone can read without one.
+    var codeServers: Bool {
+        didSet { defaults.set(codeServers, forKey: Key.codeServers) }
+    }
+
     var notesKeepOnTop: Bool {
         didSet { defaults.set(notesKeepOnTop, forKey: Key.notesKeepOnTop) }
     }
@@ -110,6 +121,8 @@ final class DesktopSettings {
         keepRunning = defaults.object(forKey: Key.keepRunning) == nil || defaults.bool(forKey: Key.keepRunning)
         keepRunningChosen = defaults.bool(forKey: Key.keepRunningChosen)
         opensCanvas = defaults.object(forKey: Key.opensCanvas) == nil || defaults.bool(forKey: Key.opensCanvas)
+        showsCode = defaults.bool(forKey: Key.showsCode)
+        codeServers = defaults.object(forKey: Key.codeServers) == nil || defaults.bool(forKey: Key.codeServers)
         notesKeepOnTop = defaults.bool(forKey: Key.notesKeepOnTop)
         shortcuts = kept(Key.shortcuts) ?? ShortcutTable()
         language = AppLanguage.chosen(in: defaults)

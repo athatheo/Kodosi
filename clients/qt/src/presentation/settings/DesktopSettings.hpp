@@ -36,6 +36,8 @@ class DesktopSettings final : public QObject {
     Q_PROPERTY(bool keepRunning READ keepRunning WRITE setKeepRunning NOTIFY changed FINAL)
     Q_PROPERTY(bool keepRunningChosen READ keepRunningChosen NOTIFY changed FINAL)
     Q_PROPERTY(bool opensCanvas READ opensCanvas WRITE setOpensCanvas NOTIFY changed FINAL)
+    Q_PROPERTY(bool showsCode READ showsCode WRITE setShowsCode NOTIFY changed FINAL)
+    Q_PROPERTY(bool codeServers READ codeServers WRITE setCodeServers NOTIFY changed FINAL)
     Q_PROPERTY(bool notifies READ notifies WRITE setNotifies NOTIFY changed FINAL)
     Q_PROPERTY(bool updatesAutomatically READ updatesAutomatically WRITE setUpdatesAutomatically NOTIFY changed FINAL)
     Q_PROPERTY(QVariantMap viewers READ viewers NOTIFY changed FINAL)
@@ -78,6 +80,11 @@ public:
     void setKeepRunning(bool on) { store(u"app/keepRunning", on); }
     [[nodiscard]] bool opensCanvas() const { return m_file->value(u"canvas/opensItself", true).toBool(); }
     void setOpensCanvas(bool on) { store(u"canvas/opensItself", on); }
+    [[nodiscard]] bool showsCode() const { return m_file->value(u"canvas/showsCode", false).toBool(); }
+    void setShowsCode(bool on) { store(u"canvas/showsCode", on); }
+    /// Whether a jump in Code asks the language's server. Someone can read without one.
+    [[nodiscard]] bool codeServers() const { return m_file->value(u"canvas/codeServers", true).toBool(); }
+    void setCodeServers(bool on) { store(u"canvas/codeServers", on); }
     [[nodiscard]] bool notifies() const { return m_file->value(u"app/notifies", true).toBool(); }
     void setNotifies(bool on) { store(u"app/notifies", on); }
     [[nodiscard]] bool updatesAutomatically() const { return m_file->value(u"app/updatesAutomatically", true).toBool(); }

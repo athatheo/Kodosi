@@ -187,12 +187,17 @@ public struct AccountDeletion: View {
 
 private struct SignOutQuestion: ViewModifier {
     @Environment(AccountStore.self) private var account
+    #if os(macOS)
+        @Environment(SessionStore.self) private var sessions
+    #endif
     @Binding var asking: Bool
 
     func body(content: Content) -> some View {
         content.confirmationDialog("Sign out?", isPresented: $asking, titleVisibility: .visible) {
-            Button("Sign out", role: .destructive) { account.signOut() }
-                .accessibilityIdentifier("settings.account.confirmSignOut")
+            Button("Sign out", role: .destructive) {
+                account.signOut()
+            }
+            .accessibilityIdentifier("settings.account.confirmSignOut")
         } message: {
             #if os(macOS)
                 Text("Sharing ends. Sessions on this Mac keep running.")

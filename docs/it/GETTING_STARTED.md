@@ -318,6 +318,40 @@ Quando il canvas contiene qualcosa, nell'intestazione della sessione compaiono i
 - Su iPhone, iPad e Android il pulsante del canvas si trova nella barra della sessione, e un banner
   nomina ogni elemento nuovo o aggiornato. Tocca il banner per aprire l'elemento.
 
+### Il codice sul computer
+
+In **Impostazioni › Generale › Codice**, attiva **Mostra Codice nel canvas**. Scegli **Codice**
+nel canvas della sessione per esplorare i file, esaminare le modifiche Git o vedere un commit.
+Fai clic in un file e scrivi. Kodosi scrive il file sul computer che esegue la sessione mezzo
+secondo dopo l’ultimo tasto, quindi non c’è niente da salvare. In un file con modifiche,
+**Modifiche** ne mostra le modifiche nello stesso punto. Premilo di nuovo per tornare al file.
+
+L’agente apre Codice solo quando glielo chiedi. Può evidenziare le righe con
+`kodosi ide file src/retry.ts --lines 16-18`, mostrare le modifiche con `kodosi ide diff` o aprire
+l’ultimo commit con `kodosi ide commit HEAD`. Gli agenti di un computer conoscono questi comandi
+solo mentre Codice è attivo su quel computer.
+
+Codice mostra il file sul computer della sessione. Se un agente o un’altra sessione lo modifica
+mentre scrivi, vedrai la versione più recente, e i tasti non ancora scritti vanno persi. Cmd+S
+su Mac o Ctrl+S su Linux e Windows scrive il file subito.
+
+Se Codice indica **Salvataggio in attesa**, per una connessione o un commit, tieni Codice aperto.
+Kodosi scrive ciò che hai digitato appena può. Se la connessione si interrompe durante un
+commit, controlla Git prima di riprovare.
+
+Fai clic con il tasto destro su un nome per trovarne la definizione o l’implementazione
+in questa cartella. Durante la modifica, usa F12 per la definizione o Alt+F12 per
+l’implementazione. Per risultati precisi, Codice usa uno strumento per il linguaggio sul
+computer della sessione. Mentre si carica o se manca, puoi scegliere una possibile
+corrispondenza per nome. Premi Esc per annullare. Se installi lo strumento suggerito,
+scegli **Riprova** senza uscire da Codice.
+
+Uno strumento per il linguaggio può occupare diversi gigabyte di memoria in un progetto grande
+mentre è in esecuzione. Per leggere senza, disattiva **Naviga con i server di linguaggio** in
+**Impostazioni › Generale › Codice**. La navigazione elenca allora le possibili corrispondenze
+per nome e non avvia nulla. In quell’elenco, **Chiedi al server di linguaggio** ottiene una
+risposta precisa.
+
 ### Documenti dal vivo e pagine
 
 - Documenti (`.docx`), fogli di calcolo (`.xlsx`), presentazioni (`.pptx`), PDF e file di testo

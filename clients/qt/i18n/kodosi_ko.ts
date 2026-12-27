@@ -740,6 +740,25 @@
     </message>
 </context>
 <context>
+    <name>CanvasCode</name>
+    <message>
+        <source>Code stopped responding</source>
+        <translation>코드가 응답하지 않습니다</translation>
+    </message>
+    <message>
+        <source>Recent typing may be missing.</source>
+        <translation>최근에 입력한 내용이 누락되었을 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>닫기</translation>
+    </message>
+    <message>
+        <source>Reopen Code</source>
+        <translation>코드 다시 열기</translation>
+    </message>
+</context>
+<context>
     <name>CanvasFile</name>
     <message>
         <source>This computer does not let Kodosi show pages in a sandbox.</source>
@@ -964,6 +983,10 @@
     <message>
         <source>Open Screen</source>
         <translation>화면 열기</translation>
+    </message>
+    <message>
+        <source>Code</source>
+        <translation>코드</translation>
     </message>
 </context>
 <context>
@@ -2683,6 +2706,18 @@
         <translation>언어 및 윈도우</translation>
     </message>
     <message>
+        <source>Jump with language servers</source>
+        <translation>언어 서버로 이동</translation>
+    </message>
+    <message>
+        <source>Jumps are exact. The server starts at your first jump and can take gigabytes of memory in a large project.</source>
+        <translation>정확한 위치로 이동합니다. 서버는 처음 이동할 때 시작되며, 큰 프로젝트에서는 메모리를 몇 기가바이트 사용할 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Jumps list possible matches by name. No server starts.</source>
+        <translation>이동하면 이름이 일치하는 후보를 나열합니다. 서버는 시작되지 않습니다.</translation>
+    </message>
+    <message>
         <source>This computer</source>
         <translation>이 컴퓨터</translation>
     </message>
@@ -2713,6 +2748,14 @@
     <message>
         <source>Support</source>
         <translation>지원</translation>
+    </message>
+    <message>
+        <source>Code</source>
+        <translation>코드</translation>
+    </message>
+    <message>
+        <source>Show Code in Canvas</source>
+        <translation>캔버스에 코드 표시</translation>
     </message>
 </context>
 <context>

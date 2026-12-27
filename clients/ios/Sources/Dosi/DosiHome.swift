@@ -67,7 +67,7 @@ private struct DosiScreen: View {
             .background(theme.colors.ground)
             .tabPage("Dosi", inline: true)
             .toolbar {
-                if let canvas, canvas.canvas != nil {
+                if let canvas, canvas.canvas?.sections.isEmpty == false {
                     ToolbarItem(placement: .topBarTrailing) {
                         CanvasKey(session: canvas, canvas: model.sessions.canvas, identifier: "dosi.canvas") {
                             model.sessions.canvas.open(canvas)

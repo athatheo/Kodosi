@@ -74,9 +74,10 @@ bool sandboxed()
 struct Bundle {
     QByteArray scheme;
     QString folder;
-    // Empty for the page that shows files of others: its folder says what it may load.
+    // When empty the policy must come from the bundle.
     QByteArray policy;
 };
+const Bundle codeBundle { "kodosi-code"_ba, u"CodeViews"_s, {} };
 const std::array bundles {
     Bundle { "kodosi-document"_ba, u"DocumentViews"_s, {} },
     Bundle { "kodosi-notes"_ba, u"NotesViews"_s,
@@ -137,6 +138,15 @@ public:
             return;
         }
         const bool font = url.path() == "/fonts/"_L1 + url.fileName() && path.endsWith(".otf"_L1);
+        if (url.scheme().toLatin1() == codeBundle.scheme) {
+            const auto directory = m_root.canonicalPath();
+            // App fonts live in Qt resources outside the directory of the bundle.
+            if (url.authority() != "view"_L1 || directory.isEmpty()
+                || (!font && !QFileInfo(path).canonicalFilePath().startsWith(directory + u'/'))) {
+                job->fail(QWebEngineUrlRequestJob::UrlNotFound);
+                return;
+            }
+        }
         auto* file = new QFile(font ? u":/kodosi/fonts/KodosiNF-"_s + url.fileName() : path, job);
         if (!file->open(QIODevice::ReadOnly)) {
             job->fail(QWebEngineUrlRequestJob::UrlNotFound);
@@ -165,6 +175,7 @@ private:
             { u"svg"_s, "image/svg+xml"_ba },
             { u"woff2"_s, "font/woff2"_ba },
             { u"otf"_s, "font/otf"_ba },
+            { u"ttf"_s, "font/ttf"_ba },
         };
         return types.value(QFileInfo(path).suffix(), "application/octet-stream"_ba);
     }
@@ -175,20 +186,31 @@ private:
 
 class RequestGuard final : public QWebEngineUrlRequestInterceptor {
 public:
-    using QWebEngineUrlRequestInterceptor::QWebEngineUrlRequestInterceptor;
+    RequestGuard(QObject* parent, bool code)
+        : QWebEngineUrlRequestInterceptor(parent)
+        , m_code(code)
+    {
+    }
 
     void interceptRequest(QWebEngineUrlRequestInfo& info) override
     {
         const auto place = info.requestUrl().scheme().toLatin1();
+        if (m_code) {
+            info.block(place != codeBundle.scheme && place != "data" && place != "about");
+            return;
+        }
         const bool bundled = std::ranges::find(bundles, place, &Bundle::scheme) != bundles.end();
         info.block(place != scheme && !bundled && place != "data" && place != "blob" && place != "about"
             && place != "chrome" && place != "chrome-extension" && place != "qrc");
     }
+
+private:
+    const bool m_code;
 };
 
-void guard(QQuickWebEngineProfile* profile)
+void guard(QQuickWebEngineProfile* profile, bool code = false)
 {
-    profile->setUrlRequestInterceptor(new RequestGuard(profile));
+    profile->setUrlRequestInterceptor(new RequestGuard(profile, code));
     QObject::connect(profile, &QQuickWebEngineProfile::downloadRequested, profile,
         [](QQuickWebEngineDownloadRequest* download) { download->cancel(); });
 }
@@ -207,13 +229,16 @@ void CanvasWeb::registerScheme()
     page.setSyntax(QWebEngineUrlScheme::Syntax::Host);
     page.setFlags(QWebEngineUrlScheme::SecureScheme);
     QWebEngineUrlScheme::registerScheme(page);
-    for (const auto& bundle : bundles) {
+    const auto registerView = [](const Bundle& bundle) {
         QWebEngineUrlScheme view(bundle.scheme);
         view.setSyntax(QWebEngineUrlScheme::Syntax::Host);
         view.setFlags(QWebEngineUrlScheme::SecureScheme | QWebEngineUrlScheme::CorsEnabled
             | QWebEngineUrlScheme::FetchApiAllowed);
         QWebEngineUrlScheme::registerScheme(view);
-    }
+    };
+    registerView(codeBundle);
+    for (const auto& bundle : bundles)
+        registerView(bundle);
 }
 
 QQuickWebEngineProfile* CanvasWeb::viewProfile()
@@ -225,6 +250,15 @@ QQuickWebEngineProfile* CanvasWeb::viewProfile()
         m_viewProfile->installUrlSchemeHandler(bundle.scheme, new ViewHandler(bundle, m_viewProfile));
     guard(m_viewProfile);
     return m_viewProfile;
+}
+
+bool CanvasWeb::prepareCode(QQuickWebEngineProfile* profile)
+{
+    if (!m_available || !profile || !profile->isOffTheRecord() || profile == QQuickWebEngineProfile::defaultProfile())
+        return false;
+    profile->installUrlSchemeHandler(codeBundle.scheme, new ViewHandler(codeBundle, profile));
+    guard(profile, true);
+    return true;
 }
 
 bool CanvasWeb::preparePage(QQuickWebEngineProfile* profile)

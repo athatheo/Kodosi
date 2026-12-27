@@ -740,6 +740,25 @@
     </message>
 </context>
 <context>
+    <name>CanvasCode</name>
+    <message>
+        <source>Code stopped responding</source>
+        <translation>代码已停止响应</translation>
+    </message>
+    <message>
+        <source>Recent typing may be missing.</source>
+        <translation>最近输入的内容可能已丢失。</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>关闭</translation>
+    </message>
+    <message>
+        <source>Reopen Code</source>
+        <translation>重新打开代码</translation>
+    </message>
+</context>
+<context>
     <name>CanvasFile</name>
     <message>
         <source>This computer does not let Kodosi show pages in a sandbox.</source>
@@ -964,6 +983,10 @@
     <message>
         <source>Open Screen</source>
         <translation>打开屏幕</translation>
+    </message>
+    <message>
+        <source>Code</source>
+        <translation>代码</translation>
     </message>
 </context>
 <context>
@@ -2683,6 +2706,18 @@
         <translation>语言与窗口</translation>
     </message>
     <message>
+        <source>Jump with language servers</source>
+        <translation>使用语言服务器跳转</translation>
+    </message>
+    <message>
+        <source>Jumps are exact. The server starts at your first jump and can take gigabytes of memory in a large project.</source>
+        <translation>跳转结果精确。服务器会在你首次跳转时启动，在大型项目中可能占用数 GB 内存。</translation>
+    </message>
+    <message>
+        <source>Jumps list possible matches by name. No server starts.</source>
+        <translation>跳转会按名称列出可能的匹配项。不会启动服务器。</translation>
+    </message>
+    <message>
         <source>This computer</source>
         <translation>这台电脑</translation>
     </message>
@@ -2713,6 +2748,14 @@
     <message>
         <source>Support</source>
         <translation>支持</translation>
+    </message>
+    <message>
+        <source>Code</source>
+        <translation>代码</translation>
+    </message>
+    <message>
+        <source>Show Code in Canvas</source>
+        <translation>在画布中显示代码</translation>
     </message>
 </context>
 <context>

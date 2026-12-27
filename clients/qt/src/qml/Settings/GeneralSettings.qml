@@ -124,6 +124,31 @@ ColumnLayout {
     }
     ListGroup {
         Layout.fillWidth: true
+        visible: Models.CanvasWeb.available
+        title: qsTr("Code")
+
+        SwitchRow {
+            iconName: "code"
+            tint: KodosiTheme.tileOrange
+            title: qsTr("Show Code in Canvas")
+            on: Models.DesktopSettings.showsCode
+            onSwitched: wanted => Models.DesktopSettings.showsCode = wanted
+        }
+        SwitchRow {
+            visible: Models.DesktopSettings.showsCode
+            iconName: "code"
+            tint: KodosiTheme.tileBlue
+            title: qsTr("Jump with language servers")
+            subtitle: Models.DesktopSettings.codeServers
+                ? qsTr("Jumps are exact. The server starts at your first jump and can take gigabytes of memory in a large project.")
+                : qsTr("Jumps list possible matches by name. No server starts.")
+            wholeSubtitle: true
+            on: Models.DesktopSettings.codeServers
+            onSwitched: wanted => Models.DesktopSettings.codeServers = wanted
+        }
+    }
+    ListGroup {
+        Layout.fillWidth: true
         title: qsTr("This computer")
 
         SwitchRow {

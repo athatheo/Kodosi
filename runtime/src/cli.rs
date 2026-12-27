@@ -22,6 +22,7 @@ mod devices;
 mod dosi;
 mod friends;
 mod host;
+mod ide;
 mod link;
 mod meeting;
 mod projects;
@@ -46,6 +47,7 @@ fn this_session() -> Option<String> {
 enum Internal {
     Host,
     Title,
+    Code,
     AgyContext,
 }
 
@@ -54,6 +56,7 @@ impl Internal {
         match invocation.get(1)?.to_str()? {
             "internal-host" => Some(Self::Host),
             "internal-title" => Some(Self::Title),
+            "internal-code" => Some(Self::Code),
             "internal-agy-context" => Some(Self::AgyContext),
             _ => None,
         }
@@ -67,6 +70,7 @@ impl Internal {
                 host::run(config, false).await?;
             }
             Self::Title => antigravity::title().await?,
+            Self::Code => crate::code::serve().await?,
             Self::AgyContext => antigravity::context()?,
         }
         Ok(0)
@@ -242,6 +246,7 @@ async fn dispatch(args: Arguments) -> Result<u8> {
     sessions::refresh(&args.command, &mut cli).await;
     match args.command {
         Action::Desktop(action) => return desktop::run(action, &mut cli).await,
+        Action::Ide(action) => return ide::run(action, &mut cli).await,
         Action::Show { things } => {
             return canvas::use_here(canvas::show(&things)?, &mut cli).await;
         }
@@ -282,6 +287,7 @@ const fn skill(action: &Action) -> Option<&'static str> {
         Action::Skill { topic: Some(topic) } => match topic {
             SkillTopic::Context => skills::CONTEXT,
             SkillTopic::Canvas => skills::CANVAS,
+            SkillTopic::Ide => skills::IDE,
             SkillTopic::Desktop => skills::DESKTOP,
             SkillTopic::Documents => skills::DOCUMENTS,
             SkillTopic::Meeting => skills::MEETING,

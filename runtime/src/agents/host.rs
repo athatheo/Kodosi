@@ -31,7 +31,7 @@ pub use launch::Launcher;
 pub(crate) use resume::{AgentLine, Front, only_shows};
 pub(crate) use runner::{Runner, runner};
 pub(crate) use running::{NO_RUNNING_AGENT, asks};
-pub(crate) use shell::{executable, path_with_installed_agents};
+pub(crate) use shell::{executable, path_with_installed_agents, tool_path};
 pub(crate) use start::{Launch, RunningAgent};
 pub(crate) use usage::PlanReading;
 pub(crate) use {plugins::*, quote::*};

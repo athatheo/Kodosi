@@ -9,6 +9,9 @@ public struct Canvas: Decodable, Equatable, Sendable {
     @OrEmpty public private(set) var items: [CanvasItem]
     public let browser: CanvasBrowser?
     public let screen: CanvasScreen?
+    #if os(macOS)
+        public let code: CanvasCodeTarget?
+    #endif
     public let open: CanvasOpen?
     public let change: CanvasOpen?
     @OrEmpty private(set) var marks: [CanvasMarks]
@@ -61,8 +64,11 @@ public struct Canvas: Decodable, Equatable, Sendable {
     }
 }
 
-public enum CanvasSection: String, Identifiable, Sendable {
+public enum CanvasSection: String, CaseIterable, Identifiable, Sendable {
     case files, browser, screen
+    #if os(macOS)
+        case code
+    #endif
 
     public var id: String {
         rawValue
@@ -87,6 +93,10 @@ public enum CanvasShown: Equatable, Identifiable, Sendable {
     case item(CanvasItem)
     case browser(CanvasBrowser)
     case screen
+    #if os(macOS)
+        case code
+        public static let codeKey = "code"
+    #endif
 
     public static let browserKey = "browser"
     public static let screenKey = "screen"
@@ -96,6 +106,9 @@ public enum CanvasShown: Equatable, Identifiable, Sendable {
         case let .item(item): item.key
         case .browser: Self.browserKey
         case .screen: Self.screenKey
+        #if os(macOS)
+            case .code: Self.codeKey
+        #endif
         }
     }
 
@@ -108,6 +121,9 @@ public enum CanvasShown: Equatable, Identifiable, Sendable {
         case .item: .files
         case .browser: .browser
         case .screen: .screen
+        #if os(macOS)
+            case .code: .code
+        #endif
         }
     }
 
@@ -123,6 +139,9 @@ public enum CanvasShown: Equatable, Identifiable, Sendable {
         case let .item(item): !item.missing && (item.isPage || item.kind == .picture || item.view.map(opens) == true)
         case let .browser(browser): browser.state == .awake
         case .screen: false
+        #if os(macOS)
+            case .code: false
+        #endif
         }
     }
 

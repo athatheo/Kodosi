@@ -41,6 +41,20 @@ impl Runtime {
         self.canvas_capacity(false)?;
         match command {
             Command::CanvasShow {
+                code: Some(target), ..
+            } => {
+                let Some(local) = self.here.local.get(&id) else {
+                    return Err(Error::Invalid("Code needs a terminal session.".into()));
+                };
+                let directory = local.terminal.refresh_directory();
+                let mut target = target.clone();
+                target.agent = agent;
+                self.canvas_job(command, async move {
+                    directory.await?;
+                    Ok(canvas.show_code(target).await?)
+                });
+            }
+            Command::CanvasShow {
                 paths,
                 address,
                 browser,

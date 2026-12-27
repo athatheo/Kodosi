@@ -742,6 +742,25 @@
     </message>
 </context>
 <context>
+    <name>CanvasCode</name>
+    <message>
+        <source>Code stopped responding</source>
+        <translation>Code reagiert nicht mehr</translation>
+    </message>
+    <message>
+        <source>Recent typing may be missing.</source>
+        <translation>Die letzten Eingaben fehlen möglicherweise.</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Schließen</translation>
+    </message>
+    <message>
+        <source>Reopen Code</source>
+        <translation>Code erneut öffnen</translation>
+    </message>
+</context>
+<context>
     <name>CanvasFile</name>
     <message>
         <source>This computer does not let Kodosi show pages in a sandbox.</source>
@@ -966,6 +985,10 @@
     <message>
         <source>Open Screen</source>
         <translation>Bildschirm öffnen</translation>
+    </message>
+    <message>
+        <source>Code</source>
+        <translation>Code</translation>
     </message>
 </context>
 <context>
@@ -2698,6 +2721,18 @@
         <translation>Sprache und Fenster</translation>
     </message>
     <message>
+        <source>Jump with language servers</source>
+        <translation>Mit Sprachservern springen</translation>
+    </message>
+    <message>
+        <source>Jumps are exact. The server starts at your first jump and can take gigabytes of memory in a large project.</source>
+        <translation>Sprünge sind genau. Der Server startet bei deinem ersten Sprung und kann in einem großen Projekt mehrere Gigabyte Arbeitsspeicher belegen.</translation>
+    </message>
+    <message>
+        <source>Jumps list possible matches by name. No server starts.</source>
+        <translation>Sprünge zeigen mögliche Treffer nach Namen. Es startet kein Server.</translation>
+    </message>
+    <message>
         <source>This computer</source>
         <translation>Dieser Computer</translation>
     </message>
@@ -2728,6 +2763,14 @@
     <message>
         <source>Support</source>
         <translation>Support</translation>
+    </message>
+    <message>
+        <source>Code</source>
+        <translation>Code</translation>
+    </message>
+    <message>
+        <source>Show Code in Canvas</source>
+        <translation>Code im Canvas anzeigen</translation>
     </message>
 </context>
 <context>

@@ -451,6 +451,69 @@ the window that the task gave out for it.
 An app draws a file as a picture or as a page. For Markdown, text and SVG the host writes that page
 itself, so every app shows them alike.
 
+### Code on desktop
+
+The [Code view](../libs/code/views/) loads only in a desktop app that opens Code. It uses
+a sealed local page, with WebAssembly for its bundled syntax highlighter. A file or patch
+is data, never a web page. A person chooses between a directory tree and the Git history
+and reviews one file at a time. Ordinary files keep their selection while scrolling. Large
+sources fall back to plain text. A file that can be written opens as the editor, which
+draws only the rows near the screen.
+
+A [Code pipe](../runtime/src/code.rs) carries bounded requests over the existing session link.
+Each of at most eight active checkouts has a worker for files and Git. A lookup starts a
+separate navigation worker on demand. A read during a commit can start a temporary worker
+so other viewers can browse while hooks run. The host serializes every write across all
+viewers of a checkout. During a commit, file views are read-only and temporary Git results
+cannot authorize staging. Replies carry request IDs. Leaving the checkout cancels pending
+requests. A Git write already in progress finishes on the original checkout while the host
+is alive.
+
+The [navigation worker](../runtime/src/code/language.rs) uses installed tools from the
+session computer’s shell path. A request names the file version and includes text only
+while typed keys are not written yet. The worker rechecks that version before opening a private buffer.
+It closes the buffer after each lookup, including cancellation. The current viewer can keep
+two language servers warm per checkout, so switching between a frontend and backend does
+not reload both projects. A third tool evicts the least recently used one. Each server
+expires independently after two minutes without a lookup. Switching viewers or leaving
+closes both. On Unix a private pipe closes a server’s process group if its worker crashes.
+
+An exact answer can finish before any search starts. Otherwise the worker can send a
+single list of [possible matches](../runtime/src/code/language/matches.rs) using the
+current buffer and one bounded Git search. This list carries the request ID and cannot
+complete a request or navigate by itself. A server answer replaces the list, even when it
+finds nothing. A viewer who reads without language servers asks for names only: that request
+is answered by the list and starts no server. A location outside the checkout is reported
+without its path or contents.
+A cancelled request drains its final reply
+before the next one uses the pipe. A late reply cannot replace another viewer’s result
+or move the reader after a file change.
+
+The [checkout watcher](../runtime/src/code/changes.rs) shares native filesystem notifications
+across open Code panes. It watches the open file’s parent, expanded folders and Git metadata.
+A burst produces a bounded set of invalidations. Only the selected file gets immediate priority.
+The page batches folder and Git reads, and a matching version returns no file text. A completed
+agent turn also refreshes the checkout, including changes in folders outside the watch set.
+Focus and explicit Refresh recheck the view on filesystems that miss native events.
+
+Only `kodosi ide` asks the viewer to navigate. Before accepting a reveal, the host rechecks
+the terminal’s folder to account for a command run immediately after `cd`. The caller cannot
+select a different checkout by supplying a path. External writes update the open file in place.
+
+The file is the only copy of the text. The page writes it half a second after the last key,
+one write at a time, and each write names the version that the page read. The worker refuses
+a write against another version, and the page then takes the file as it is, so what an agent
+or another session wrote wins over keys that were not written yet. A write that waits for
+a connection or a commit still names its version. Git writes are never replayed. An app keeps
+a page that lost its place for the moment in which it writes what was typed last, two seconds
+at the most, and waits the same way before it quits. Keys of the last half second are lost
+only if the session or the connection ends first.
+
+Turning Code off on a device closes its pages, and the agents on that computer lose the IDE
+manual until it is on again, so an agent is never told about something the person switched
+off. The native app restarts a failed renderer once and returns the keyboard only if Code
+still owns it.
+
 ### Live documents
 
 In [the document library](../libs/documents/), one host task orders edits to each file and

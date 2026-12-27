@@ -22,14 +22,22 @@ Item {
     readonly property var canvas: session.canvas || null
     readonly property var files: canvas ? canvas.items || [] : []
     readonly property var view: Models.Canvas.views[sessionId] || ({})
-    readonly property string currentKey: canvas ? view.current || "" : ""
+    readonly property bool showsCode: view.current === "code" && !dosi && Models.DesktopSettings.showsCode
+        && Models.CanvasWeb.available && session.noAccess !== true
+    readonly property CanvasCode code: codeLoader.item as CanvasCode
+    readonly property string currentKey: canvas || showsCode ? view.current || "" : ""
     readonly property bool emptyFiles: view.emptyFiles === true
-    readonly property string section: currentKey === "browser" || currentKey === "screen" ? currentKey
+    readonly property string section: showsCode ? "code" : currentKey === "browser" || currentKey === "screen" ? currentKey
         : currentKey.length > 0 ? "files" : ""
     readonly property bool shelf: section === "files" && view.shelf === true
     /// What the canvas shows, as long as it is there.
-    readonly property string shownKey: (section === "files" ? files.some(item => item.key === currentKey) : section.length > 0 && !!canvas[section])
-        ? currentKey : ""
+    readonly property string shownKey: {
+        if (showsCode || !canvas)
+            return "";
+        if (section === "files")
+            return files.some(item => item.key === currentKey) ? currentKey : "";
+        return canvas[section] ? currentKey : "";
+    }
     readonly property string agent: dosi ? "Dosi" : Models.Agents.label(session.program)
     readonly property string askTitle: session.canAsk !== true ? "" : qsTr("Ask %1 about this").arg(agent)
     /// What someone asks goes into the chat of the session. Otherwise it goes into its terminal.
@@ -147,7 +155,13 @@ Item {
                         chosen: root.emptyFiles ? "files" : root.section
                         named: true
                         room: lead.width - lead.taken
-                        onPicked: section => Models.Canvas.show(root.sessionId, section)
+                        pendingCode: root.code?.pending ?? null
+                        onPicked: section => {
+                            if (section === "code" && root.code?.pending)
+                                root.code.accept();
+                            else
+                                Models.Canvas.show(root.sessionId, section);
+                        }
                     }
                     KPicker {
                         id: computer
@@ -256,6 +270,19 @@ Item {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
 
+                    Loader {
+                        id: codeLoader
+
+                        anchors.fill: parent
+                        active: root.showsCode
+                        sourceComponent: CanvasCode {
+                            sessionId: root.sessionId
+                            run: root.session.incarnationId || ""
+                            look: root.look
+                            target: root.canvas?.code ?? null
+                            onCloseRequested: root.hide()
+                        }
+                    }
                     CanvasShelf {
                         anchors.fill: parent
                         visible: root.shelf
@@ -288,7 +315,7 @@ Item {
 
                         anchors.centerIn: parent
                         size: 18
-                        visible: root.shownKey.length === 0 && root.view.opening === true
+                        visible: !root.showsCode && root.shownKey.length === 0 && root.view.opening === true
                     }
                     Column {
                         anchors.centerIn: parent
@@ -311,7 +338,7 @@ Item {
                         anchors.centerIn: parent
                         width: Math.min(parent.width - 32, 360)
                         spacing: 14
-                        visible: (!root.dosi || root.emptyFiles) && root.shownKey.length === 0 && !opening.visible
+                        visible: !root.showsCode && (!root.dosi || root.emptyFiles) && root.shownKey.length === 0 && !opening.visible
 
                         KIcon {
                             anchors.horizontalCenter: parent.horizontalCenter

@@ -93,8 +93,22 @@ impl Command {
                 address,
                 browser,
                 screen,
+                code,
                 ..
-            } => shown(paths, address.as_deref(), *browser, screen.as_ref())?,
+            } => {
+                if let Some(target) = code {
+                    if !target.valid()
+                        || !paths.is_empty()
+                        || address.is_some()
+                        || *browser
+                        || screen.is_some()
+                    {
+                        return invalid("Show one code target at a time.");
+                    }
+                } else {
+                    shown(paths, address.as_deref(), *browser, screen.as_ref())?;
+                }
+            }
             Self::ChatSend {
                 pictures, files, ..
             } => message_files(pictures, files)?,

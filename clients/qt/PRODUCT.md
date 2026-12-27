@@ -21,10 +21,10 @@ control is keyboard-accessible, works with screen readers, and shows visible foc
   When Dosi offers session names after `@`, Tab inserts the selected name without sending.
 - Updates are handled natively by the system package manager on Linux and App Installer on
   Windows.
-- HTML pages, SVG drawings, live document editors, Mark up, and Notes only load when Chromium's
+- HTML pages, SVG drawings, live document editors, Code, Mark up, and Notes only load when Chromium's
   sandbox is available. In environments that block the sandbox (such as running as root on Linux),
   canvas files fall back to cards that let you open the file externally or save a copy, and the app
-  offers neither Mark up nor Notes.
+  does not offer Code, Mark up or Notes.
 - The window of Notes has the system's title bar on Linux, where the window manager's own menu
   keeps a window above the others. On Windows, Kodosi draws that title bar and gives it the pin.
 - The app shows another computer's screen on the canvas of that computer's sessions, as the Mac

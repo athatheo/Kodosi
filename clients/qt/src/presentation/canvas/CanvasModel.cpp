@@ -26,14 +26,26 @@ namespace kodosi {
 namespace {
 const auto browserItem = u"browser"_s;
 const auto screenItem = u"screen"_s;
+const auto codeItem = u"code"_s;
+
+QStringList identityOf(const Session& session, const CommandSink::Account& account)
+{
+    // A reconnect may replace the remote incarnation. writableCode still checks every page's run.
+    QStringList identity { account.userId, QString::number(static_cast<qulonglong>(account.epoch)), session.hostDeviceId, session.ownerUserId };
+    if (session.local() || session.ownerUserId.isEmpty() || session.hostDeviceId.isEmpty())
+        identity.append(session.incarnationId);
+    return identity;
+}
 
 /// What the runtime's canvas view reads of a canvas.
-QJsonObject seenOf(const QJsonObject& canvas)
+QJsonObject seenOf(const QJsonObject& canvas, bool code)
 {
     QJsonArray files;
     for (const auto& item : canvas["items"_L1].toArray())
         files.append(QJsonObject { { u"key"_s, item["key"_L1] }, { u"changed"_s, item["changed"_L1] } });
     QJsonObject seen { { u"files"_s, files }, { screenItem, canvas[screenItem].isObject() } };
+    if (code)
+        seen.insert(codeItem, canvas[codeItem]["at"_L1].toInteger());
     if (const auto browser = canvas[browserItem]; browser.isObject())
         seen.insert(browserItem, browser["changed"_L1]);
     for (const auto field : { "open"_L1, "change"_L1, "restored"_L1, "marks"_L1 }) {
@@ -60,8 +72,73 @@ CanvasModel::CanvasModel(CommandSink& commands, SessionCatalogModel& sessions, L
     connect(&sessions, &SessionCatalogModel::dosiCanvasesChanged, this, &CanvasModel::observe);
 }
 
+// Off is off: nothing of Code stays in this app, and the runtime takes the IDE manual from
+// the agents.
+void CanvasModel::setCodeEnabled(bool enabled)
+{
+    if (std::exchange(m_codeEnabled, enabled) == enabled)
+        return;
+    if (!enabled)
+        m_code.clear();
+    m_codeTold = false;
+    observe();
+}
+
+QVariantMap CanvasModel::codeState(const QString& sessionId) const
+{
+    const auto* session = m_sessions.session(sessionId);
+    const auto state = m_code.constFind(sessionId);
+    if (!m_codeEnabled || !session || session->dosi || session->blocked() || state == m_code.cend()
+        || state->identity != identityOf(*session, m_commands.account()))
+        return {};
+    return state->page;
+}
+
+CanvasModel::CodeState* CanvasModel::writableCode(const QString& sessionId, const QString& run)
+{
+    const auto* session = m_sessions.session(sessionId);
+    if (!m_codeEnabled || !session || session->dosi || session->blocked() || session->incarnationId != run || !m_canvases.contains(sessionId))
+        return nullptr;
+    auto& state = m_code[sessionId];
+    const auto identity = identityOf(*session, m_commands.account());
+    if (state.identity.isEmpty())
+        state.identity = identity;
+    return state.identity == identity ? &state : nullptr;
+}
+
+void CanvasModel::visitedCode(const QString& sessionId, const QString& run, const QVariantMap& route, double acceptedAt)
+{
+    auto* state = writableCode(sessionId, run);
+    if (!state)
+        return;
+    const auto kind = route.value(u"kind"_s).toString();
+    if (kind != "file"_L1 && kind != "diff"_L1 && kind != "commit"_L1)
+        return;
+    QVariantMap location { { u"kind"_s, kind }, { u"staged"_s, route.value(u"staged"_s).toBool() } };
+    for (const auto& key : { u"root"_s, u"path"_s, u"commit"_s }) {
+        if (const auto text = route.value(key).toString(); !text.isEmpty() && text.size() <= 32768)
+            location.insert(key, text);
+    }
+    if (!location.contains(u"root"_s))
+        return;
+    const int top = route.value(u"top"_s).toInt();
+    if (top > 0) location.insert(u"top"_s, top);
+    // In a file the page names the line at the top of its view, and how far above the view that line begins.
+    if (const int line = route.value(u"line"_s).toInt(); line > 0) {
+        location.insert(u"line"_s, line);
+        location.insert(u"offset"_s, route.value(u"offset"_s).toInt());
+    }
+    state->page.insert(u"route"_s, location);
+    if (acceptedAt > state->page.value(u"acceptedAt"_s).toDouble())
+        state->page.insert(u"acceptedAt"_s, acceptedAt);
+}
+
 void CanvasModel::observe()
 {
+    if (!m_codeTold && m_sessions.complete()) {
+        m_codeTold = true;
+        m_commands.perform("code.show"_L1, { { u"enabled"_s, m_codeEnabled } });
+    }
     QSet<QString> there;
     QVariantMap windows;
     for (const auto* session : m_sessions.canvasOwners()) {
@@ -72,8 +149,9 @@ void CanvasModel::observe()
         if (session->canvas[browserItem]["state"_L1] != "asleep"_L1)
             canvas.woken = false;
         QJsonObject action { { u"type"_s, u"observe"_s }, { u"connected"_s, session->connected } };
-        if (!session->canvas.isEmpty())
-            action.insert("canvas"_L1, seenOf(session->canvas));
+        const bool code = m_codeEnabled && !session->dosi && !session->blocked();
+        if (code || !session->canvas.isEmpty())
+            action.insert("canvas"_L1, seenOf(session->canvas, code));
         if (session->local())
             action.insert("started"_L1, static_cast<qint64>(m_started));
         if (canvas.seen != action) {
@@ -81,7 +159,11 @@ void CanvasModel::observe()
             step(session->id, action);
         }
     }
-    m_canvases.removeIf([&there](const auto& entry) { return !there.contains(entry.key()); });
+    m_canvases.removeIf([&](const auto& entry) { return !there.contains(entry.key()); });
+    m_code.removeIf([&](const auto& entry) {
+        const auto* session = m_sessions.session(entry.key());
+        return !session || session->blocked() || session->dosi || entry.value().identity != identityOf(*session, m_commands.account());
+    });
     if (m_desktopWindows != windows) {
         m_desktopWindows = std::move(windows);
         emit desktopChanged();
@@ -120,18 +202,21 @@ void CanvasModel::pick(const QString& sessionId, const QString& key)
 bool CanvasModel::showsSomething(const QString& sessionId) const
 {
     const auto* session = m_sessions.session(sessionId);
-    return session
-        && (m_views.value(sessionId).toMap().value(u"emptyFiles"_s).toBool() || !session->canvas["items"_L1].toArray().isEmpty()
-            || holds(sessionId, browserItem) || holds(sessionId, screenItem));
+    if (!session)
+        return false;
+    const auto view = m_views.value(sessionId).toMap();
+    return view.value(u"emptyFiles"_s).toBool() || view.value(u"current"_s).toString() == codeItem
+        || !session->canvas["items"_L1].toArray().isEmpty() || holds(sessionId, browserItem) || holds(sessionId, screenItem);
 }
 
 void CanvasModel::show(const QString& sessionId, const QString& section)
 {
     auto& canvas = m_canvases[sessionId];
-    canvas.fresh = section != "files"_L1 && !holds(sessionId, section);
-    canvas.chosen = section == "files"_L1 ? QString {} : section;
+    const bool video = section == browserItem || section == screenItem;
+    canvas.fresh = video && !holds(sessionId, section);
+    canvas.chosen = video ? section : QString {};
     const bool fresh = canvas.fresh;
-    if (!canvas.chosen.isEmpty())
+    if (video)
         emit videoChosen(sessionId, section);
     step(sessionId, { { u"type"_s, fresh ? u"expect"_s : u"show"_s }, { u"kind"_s, section } });
     if (fresh && section == browserItem)
@@ -449,6 +534,8 @@ void CanvasModel::desktopIntent(const QString& sessionId, const QVariantMap& int
 
 void CanvasModel::reset()
 {
+    m_code.clear();
+    m_codeTold = false;
     m_canvases.clear();
     m_views.clear();
     m_desktopWindows.clear();

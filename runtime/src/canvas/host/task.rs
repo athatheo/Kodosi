@@ -60,6 +60,7 @@ pub(super) struct Task {
     /// The window that closes now. The next one has the same name and profile, so it waits.
     pub(super) leaving: Option<CancellationToken>,
     pub(super) open: Option<CanvasOpen>,
+    pub(super) code: Option<crate::canvas::CodeTarget>,
     pub(super) change: Option<CanvasOpen>,
     pub(super) sheets: Sheets,
     restored: Option<u64>,
@@ -96,6 +97,7 @@ impl Task {
             browser: None,
             leaving: None,
             open: None,
+            code: None,
             change: None,
             sheets: Sheets::default(),
             restored: None,
@@ -154,6 +156,7 @@ impl Task {
         });
         let canvas = Canvas {
             items: self.files.items(),
+            code: self.code.clone(),
             browser: self
                 .browser
                 .as_ref()

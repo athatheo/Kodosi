@@ -76,6 +76,18 @@ jobs:
           cargo clippy --manifest-path "$MANIFEST" --locked --workspace --all-features --lib --bins -- -D warnings
           cargo test --manifest-path "$MANIFEST" --locked --workspace --all-features --tests --no-fail-fast
 
+  code-views:
+    name: Code editor
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - *checkout
+      - run: |
+          bun=$(python3 scripts/dev/bun.py)
+          export PATH="${bun%/*}:$PATH"
+          cd libs/code/views
+          bun ci && bun run build && bun run format:check && bun test
+
   browser:
     name: Browser
     runs-on: ubuntu-24.04

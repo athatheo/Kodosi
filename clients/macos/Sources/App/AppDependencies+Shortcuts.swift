@@ -159,6 +159,7 @@ extension AppDependencies {
 
     /// Dosi takes Find while the keyboard is in its panel or no session is in front. Otherwise the chat of that session does.
     private var findTarget: WorkbenchState.FindTarget? {
+        guard !CanvasCodeSession.hasKeys(in: AppWindow.main.window) else { return nil }
         let session = sessionInFront
         if workbench.sidebar.showsDosi, !dosi.items.isEmpty, workbench.keyboard.writing == .dosi || session == nil {
             return .dosi

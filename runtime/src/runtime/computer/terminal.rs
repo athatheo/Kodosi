@@ -62,6 +62,9 @@ impl Runtime {
         };
         let other_status = local.record.status != before.status;
         let ended_turn = works(&before) && !works(&local.record);
+        if ended_turn && let Some(folder) = &local.record.directory {
+            crate::code::turn_finished(folder);
+        }
         self.publish_catalog();
         if other_program {
             self.find_account(id);

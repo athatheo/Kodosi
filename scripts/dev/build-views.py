@@ -17,7 +17,7 @@ from bun import bun
 from worktree import clone_or_copy, file_lock, shared_root
 
 ROOT = Path(__file__).resolve().parents[2]
-LIBRARIES = ("documents", "notes")
+LIBRARIES = ("documents", "notes", "code")
 NOT_SOURCES = {"node_modules", "dist"}
 KEEP_CACHED = 4
 SCRIPTS = {".ts", ".tsx", ".js", ".mjs", ".css"}

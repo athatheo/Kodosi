@@ -299,3 +299,29 @@ async fn a_late_answer_about_a_window_never_brings_back_the_right_to_control_it(
     complete_next_job(&mut runtime).await;
     assert_eq!(known(&runtime), None);
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_pipe_that_came_back_and_waits_to_be_asked_is_not_called_lost() {
+    let (mut runtime, _root) = registry_fixture();
+    let mut changes = changes_of(&mut runtime);
+    let remote = remote_session(Uuid::now_v7(), Uuid::now_v7());
+    let (_view, mut requests, _updates) = open_view(&mut runtime, &remote).await;
+    let mut code = open_pipe(&mut runtime, remote.id, crate::pipe::CODE_PIPE);
+    attempt_finished(&mut runtime).await;
+    let frames = pipe_opened(&mut requests).await;
+    assert_eq!(heard(&mut code).await.event.kind(), "pipe.opened");
+    frames.send(b"{}".to_vec()).await.unwrap();
+    assert!(matches!(code.direct.recv().await, Some(Direct::Frame(..))));
+    // The session enters another checkout: its host ends the pipe and takes it again.
+    drop(frames);
+    pipe_ended(&mut runtime, &mut changes).await;
+    runtime.keep_pipes();
+    attempt_finished(&mut runtime).await;
+    let frames = pipe_opened(&mut requests).await;
+    assert_eq!(heard(&mut code).await.event.kind(), "pipe.opened");
+    // Code speaks only when asked, and the first answer of a large checkout takes a while.
+    // An app that hears "lost" here stops sending and never hears "opened" again.
+    tokio::time::advance(Duration::from_secs(4)).await;
+    frames.send(b"{}".to_vec()).await.unwrap();
+    assert!(matches!(code.direct.recv().await, Some(Direct::Frame(..))));
+}

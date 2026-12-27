@@ -107,6 +107,7 @@ pub(crate) struct CanvasHandle {
     state: watch::Receiver<Canvas>,
     pub(super) saved: watch::Sender<SavedCanvas>,
     folder: watch::Sender<PathBuf>,
+    terminal: bool,
     pub(super) agent: Arc<AgentBrowser>,
     pub(crate) desktop: crate::desktop::Session,
     pub(super) services: CanvasServices,
@@ -123,6 +124,7 @@ impl CanvasHandle {
             state,
             saved: watch::Sender::default(),
             folder,
+            terminal: true,
             agent: Arc::new(AgentBrowser::new(
                 &services.data_root,
                 services.agent_browser.clone(),
@@ -186,8 +188,35 @@ impl CanvasHandle {
         self.desktop.set_shared(shared);
     }
 
+    pub(crate) fn without_terminal(mut self) -> Self {
+        self.terminal = false;
+        self
+    }
+
     pub(crate) fn moved_to(&self, folder: PathBuf) {
-        self.folder.send_replace(folder);
+        self.folder.send_replace(folder.clone());
+        // Retire the last agent reveal only on leaving that checkout. A
+        // directory change never opens Code or starts a repository worker.
+        let Some(at) = self.state.borrow().code.as_ref().map(|code| code.at) else {
+            return;
+        };
+        let job: Step = Box::new(move |task| {
+            if task.jobs.len() < STEPS && *task.folder.borrow() == folder {
+                task.jobs
+                    .start(crate::code::resolve(folder.clone()), move |task, root| {
+                        if *task.folder.borrow() == folder
+                            && task.code.as_ref().is_some_and(|code| {
+                                code.at == at && Some(Path::new(&code.root)) != root.as_deref()
+                            })
+                        {
+                            task.code = None;
+                            task.publish();
+                        }
+                    });
+            }
+            done()
+        });
+        drop(self.steps.try_send(job));
     }
 
     pub(crate) fn state(&self) -> watch::Receiver<Canvas> {
@@ -209,6 +238,37 @@ impl CanvasHandle {
     pub(crate) fn shows(&self, file: &Path) -> bool {
         let saved = self.saved.borrow();
         saved.files.iter().any(|path| Path::new(path) == file)
+    }
+
+    pub(crate) async fn show_code(
+        &self,
+        mut target: crate::canvas::CodeTarget,
+    ) -> Result<CanvasAnswer, Text> {
+        let folder = self.folder.borrow().clone();
+        if !self.terminal
+            || crate::code::resolve(folder.clone()).await.as_deref()
+                != Some(Path::new(&target.root))
+        {
+            return Err(Text::plain("The session is in another folder."));
+        }
+        self.ask(move |task| {
+            // The folder may have changed during resolution or in the queue.
+            let folder_watch = task.folder.clone();
+            let current = folder_watch.borrow();
+            if *current != folder {
+                return Box::pin(ready(Err(Text::plain("The session is in another folder."))));
+            }
+            let open = task.mark(crate::pipe::CODE_PIPE.to_owned());
+            target.at = open.at;
+            task.code = Some(target);
+            task.open = Some(open);
+            task.publish();
+            Box::pin(ready(Ok(CanvasAnswer::Text {
+                text: "Sent to the IDE. Only desktops with the IDE turned on can open it. Viewing is not confirmed.".to_owned(),
+                code: 0,
+            })))
+        })
+        .await
     }
 
     pub(crate) async fn show(&self, show: Show) -> Result<ShowResult, Text> {
@@ -263,6 +323,12 @@ impl CanvasHandle {
             local,
         };
         match key {
+            crate::pipe::CODE_PIPE => {
+                if !self.terminal {
+                    return Err(Text::plain("Code needs a terminal session."));
+                }
+                crate::code::open(self.folder.subscribe()).await
+            }
             crate::pipe::WINDOW_PIPE => {
                 let owner = owner.ok_or_else(not_the_owner)?;
                 self.desktop.watch(owner, person, name).await
@@ -565,4 +631,84 @@ pub(super) fn pictures(data_root: &Path, id: Uuid) -> PathBuf {
 
 fn not_the_owner() -> Text {
     text!("Only the other devices of this computer's owner watch its screen.")
+}
+
+#[cfg(test)]
+mod code_tests {
+    use crate::{
+        canvas::{
+            CodeTarget,
+            view::{Action, Held, View, step},
+        },
+        pipe::CODE_PIPE,
+    };
+
+    #[tokio::test]
+    async fn a_code_reveal_follows_only_on_enabled_views_of_the_same_checkout() {
+        let home = tempfile::tempdir().unwrap();
+        let other = tempfile::tempdir().unwrap();
+        let canvas = super::super::tests::canvas(home.path());
+        let root = crate::code::root(home.path()).unwrap();
+        canvas.moved_to(root.clone());
+        let target: CodeTarget = serde_json::from_value(serde_json::json!({
+            "root":root,"kind":"file","path":"src/main.rs","from":4,"to":7
+        }))
+        .unwrap();
+        canvas.show_code(target.clone()).await.unwrap();
+        let state = canvas.current().unwrap();
+        assert!(state.items.is_empty());
+        let at = state.code.unwrap().at;
+        for enabled in [false, true] {
+            let held = Held {
+                open: state.open.clone(),
+                code: enabled.then_some(at),
+                ..Held::default()
+            };
+            let observed = step(
+                View::default(),
+                Action::Observe {
+                    canvas: Some(held),
+                    started: Some(0),
+                    connected: true,
+                },
+            );
+            let followed = step(
+                observed.view,
+                Action::Follow {
+                    open: false,
+                    opens: true,
+                },
+            );
+            assert_eq!(followed.revealed, enabled);
+            assert_eq!(
+                followed.drawn.current.as_deref(),
+                enabled.then_some(CODE_PIPE)
+            );
+        }
+        let mut published = canvas.state();
+        canvas.moved_to(other.path().to_owned());
+        assert!(canvas.show_code(target).await.is_err());
+        let cleared = published
+            .wait_for(|state| state.code.is_none())
+            .await
+            .unwrap();
+        assert!(cleared.open.is_none());
+    }
+
+    #[tokio::test]
+    async fn a_canvas_without_a_terminal_cannot_open_a_repository_pipe() {
+        let home = tempfile::tempdir().unwrap();
+        let canvas = super::super::tests::canvas(home.path()).without_terminal();
+        canvas.moved_to(home.path().to_owned());
+        let result = canvas
+            .document(
+                CODE_PIPE,
+                String::new(),
+                String::new(),
+                String::new(),
+                Some(crate::desktop::Viewer::Local),
+            )
+            .await;
+        assert!(result.is_err());
+    }
 }

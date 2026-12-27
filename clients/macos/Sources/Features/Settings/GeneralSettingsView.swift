@@ -35,6 +35,12 @@ struct GeneralSettingsView: View {
             : String(localized: "You open the canvas yourself. Its keys show what is new.")
     }
 
+    private var serversNote: String {
+        deps.settings.codeServers
+            ? String(localized: "Jumps are exact. The server starts at your first jump and can take gigabytes of memory in a large project.")
+            : String(localized: "Jumps list possible matches by name. No server starts.")
+    }
+
     private var languageNote: String? {
         let next = deps.settings.nextLanguage
         return next == AppLanguage.current ? nil : String(localized: "Quit and reopen Kodosi to switch to \(AppLanguage.name(of: next)).")
@@ -84,6 +90,14 @@ struct GeneralSettingsView: View {
                     .accessibilityIdentifier("settings.groupUnreads")
                 SwitchRow(String(localized: "Open the canvas by itself"), subtitle: canvasNote, symbol: .canvas, tint: TileTint.orange, isOn: $settings.opensCanvas)
                     .accessibilityIdentifier("settings.opensCanvas")
+            }
+            ListGroup(title: "Code") {
+                SwitchRow(String(localized: "Show Code in Canvas"), symbol: .code, tint: TileTint.orange, isOn: $settings.showsCode)
+                    .accessibilityIdentifier("settings.showsCode")
+                if settings.showsCode {
+                    SwitchRow(String(localized: "Jump with language servers"), subtitle: serversNote, symbol: .code, tint: TileTint.blue, isOn: $settings.codeServers)
+                        .accessibilityIdentifier("settings.codeServers")
+                }
             }
             if deps.account.isReady {
                 SpeechSettings(symbol: .mic)

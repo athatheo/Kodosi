@@ -155,10 +155,20 @@ pub(crate) fn write_notes(folder: &Path) -> io::Result<()> {
     skills::put(folder, own)?;
     skills::put(folder, CLAUDE_LINK)?;
     skills::put(folder, COPILOT_LINK)?;
-    for plugin in [PLUGIN, CURSOR_PLUGIN, ANTIGRAVITY_PLUGIN] {
-        skills::put(&folder.join(plugin).join("skills"), skills::FILES)?;
+    for manuals in manuals(folder) {
+        skills::put(&manuals, skills::FILES)?;
+        // The setting outlives a restart as the manual itself. Keep its words current.
+        if skills::tells_ide(&manuals) {
+            skills::tell_ide(&manuals, true)?;
+        }
     }
     Ok(())
+}
+
+fn manuals(folder: &Path) -> impl Iterator<Item = PathBuf> {
+    [PLUGIN, CURSOR_PLUGIN, ANTIGRAVITY_PLUGIN]
+        .into_iter()
+        .map(|plugin| folder.join(plugin).join("skills"))
 }
 
 /// The variables with which the agents of a session find the note, the manuals and the chat, after
@@ -217,6 +227,15 @@ impl Launcher {
         }
         if let Err(error) = self.mount_plugin(false) {
             tracing::warn!(%error, "Kodosi's plugin for Antigravity CLI was not linked");
+        }
+    }
+
+    /// Agents hear of the IDE only while this computer shows Code.
+    pub(crate) fn tell_ide(&self, on: bool) {
+        for manuals in manuals(&self.notes) {
+            if let Err(error) = skills::tell_ide(&manuals, on) {
+                tracing::warn!(%error, on, "the IDE manual for agents was not changed");
+            }
         }
     }
 

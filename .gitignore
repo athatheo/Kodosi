@@ -5,6 +5,7 @@ node_modules/
 .swiftpm/
 **/documents/**/dist/
 **/notes/**/dist/
+**/code/**/dist/
 
 **/backend/**/bin/
 **/backend/**/obj/

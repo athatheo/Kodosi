@@ -22,7 +22,7 @@ own target directories. Check unused caches with `python3 scripts/dev/prune-cach
 - **Rust** uses the [toolchain pin](../rust-toolchain.toml) through rustup. Run `scripts/dev/install-rust-tools.sh` for the
   [pinned checks](../scripts/dev/rust-tools.env) in `.tools/rust/`. Add `--android` for the Android
   target and `cargo-ndk`. To use an installed sccache, set `RUSTC_WRAPPER=sccache`.
-- **Bun** powers the document, Notes and sign-in views. Put the [pinned version](../.bun-version)
+- **Bun** powers the document, Code, Notes and sign-in views. Put the [pinned version](../.bun-version)
   on the path with `export PATH="$(dirname "$(python3 scripts/dev/bun.py)"):$PATH"`.
   Run `bun ci` in the relevant package before its checks. The sign-in JARs also need
   [Node.js and Docker](../server/sign-in/README.md#local-development).
@@ -60,7 +60,7 @@ Choose the affected checks from [PR CI](../.github/workflows/ci.yml) and the
 | Runtime (Rust) | `cargo fmt --manifest-path runtime/Cargo.toml --all` · `scripts/ci/check-rust-deps.sh` · `cargo clippy --manifest-path runtime/Cargo.toml --locked --workspace --lib --bins -- -D warnings` | `cargo test --manifest-path runtime/Cargo.toml --locked --workspace --tests` |
 | Runtime viewer | `cargo clippy --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --features kodosi-ffi-c/phone --lib -- -D warnings` | `cargo test --manifest-path runtime/Cargo.toml --locked -p kodosi-runtime -p kodosi-ffi-c --no-default-features --features kodosi-ffi-c/phone --tests` |
 | Window control | `cargo fmt --manifest-path libs/desktop/worker/Cargo.toml -p kodosi-desktop` · `cargo clippy --manifest-path libs/desktop/worker/Cargo.toml --locked -p kodosi-desktop --no-deps -- -D warnings` | `cargo test --manifest-path libs/desktop/Cargo.toml --locked --all-features` · `cargo test --manifest-path libs/desktop/worker/Cargo.toml --locked -p kodosi-desktop` · `cargo test --manifest-path libs/screen/Cargo.toml --locked --workspace --tests` |
-| Standalone libs | `cargo fmt --manifest-path libs/<lib>/Cargo.toml --all` | `cargo test --manifest-path libs/<lib>/Cargo.toml --locked --workspace --tests` (`documents`, `notes`, `browser/crate`, `stream`, `screen`); in either `libs/documents/views` or `libs/notes/views`: `bun run test && bun run build` |
+| Standalone libs | `cargo fmt --manifest-path libs/<lib>/Cargo.toml --all` | `cargo test --manifest-path libs/<lib>/Cargo.toml --locked --workspace --tests` (`documents`, `notes`, `browser/crate`, `stream`, `screen`); in `libs/code/views`: `bun run build && bun run format:check && bun test`; in either `libs/documents/views` or `libs/notes/views`: `bun run test && bun run build` |
 | Backend (.NET) | `python3 server/backend/scripts/verify-sdk-pin.py` | `cd server/backend && dotnet restore Kodosi.slnx --locked-mode && dotnet test --solution Kodosi.slnx --no-restore` |
 | Sign-in | `cd server/sign-in && bun run lint && bun run format:check` | `cd server/sign-in && bun run theme && extension/maven.sh -q verify` |
 | Apple packages | `clients/macos/scripts/lint.sh` (`--desktop`, `--listen`) | `swift test --package-path clients/apple` · `swift test --package-path clients/macos` |
@@ -139,4 +139,4 @@ Translate new user-facing strings into German, Greek, Spanish, French, Italian, 
 - **Qt**: `qsTr()` / `tr()` (`%n` plurals) → `cd clients/qt && .tools/cmake/bin/cmake --build build/dev --target kodosi-translations-update` (`clients/qt/i18n/`).
 - **Android**: `stringResource(R.string.…)` in `clients/android/app/src/main/res/values*/strings.xml`.
 - **Runtime / Backend**: `text!("…")` in `runtime/texts/` (internal: `Text::plain`; backend refusals: `runtime/src/network/http/refusals.rs`).
-- **Views / Sign-in**: `say("…")` in `libs/{documents,notes}/views/words/src/`; `server/sign-in/src/{login/i18n.ts,account/words.ts,email/messages/}`.
+- **Views / Sign-in**: `say("…")` in `libs/code/views/src/words.ts` or `libs/{documents,notes}/views/words/src/`; `server/sign-in/src/{login/i18n.ts,account/words.ts,email/messages/}`.

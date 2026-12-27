@@ -32,6 +32,7 @@ impl CanvasOnly {
         canvas: CanvasHandle,
         changes: mpsc::Sender<SessionChange>,
     ) -> Self {
+        let canvas = canvas.without_terminal();
         canvas.moved_to(folder.clone());
         let (host_requests, requests) = mpsc::channel(REQUESTS);
         let (output, _) = broadcast::channel(REQUESTS);

@@ -12,6 +12,8 @@ QtObject {
     readonly property int mostViews: 4
 
     readonly property Component marks: Component { MarksPage {} }
+    /// A Code page stays here for the moment in which it writes what was typed last.
+    readonly property Component code: Component { CodePage {} }
     readonly property Component page: Component {
         CanvasDocument {
             id: document

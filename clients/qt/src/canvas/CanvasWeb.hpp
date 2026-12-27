@@ -18,6 +18,7 @@ public:
     [[nodiscard]] bool available() const { return m_available; }
     [[nodiscard]] QQuickWebEngineProfile* viewProfile();
     Q_INVOKABLE bool preparePage(QQuickWebEngineProfile* profile);
+    Q_INVOKABLE bool prepareCode(QQuickWebEngineProfile* profile);
 
 private:
     CanvasFiles& m_files;

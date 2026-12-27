@@ -68,7 +68,7 @@ pub(super) async fn without_session(action: &Action, data_root: &Path) -> Result
                 return Ok(Some(u8::try_from(code).unwrap_or(1)));
             }
         }
-        Action::Show { .. } | Action::Canvas { .. } => {}
+        Action::Ide(_) | Action::Show { .. } | Action::Canvas { .. } => {}
         _ => return Ok(None),
     }
     if super::this_session().is_none() && std::env::var_os(crate::dosi::TOKEN_VARIABLE).is_none() {

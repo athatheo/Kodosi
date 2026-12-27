@@ -1,0 +1,25 @@
+{
+  "name": "code-views",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "build": "tsc && vite build",
+    "format": "biome check --write .",
+    "format:check": "biome check ."
+  },
+  "dependencies": {
+    "@pierre/diffs": "1.7.3",
+    "@pierre/trees": "1.5.0"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "@types/bun": "1.4.5",
+    "typescript": "7.0.2",
+    "vite": "8.4.4"
+  },
+  "patchedDependencies": {
+    "@pierre/diffs@1.7.3": "patches/pierre-diffs-1.7.3.patch"
+  }
+}

@@ -742,6 +742,25 @@
     </message>
 </context>
 <context>
+    <name>CanvasCode</name>
+    <message>
+        <source>Code stopped responding</source>
+        <translation>Código dejó de responder</translation>
+    </message>
+    <message>
+        <source>Recent typing may be missing.</source>
+        <translation>Es posible que falte lo último que escribiste.</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Cerrar</translation>
+    </message>
+    <message>
+        <source>Reopen Code</source>
+        <translation>Volver a abrir Código</translation>
+    </message>
+</context>
+<context>
     <name>CanvasFile</name>
     <message>
         <source>This computer does not let Kodosi show pages in a sandbox.</source>
@@ -966,6 +985,10 @@
     <message>
         <source>Open Screen</source>
         <translation>Abrir pantalla</translation>
+    </message>
+    <message>
+        <source>Code</source>
+        <translation>Código</translation>
     </message>
 </context>
 <context>
@@ -2698,6 +2721,18 @@
         <translation>Idioma y ventana</translation>
     </message>
     <message>
+        <source>Jump with language servers</source>
+        <translation>Saltar con servidores de lenguaje</translation>
+    </message>
+    <message>
+        <source>Jumps are exact. The server starts at your first jump and can take gigabytes of memory in a large project.</source>
+        <translation>Los saltos son precisos. El servidor se inicia con tu primer salto y, en un proyecto grande, puede ocupar varios gigabytes de memoria.</translation>
+    </message>
+    <message>
+        <source>Jumps list possible matches by name. No server starts.</source>
+        <translation>Los saltos muestran posibles coincidencias por nombre. No se inicia ningún servidor.</translation>
+    </message>
+    <message>
         <source>This computer</source>
         <translation>Este ordenador</translation>
     </message>
@@ -2728,6 +2763,14 @@
     <message>
         <source>Support</source>
         <translation>Soporte</translation>
+    </message>
+    <message>
+        <source>Code</source>
+        <translation>Código</translation>
+    </message>
+    <message>
+        <source>Show Code in Canvas</source>
+        <translation>Mostrar Código en el lienzo</translation>
     </message>
 </context>
 <context>
