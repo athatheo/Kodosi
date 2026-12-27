@@ -22,4 +22,10 @@ The commands only point to existing work. They do not edit files or change Git.
 Check the revision and line numbers before pointing. Choose the smallest useful target.
 Opening a file to inspect it yourself, changing it or mentioning it in an answer does
 not mean the user asked to see it. Do not follow every edit with another reveal.
-If Code is unavailable, give the requested path and lines in your reply.
+For diffs and commits, choose lines within a single visible hunk on the requested side.
+Use the file command for lines outside the diff. If the command reports no changes,
+check whether the change is staged before choosing another view.
+
+Always include the path and requested line numbers in your reply, plus the revision
+or side when relevant. “Sent” confirms that Kodosi received the request. The viewer
+may have Code disabled or be busy, so never claim that the person saw it.

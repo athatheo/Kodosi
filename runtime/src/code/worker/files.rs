@@ -1,4 +1,5 @@
 use std::{
+    collections::BTreeSet,
     fs::File,
     hash::{DefaultHasher, Hash as _, Hasher as _},
     io::{self, Read as _, Write as _},
@@ -58,7 +59,7 @@ fn version(mut stamp: DefaultHasher, file: &Handle, path: &str, bytes: &[u8]) ->
     format!("{:016x}{}", stamp.finish(), sha256_hex(bytes))
 }
 
-fn source(bytes: &[u8]) -> Reply<&str> {
+pub(super) fn source(bytes: &[u8]) -> Reply<&str> {
     if bytes.contains(&0) {
         return Err("binary");
     }
@@ -141,19 +142,10 @@ impl Folder {
         Ok(source(&current.bytes)?.replace("\r\n", "\n") == text)
     }
 
-    pub(super) async fn read(&self, path: &str, commit: Option<&str>) -> Reply {
-        let Snapshot { bytes, version } = match commit {
-            Some(commit) => {
-                let bytes = self.blob(commit, path).await?;
-                Snapshot {
-                    version: sha256_hex(&bytes),
-                    bytes,
-                }
-            }
-            None => self.snapshot(path)?,
-        };
+    pub(super) fn read(&self, path: &str) -> Reply {
+        let Snapshot { bytes, version } = self.snapshot(path)?;
         let text = source(&bytes)?.replace("\r\n", "\n");
-        let can_edit = commit.is_none() && editable(&bytes) && fs::can_write(&self.root.join(path));
+        let can_edit = editable(&bytes) && fs::can_write(&self.root.join(path));
         Ok(json!({"text": text, "version": version, "editable": can_edit}))
     }
 
@@ -271,8 +263,30 @@ impl Folder {
             return Err("invalid");
         }
         let needle = query.to_lowercase();
-        let matches = |s: &str| s.to_lowercase().contains(&needle);
-        let mut paths = Vec::new();
+        // A better match can appear after the first page, including in an
+        // unsorted directory. Retain only the best page while scanning.
+        let mut paths = BTreeSet::new();
+        let mut overflow = false;
+        let mut consider = |path: &str| {
+            let lower = path.to_lowercase();
+            let name = lower.rsplit('/').next().unwrap_or_default();
+            let rank = if name == needle || lower == needle {
+                0
+            } else if name.starts_with(&needle) {
+                1
+            } else if name.contains(&needle) {
+                2
+            } else if lower.contains(&needle) {
+                3
+            } else {
+                return;
+            };
+            paths.insert((rank, path.to_owned()));
+            if paths.len() > MATCHES {
+                paths.pop_last();
+                overflow = true;
+            }
+        };
         let truncated = if self.is_git() {
             let names = self
                 .git(
@@ -291,12 +305,8 @@ impl Folder {
                     .strip_suffix(&[0])
                     .and_then(|s| str::from_utf8(s).ok())
                     && check_path(name).is_ok()
-                    && matches(name)
                 {
-                    paths.push(name.to_owned());
-                    if paths.len() > MATCHES {
-                        break;
-                    }
+                    consider(name);
                 }
             }
             names.len() > FILE_BYTES
@@ -304,7 +314,7 @@ impl Folder {
             let mut queue = vec![String::new()];
             let mut remaining = SEARCH_ENTRIES;
             while let Some(path) = queue.pop() {
-                if remaining == 0 || paths.len() > MATCHES {
+                if remaining == 0 {
                     break;
                 }
                 let Ok(entries) = self.children(&path, &mut remaining) else {
@@ -313,19 +323,14 @@ impl Folder {
                 for entry in entries {
                     if entry.directory {
                         queue.push(entry.path);
-                    } else if matches(&entry.path) {
-                        paths.push(entry.path);
-                        if paths.len() > MATCHES {
-                            break;
-                        }
+                    } else {
+                        consider(&entry.path);
                     }
                 }
             }
             remaining == 0
         };
-        let truncated = truncated || paths.len() > MATCHES;
-        paths.truncate(MATCHES);
-        paths.sort_unstable();
-        Ok(json!({"paths": paths, "truncated": truncated}))
+        let paths: Vec<_> = paths.into_iter().map(|(_, path)| path).collect();
+        Ok(json!({"paths": paths, "truncated": truncated || overflow}))
     }
 }

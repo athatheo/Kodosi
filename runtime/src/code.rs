@@ -3,6 +3,7 @@
 
 use std::{
     collections::HashMap,
+    ffi::OsStr,
     io,
     path::{Path, PathBuf},
     process::Stdio,
@@ -24,7 +25,7 @@ use crate::{pipe::PipeEnds, text::Text};
 mod language;
 mod tools;
 mod worker;
-pub(crate) use worker::file_version;
+pub(crate) use worker::prepare_reveal;
 
 pub(crate) const MAX_FRAME: usize = 8 * 1024 * 1024;
 const MOST_ROOTS: usize = 8;
@@ -60,9 +61,13 @@ struct Worker {
 }
 
 impl Worker {
-    fn start(folder: &Path, tools: &Path) -> io::Result<Self> {
+    fn start(folder: &Path, tools: &Path, search_path: Option<&OsStr>) -> io::Result<Self> {
+        let mut command = Command::new(std::env::current_exe()?);
+        if let Some(path) = search_path {
+            command.env("PATH", path);
+        }
         let mut process = spawn_helper(
-            Command::new(std::env::current_exe()?)
+            command
                 .arg("internal-code")
                 .current_dir(folder)
                 .env("TOKIO_WORKER_THREADS", "2")
@@ -162,9 +167,15 @@ impl Checkout {
                     return None;
                 }
                 let room = answers.reserve().await.ok()?;
-                Some((frame, room, slot.worker.lock().await))
+                let held = slot.worker.lock().await;
+                let path = if held.is_none() {
+                    crate::agents::tool_path().await
+                } else {
+                    None
+                };
+                Some((frame, room, held, path))
             };
-            let (frame, room, mut held) = tokio::select! {
+            let (frame, room, mut held, search_path) = tokio::select! {
                 biased;
                 _ = answers.closed() => break,
                 () = slot.stopped.cancelled() => break,
@@ -179,7 +190,7 @@ impl Checkout {
             let mut worker = match held
                 .take()
                 .map(Ok)
-                .unwrap_or_else(|| Worker::start(&self.path, &tools))
+                .unwrap_or_else(|| Worker::start(&self.path, &tools, search_path.as_deref()))
             {
                 Ok(worker) => worker,
                 Err(error) => {

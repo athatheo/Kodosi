@@ -1,7 +1,11 @@
 //! Navigation is opt-in per request. A checkout keeps at most one idle language
 //! server. If a viewer asks about unsaved text, discard the server afterwards.
 
-use std::{path::Path, process::Stdio, time::Duration};
+use std::{
+    path::{Path, PathBuf},
+    process::Stdio,
+    time::Duration,
+};
 
 use kodosi_os::process::{Helper, find_executable, spawn_helper};
 use serde::Deserialize;
@@ -9,7 +13,7 @@ use serde_json::{Value, json};
 use tokio::{
     io::{AsyncWriteExt as _, BufReader},
     process::{ChildStdin, ChildStdout, Command},
-    time::{Instant, sleep_until, timeout},
+    time::{Instant, sleep, sleep_until, timeout},
 };
 use url::Url;
 
@@ -59,6 +63,20 @@ fn tool(path: &str) -> Reply<(&'static str, &'static str)> {
     })
 }
 
+/// A repository can contain several independent Rust workspaces. Starting
+/// rust-analyzer at an unrelated Git root can yield a healthy but empty index.
+fn project(root: &Path, path: &str, tool: &str) -> PathBuf {
+    if tool == "rust-analyzer" {
+        let mut dir = root.join(path);
+        while dir.pop() && dir.starts_with(root) {
+            if dir.join("Cargo.toml").is_file() || dir.join("rust-project.json").is_file() {
+                return dir;
+            }
+        }
+    }
+    root.to_owned()
+}
+
 impl Languages {
     pub(super) async fn idle(&mut self) {
         if let Some(server) = &self.active {
@@ -87,23 +105,31 @@ impl Languages {
         }
         let (tool, language) = tool(jump.path)?;
         let saved = folder.saved(jump.path, jump.text)?;
+        let workspace = project(&folder.root, jump.path, tool);
+        let tsserver = if tool == "typescript-language-server" {
+            super::tools::tsserver()
+        } else {
+            None
+        };
         // Keep ownership outside the cache throughout the transaction. Dropping
         // a cancelled, timed-out or malformed exchange also stops its children.
-        let running = self
-            .active
-            .take()
-            .filter(|s| s.tool == tool && Instant::now() < s.until);
+        let running = self.active.take().filter(|s| {
+            s.tool == tool
+                && s.workspace == workspace
+                && s.tsserver == tsserver
+                && Instant::now() < s.until
+        });
         let work = async {
             let mut server = match running {
                 Some(server) => server,
-                None => Server::start(&folder.root, tool).await?,
+                None => Server::start(&workspace, tool, tsserver).await?,
             };
-            let result = server.jump(folder, language, &jump).await?;
-            if saved {
+            let result = server.jump(folder, language, &jump).await;
+            if saved && matches!(&result, Ok(_) | Err("busy" | "unsupported")) {
                 server.until = Instant::now() + IDLE;
                 self.active = Some(server);
             }
-            Ok(result)
+            result
         };
         timeout(LOOKUP, work).await.unwrap_or(Err("busy"))
     }
@@ -111,6 +137,9 @@ impl Languages {
 
 struct Server {
     tool: &'static str,
+    workspace: PathBuf,
+    tsserver: Option<PathBuf>,
+    quiescent: Option<bool>,
     _helper: Helper,
     input: ChildStdin,
     output: BufReader<ChildStdout>,
@@ -119,7 +148,7 @@ struct Server {
 }
 
 impl Server {
-    async fn start(root: &Path, tool: &'static str) -> Reply<Self> {
+    async fn start(root: &Path, tool: &'static str, tsserver: Option<PathBuf>) -> Reply<Self> {
         let (program, args) = if tool == "typescript-language-server" {
             super::tools::typescript().ok_or("noServer")?
         } else {
@@ -133,8 +162,16 @@ impl Server {
             };
             (program, args)
         };
+        let mut command = Command::new(program);
+        #[cfg(unix)]
+        if tool == "rust-analyzer" {
+            // The executable lookup resolves symlinks. rustup chooses the
+            // requested tool by argv[0], even when the binary is rustup.
+            use std::os::unix::process::CommandExt as _;
+            command.as_std_mut().arg0(tool);
+        }
         let mut helper = spawn_helper(
-            Command::new(program)
+            command
                 .args(args)
                 .current_dir(root)
                 .env("RUSTUP_AUTO_INSTALL", "0")
@@ -148,6 +185,9 @@ impl Server {
         .map_err(|_| "noServer")?;
         let mut server = Self {
             tool,
+            workspace: root.to_owned(),
+            tsserver,
+            quiescent: None,
             input: helper.child.stdin.take().ok_or("failed")?,
             output: BufReader::new(helper.child.stdout.take().ok_or("failed")?),
             _helper: helper,
@@ -157,10 +197,18 @@ impl Server {
         let uri = Url::from_directory_path(root).map_err(|_| "invalid")?;
         let options = match tool {
             "rust-analyzer" => {
-                json!({"cargo":{"buildScripts":{"enable":false}},"procMacro":{"enable":false},"checkOnSave":false})
+                json!({
+                    "cargo": {"buildScripts": {"enable": false}},
+                    "procMacro": {"enable": false},
+                    "checkOnSave": false,
+                    "cachePriming": {"enable": false}
+                })
             }
             "typescript-language-server" => {
-                json!({"tsserver":{"useSyntaxServer":"never"},"disableAutomaticTypingAcquisition":true})
+                json!({
+                    "tsserver": {"useSyntaxServer": "never", "path": server.tsserver},
+                    "disableAutomaticTypingAcquisition": true
+                })
             }
             _ => Value::Null,
         };
@@ -172,6 +220,7 @@ impl Server {
             "initializationOptions": options,
             "capabilities": {
                 "general": {"positionEncodings": ["utf-16"]},
+                "experimental": {"serverStatusNotification": tool == "rust-analyzer"},
                 "textDocument": {
                     "definition": {"linkSupport": true},
                     "implementation": {"linkSupport": true},
@@ -215,9 +264,11 @@ impl Server {
                 .map_err(|_| "failed")?
                 .ok_or("failed")?;
             let mut message: Value = serde_json::from_str(&frame).map_err(|_| "failed")?;
-            if message.get("method").is_some() {
-                // Notifications are irrelevant here. No server-initiated writes,
-                // installation, commands or workspace access are supported.
+            if message["method"] == "experimental/serverStatus" && self.tool == "rust-analyzer" {
+                self.quiescent = message["params"]["quiescent"].as_bool();
+            } else if message.get("method").is_some() {
+                // No server-initiated writes, installation, commands or workspace
+                // access are supported.
                 if let Some(id) = message.get("id") {
                     self.send(json!({
                         "jsonrpc": "2.0",
@@ -227,16 +278,47 @@ impl Server {
                     .await?;
                 }
             } else if message["id"] == self.id {
-                if message["error"]["code"] == -32601 {
-                    return Err("unsupported");
-                }
-                if message.get("error").is_some() {
-                    return Err("failed");
+                if let Some(error) = message.get("error") {
+                    return Err(match error["code"].as_i64() {
+                        Some(-32601) => "unsupported",
+                        Some(-32801 | -32802) => "retry",
+                        _ => "failed",
+                    });
                 }
                 return Ok(message["result"].take());
             }
         }
         Err("busy")
+    }
+
+    /// ContentModified and ServerCancelled are transient. A cold rust-analyzer
+    /// can also answer with no locations until its first workspace load ends.
+    /// Keep the same open document and retry only the navigation request.
+    async fn lookup(&mut self, method: &str, params: Value) -> Reply {
+        let started = Instant::now();
+        let mut delay = Duration::from_millis(80);
+        loop {
+            let indexing = self.tool == "rust-analyzer" && self.quiescent != Some(true);
+            let result = self.call(method, params.clone()).await;
+            match &result {
+                Err("retry") => (),
+                Ok(value)
+                    if (indexing || self.quiescent == Some(false))
+                        && (value.is_null() || value.as_array().is_some_and(Vec::is_empty)) =>
+                {
+                    // Older servers may not implement serverStatus.
+                    if self.quiescent.is_none() && started.elapsed() >= Duration::from_secs(2) {
+                        return result;
+                    }
+                }
+                _ => return result,
+            }
+            if started.elapsed() >= Duration::from_secs(8) {
+                return Err("busy");
+            }
+            sleep(delay).await;
+            delay = (delay * 2).min(Duration::from_millis(500));
+        }
     }
 
     async fn jump(&mut self, folder: &Folder, language: &str, jump: &Jump<'_>) -> Reply {
@@ -254,16 +336,17 @@ impl Server {
         } else {
             "textDocument/definition"
         };
-        let result = self
-            .call(
+        let response = self
+            .lookup(
                 method,
                 json!({"textDocument":document,
                     "position":{"line":jump.line-1,"character":jump.column-1}
                 }),
             )
-            .await?;
+            .await;
         self.notify("textDocument/didClose", json!({"textDocument":document}))
             .await?;
+        let result = response?;
         let items = result
             .as_array()
             .map(Vec::as_slice)

@@ -6,6 +6,7 @@ use tokio::process::Command;
 
 const LOCK: &str = include_str!("tools/package-lock.json");
 const MANIFEST: &str = include_str!("tools/package.json");
+const TSSERVER: &str = "node_modules/typescript/lib/tsserver.js";
 const CLI: &str = "node_modules/typescript-language-server/lib/cli.mjs";
 
 fn managed() -> Option<PathBuf> {
@@ -18,11 +19,19 @@ fn executable(name: &str) -> Option<PathBuf> {
     find_executables_in(name, &path).find(|file| file.is_absolute())
 }
 
+fn installed(dir: &std::path::Path) -> bool {
+    dir.join(CLI).is_file() && dir.join(TSSERVER).is_file()
+}
+
+pub(super) fn tsserver() -> Option<PathBuf> {
+    managed()
+        .filter(|dir| installed(dir))
+        .map(|dir| dir.join(TSSERVER))
+}
+
 pub(super) fn typescript() -> Option<(PathBuf, Vec<String>)> {
-    if let Some(script) = managed()
-        .map(|dir| dir.join(CLI))
-        .filter(|file| file.is_file())
-    {
+    if let Some(dir) = managed().filter(|dir| installed(dir)) {
+        let script = dir.join(CLI);
         return Some((
             executable("node")?,
             vec![script.to_str()?.to_owned(), "--stdio".into()],
@@ -40,7 +49,7 @@ pub(super) fn status() -> Result<Value, &'static str> {
 
 pub(super) async fn install() -> Result<Value, &'static str> {
     let destination = managed().ok_or("unsupported")?;
-    if destination.join(CLI).is_file() {
+    if installed(&destination) {
         return status();
     }
     let root = destination.parent().ok_or("install")?;
@@ -81,10 +90,10 @@ pub(super) async fn install() -> Result<Value, &'static str> {
             .stderr(Stdio::null()),
     )
     .map_err(|_| "node")?;
-    if !proc.wait().await.is_ok_and(|s| s.success()) || !temp.path().join(CLI).is_file() {
+    if !proc.wait().await.is_ok_and(|s| s.success()) || !installed(temp.path()) {
         return Err("install");
     }
-    if std::fs::rename(temp.path(), &destination).is_err() && !destination.join(CLI).is_file() {
+    if std::fs::rename(temp.path(), &destination).is_err() && !installed(&destination) {
         return Err("install");
     }
     status()

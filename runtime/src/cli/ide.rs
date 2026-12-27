@@ -99,7 +99,13 @@ pub(super) async fn run(action: Action, cli: &mut Cli) -> Result<u8> {
                 ),
             )
             .await
-            .map_err(|_| Error::Busy)??;
+            .map_err(|_| Error::Busy)?
+            .map_err(|err| match err {
+                Error::Invalid(_) => Error::Invalid(format!(
+                    "Cannot resolve {revision:?} to a commit in this checkout. Use a local commit ID, branch or tag."
+                )),
+                other => other,
+            })?;
             ("commit", path, location, false, side, Some(commit))
         }
     };
@@ -123,15 +129,21 @@ pub(super) async fn run(action: Action, cli: &mut Cli) -> Result<u8> {
         agent: None,
         version: None,
     };
+    if target.path.is_none() && target.from.is_some() {
+        return Err(Error::Invalid(
+            if kind == "commit" {
+                "Include --path when pointing to lines in a commit."
+            } else {
+                "Include a file path when pointing to lines in a diff."
+            }
+            .to_owned(),
+        ));
+    }
     if !target.valid() {
         return Err(Error::Invalid(
             "Choose a path in this checkout and valid line numbers.".to_owned(),
         ));
     }
-    if kind == "file"
-        && let Some(path) = target.path.as_ref()
-    {
-        target.version = crate::code::file_version(root, path)?;
-    }
+    crate::code::prepare_reveal(&mut target).await?;
     canvas::use_here(json!({"type":"canvas.show","code":target}), cli).await
 }

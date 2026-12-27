@@ -16,7 +16,7 @@ use super::{
     MAX_FRAME,
     language::{Jump, Languages},
 };
-use crate::Error;
+use crate::{Error, canvas::CodeTarget};
 
 mod files;
 mod repository;
@@ -52,9 +52,7 @@ pub(super) struct Folder {
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase")]
 enum Request<'a> {
-    Status {
-        base: Option<&'a str>,
-    },
+    Status,
     List {
         path: Option<&'a str>,
     },
@@ -68,7 +66,6 @@ enum Request<'a> {
     },
     Read {
         path: &'a str,
-        commit: Option<&'a str>,
     },
     Save {
         path: &'a str,
@@ -80,13 +77,11 @@ enum Request<'a> {
         #[serde(default)]
         staged: bool,
         commit: Option<&'a str>,
-        base: Option<&'a str>,
     },
     History {
         #[serde(default)]
         skip: usize,
         head: Option<&'a str>,
-        path: Option<&'a str>,
     },
     Commit {
         commit: &'a str,
@@ -130,14 +125,14 @@ impl Folder {
         self.check()?;
         let request = Request::deserialize(input).map_err(|_| "invalid")?;
         match request {
-            Request::Status { base } => self.status(base).await,
+            Request::Status => self.status().await,
             Request::List { path } => self.list(path.unwrap_or_default()),
             Request::Search { query } => self.search(query).await,
             Request::Version { path, staged } => {
                 let version = self.file_token(path, staged).await?;
                 Ok(json!({"version": version}))
             }
-            Request::Read { path, commit } => self.read(path, commit).await,
+            Request::Read { path } => self.read(path),
             Request::Save {
                 path,
                 version,
@@ -147,9 +142,8 @@ impl Folder {
                 path,
                 staged,
                 commit,
-                base,
-            } => self.diff(path, staged, commit, base).await,
-            Request::History { skip, head, path } => self.history(skip, head, path).await,
+            } => self.diff(path, staged, commit).await,
+            Request::History { skip, head } => self.history(skip, head).await,
             Request::Commit { commit } => self.commit(commit).await,
             Request::Stage {
                 path,
@@ -168,15 +162,82 @@ impl Folder {
     }
 }
 
-/// A CLI reveal pins the exact same version the viewer will read.
-pub(crate) fn file_version(root: PathBuf, path: &str) -> crate::Result<Option<String>> {
-    match Folder::new(root)?.snapshot(path) {
-        Ok(file) => Ok(Some(file.version)),
-        Err("tooLarge") => Ok(None),
-        Err(_) => Err(Error::Invalid(
-            "Choose a regular file in this checkout.".to_owned(),
-        )),
+/// Run in the CLI process before publishing. Use the same checkout rules,
+/// version and patch as the viewer without doing repository work on its host.
+pub(crate) async fn prepare_reveal(target: &mut CodeTarget) -> crate::Result<()> {
+    let folder = Folder::new(PathBuf::from(&target.root))?;
+    let Some(path) = target.path.as_deref() else {
+        if target.commit.is_none()
+            && !folder
+                .has_changes(target.staged)
+                .await
+                .map_err(reveal_error)?
+        {
+            return Err(Error::Invalid(
+                if target.staged {
+                    "There are no staged changes to show."
+                } else {
+                    "There are no unstaged changes to show. Use --staged for staged changes."
+                }
+                .to_owned(),
+            ));
+        }
+        return Ok(());
+    };
+    if target.kind == "file" {
+        let file = folder.snapshot(path).map_err(reveal_error)?;
+        let text = files::source(&file.bytes).map_err(reveal_error)?;
+        if let Some(to) = target.to {
+            let count = text.lines().count();
+            if to as usize > count {
+                return Err(Error::Invalid(format!(
+                    "Line {to} is outside this file. Check --lines or omit it to open the file."
+                )));
+            }
+        }
+        target.version = Some(file.version);
+        return Ok(());
     }
+    let diff = folder
+        .diff(path, target.staged, target.commit.as_deref())
+        .await
+        .map_err(reveal_error)?;
+    let patch = diff["patch"].as_str().unwrap_or_default();
+    if patch.is_empty() {
+        let message = if target.commit.is_some() {
+            "This commit has no changes for that path. Check --path or omit it to show the commit."
+        } else if target.staged {
+            "This file has no staged changes. Omit --staged to show unstaged changes."
+        } else {
+            "This file has no unstaged changes. Use --staged for staged changes or kodosi ide file to show the file."
+        };
+        return Err(Error::Invalid(message.to_owned()));
+    }
+    if let Some((from, to)) = target.from.zip(target.to) {
+        let side = target.side.as_deref().unwrap_or("new");
+        if diff["truncated"] == true || !repository::contains_range(patch, side, from, to) {
+            return Err(Error::Invalid(format!(
+                "Choose lines in one visible hunk on the {side} side. Check --side and --lines or omit --lines to show the diff."
+            )));
+        }
+    }
+    target.version = diff["version"]
+        .as_str()
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned);
+    Ok(())
+}
+
+fn reveal_error(code: &str) -> Error {
+    let message = match code {
+        "busy" => return Error::Busy,
+        "tooLarge" => "This file is too large to open in Code.",
+        "binary" => "Choose a UTF-8 text file.",
+        "changed" => "The file changed. Check the lines and try again.",
+        "git" => "Git could not read these changes. Check the checkout and path.",
+        _ => "Choose a regular file in this checkout.",
+    };
+    Error::Invalid(message.to_owned())
 }
 
 fn receive() -> crate::Result<Option<Vec<u8>>> {

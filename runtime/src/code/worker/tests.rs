@@ -75,6 +75,56 @@ async fn repository(dir: &tempfile::TempDir) -> Folder {
 }
 
 #[tokio::test]
+async fn a_code_reveal_pins_the_requested_side_and_only_points_inside_the_snapshot() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = repository(&dir).await;
+    let path = "agent [1].ts";
+    let file = folder.root.join(path);
+    fs::write(&file, "first\r\nsecond\r\n").unwrap();
+    let mut target: CodeTarget = serde_json::from_value(json!({
+        "root":folder.root,"kind":"file","path":path,"from":1,"to":2
+    }))
+    .unwrap();
+    prepare_reveal(&mut target).await.unwrap();
+    let original = folder.snapshot(path).unwrap().version;
+    assert_eq!(target.version.as_ref(), Some(&original));
+    target.to = Some(5000);
+    assert!(prepare_reveal(&mut target).await.is_err());
+
+    target.kind = "diff".to_owned();
+    target.to = Some(2);
+    prepare_reveal(&mut target).await.unwrap();
+    assert_eq!(target.version.as_ref(), Some(&original));
+    target.side = Some("old".to_owned());
+    assert!(prepare_reveal(&mut target).await.is_err());
+
+    let git = |args| crate::git::run(&folder.root, args);
+    git(&["add", "--all"]).await.unwrap();
+    target.side = Some("new".to_owned());
+    target.from = None;
+    target.to = None;
+    assert!(prepare_reveal(&mut target).await.is_err());
+    target.staged = true;
+    prepare_reveal(&mut target).await.unwrap();
+    assert_eq!(
+        target.version,
+        Some(folder.file_token(path, true).await.unwrap())
+    );
+    git(&["commit", "-m", "first"]).await.unwrap();
+    assert!(prepare_reveal(&mut target).await.is_err());
+
+    target.kind = "commit".to_owned();
+    target.commit = Some(git(&["rev-parse", "HEAD"]).await.unwrap());
+    target.staged = false;
+    target.from = Some(2);
+    target.to = Some(2);
+    prepare_reveal(&mut target).await.unwrap();
+    assert!(target.version.is_none());
+    target.side = Some("old".to_owned());
+    assert!(prepare_reveal(&mut target).await.is_err());
+}
+
+#[tokio::test]
 async fn stage_uses_one_literal_path_and_commit_requires_the_reviewed_index() {
     let dir = tempfile::tempdir().unwrap();
     let folder = repository(&dir).await;
@@ -83,16 +133,16 @@ async fn stage_uses_one_literal_path_and_commit_requires_the_reviewed_index() {
     let target = dir.path().join(path);
     fs::write(&target, "old").unwrap();
     fs::write(dir.path().join("agent 1.ts"), "keep").unwrap();
-    let initial = folder.status(None).await.unwrap();
+    let initial = folder.status().await.unwrap();
     let index = initial["index"].as_str().unwrap();
-    let preview = folder.diff(path, false, None, None).await.unwrap();
+    let preview = folder.diff(path, false, None).await.unwrap();
     assert!(preview["patch"].as_str().unwrap().contains("+old"));
     fs::write(&target, "new").unwrap();
     assert_eq!(
         folder.stage(path, index, preview["version"].as_str()).await,
         Err("changed".into())
     );
-    let preview = folder.diff(path, false, None, None).await.unwrap();
+    let preview = folder.diff(path, false, None).await.unwrap();
     let staged = folder
         .stage(path, index, preview["version"].as_str())
         .await
@@ -105,7 +155,7 @@ async fn stage_uses_one_literal_path_and_commit_requires_the_reviewed_index() {
             .await,
         Err("changed".into())
     );
-    let ready = folder.status(None).await.unwrap();
+    let ready = folder.status().await.unwrap();
     let removed = folder
         .stage("agent 1.ts", ready["index"].as_str().unwrap(), None)
         .await
@@ -121,15 +171,15 @@ async fn stage_uses_one_literal_path_and_commit_requires_the_reviewed_index() {
         Err("changed".into())
     );
     let head = committed["head"].as_str().unwrap();
-    let history = folder.history(0, Some(head), None).await.unwrap();
+    let history = folder.history(0, Some(head)).await.unwrap();
     assert_eq!(history["commits"][0]["subject"], "first");
     let detail = folder.commit(head).await.unwrap();
     assert_eq!(detail["files"], json!([{"path":path,"status":"A"}]));
-    let patch = folder.diff(path, false, Some(head), None).await.unwrap();
+    let patch = folder.diff(path, false, Some(head)).await.unwrap();
     assert!(patch["patch"].as_str().unwrap().contains("+new"));
-    assert_eq!(folder.read(path, Some(head)).await.unwrap()["text"], "new");
+    assert_eq!(folder.read(path).unwrap()["text"], "new");
     fs::remove_file(&target).unwrap();
-    let deletion = folder.diff(path, false, None, None).await.unwrap();
+    let deletion = folder.diff(path, false, None).await.unwrap();
     let staged = folder
         .stage(
             path,
@@ -166,7 +216,7 @@ async fn reconnecting_to_an_identical_checkout_invalidates_both_write_tokens() {
             .await
             .unwrap();
     }
-    let status = first.status(None).await.unwrap();
+    let status = first.status().await.unwrap();
     let version = first.snapshot(file).unwrap().version;
     assert_eq!(second.save(file, &version, "replace"), Err("changed"));
     assert_eq!(
@@ -191,7 +241,7 @@ async fn a_commit_hook_can_restore_unstaged_edits_and_report_failure() {
     fs::write(&file, "unstaged\n").unwrap();
     fs::write(dir.path().join("change"), "staged").unwrap();
     git(&["add", "change"]).await.unwrap();
-    let ready = folder.status(None).await.unwrap();
+    let ready = folder.status().await.unwrap();
     let hooks = dir.path().join(".git/empty-hooks");
     fs::create_dir(&hooks).unwrap();
     kodosi_os::process::write_program(
@@ -240,7 +290,7 @@ async fn conflicts_block_committing_but_allow_staging_resolutions() {
     fs::write(&target, "main").unwrap();
     git(&["commit", "-am", "main"]).await.unwrap();
     assert!(git(&["merge", "--no-edit", "topic"]).await.is_err());
-    let unresolved = folder.status(None).await.unwrap();
+    let unresolved = folder.status().await.unwrap();
     assert_eq!(unresolved["truncated"], false);
     assert_eq!(unresolved["files"][0]["unstaged"], "U");
     assert_eq!(

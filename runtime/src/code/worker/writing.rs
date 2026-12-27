@@ -54,7 +54,7 @@ impl Folder {
             });
         }
         // A failed refresh must never imply that the write can be repeated.
-        self.status(None).await.map_err(|_| "offline".into())
+        self.status().await.map_err(|_| "offline".into())
     }
 }
 

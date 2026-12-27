@@ -3,10 +3,7 @@ use std::{hash::Hasher as _, time::Duration};
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use super::{
-    Answer, Folder, Reply,
-    files::{FILE_BYTES, check_path},
-};
+use super::{Answer, Folder, Reply, files::check_path};
 use crate::{git, hex::sha256_hex};
 
 const GIT_BYTES: usize = 2 * 1024 * 1024;
@@ -166,6 +163,21 @@ fn changed_paths(output: &[u8]) -> (Vec<(&str, &str)>, bool) {
     (paths, truncated)
 }
 
+/// Only one continuous range of lines on the requested side can be marked.
+/// Git omits a count of one. A zero count has no line at its anchor.
+pub(super) fn contains_range(patch: &str, side: &str, from: u32, to: u32) -> bool {
+    patch
+        .lines()
+        .filter_map(|line| {
+            let (ranges, _) = line.strip_prefix("@@ -")?.split_once(" @@")?;
+            let (old, new) = ranges.split_once(" +")?;
+            let range = if side == "old" { old } else { new };
+            let (start, count) = range.split_once(',').unwrap_or((range, "1"));
+            Some((start.parse::<u32>().ok()?, count.parse::<u32>().ok()?))
+        })
+        .any(|(start, count)| from >= start && to >= from && to - start < count)
+}
+
 impl Folder {
     pub(super) fn is_git(&self) -> bool {
         std::fs::symlink_metadata(self.root.join(".git")).is_ok_and(|m| m.is_dir() || m.is_file())
@@ -207,18 +219,6 @@ impl Folder {
         Ok(oid.to_owned())
     }
 
-    pub(super) async fn blob(&self, commit: &str, path: &str) -> Reply<Vec<u8>> {
-        check_path(path)?;
-        let oid = self.oid(commit).await?;
-        let bytes = self
-            .git(&["cat-file", "blob", &format!("{oid}:{path}")], FILE_BYTES)
-            .await?;
-        if bytes.len() > FILE_BYTES {
-            return Err("tooLarge");
-        }
-        Ok(bytes)
-    }
-
     async fn changes(&self) -> Reply<Status> {
         let bytes = self
             .git(
@@ -237,38 +237,24 @@ impl Folder {
         Status::parse(self.checkout().finish(), &bytes)
     }
 
-    pub(super) async fn status(&self, base: Option<&str>) -> Reply {
+    pub(super) async fn has_changes(&self, staged: bool) -> Reply<bool> {
+        let status = self.changes().await?;
+        Ok(status.files.iter().any(|entry| {
+            if staged {
+                !entry.staged.is_empty()
+            } else {
+                !entry.unstaged.is_empty()
+            }
+        }))
+    }
+
+    pub(super) async fn status(&self) -> Reply {
         let git = self.is_git();
-        let mut status = if git {
+        let status = if git {
             self.changes().await?
         } else {
             Status::default()
         };
-        if let Some(base) = base {
-            let oid = self.oid(base).await?;
-            let changes = self
-                .git(
-                    &[
-                        "diff",
-                        "--name-status",
-                        "-z",
-                        "--no-renames",
-                        "--no-ext-diff",
-                        "--no-textconv",
-                        &oid,
-                        "--",
-                    ],
-                    GIT_BYTES,
-                )
-                .await?;
-            let (paths, truncated) = changed_paths(&changes);
-            status.truncated |= truncated;
-            status.files.retain(|file| file.unstaged == "?");
-            for (letter, path) in paths {
-                status.add(path, b'.', *letter.as_bytes().first().ok_or("git")?);
-            }
-            status.index.clear(); // The branch comparison is read-only.
-        }
         let mut result = serde_json::to_value(status).map_err(|_| "failed")?;
         result["name"] = json!(self.root.file_name().unwrap_or_default().to_string_lossy());
         result["root"] = json!(self.root);
@@ -276,16 +262,10 @@ impl Folder {
         Ok(result)
     }
 
-    async fn log(
-        &self,
-        limit: usize,
-        skip: usize,
-        head: &str,
-        path: Option<&str>,
-    ) -> Reply<Vec<u8>> {
+    async fn log(&self, limit: usize, skip: usize, head: &str) -> Reply<Vec<u8>> {
         let take = format!("--max-count={limit}");
         let offset = format!("--skip={skip}");
-        let mut args = vec![
+        let args = [
             "log",
             "-z",
             "--format=%H%x00%an%x00%at%x00%s",
@@ -295,19 +275,10 @@ impl Folder {
             head,
             "--",
         ];
-        if let Some(path) = path {
-            check_path(path)?;
-            args.push(path);
-        }
         self.git(&args, GIT_BYTES).await
     }
 
-    pub(super) async fn history(
-        &self,
-        skip: usize,
-        head: Option<&str>,
-        path: Option<&str>,
-    ) -> Reply {
+    pub(super) async fn history(&self, skip: usize, head: Option<&str>) -> Reply {
         if skip > 100_000 {
             return Err("invalid");
         }
@@ -318,7 +289,7 @@ impl Folder {
         if head.is_empty() {
             return Ok(json!({"commits": [], "more":false}));
         }
-        let output = self.log(PAGE + 1, skip, &head, path).await?;
+        let output = self.log(PAGE + 1, skip, &head).await?;
         let mut entries = commits(&output)?;
         let more = entries.len() > PAGE;
         entries.truncate(PAGE);
@@ -327,7 +298,7 @@ impl Folder {
 
     pub(super) async fn commit(&self, commit: &str) -> Reply {
         let oid = self.oid(commit).await?;
-        let log = self.log(1, 0, &oid, None).await?;
+        let log = self.log(1, 0, &oid).await?;
         let first = commits(&log)?.pop().ok_or("git")?;
         let mut result = serde_json::to_value(first).map_err(|_| "git")?;
         let output = self
@@ -385,15 +356,9 @@ impl Folder {
         }
     }
 
-    pub(super) async fn diff(
-        &self,
-        path: &str,
-        staged: bool,
-        commit: Option<&str>,
-        base: Option<&str>,
-    ) -> Reply {
+    pub(super) async fn diff(&self, path: &str, staged: bool, commit: Option<&str>) -> Reply {
         check_path(path)?;
-        if staged && (commit.is_some() || base.is_some()) || commit.is_some() && base.is_some() {
+        if staged && commit.is_some() {
             return Err("invalid");
         }
         let working = !staged && commit.is_none();
@@ -414,9 +379,6 @@ impl Folder {
                 "--no-show-signature",
                 &oid,
             ];
-        } else if let Some(base) = base {
-            oid = self.oid(base).await?;
-            args.push(&oid);
         } else if staged {
             args.push("--cached");
         }

@@ -94,6 +94,20 @@ pub(crate) async fn executable(shell: &Path, program: &str) -> Option<PathBuf> {
     facts(shell, false).await.executable(program)
 }
 
+/// A desktop app may start with a minimal PATH. Reuse shell discovery but
+/// never propagate account variables or shell definitions to repository tools.
+/// Relative entries would resolve inside whichever checkout happens to be open.
+pub(crate) async fn tool_path() -> Option<OsString> {
+    let shell = std::env::var_os("KODOSI__RUNTIME__INITIAL_SHELL")
+        .filter(|name| !name.is_empty())
+        .map_or_else(kodosi_os::process::default_shell, PathBuf::from);
+    let path = facts(&shell, false)
+        .await
+        .path
+        .or_else(|| std::env::var_os("PATH"))?;
+    std::env::join_paths(std::env::split_paths(&path).filter(|folder| folder.is_absolute())).ok()
+}
+
 pub(crate) fn path_with_installed_agents(path: &OsStr, home: &Path) -> Option<OsString> {
     let folder = home.join(".local").join("bin");
     let listed = std::env::split_paths(path).any(|listed| listed == folder);
