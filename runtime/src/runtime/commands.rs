@@ -210,23 +210,6 @@ impl Runtime {
                 let draft = self.code_draft(session_id, incarnation_id)?;
                 self.finish(command, Some(Reply::CodeDraft { draft }));
             }
-            Command::RecoverCodeDraft {
-                session_id,
-                incarnation_id,
-                folder,
-                claim,
-                discard,
-                ..
-            } => {
-                let recovered = self.recover_code_draft(
-                    session_id,
-                    incarnation_id,
-                    folder,
-                    claim.as_deref(),
-                    *discard,
-                )?;
-                self.finish(command, Some(recovered));
-            }
             Command::SaveCodeDraft {
                 session_id,
                 incarnation_id,

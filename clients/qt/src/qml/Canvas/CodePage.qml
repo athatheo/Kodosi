@@ -94,23 +94,10 @@ LocalWebView {
               page.launch.connect((theme, scale, language, state, target) => {
                 const limit = 8 * 1024 * 1024;
                 let latest = target?.at ?? 0;
-                let pending = false, sequence = 0;
-                const recover = (root, id = "", discard = false) => new Promise((resolve, reject) => {
-                  const tag = ++sequence;
-                  const finish = (number, ok, result) => {
-                    if (number !== tag) return;
-                    clearTimeout(timeout);
-                    page.recovered.disconnect(finish);
-                    if (ok) resolve(result ? JSON.parse(result) : null);
-                    else reject(Error("changed"));
-                  };
-                  const timeout = setTimeout(() => finish(tag, false), 10000);
-                  page.recovered.connect(finish);
-                  page.recover(tag, root, id, discard);
-                });
+                let pending = false;
                 const host = window.codeView.hosted({
                   theme, scale, language, target: target ?? undefined,
-                  lastDraft: state.draft, lastRoute: state.route, recover, claim: recover,
+                  lastDraft: state.draft, lastRoute: state.route,
                   ready: () => page.ready(),
                   draft: value => {
                     // A very large paste can still be undone in the editor.
@@ -140,7 +127,6 @@ LocalWebView {
         WebChannel.id: "page"
 
         signal launch(var theme, real scale, string language, var state, var target)
-        signal recovered(int tag, bool ok, string json)
         signal attached()
         signal detached()
         signal received(string frame)
@@ -164,14 +150,6 @@ LocalWebView {
                 const seen = saved.acceptedAt ?? 0;
                 root.delivered = Math.max(seen, root.stamp);
                 bridge.launch(root.theme, root.textScale, Models.DesktopSettings.currentLanguage, saved, root.stamp > seen ? root.target : null);
-            });
-        }
-        function recover(tag: int, folder: string, claim: string, discard: bool): void {
-            if (!root.live)
-                return;
-            Models.Canvas.recoverCode(root.sessionId, root.run, folder, claim, discard, (ok, result) => {
-                if (root && root.live)
-                    bridge.recovered(tag, ok, result);
             });
         }
         function started(): void {

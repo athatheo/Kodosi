@@ -473,20 +473,21 @@ keeps one server warm for one viewer, closes the document after a lookup and dro
 server when switching viewers, when the viewer leaves or after a minute of inactivity.
 On Unix a private pipe closes the language server’s process group if the worker crashes.
 
-Only an explicit `kodosi ide` command sends a location through the canvas. It leaves the
-file shelf and chat untouched. Each viewer keeps their own location and one unsaved draft per
-session. The app writes a private recovery copy on the viewing device, scoped to that
-account, session and host. Only the local app can read it. Save and Discard remove it.
-After the session ends the copy is recoverable for 30 days in the same checkout.
-The app offers the name first and waits for the person to open or discard the draft.
-The app watches the visible renderer and attempts one automatic restart. Only a pane
-that still owns the keyboard regains focus. A repeated failure offers a read-only fallback.
+The [checkout watcher](../runtime/src/code/changes.rs) shares native filesystem notifications
+across open Code panes. It watches the open file’s parent, expanded folders and Git metadata.
+A burst produces a bounded set of invalidations. Only the selected file gets immediate priority.
+The page batches folder and Git reads, and a matching version returns no file text. A completed
+agent turn also refreshes the checkout, including changes in folders outside the watch set.
+Focus and explicit Refresh recheck the view on filesystems that miss native events.
 
-While the page stays open, an explicit Save can wait through a disconnect or a commit.
-The page remembers the exact text submitted and its original checkout, path and version.
-On reconnect it reads the file again. If the requested text is already there, the save is
-complete. Otherwise the worker must still verify the original contents before writing.
-Later typing stays in the draft. An uncertain Git operation is never replayed.
+Only `kodosi ide` asks the viewer to navigate. External writes update the open file in place.
+A draft keeps its original version. If the file changes or disappears, the page stops editing,
+cancels any queued save and keeps the draft for comparison or copying. A save that waits for
+a connection or commit still uses its original version. Git writes are never replayed.
+
+Each device keeps one private draft per active session. Recovery checks the account, host and
+session. Closing a session removes its draft. The native app restarts a failed renderer once,
+returns the keyboard only if Code still owns it, and offers plain text on repeated failure.
 
 ### Live documents
 

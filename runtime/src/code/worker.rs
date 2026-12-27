@@ -17,11 +17,15 @@ use super::{
     DURING_COMMIT, MAX_FRAME, Operation,
     language::{Jump, Languages},
 };
-use crate::{Error, canvas::CodeTarget};
+use crate::Error;
 
 mod files;
 mod repository;
+mod reveal;
 mod writing;
+
+pub(super) use files::check_path;
+pub(crate) use reveal::prepare_reveal;
 
 #[cfg(test)]
 mod tests;
@@ -70,26 +74,23 @@ enum Request<'a> {
     Search {
         query: &'a str,
     },
-    Version {
-        path: &'a str,
-        #[serde(default)]
-        staged: bool,
-    },
     Read {
         path: &'a str,
+        #[serde(rename = "knownVersion")]
+        known_version: Option<&'a str>,
     },
     Save {
         path: &'a str,
         version: &'a str,
         text: &'a str,
-        #[serde(default)]
-        recreate: bool,
     },
     Diff {
         path: &'a str,
         #[serde(default)]
         staged: bool,
         commit: Option<&'a str>,
+        #[serde(rename = "knownVersion")]
+        known_version: Option<&'a str>,
     },
     History {
         #[serde(default)]
@@ -140,178 +141,39 @@ impl Folder {
         self.check()?;
         let request = Request::deserialize(input).map_err(|_| "invalid")?;
         match request {
-            Request::Status => languages.while_idle(self.status()).await,
+            Request::Status => self.status().await,
             Request::List { path } => self.list(path.unwrap_or_default()),
-            Request::Search { query } => languages.while_idle(self.search(query)).await,
-            Request::Version { path, staged } => {
-                let version = languages.while_idle(self.file_token(path, staged)).await?;
-                Ok(json!({"version": version}))
-            }
-            Request::Read { path } => self.read(path),
+            Request::Search { query } => self.search(query).await,
+            Request::Read {
+                path,
+                known_version,
+            } => self.read(path, known_version),
             Request::Save {
                 path,
                 version,
                 text,
-                recreate,
-            } => {
-                if recreate {
-                    self.recreate(path, version, text)
-                } else {
-                    self.save(path, version, text)
-                }
-            }
+            } => self.save(path, version, text),
             Request::Diff {
                 path,
                 staged,
                 commit,
-            } => languages.while_idle(self.diff(path, staged, commit)).await,
-            Request::History { skip, head } => languages.while_idle(self.history(skip, head)).await,
-            Request::Commit { commit } => languages.while_idle(self.commit(commit)).await,
+                known_version,
+            } => self.diff(path, staged, commit, known_version).await,
+            Request::History { skip, head } => self.history(skip, head).await,
+            Request::Commit { commit } => self.commit(commit).await,
             Request::Stage {
                 path,
                 index,
                 version,
-            } => {
-                return languages
-                    .while_idle(self.stage(path, index, Some(version)))
-                    .await;
-            }
-            Request::Unstage { path, index } => {
-                return languages.while_idle(self.stage(path, index, None)).await;
-            }
+            } => return self.stage(path, index, Some(version)).await,
+            Request::Unstage { path, index } => return self.stage(path, index, None).await,
             Request::CommitStaged { index, message } => {
-                return languages
-                    .while_idle(self.commit_staged(index, message))
-                    .await;
+                return self.commit_staged(index, message).await;
             }
             Request::Jump(jump) => return languages.request(self, jump).await,
         }
         .map_err(Failure::from)
     }
-}
-
-/// Resolve the phrase locally. The canvas receives only the position and
-/// snapshot version, so stale coordinates cannot point at unrelated text.
-fn locate_text(target: &mut CodeTarget, source: &str, phrase: &str) -> crate::Result<()> {
-    if phrase.is_empty() || phrase.contains(['\n', '\r']) {
-        return Err(Error::Invalid(
-            "Use nonempty text from a single line.".into(),
-        ));
-    }
-    let mut found = None;
-    for (index, line) in source.lines().enumerate() {
-        let number = index as u32 + 1;
-        if target.from.is_some_and(|from| number < from) {
-            continue;
-        }
-        if target.to.is_some_and(|to| number > to) {
-            break;
-        }
-        if let Some(offset) = line.find(phrase) {
-            // rfind also detects overlapping matches on the same line.
-            if found.is_some() || line.rfind(phrase) != Some(offset) {
-                return Err(Error::Invalid(
-                    "That text occurs more than once. Narrow the search with --lines or include more text.".into(),
-                ));
-            }
-            found = Some((number, line[..offset].encode_utf16().count() as u32));
-        }
-    }
-    let (number, start) = found.ok_or_else(|| {
-        Error::Invalid("No exact match. Check the text, capitalization and line range.".into())
-    })?;
-    target.from = Some(number);
-    target.to = Some(number);
-    target.start_column = Some(start);
-    target.end_column = Some(start + phrase.encode_utf16().count() as u32);
-    Ok(())
-}
-
-/// Run in the CLI process before publishing. Use the same checkout rules,
-/// version and patch as the viewer without doing repository work on its host.
-pub(crate) async fn prepare_reveal(
-    target: &mut CodeTarget,
-    phrase: Option<&str>,
-) -> crate::Result<()> {
-    if target.kind == "open" {
-        return Ok(());
-    }
-    let folder = Folder::new(PathBuf::from(&target.root))?;
-    let Some(path) = target.path.as_deref() else {
-        if target.commit.is_none()
-            && !folder
-                .has_changes(target.staged)
-                .await
-                .map_err(reveal_error)?
-        {
-            return Err(Error::Invalid(
-                if target.staged {
-                    "There are no staged changes to show."
-                } else {
-                    "There are no unstaged changes to show. Use --staged for staged changes."
-                }
-                .to_owned(),
-            ));
-        }
-        return Ok(());
-    };
-    if target.kind == "file" {
-        let file = folder.snapshot(path).map_err(reveal_error)?;
-        let text = files::source(&file.bytes).map_err(reveal_error)?;
-        if let Some(to) = target.to {
-            let count = text.lines().count();
-            if to as usize > count {
-                return Err(Error::Invalid(format!(
-                    "Line {to} is outside this file. Check --lines or omit it to open the file."
-                )));
-            }
-        }
-        if let Some(phrase) = phrase {
-            locate_text(target, text, phrase)?;
-        }
-        target.version = Some(file.version);
-        return Ok(());
-    }
-    let diff = folder
-        .diff(path, target.staged, target.commit.as_deref())
-        .await
-        .map_err(reveal_error)?;
-    let patch = diff["patch"].as_str().unwrap_or_default();
-    if patch.is_empty() {
-        let message = if target.commit.is_some() {
-            "This commit has no changes for that path. Check --path or omit it to show the commit."
-        } else if target.staged {
-            "This file has no staged changes. Omit --staged to show unstaged changes."
-        } else {
-            "This file has no unstaged changes. Use --staged for staged changes or kodosi ide file to show the file."
-        };
-        return Err(Error::Invalid(message.to_owned()));
-    }
-    if let Some((from, to)) = target.from.zip(target.to) {
-        let side = target.side.as_deref().unwrap_or("new");
-        if diff["truncated"] == true || !repository::contains_range(patch, side, from, to) {
-            return Err(Error::Invalid(format!(
-                "Choose lines in one visible hunk on the {side} side. Check --side and --lines or omit --lines to show the diff."
-            )));
-        }
-    }
-    target.version = diff["version"]
-        .as_str()
-        .filter(|value| !value.is_empty())
-        .map(str::to_owned);
-    Ok(())
-}
-
-fn reveal_error(code: &str) -> Error {
-    let message = match code {
-        "busy" => return Error::Busy,
-        "tooLarge" => "This file is too large to open in Code.",
-        "binary" => "Choose a UTF-8 text file.",
-        "changed" => "The file changed. Check the lines and try again.",
-        "git" => "Git could not read these changes. Check the checkout and path.",
-        _ => "Choose a regular file in this checkout.",
-    };
-    Error::Invalid(message.to_owned())
 }
 
 fn receive() -> crate::Result<Option<(Vec<u8>, bool)>> {
@@ -398,7 +260,7 @@ pub(super) async fn serve(root: PathBuf) -> crate::Result<()> {
         if committing && let Ok(value) = &mut result {
             match request["op"].as_str() {
                 Some("status") => value["index"] = json!(""),
-                Some("read") => value["editable"] = json!(false),
+                Some("read") if value["unchanged"] != true => value["editable"] = json!(false),
                 _ => (),
             }
             value["committing"] = json!(true);

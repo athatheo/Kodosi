@@ -1,7 +1,7 @@
-import type { Bridge } from "./bridge";
+import type { Bridge } from "../bridge";
+import { action, attempt, button, el, icon, modal, panel, report } from "../ui";
+import { say } from "../words";
 import type { Surface } from "./surface";
-import { action, attempt, button, el, icon, modal, panel, report } from "./ui";
-import { say } from "./words";
 
 // Navigation is deliberately on demand. A reply is only useful for the
 // generation and buffer the person invoked it from.

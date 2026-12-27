@@ -1705,8 +1705,8 @@
         <translation>Die Programme darin werden beendet.</translation>
     </message>
     <message>
-        <source>After closing, reopen Code in the same folder within 30 days to recover your draft.</source>
-        <translation>Nach dem Schließen kannst du deinen Entwurf wiederherstellen, indem du „Code“ innerhalb von 30 Tagen im selben Ordner öffnest.</translation>
+        <source>Unsaved changes in Code will be lost.</source>
+        <translation>Nicht gespeicherte Änderungen in Code gehen verloren.</translation>
     </message>
 </context>
 <context>

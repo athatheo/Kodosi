@@ -342,6 +342,11 @@ Mit Cmd+S auf dem Mac oder Strg+S unter Linux und Windows speicherst du die Date
 pro Session eine private Wiederherstellungskopie eines Entwurfs auf diesem Gerät ab. Beim
 Speichern oder Verwerfen des Entwurfs wird sie gelöscht.
 
+Code zeigt den aktuellen Stand der Datei auf dem Computer der Session. Ändert ein Agent oder
+eine andere Session die Datei während der Eingabe, siehst du die neue Version. Du kannst deinen
+Entwurf vergleichen, kopieren oder verwerfen. Beim Schließen der Session wird er gelöscht. Beim
+Beenden von Kodosi bleiben Entwürfe für Sessions erhalten, die neu starten.
+
 Wenn das Speichern auf eine Verbindung oder einen Commit wartet, lass Code geöffnet. Kodosi
 prüft die Datei erneut und speichert den Text vom Zeitpunkt deiner Anfrage. Spätere Eingaben
 bleiben im Entwurf. Bricht die Verbindung bei einem Commit ab, prüfe Git vor einem neuen
@@ -351,10 +356,6 @@ Klicke in farbig hervorgehobenem Code mit der rechten Maustaste auf einen Namen,
 Definition oder Implementierung in diesem Ordner zu springen. Beim Bearbeiten führt F12 zur
 Definition und Alt+F12 zur Implementierung. Für alle Sprachen nutzt Kodosi die Werkzeuge auf dem
 Computer der Session. Fehlt ein Werkzeug, zeigt Code beim ersten Sprung dessen Namen an.
-
-Wenn du eine Session ohne Speichern schließt, öffne Code auf diesem Gerät innerhalb von 30 Tagen
-im selben Ordner. Wähle **Entwurf anzeigen**, um den Text wiederherzustellen. Wurde die Datei
-gelöscht, kannst du den Entwurf als neue Datei speichern.
 
 ### Live-Dokumente und Seiten
 

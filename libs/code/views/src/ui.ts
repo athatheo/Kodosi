@@ -74,8 +74,8 @@ export const treeAppearance = {
         .join("") +
       "</svg>",
   },
-  getRowAttributes: (row: { name: string; kind: string }) => ({
-    "data-kind": row.kind === "file" ? kind(row.name) : "directory",
+  getRowAttributes: (row: { path: string; kind: string }) => ({
+    "data-kind": row.kind === "file" ? kind(row.path) : "directory",
   }),
   unsafeCSS: `
     [data-item-section="spacing-item"]{opacity:.6}

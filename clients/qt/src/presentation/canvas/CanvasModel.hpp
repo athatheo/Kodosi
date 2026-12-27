@@ -41,8 +41,7 @@ public:
     [[nodiscard]] QStringList codeDrafts() const;
     /// Navigation and the latest draft survive closing the page, outside its renderer.
     Q_INVOKABLE void flushCodeDrafts();
-    Q_INVOKABLE void recoverCode(const QString& sessionId, const QString& run, const QString& root, const QString& claim,
-        bool discard, const QJSValue& done);
+    [[nodiscard]] bool hasLoadedDrafts() const;
     Q_INVOKABLE void restoreCode(const QString& sessionId, const QString& run, const QJSValue& done);
     Q_INVOKABLE [[nodiscard]] QVariantMap codeState(const QString& sessionId) const;
     Q_INVOKABLE void visitedCode(const QString& sessionId, const QString& run, const QVariantMap& route, double acceptedAt);
@@ -121,11 +120,18 @@ private:
         std::optional<QJsonObject> seen;
         /// The browser or the screen that the person chose, and whether it was not there yet.
         QString chosen;
-        QVariantMap code;
-        QStringList codeIdentity;
-        bool codeDirty = false;
         bool fresh = false;
         bool woken = false;
+    };
+
+    struct CodeState {
+        enum class Recovery { Unknown, Waiting, Loaded };
+        Recovery recovery = Recovery::Unknown;
+        QStringList identity;
+        QVariantMap page;
+        bool dirty = false;
+
+        [[nodiscard]] bool hasDraft() const { return recovery == Recovery::Waiting || page.contains(QStringLiteral("draft")); }
     };
 
     CommandSink& m_commands;
@@ -135,6 +141,7 @@ private:
     bool m_codeEnabled = false;
     bool m_codeListed = false;
     QTimer m_codeTimer;
+    QHash<QString, CodeState> m_code;
     QHash<QString, Canvas> m_canvases;
     QVariantMap m_views;
     /// The windows that sessions use, as the engine tells the owner of each.
@@ -143,7 +150,7 @@ private:
     QHash<QString, int> m_watched;
 
     void observe();
-    QVariantMap* writableCode(const QString& sessionId, const QString& run);
+    CodeState* writableCode(const QString& sessionId, const QString& run);
     [[nodiscard]] QString controlledSession() const;
     QJsonObject step(const QString& sessionId, const QJsonObject& action);
     void request(const QString& sessionId, const QJsonObject& request);

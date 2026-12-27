@@ -181,7 +181,6 @@ impl Runtime {
             .retain(&entries.iter().map(|entry| entry.id.as_str()).collect());
         self.faces.follow(self.scope.user.as_deref(), &entries);
         self.drafts.follow(self.scope.user.as_deref(), &entries);
-        self.absent_code_drafts(&entries);
         self.order.follow(self.scope.user.as_deref(), &entries);
         self.listed_here(&entries);
         let listing = self.listing(entries);

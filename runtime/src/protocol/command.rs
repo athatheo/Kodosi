@@ -627,18 +627,6 @@ pub enum Command {
         #[check(id)]
         incarnation_id: String,
     },
-    #[serde(rename = "codeDraft.recover")]
-    RecoverCodeDraft {
-        request_id: String,
-        session_id: String,
-        #[check(id)]
-        incarnation_id: String,
-        #[check(directory)]
-        folder: String,
-        #[check(id)]
-        claim: Option<String>,
-        discard: bool,
-    },
     #[serde(rename = "codeDraft.save")]
     SaveCodeDraft {
         request_id: String,
@@ -1123,7 +1111,6 @@ impl Command {
         Some(match self {
             Self::ListCodeDrafts { .. }
             | Self::ReadCodeDraft { .. }
-            | Self::RecoverCodeDraft { .. }
             | Self::SaveCodeDraft { .. }
             | Self::ReadDraft { .. }
             | Self::SaveDraft { .. }

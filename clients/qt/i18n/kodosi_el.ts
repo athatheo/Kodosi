@@ -1705,8 +1705,8 @@
         <translation>Τα προγράμματά του σταματούν.</translation>
     </message>
     <message>
-        <source>After closing, reopen Code in the same folder within 30 days to recover your draft.</source>
-        <translation>Μετά το κλείσιμο, ανοίξτε ξανά τον Κώδικα στον ίδιο φάκελο εντός 30 ημερών για να ανακτήσετε το πρόχειρό σας.</translation>
+        <source>Unsaved changes in Code will be lost.</source>
+        <translation>Οι μη αποθηκευμένες αλλαγές στον Κώδικα θα χαθούν.</translation>
     </message>
 </context>
 <context>

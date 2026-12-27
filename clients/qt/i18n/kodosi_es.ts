@@ -1705,8 +1705,8 @@
         <translation>Sus programas se detienen.</translation>
     </message>
     <message>
-        <source>After closing, reopen Code in the same folder within 30 days to recover your draft.</source>
-        <translation>Tras cerrar la sesión, vuelve a abrir Código en la misma carpeta antes de que pasen 30 días para recuperar tu borrador.</translation>
+        <source>Unsaved changes in Code will be lost.</source>
+        <translation>Se perderán los cambios sin guardar en Código.</translation>
     </message>
 </context>
 <context>

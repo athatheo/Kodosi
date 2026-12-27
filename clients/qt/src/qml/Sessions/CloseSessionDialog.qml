@@ -16,7 +16,7 @@ Question {
     destructive: true
     title: qsTr("Close %1?").arg(sessionName)
     message: qsTr("Its programs stop.") + (Models.Canvas.codeDrafts.includes(sessionId)
-        ? " " + qsTr("After closing, reopen Code in the same folder within 30 days to recover your draft.") : "")
+        ? " " + qsTr("Unsaved changes in Code will be lost.") : "")
     action: qsTr("Close")
     onAccepted: {
         Models.Canvas.flushCodeDrafts();

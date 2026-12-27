@@ -18,6 +18,7 @@ impl Worktree {
             "-z",
             "--no-color",
             "--no-ext-diff",
+            "--no-textconv",
             "--no-renames",
         ];
         if preview {
@@ -26,8 +27,8 @@ impl Worktree {
         args.extend([&self.base, "--"]);
         let names = ["ls-files", "--others", "--exclude-standard", "-z"];
         let (tracked, untracked) = tokio::time::timeout(Duration::from_secs(10), async {
-            let tracked = git::read(&self.path, &args, MOST_DIFF_BYTES).await?;
-            let untracked = git::read(&self.path, &names, MOST_NAMES_BYTES).await?;
+            let tracked = git::inspect(&self.path, &args, MOST_DIFF_BYTES).await?;
+            let untracked = git::inspect(&self.path, &names, MOST_NAMES_BYTES).await?;
             Ok::<_, Error>((tracked, untracked))
         })
         .await
@@ -66,7 +67,7 @@ impl Worktree {
                 let lines = u32::try_from(text.lines().count()).unwrap_or(u32::MAX);
                 changes.added = changes.added.saturating_add(lines);
                 if preview && diff.len() < MOST_DIFF_BYTES {
-                    append_new_file(&mut diff, name, lines, &text);
+                    git::append_new_file(&mut diff, name, &text, lines);
                 }
             }
             if diff.len() > MOST_DIFF_BYTES || tracked.len() > MOST_DIFF_BYTES {
@@ -116,19 +117,4 @@ fn new_text(root: &File, name: &str) -> Option<String> {
         .read_to_string(&mut text)
         .ok()?;
     (text.len() as u64 <= MOST_NEW_FILE_BYTES && !text.contains('\0')).then_some(text)
-}
-
-fn append_new_file(diff: &mut String, name: &str, lines: u32, text: &str) {
-    use std::fmt::Write as _;
-    if !diff.is_empty() && !diff.ends_with('\n') {
-        diff.push('\n');
-    }
-    let _ = write!(
-        diff,
-        "diff --git a/{name} b/{name}\nnew file\n--- /dev/null\n+++ b/{name}\n@@ -0,0 +1,{lines} @@"
-    );
-    for line in text.lines() {
-        diff.push_str("\n+");
-        diff.push_str(line);
-    }
 }

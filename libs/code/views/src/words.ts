@@ -14,6 +14,16 @@ type Translation = [
 ];
 
 const words = {
+  "Copy draft": [
+    "Entwurf kopieren",
+    "Αντιγραφή προχείρου",
+    "Copiar borrador",
+    "Copier le brouillon",
+    "Copia bozza",
+    "下書きをコピー",
+    "초안 복사",
+    "复制草稿",
+  ],
   "Committing changes…": [
     "Änderungen werden committet…",
     "Γίνεται υποβολή αλλαγών…",
@@ -53,26 +63,6 @@ const words = {
     "変更をコミットしました",
     "변경 사항을 커밋했습니다",
     "更改已提交",
-  ],
-  "Draft from a closed session": [
-    "Entwurf aus einer geschlossenen Session",
-    "Πρόχειρο από κλειστή συνεδρία",
-    "Borrador de una sesión cerrada",
-    "Brouillon d’une session fermée",
-    "Bozza di una sessione chiusa",
-    "終了したセッションの下書き",
-    "종료된 세션의 초안",
-    "已关闭会话的草稿",
-  ],
-  "Save as a new file": [
-    "Als neue Datei speichern",
-    "Αποθήκευση ως νέο αρχείο",
-    "Guardar como archivo nuevo",
-    "Enregistrer dans un nouveau fichier",
-    "Salva come nuovo file",
-    "新しいファイルとして保存",
-    "새 파일로 저장",
-    "另存为新文件",
   ],
   "{tool} could not start on the session computer. Check its setup and try again.": [
     "{tool} konnte auf dem Computer der Session nicht starten. Prüfe die Einrichtung und versuche es erneut.",
@@ -267,16 +257,6 @@ const words = {
     "磁盘上的文件已更改。你的草稿已保留。",
   ],
   Compare: ["Vergleichen", "Σύγκριση", "Comparar", "Comparer", "Confronta", "比較", "비교", "比较"],
-  "Keep draft": [
-    "Entwurf behalten",
-    "Διατήρηση προχείρου",
-    "Conservar borrador",
-    "Garder le brouillon",
-    "Conserva bozza",
-    "下書きを保持",
-    "초안 유지",
-    "保留草稿",
-  ],
   Saved: [
     "Gespeichert",
     "Αποθηκεύτηκε",
@@ -579,7 +559,6 @@ const words = {
     "일반 텍스트로 열기",
     "以纯文本打开",
   ],
-  Show: ["Anzeigen", "Εμφάνιση", "Mostrar", "Afficher", "Mostra", "表示", "표시", "显示"],
   "An agent pointed here.": [
     "Ein Agent hat auf diese Stelle hingewiesen.",
     "Ένας πράκτορας υπέδειξε αυτό το σημείο.",
@@ -679,16 +658,6 @@ const words = {
     "検索を閉じる",
     "검색 닫기",
     "关闭搜索",
-  ],
-  "Use the version on disk": [
-    "Version vom Laufwerk verwenden",
-    "Χρήση της έκδοσης στον δίσκο",
-    "Usar la versión del disco",
-    "Utiliser la version sur le disque",
-    "Usa la versione su disco",
-    "ディスク上のバージョンを使用",
-    "디스크에 있는 버전 사용",
-    "使用磁盘上的版本",
   ],
   "Save a copy of your draft before discarding it.": [
     "Speichere eine Kopie deines Entwurfs, bevor du ihn verwirfst.",

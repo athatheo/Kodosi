@@ -35,6 +35,13 @@ async fn a_new_branch_takes_no_folder_and_no_branch_that_is_there() {
     let worktree = create(&inside, "fix/login", None).await.unwrap();
     assert_eq!(worktree.path, folder.with_file_name("Project-fix-login"));
     assert_eq!(main_repository(&worktree.path), Some(folder.clone()));
+    let metadata = git_directory(&worktree.path).unwrap();
+    assert!(metadata.starts_with(folder.join(".git/worktrees")));
+    // A copy of the marker must not grant a watch on another checkout.
+    let other = root.path().join("other");
+    std::fs::create_dir(&other).unwrap();
+    std::fs::copy(worktree.path.join(".git"), other.join(".git")).unwrap();
+    assert!(git_directory(&other).is_none());
     for (branch, refused) in [
         (
             "fix/login",

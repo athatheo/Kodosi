@@ -1691,8 +1691,8 @@
         <translation>実行中のプログラムは停止します。</translation>
     </message>
     <message>
-        <source>After closing, reopen Code in the same folder within 30 days to recover your draft.</source>
-        <translation>閉じた後、30 日以内に同じフォルダで「コード」を開くと、下書きを復元できます。</translation>
+        <source>Unsaved changes in Code will be lost.</source>
+        <translation>コードの未保存の変更は失われます。</translation>
     </message>
 </context>
 <context>

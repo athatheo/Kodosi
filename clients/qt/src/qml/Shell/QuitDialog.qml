@@ -11,10 +11,9 @@ Question {
 
     function request(restarting: bool): void {
         restart = restarting;
-        const foreground = Models.ApplicationLifecycle.hostForeground;
-        terminals = foreground ? 0 : restarting ? Models.ApplicationLifecycle.restartStops : Models.Sessions.localCount();
-        dosiWorking = !foreground && Models.Dosi.worksHere;
-        if (terminals === 0 && !dosiWorking)
+        terminals = restarting ? Models.ApplicationLifecycle.restartStops : Models.Sessions.localCount();
+        dosiWorking = Models.Dosi.worksHere;
+        if ((terminals === 0 && !dosiWorking) || Models.ApplicationLifecycle.hostForeground)
             finish();
         else
             open();
@@ -33,7 +32,7 @@ Question {
             ? qsTr("%n running programs stop.", "", root.terminals)
             : qsTr("%n sessions on this computer stop. They start again when Kodosi opens.", "", root.terminals);
         const dosi = root.dosiWorking ? qsTr("Dosi's work on this computer stops.") : "";
-        return [sessions, dosi].filter(line => line.length > 0).join(" ");
+        return sessions.length > 0 && dosi.length > 0 ? sessions + " " + dosi : sessions + dosi;
     }
 
     onAccepted: finish()

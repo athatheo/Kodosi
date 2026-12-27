@@ -3,29 +3,23 @@
 
 use std::{
     collections::HashMap,
-    ffi::OsString,
     io,
     path::{Path, PathBuf},
-    process::Stdio,
     sync::{Arc, LazyLock, Weak},
-    time::Duration,
 };
 
 use futures_util::{StreamExt as _, stream::FuturesUnordered};
-#[cfg(windows)]
-use kodosi_os::process::{Helper as Process, spawn_helper as spawn_worker};
 use serde::Deserialize;
-use tokio::{
-    io::{AsyncReadExt, AsyncWriteExt},
-    process::{ChildStdin, ChildStdout, Command},
-    sync::{Mutex, mpsc, watch},
-};
+use tokio::sync::{Mutex, mpsc, watch};
 use tokio_util::sync::CancellationToken;
 
 use crate::{pipe::PipeEnds, text::Text};
 
+mod changes;
+mod child;
 mod language;
 mod worker;
+use child::Worker;
 pub(crate) use worker::prepare_reveal;
 
 pub(crate) const MAX_FRAME: usize = 8 * 1024 * 1024;
@@ -39,9 +33,24 @@ struct Slot {
     navigation: Mutex<Option<Worker>>,
     commit: Mutex<Option<Worker>>,
     stopped: CancellationToken,
+    changes: changes::Subscriptions,
 }
 static ACTIVE: LazyLock<Mutex<HashMap<PathBuf, Weak<Slot>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+
+/// An agent may edit files in folders nobody has expanded. Check Git when a
+/// turn finishes in this checkout, without enumerating every directory or
+/// creating a watcher for a session that has never opened Code.
+pub(crate) fn turn_finished(directory: &str) {
+    let Ok(slots) = ACTIVE.try_lock() else { return };
+    for (root, slot) in slots.iter() {
+        if Path::new(directory).starts_with(root)
+            && let Some(slot) = slot.upgrade()
+        {
+            slot.changes.refresh();
+        }
+    }
+}
 
 pub(crate) fn root(folder: &Path) -> io::Result<PathBuf> {
     let path = kodosi_os::fs::canonicalize(folder)?;
@@ -56,6 +65,7 @@ pub(crate) async fn serve() -> crate::Result<()> {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Operation {
+    Watch,
     Read,
     Save,
     Stage,
@@ -66,6 +76,7 @@ enum Operation {
 impl Operation {
     fn of(op: &str) -> Self {
         match op {
+            "watch" => Self::Watch,
             "save" => Self::Save,
             "stage" | "unstage" => Self::Stage,
             "commitStaged" => Self::Commit,
@@ -85,97 +96,6 @@ impl Operation {
             Self::Commit => 2,
             _ => 0,
         }
-    }
-}
-
-// A runtime shutdown can drop the worker before a Git hook finishes.
-// On Unix the closed input pipe must reach its write cleanup path first.
-// Windows keeps the existing process job for all descendants.
-#[cfg(unix)]
-struct Process {
-    child: tokio::process::Child,
-    writing: bool,
-}
-
-#[cfg(unix)]
-fn spawn_worker(command: &mut Command) -> io::Result<Process> {
-    kodosi_os::process::without_terminal(command.as_std_mut());
-    Ok(Process {
-        child: command.spawn()?,
-        writing: false,
-    })
-}
-
-#[cfg(unix)]
-impl Drop for Process {
-    fn drop(&mut self) {
-        if !self.writing {
-            drop(self.child.start_kill());
-        }
-    }
-}
-
-struct Worker {
-    _process: Process,
-    viewer: Weak<()>,
-    search_path: Option<OsString>,
-    input: ChildStdin,
-    output: ChildStdout,
-}
-
-impl Worker {
-    fn start(folder: &Path, search_path: Option<OsString>, viewer: Weak<()>) -> io::Result<Self> {
-        let mut command = Command::new(std::env::current_exe()?);
-        if let Some(path) = &search_path {
-            command.env("PATH", path);
-        }
-        let mut process = spawn_worker(
-            command
-                .arg("internal-code")
-                .current_dir(folder)
-                .env("TOKIO_WORKER_THREADS", "2")
-                .stdin(Stdio::piped())
-                .stdout(Stdio::piped())
-                .stderr(Stdio::null()),
-        )?;
-        let missing = || io::Error::other("missing code worker pipe");
-        Ok(Self {
-            input: process.child.stdin.take().ok_or_else(missing)?,
-            output: process.child.stdout.take().ok_or_else(missing)?,
-            _process: process,
-            viewer,
-            search_path,
-        })
-    }
-
-    async fn jump(&mut self, path: &Path, frame: &[u8]) -> io::Result<Vec<u8>> {
-        #[derive(Deserialize)]
-        struct Answer<'a> {
-            #[serde(borrow)]
-            error: Option<&'a str>,
-        }
-        let reply = self.transfer(frame, false).await?;
-        if serde_json::from_slice::<Answer>(&reply)?.error == Some("noServer") {
-            let fresh = crate::agents::tool_path(true).await;
-            if fresh != self.search_path {
-                *self = Self::start(path, fresh, self.viewer.clone())?;
-                return self.transfer(frame, false).await;
-            }
-        }
-        Ok(reply)
-    }
-
-    async fn transfer(&mut self, frame: &[u8], committing: bool) -> io::Result<Vec<u8>> {
-        let flags = if committing { DURING_COMMIT } else { 0 };
-        self.input.write_u32_le(frame.len() as u32 | flags).await?;
-        self.input.write_all(frame).await?;
-        let size = self.output.read_u32_le().await? as usize;
-        if !(1..=MAX_FRAME).contains(&size) {
-            return Err(io::ErrorKind::InvalidData.into());
-        }
-        let mut bytes = vec![0; size];
-        self.output.read_exact(&mut bytes).await?;
-        Ok(bytes)
     }
 }
 
@@ -243,6 +163,10 @@ impl Checkout {
                     Some(lane) = jobs.next(), if !jobs.is_empty() => active[lane] = false,
                     next = inbox.recv() => {
                         let Some(request) = next.and_then(Request::parse) else { break };
+                        if request.op == Operation::Watch {
+                            view.slot.changes.update(&view.answers, &request.frame);
+                            continue;
+                        }
                         let lane = request.op.lane();
                         if active[lane] {
                             break;
@@ -265,6 +189,7 @@ impl Checkout {
         }
         // Cancel queued work and navigation. Once a Git hook or save has
         // started, finish it on the original checkout even after disconnect.
+        view.slot.changes.remove(&view.answers);
         view.leaving.cancel();
         if let Ok(mut server) = view.slot.navigation.try_lock() {
             server.take_if(|worker| worker.viewer.ptr_eq(&Arc::downgrade(&view.id)));
@@ -283,16 +208,17 @@ impl Request {
     fn parse(frame: Vec<u8>) -> Option<Self> {
         #[derive(Deserialize)]
         struct Header<'a> {
-            id: u64,
+            id: Option<u64>,
             op: &'a str,
         }
         if !(1..=MAX_FRAME).contains(&frame.len()) {
             return None;
         }
         let Header { id, op } = serde_json::from_slice(&frame).ok()?;
+        let op = Operation::of(op);
         Some(Self {
-            id,
-            op: Operation::of(op),
+            id: if op == Operation::Watch { 0 } else { id? },
+            op,
             frame,
         })
     }
@@ -367,30 +293,7 @@ impl Viewer {
                 Some(worker) => worker,
                 None => Worker::start(&self.path, path, viewer)?,
             };
-            let answer = if jump {
-                tokio::time::timeout(
-                    Duration::from_secs(150),
-                    worker.jump(&self.path, &request.frame),
-                )
-                .await??
-            } else if request.op.git_write() {
-                #[cfg(unix)]
-                {
-                    worker._process.writing = true;
-                }
-                let response = worker.transfer(&request.frame, false).await?;
-                #[cfg(unix)]
-                {
-                    worker._process.writing = false;
-                }
-                response
-            } else {
-                tokio::time::timeout(
-                    Duration::from_secs(60),
-                    worker.transfer(&request.frame, committing),
-                )
-                .await??
-            };
+            let answer = worker.exchange(&self.path, &request, committing).await?;
             if !commit {
                 *held = Some(worker);
             } else if let Ok(mut home) = self.slot.worker.try_lock()
@@ -417,6 +320,10 @@ impl Viewer {
                 self.slot.stopped.cancel();
             }
         }
+        if commit {
+            drop(held);
+            self.slot.changes.refresh();
+        }
     }
 }
 
@@ -434,13 +341,14 @@ pub(crate) async fn open(folder: watch::Receiver<PathBuf>) -> Result<PipeEnds, T
                 return Err(text!("The canvas is busy. Try again in a moment."));
             }
             let slot = Arc::new(Slot::default());
+            slot.changes.start(checkout.path.clone());
             active.insert(checkout.path.clone(), Arc::downgrade(&slot));
             slot
         }
     };
-    // Reserve room for one ordinary request, one commit and one jump.
-    let (sender, inbox) = mpsc::channel(LANES);
-    let (answers, receiver) = mpsc::channel(LANES);
+    // A watch update or notification can accompany the three requests.
+    let (sender, inbox) = mpsc::channel(LANES + 1);
+    let (answers, receiver) = mpsc::channel(LANES + 1);
     tokio::spawn(checkout.run(slot, inbox, answers));
     Ok(PipeEnds { sender, receiver })
 }

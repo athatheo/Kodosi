@@ -148,15 +148,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             return .terminateLater
         }
         let guiding = PrivacyGuide.shared.isActive && !restarting
-        let skipsWarning = chosen || storageBootstrap.isIsolated || Self.systemQuits(NSAppleEventManager.shared().currentAppleEvent, guiding: guiding)
-        if !skipsWarning, let warning = Self.quitWarning(
-            restarting: restarting,
-            stopsHost: stopsHost,
-            restartStops: stops,
-            localSessions: local,
-            dosiWorkingHere: dependencies.dosi.status.worksHere,
-            recording: listening,
-        ) {
+        if !chosen, !storageBootstrap.isIsolated,
+           !Self.systemQuits(NSAppleEventManager.shared().currentAppleEvent, guiding: guiding),
+           let warning = Self.quitWarning(
+               restarting: restarting,
+               stopsHost: stopsHost,
+               restartStops: stops,
+               localSessions: local,
+               dosiWorkingHere: dependencies.dosi.status.worksHere,
+               recording: listening,
+           )
+        {
             let alert = NSAlert()
             alert.messageText = warning.title
             alert.informativeText = warning.message

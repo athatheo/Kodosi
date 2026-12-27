@@ -1,8 +1,17 @@
 import { readFileSync } from "node:fs";
-import { defineConfig } from "vite";
+import { defineConfig, normalizePath } from "vite";
 
-// Only the Highlights engine and our two palettes are used. Dynamic imports
-// otherwise put every Shiki language and theme in the offline installation.
+// Keep Highlights and our two palettes. Diffs also imports these optional
+// backends and theme catalogs dynamically, so Vite would ship all of them.
+const unavailable = "\0syntax-unavailable";
+const unusedLoaders = new Set([
+  "./backends/shiki.js",
+  "shiki/langs",
+  "shiki/core",
+  "@pierre/highlights/themes/loader",
+  "@pierre/theming/themes",
+]);
+
 export default defineConfig({
   base: "./",
   resolve: { conditions: ["pierre-trees-minimal", "module", "browser", "production"] },
@@ -11,20 +20,13 @@ export default defineConfig({
       name: "code-library",
       enforce: "pre",
       resolveId(id, importer) {
-        if (!importer?.includes("/@pierre/diffs/")) return;
-        if (
-          [
-            "./backends/shiki.js",
-            "shiki/langs",
-            "@pierre/highlights/themes/loader",
-            "@pierre/theming/themes",
-            "shiki/core",
-          ].includes(id)
-        )
-          return "\0unbundled:" + id;
+        if (!importer || !normalizePath(importer).includes("/@pierre/diffs/")) return;
+        // Diffs imports the same three functions from jsdiff and an optional WASM engine. Keep only jsdiff.
+        if (id === "@pierre/patches") return this.resolve("diff", importer);
+        if (unusedLoaders.has(id)) return unavailable;
       },
       load(id) {
-        if (id.startsWith("\0unbundled:")) return 'throw Error("Unavailable syntax backend")';
+        if (id === unavailable) return 'throw Error("Unavailable syntax backend")';
       },
       generateBundle: {
         order: "post",

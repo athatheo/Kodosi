@@ -21,7 +21,7 @@ KDialog {
         sourceComponent: PlainLabel {
             width: 340
             wraps: true
-            text: qsTranslate("CloseSessionDialog", "After closing, reopen Code in the same folder within 30 days to recover your draft.")
+            text: qsTranslate("CloseSessionDialog", "Unsaved changes in Code will be lost.")
             color: KodosiTheme.inkMuted
         }
     }

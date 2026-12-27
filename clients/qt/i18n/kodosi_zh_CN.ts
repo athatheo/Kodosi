@@ -1691,8 +1691,8 @@
         <translation>其中的程序将停止。</translation>
     </message>
     <message>
-        <source>After closing, reopen Code in the same folder within 30 days to recover your draft.</source>
-        <translation>关闭会话后，在 30 天内于同一文件夹中重新打开“代码”，即可恢复草稿。</translation>
+        <source>Unsaved changes in Code will be lost.</source>
+        <translation>“代码”中未保存的更改将会丢失。</translation>
     </message>
 </context>
 <context>

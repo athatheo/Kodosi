@@ -47,7 +47,8 @@ func canvasTerminal(canvas: JSONValue?, remote: Bool = false, overrides: [String
 #if os(macOS)
     @MainActor
     @Test func `a reconnect retains a remote draft but isolates late edits and changes of host or owner`() throws {
-        let store = canvasStore(commands: CommandSink())
+        let rig = CanvasRig()
+        let store = rig.store
         func remote(_ run: String, host: String = "computer", owner: String = "owner") throws -> RuntimeSession {
             try canvasTerminal(canvas: nil, remote: true, overrides: [
                 "incarnationId": .string(run), "hostDeviceId": .string(host), "ownerUserId": .string(owner),
@@ -56,11 +57,19 @@ func canvasTerminal(canvas: JSONValue?, remote: Bool = false, overrides: [String
         let first = try remote("first")
         store.observe([first])
         let old = store.codeSession(first)
-        old.draft = ["text": "unsaved"]
+        var draft = ["root": "/repo", "path": "main.swift", "version": "original", "text": "first"]
+        store.keepCode(draft, in: old)
+        #expect(rig.log.take("codeDraft.save")?["incarnationId"] as? String == first.incarnationId)
+        draft["text"] = "unsaved"
+        store.keepCode(draft, in: old)
         let again = try remote("again")
         store.observe([again])
-        old.draft = nil
-        #expect(store.codeSession(again).draft?["text"] == "unsaved")
+        store.keepCode(nil, in: old)
+        store.flushCodeDrafts()
+        let flushed = try #require(rig.log.take("codeDraft.save"))
+        #expect(flushed["incarnationId"] as? String == again.incarnationId)
+        #expect(flushed["draft"] as? [String: String] == draft)
+        #expect(store.codeSession(again).draft == draft)
         let moved = try remote("again", host: "elsewhere")
         store.observe([moved])
         #expect(!store.hasCodeDrafts)

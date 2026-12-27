@@ -1705,8 +1705,8 @@
         <translation>I suoi programmi si fermano.</translation>
     </message>
     <message>
-        <source>After closing, reopen Code in the same folder within 30 days to recover your draft.</source>
-        <translation>Dopo la chiusura, riapri Codice nella stessa cartella entro 30 giorni per recuperare la bozza.</translation>
+        <source>Unsaved changes in Code will be lost.</source>
+        <translation>Le modifiche non salvate in Codice andranno perse.</translation>
     </message>
 </context>
 <context>

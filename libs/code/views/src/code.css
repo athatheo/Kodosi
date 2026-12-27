@@ -434,7 +434,7 @@ header button {
     min-width: 12px;
     padding: 2px;
   }
-  #review small.cut {
+  #review small.cut:not(:only-child) {
     max-width: 28%;
   }
 }
@@ -580,14 +580,19 @@ dialog p {
   .revision small {
     display: none;
   }
-  header .draft {
+  header button.draft {
+    flex: none;
+    padding: 0;
+    width: 24px;
     font-size: 0;
-    display: block;
+    gap: 0;
+  }
+  header .draft::before {
+    content: "";
     width: 7px;
     height: 7px;
-    flex-shrink: 0;
     border-radius: 50%;
-    background: var(--accent);
+    background: currentColor;
   }
   header {
     padding-inline: 6px;

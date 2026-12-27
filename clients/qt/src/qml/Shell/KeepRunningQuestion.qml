@@ -35,8 +35,9 @@ KDialog {
         }
         PlainLabel {
             color: KodosiTheme.inkMuted
-            text: qsTr("If Kodosi quits, your sessions stop, and start again when it opens.")
-                + (Models.Dosi.worksHere ? " " + qsTr("Dosi's work on this computer stops.") : "")
+            text: Models.Dosi.worksHere
+                ? qsTr("If Kodosi quits, your sessions stop, and start again when it opens.") + " " + qsTr("Dosi's work on this computer stops.")
+                : qsTr("If Kodosi quits, your sessions stop, and start again when it opens.")
             width: parent.width
             wraps: true
         }

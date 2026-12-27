@@ -72,7 +72,7 @@ version.workspace = true
 [features]
 default = ["host"]
 phone = ["dep:ptts", "dep:rustfft", "dep:tract-onnx", "dep:xn"]
-host = ["desktop/client", "dep:clap", "dep:documents", "dep:documents-cli", "dep:fast_image_resize", "dep:httparse", "dep:image", "dep:kodosi-pty", "dep:libdeflater", "dep:rusqlite", "dep:same-file", "dep:screen", "dep:semver", "dep:serde_yaml", "dep:shared-browser", "dep:shlex", "dep:tar", "dep:tempfile", "pulldown-cmark/html", "shared-browser/host", "tokio/process", "tokio/signal"]
+host = ["desktop/client", "dep:clap", "dep:documents", "dep:documents-cli", "dep:fast_image_resize", "dep:httparse", "dep:image", "dep:kodosi-pty", "dep:libdeflater", "dep:notify", "dep:rusqlite", "dep:same-file", "dep:screen", "dep:semver", "dep:serde_yaml", "dep:shared-browser", "dep:shlex", "dep:tar", "dep:tempfile", "pulldown-cmark/html", "shared-browser/host", "tokio/process", "tokio/signal"]
 
 [dependencies]
 kodosi-protocol-derive = { path = "crates/kodosi-protocol-derive" }
@@ -98,6 +98,7 @@ image = { version = "0.25.10", default-features = false, features = ["gif", "jpe
 noq = { version = "1.7.0", default-features = false, features = ["runtime-tokio", "rustls-aws-lc-rs"] }
 noq-proto = { version = "1.7.0", default-features = false }
 notes = { path = "../libs/notes/crates/notes" }
+notify = { version = "9.0.1", optional = true }
 percent-encoding = "2.3.2"
 qrcodegen = "1.8.0"
 reqwest = { workspace = true }

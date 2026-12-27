@@ -79,7 +79,7 @@ void AppDependencies::followSettings()
     connect(&m_lifecycle, &ApplicationLifecycleModel::finishing, &m_canvas, &CanvasModel::flushCodeDrafts);
     // Keep an unattended update from interrupting an edit.
     const auto updates = [this] {
-        m_lifecycle.setUpdatesAutomatically(m_settings.updatesAutomatically() && m_canvas.codeDrafts().isEmpty());
+        m_lifecycle.setUpdatesAutomatically(m_settings.updatesAutomatically() && !m_canvas.hasLoadedDrafts());
     };
     connect(&m_canvas, &CanvasModel::codeDraftsChanged, this, updates);
     follow(m_settings, &DesktopSettings::changed, m_notifications, [this, updates] {

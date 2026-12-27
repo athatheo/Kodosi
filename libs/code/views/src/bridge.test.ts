@@ -49,7 +49,7 @@ test("navigation can finish out of order without advancing a pending write", asy
   const save = bridge.call("save", { path: "other.ts" }).catch((e: Error) => e.message);
   expect(sent).toEqual(["status", "jump", "read"]);
   reply(4, { text: "new" });
-  expect((await read).text).toBe("new");
+  expect(await read).toHaveProperty("text", "new");
   reply(2, { locations: [] });
   expect((await jump).locations).toEqual([]);
   expect(sent).toEqual(["status", "jump", "read", "save", "jump"]);
@@ -96,4 +96,42 @@ test("a commit permits reading but the file queue cannot start a second mutation
   const post = bridge.call("status");
   reply(4, { index: "ready" });
   expect((await post).index).toBe("ready");
+});
+
+test("watch notifications cannot acknowledge a write or survive disconnection", async () => {
+  const ops: string[] = [];
+  const bridge = new Bridge((frame) => ops.push(JSON.parse(atob(frame)).op));
+  const deliver = (msg: unknown) => bridge.deliver(btoa(JSON.stringify(msg)));
+  const changes: string[] = [];
+  bridge.onChange = (event) => changes.push(...(event.directories ?? []));
+  const start = bridge.start();
+  deliver({ id: 1, result: {} });
+  await start;
+  bridge.watch({ path: "src/lib.rs", directories: ["src"] });
+  const write = bridge.call("save").catch((e: Error) => e.message);
+  deliver({ id: 2, event: "changed", directories: ["src"] });
+  bridge.detach();
+  deliver({ event: "changed", directories: ["old"] });
+  expect(await write).toBe("offline");
+  expect(ops).toEqual(["status", "watch", "save"]);
+  expect(changes).toEqual(["src"]);
+});
+
+test("the desktop pipe preserves UTF-8 edits across large frames and base64 padding", async () => {
+  const frames: string[] = [];
+  const pipe = new Bridge((frame) => frames.push(frame));
+  const respond = (id: number, result: unknown) =>
+    pipe.deliver(Buffer.from(JSON.stringify({ id, result })).toString("base64"));
+  const start = pipe.start();
+  respond(1, {});
+  await start;
+  const text = "κείμενο 🚀\r\n".repeat(22000);
+  const writing = pipe.call("save", { path: "δοκιμή.ts", text, version: "earlier" });
+  expect(JSON.parse(Buffer.from(frames[1]!, "base64").toString("utf8")).text === text).toBe(true);
+  respond(2, { version: "new" });
+  await writing;
+  const reading = pipe.call("read", { path: "δοκιμή.ts" });
+  respond(3, { version: "new", text, editable: true });
+  const result = await reading;
+  expect("text" in result && result.text === text).toBe(true);
 });

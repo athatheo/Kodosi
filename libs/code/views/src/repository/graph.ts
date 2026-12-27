@@ -1,4 +1,4 @@
-import type { Commit } from "./bridge";
+import type { Commit } from "../bridge";
 
 const colors = ["var(--accent)", "var(--ready)", "var(--ink-soft)"];
 const x = (lane: number) => 8 + 10 * lane;

@@ -63,6 +63,7 @@ public final class CanvasStore {
     #if os(macOS)
         public var codeEnabled = false
         @ObservationIgnored var codeSessions: [String: CanvasCodeSession] = [:]
+        @ObservationIgnored var pendingCodeSave: Task<Void, Never>?
     #endif
     private let started: UInt64
     @ObservationIgnored private var feeds: [String: BrowserFeed] = [:]
@@ -170,7 +171,8 @@ public final class CanvasStore {
             #if os(macOS)
                 let now = Observed(canvas: session.canvas, connected: session.isConnected, code: offersCode(session))
                 if let code = codeSessions[session.id] {
-                    codeSessions[session.id] = code.continuing(session, account: commands.account)
+                    let next = code.continuing(session, account: commands.account)
+                    if next !== code { codeSessions[session.id] = next }
                 }
             #else
                 let now = Observed(canvas: session.canvas, connected: session.isConnected)

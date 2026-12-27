@@ -111,14 +111,6 @@
       },
       "codeDraft.list": {"requestId":"string"},
       "codeDraft.read": {"incarnationId":"string","requestId":"string","sessionId":"string"},
-      "codeDraft.recover": {
-        "claim?": "string | null",
-        "discard": "boolean",
-        "folder": "string",
-        "incarnationId": "string",
-        "requestId": "string",
-        "sessionId": "string"
-      },
       "codeDraft.save": {"draft?":"CodeDraft | null","incarnationId":"string","requestId":"string","sessionId":"string"},
       "connection.retry": {"requestId":"string"},
       "devices.link.approve": {"code":"string","requestId":"string"},
@@ -399,7 +391,6 @@
           "chat.picture": {"file":"string"},
           "codeDraft.list": {"ids":"[string]"},
           "codeDraft.read": {"draft":"CodeDraft | null"},
-          "codeDraft.recover": {"draft":"CodeDraft | null","id":"string | null","path":"string | null"},
           "devices.link.approve": {"deviceLabel":"string"},
           "devices.link.check": {"deviceLabel":"string"},
           "devices.link.offer": {"qr":"[string]","text":"string"},

@@ -333,6 +333,11 @@ Pulsa Cmd+S en Mac o Ctrl+S en Linux y Windows para guardar el archivo. Kodosi c
 dispositivo una copia privada de recuperación de un borrador por sesión. La copia se elimina al
 guardar o descartar el borrador.
 
+Código muestra el archivo del ordenador de la sesión. Si un agente u otra sesión lo cambia
+mientras escribes, verás la versión más reciente. Puedes comparar, copiar o descartar tu
+borrador. Al cerrar la sesión se elimina. Si sales de Kodosi, se conservan los borradores de las
+sesiones que se reinicien.
+
 Si el guardado está esperando una conexión o un commit, mantén Código abierto. Kodosi vuelve a
 comprobar el archivo antes de guardar el texto que enviaste. Lo que escribas después se queda en
 el borrador. Si se pierde la conexión durante un commit, comprueba Git antes de volver a
@@ -342,10 +347,6 @@ Haz clic con el botón derecho en un nombre en el código con resaltado de sinta
 definición o implementación en esta carpeta. Al editar, usa F12 para la definición o Alt+F12
 para la implementación. Todos los lenguajes usan herramientas instaladas en el ordenador de la
 sesión. Si falta alguna, Código indica su nombre la primera vez que intentas saltar.
-
-Si cierras una sesión sin guardar, abre Código en la misma carpeta en este dispositivo en un
-plazo de 30 días. Elige **Ver borrador** para recuperar el texto. Si se eliminó el archivo,
-puedes guardar el borrador como un archivo nuevo.
 
 ### Documentos en directo y páginas
 

@@ -1,6 +1,7 @@
 use std::fs;
 
 use super::*;
+use crate::canvas::CodeTarget;
 
 #[tokio::test]
 async fn saving_preserves_bom_and_crlf_and_rejects_changed_contents() {
@@ -17,24 +18,32 @@ async fn saving_preserves_bom_and_crlf_and_rejects_changed_contents() {
     assert_eq!(fs::read(&path).unwrap(), b"\xef\xbb\xbfA\r\nZ");
     let current = folder.request(&mut languages, &request).await.unwrap();
     assert_eq!(saved["version"], current["version"]);
+    let unchanged = json!({"op":"read","id":11,"path":"fn.ts","knownVersion":current["version"]});
+    assert_eq!(
+        folder.request(&mut languages, &unchanged).await.unwrap(),
+        json!({"unchanged":true,"version":saved["version"]})
+    );
     assert_eq!(
         folder.request(&mut languages, &edit).await,
         Err("changed".into())
     );
+    let reviewed = folder.diff_version("fn.ts", false).await.unwrap();
     fs::rename(&path, dir.path().join("orig.ts")).unwrap();
     fs::write(&path, b"\xef\xbb\xbfA\r\nZ").unwrap();
     let version = saved["version"].as_str().unwrap();
+    assert_eq!(folder.read("fn.ts", None).unwrap()["version"], version);
+    assert_ne!(folder.diff_version("fn.ts", false).await.unwrap(), reviewed);
     folder.save("fn.ts", version, "other").unwrap();
     assert_eq!(fs::read(&path).unwrap(), b"\xef\xbb\xbfother");
     fs::remove_file(&path).unwrap();
     assert_eq!(folder.save("fn.ts", version, "first"), Err("missing"));
-    assert_eq!(folder.recreate("else.ts", version, "first"), Err("changed"));
-    assert!(!dir.path().join("else.ts").exists());
-    folder
-        .recreate("fn.ts", version, "recovered\ntext")
-        .unwrap();
-    assert_eq!(folder.recreate("fn.ts", version, "lost"), Err("changed"));
-    assert_eq!(fs::read(&path).unwrap(), b"\xef\xbb\xbfrecovered\r\ntext");
+    assert!(!path.exists());
+    fs::write(&path, "agent edit").unwrap();
+    let changed = folder.request(&mut languages, &unchanged).await.unwrap();
+    assert_eq!(changed["text"], "agent edit");
+    assert_ne!(changed["version"], version);
+    assert_eq!(folder.save("fn.ts", version, "draft"), Err("changed"));
+    assert_eq!(fs::read(path).unwrap(), b"agent edit");
 }
 
 #[test]
@@ -114,7 +123,7 @@ async fn code_pointers_send_only_versioned_utf16_offsets_for_one_exact_match() {
     assert_eq!(wire["endColumn"], 15);
     assert_eq!(
         wire["version"],
-        folder.read("message.txt").unwrap()["version"]
+        folder.read("message.txt", None).unwrap()["version"]
     );
     assert_eq!(fs::read_to_string(file).unwrap(), contents);
     target.end_column = None;
@@ -133,13 +142,17 @@ async fn a_code_reveal_pins_the_requested_side_and_only_points_inside_the_snapsh
     }))
     .unwrap();
     prepare_reveal(&mut target, None).await.unwrap();
-    let original = folder.snapshot(path).unwrap().version;
+    let original = folder.read(path, None).unwrap()["version"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     assert_eq!(target.version.as_ref(), Some(&original));
     target.to = Some(5000);
     assert!(prepare_reveal(&mut target, None).await.is_err());
 
     target.kind = "diff".to_owned();
     target.to = Some(2);
+    let original = folder.diff_version(path, false).await.unwrap();
     prepare_reveal(&mut target, None).await.unwrap();
     assert_eq!(target.version.as_ref(), Some(&original));
     target.side = Some("old".to_owned());
@@ -155,7 +168,7 @@ async fn a_code_reveal_pins_the_requested_side_and_only_points_inside_the_snapsh
     prepare_reveal(&mut target, None).await.unwrap();
     assert_eq!(
         target.version,
-        Some(folder.file_token(path, true).await.unwrap())
+        Some(folder.diff_version(path, true).await.unwrap())
     );
     git(&["commit", "-m", "first"]).await.unwrap();
     assert!(prepare_reveal(&mut target, None).await.is_err());
@@ -182,14 +195,19 @@ async fn stage_uses_one_literal_path_and_commit_requires_the_reviewed_index() {
     fs::write(dir.path().join("agent 1.ts"), "keep").unwrap();
     let initial = folder.status().await.unwrap();
     let index = initial["index"].as_str().unwrap();
-    let preview = folder.diff(path, false, None).await.unwrap();
+    let preview = folder.diff(path, false, None, None).await.unwrap();
     assert!(preview["patch"].as_str().unwrap().contains("+old"));
+    let known = preview["version"].as_str();
+    assert_eq!(
+        folder.diff(path, false, None, known).await.unwrap(),
+        json!({"unchanged":true,"version":known})
+    );
     fs::write(&target, "new").unwrap();
     assert_eq!(
         folder.stage(path, index, preview["version"].as_str()).await,
         Err("changed".into())
     );
-    let preview = folder.diff(path, false, None).await.unwrap();
+    let preview = folder.diff(path, false, None, None).await.unwrap();
     let staged = folder
         .stage(path, index, preview["version"].as_str())
         .await
@@ -222,11 +240,11 @@ async fn stage_uses_one_literal_path_and_commit_requires_the_reviewed_index() {
     assert_eq!(history["commits"][0]["subject"], "first");
     let detail = folder.commit(head).await.unwrap();
     assert_eq!(detail["files"], json!([{"path":path,"status":"A"}]));
-    let patch = folder.diff(path, false, Some(head)).await.unwrap();
+    let patch = folder.diff(path, false, Some(head), None).await.unwrap();
     assert!(patch["patch"].as_str().unwrap().contains("+new"));
-    assert_eq!(folder.read(path).unwrap()["text"], "new");
+    assert_eq!(folder.read(path, None).unwrap()["text"], "new");
     fs::remove_file(&target).unwrap();
-    let deletion = folder.diff(path, false, None).await.unwrap();
+    let deletion = folder.diff(path, false, None, None).await.unwrap();
     let staged = folder
         .stage(
             path,
@@ -264,7 +282,10 @@ async fn reconnecting_to_an_identical_checkout_invalidates_both_write_tokens() {
             .unwrap();
     }
     let status = first.status().await.unwrap();
-    let version = first.snapshot(file).unwrap().version;
+    let version = first.read(file, None).unwrap()["version"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     assert_eq!(second.save(file, &version, "replace"), Err("changed"));
     assert_eq!(
         second
@@ -347,14 +368,17 @@ async fn conflicts_block_committing_but_allow_staging_resolutions() {
         Err("conflict".into())
     );
     fs::write(&target, "resolved").unwrap();
-    let version = folder.file_token(path, false).await.unwrap();
+    let version = folder.diff_version(path, false).await.unwrap();
     let staged = folder
         .stage(path, unresolved["index"].as_str().unwrap(), Some(&version))
         .await
         .unwrap();
     assert_eq!(staged["files"][0]["staged"], "M");
-    let staged_version = folder.file_token(path, true).await.unwrap();
+    let staged_version = folder.diff_version(path, true).await.unwrap();
     fs::write(&target, "unrelated edit").unwrap();
-    assert_ne!(folder.file_token(path, false).await.unwrap(), version);
-    assert_eq!(folder.file_token(path, true).await.unwrap(), staged_version);
+    assert_ne!(folder.diff_version(path, false).await.unwrap(), version);
+    assert_eq!(
+        folder.diff_version(path, true).await.unwrap(),
+        staged_version
+    );
 }

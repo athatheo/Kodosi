@@ -75,87 +75,92 @@ fn relative(root: &Path, path: PathBuf) -> Result<String> {
         .ok_or_else(|| Error::Invalid("The file name is not UTF-8.".to_owned()))
 }
 
+async fn commit_id(root: &Path, revision: &str) -> Result<String> {
+    let name = format!("{revision}^{{commit}}");
+    let args = ["rev-parse", "--verify", "--end-of-options", &name];
+    tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        crate::git::run(root, &args),
+    )
+    .await
+    .map_err(|_| Error::Busy)?
+    .map_err(|error| match error {
+        Error::Invalid(_) => Error::Invalid(format!(
+            "Cannot resolve {revision:?}. Use a local commit ID, branch or tag."
+        )),
+        other => other,
+    })
+}
+
 pub(super) async fn run(action: Action, cli: &mut Cli) -> Result<u8> {
     let root = crate::code::root(&std::env::current_dir()?)?;
-    let (kind, path, location, staged, side, commit, text) = match action {
-        Action::Open => ("open", None, Location::default(), false, None, None, None),
+    let mut target = CodeTarget {
+        at: 0,
+        root: root.to_string_lossy().into_owned(),
+        kind: "open".into(),
+        path: None,
+        from: None,
+        to: None,
+        start_column: None,
+        end_column: None,
+        staged: false,
+        commit: None,
+        side: None,
+        agent: None,
+        version: None,
+    };
+    let mut phrase = None;
+    let (path, location, side) = match action {
+        Action::Open => (None, Location::default(), None),
         Action::File {
             path,
             location,
             text,
-        } => ("file", Some(path), location, false, None, None, text),
+        } => {
+            target.kind = "file".into();
+            phrase = text;
+            (Some(path), location, None)
+        }
         Action::Diff {
             path,
             staged,
             location,
             side,
-        } => ("diff", path, location, staged, side, None, None),
+        } => {
+            target.kind = "diff".into();
+            target.staged = staged;
+            (path, location, side)
+        }
         Action::Commit {
             revision,
             path,
             location,
             side,
         } => {
-            let commit = tokio::time::timeout(
-                std::time::Duration::from_secs(5),
-                crate::git::run(
-                    &root,
-                    &[
-                        "rev-parse",
-                        "--verify",
-                        "--end-of-options",
-                        &format!("{revision}^{{commit}}"),
-                    ],
-                ),
-            )
-            .await
-            .map_err(|_| Error::Busy)?
-            .map_err(|err| match err {
-                Error::Invalid(_) => Error::Invalid(format!(
-                    "Cannot resolve {revision:?} to a commit in this checkout. Use a local commit ID, branch or tag."
-                )),
-                other => other,
-            })?;
-            ("commit", path, location, false, side, Some(commit), None)
+            target.kind = "commit".into();
+            target.commit = Some(commit_id(&root, &revision).await?);
+            (path, location, side)
         }
     };
-    let (from, to) = location.lines.unzip();
-    let mut target = CodeTarget {
-        at: 0,
-        kind: kind.to_owned(),
-        path: path.map(|p| relative(&root, p)).transpose()?,
-        root: root.to_string_lossy().into_owned(),
-        from,
-        to,
-        start_column: None,
-        end_column: None,
-        staged,
-        commit,
-        side: side.map(|side| {
-            match side {
-                Side::Old => "old",
-                Side::New => "new",
-            }
-            .to_owned()
-        }),
-        agent: None,
-        version: None,
-    };
-    if target.path.is_none() && target.from.is_some() {
-        return Err(Error::Invalid(
-            if kind == "commit" {
-                "Include --path when pointing to lines in a commit."
-            } else {
-                "Include a file path when pointing to lines in a diff."
-            }
-            .to_owned(),
-        ));
+    if path.is_none() && location.lines.is_some() {
+        let message = if target.commit.is_some() {
+            "Include --path when pointing to lines in a commit."
+        } else {
+            "Include a file path when pointing to lines in a diff."
+        };
+        return Err(Error::Invalid(message.to_owned()));
     }
+    target.path = path.map(|p| relative(&root, p)).transpose()?;
+    (target.from, target.to) = location.lines.unzip();
+    target.side = side.map(|s| match s {
+        Side::Old => "old".into(),
+        Side::New => "new".into(),
+    });
     if !target.valid() {
         return Err(Error::Invalid(
             "Choose a path in this checkout and valid line numbers.".to_owned(),
         ));
     }
-    crate::code::prepare_reveal(&mut target, text.as_deref()).await?;
+    crate::code::prepare_reveal(&mut target, phrase.as_deref()).await?;
     canvas::use_here(json!({"type":"canvas.show","code":target}), cli).await
 }

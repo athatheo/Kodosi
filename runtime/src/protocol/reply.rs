@@ -58,12 +58,6 @@ pub enum Reply {
     Read { text: String },
     #[serde(rename = "codeDraft.list")]
     CodeDrafts { ids: Vec<String> },
-    #[serde(rename = "codeDraft.recover")]
-    CodeRecovery {
-        id: Option<String>,
-        path: Option<String>,
-        draft: Option<super::CodeDraft>,
-    },
     #[serde(rename = "codeDraft.read")]
     CodeDraft { draft: Option<super::CodeDraft> },
     #[serde(rename = "draft.read")]

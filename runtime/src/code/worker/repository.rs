@@ -3,7 +3,7 @@ use std::{hash::Hasher as _, time::Duration};
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use super::{Answer, Folder, Reply, files::check_path};
+use super::{Answer, Folder, Reply, check_path};
 use crate::{git, hex::sha256_hex};
 
 const GIT_BYTES: usize = 2 * 1024 * 1024;
@@ -170,21 +170,6 @@ fn changed_paths(output: &[u8]) -> (Vec<(&str, &str)>, bool) {
     (paths, truncated)
 }
 
-/// Only one continuous range of lines on the requested side can be marked.
-/// Git omits a count of one. A zero count has no line at its anchor.
-pub(super) fn contains_range(patch: &str, side: &str, from: u32, to: u32) -> bool {
-    patch
-        .lines()
-        .filter_map(|line| {
-            let (ranges, _) = line.strip_prefix("@@ -")?.split_once(" @@")?;
-            let (old, new) = ranges.split_once(" +")?;
-            let range = if side == "old" { old } else { new };
-            let (start, count) = range.split_once(',').unwrap_or((range, "1"));
-            Some((start.parse::<u32>().ok()?, count.parse::<u32>().ok()?))
-        })
-        .any(|(start, count)| from >= start && to >= from && to - start < count)
-}
-
 impl Folder {
     pub(super) fn is_git(&self) -> bool {
         std::fs::symlink_metadata(self.root.join(".git")).is_ok_and(|m| m.is_dir() || m.is_file())
@@ -194,21 +179,13 @@ impl Folder {
         if !self.is_git() {
             return Err("git");
         }
-        // Do not run a configured filesystem monitor while inspecting the tree.
-        let args = [
-            &[
-                "--literal-pathspecs",
-                "--no-pager",
-                "-c",
-                "core.fsmonitor=false",
-            ][..],
-            arguments,
-        ]
-        .concat();
-        tokio::time::timeout(Duration::from_secs(12), git::read(&self.root, &args, most))
-            .await
-            .map_err(|_| "busy")?
-            .map_err(|_| "git")
+        tokio::time::timeout(
+            Duration::from_secs(12),
+            git::inspect(&self.root, arguments, most),
+        )
+        .await
+        .map_err(|_| "busy")?
+        .map_err(|_| "git")
     }
 
     async fn oid(&self, value: &str) -> Reply<String> {
@@ -275,7 +252,13 @@ impl Folder {
         let args = [
             "log",
             "-z",
-            "--topo-order",
+            // The graph needs children before parents. An individual
+            // commit does not need to walk or sort its ancestors.
+            if limit == 1 {
+                "--no-walk"
+            } else {
+                "--topo-order"
+            },
             "--format=%H%x00%P%x00%an%x00%at%x00%s",
             "--no-show-signature",
             &take,
@@ -337,7 +320,7 @@ impl Folder {
         Ok(result)
     }
 
-    pub(super) async fn file_token(&self, path: &str, staged: bool) -> Reply<String> {
+    pub(super) async fn diff_version(&self, path: &str, staged: bool) -> Reply<String> {
         check_path(path)?;
         if staged {
             let output = self
@@ -357,24 +340,29 @@ impl Folder {
             }
             return Ok(sha256_hex(&output));
         }
-        match self.snapshot(path) {
-            Ok(snapshot) => Ok(snapshot.version),
-            Err("missing") => Ok("deleted".to_owned()),
-            Err(code) => Err(code),
-        }
+        self.working_version(path)
     }
 
-    pub(super) async fn diff(&self, path: &str, staged: bool, commit: Option<&str>) -> Reply {
+    pub(super) async fn diff(
+        &self,
+        path: &str,
+        staged: bool,
+        commit: Option<&str>,
+        known: Option<&str>,
+    ) -> Reply {
         check_path(path)?;
         if staged && commit.is_some() {
             return Err("invalid");
         }
         let working = !staged && commit.is_none();
         let version = if commit.is_none() {
-            self.file_token(path, staged).await?
+            self.diff_version(path, staged).await?
         } else {
             String::new()
         };
+        if commit.is_none() && known == Some(version.as_str()) {
+            return Ok(json!({"unchanged":true,"version": version}));
+        }
         let mut args = vec!["diff"];
         let oid;
         if let Some(commit) = commit {
@@ -408,10 +396,14 @@ impl Folder {
                 )
                 .await?;
             if names.strip_suffix(&[0]) == Some(path.as_bytes()) {
-                patch = new_file(path, &self.snapshot(path)?.bytes)?;
+                let file = self.snapshot(path)?;
+                let text = super::files::source(&file.bytes)?;
+                let mut untracked = String::new();
+                git::append_new_file(&mut untracked, path, text, text.lines().count() as u32);
+                patch = untracked.into_bytes();
             }
         }
-        if commit.is_none() && version != self.file_token(path, staged).await? {
+        if commit.is_none() && version != self.diff_version(path, staged).await? {
             return Err("changed");
         }
         let truncated = patch.len() > GIT_BYTES;
@@ -444,7 +436,7 @@ impl Folder {
         // flag would leak to Git commands launched by the repository's hooks.
         let literal = format!(":(literal){path}");
         if let Some(expected) = version {
-            if file.unstaged.is_empty() || self.file_token(path, false).await? != expected {
+            if file.unstaged.is_empty() || self.diff_version(path, false).await? != expected {
                 return Err("changed".into());
             }
             self.write_git(&["add", "--", &literal]).await
@@ -485,38 +477,4 @@ impl Folder {
         }
         self.write_git(&["commit", "--quiet", "-m", message]).await
     }
-}
-
-// Git's normal diff omits untracked files. Produce a unified patch from the same
-// bounded read used by the editor without touching the index or running filters.
-fn new_file(path: &str, bytes: &[u8]) -> Reply<Vec<u8>> {
-    use std::fmt::Write as _;
-    if bytes.contains(&0) {
-        return Err("binary");
-    }
-    let text = str::from_utf8(bytes).map_err(|_| "binary")?;
-    let name = |side: char| {
-        let path = format!("{side}/{path}");
-        if path.contains('"') || path.chars().any(char::is_control) {
-            format!("{path:?}")
-        } else {
-            path
-        }
-    };
-    let (a, b) = (name('a'), name('b'));
-    let mut patch = format!("diff --git {a} {b}\nnew file mode 100644\n");
-    if !text.is_empty() {
-        let _ = write!(
-            patch,
-            "--- /dev/null\n+++ {b}\n@@ -0,0 +1,{} @@\n",
-            text.lines().count()
-        );
-        for line in text.lines() {
-            let _ = writeln!(patch, "+{line}");
-        }
-        if !text.ends_with('\n') {
-            patch.push_str("\\ No newline at end of file\n");
-        }
-    }
-    Ok(patch.into_bytes())
 }

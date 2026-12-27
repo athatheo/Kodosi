@@ -345,6 +345,11 @@ Appuyez sur Cmd+S sur Mac ou Ctrl+S sous Linux et Windows pour enregistrer le fi
 conserve sur cet appareil une copie de récupération privée d’un brouillon par session. Elle est
 supprimée quand vous enregistrez ou abandonnez le brouillon.
 
+Code suit le fichier sur l’ordinateur de la session. Si un agent ou une autre session le modifie
+pendant la saisie, la dernière version s’affiche. Vous pouvez comparer, copier ou abandonner
+votre brouillon. Fermer la session supprime le brouillon. Quand vous quittez Kodosi, les
+brouillons des sessions qui redémarrent sont conservés.
+
 Si l’enregistrement attend une connexion ou la fin d’un commit, laissez Code ouvert. Kodosi
 vérifie à nouveau le fichier avant d’enregistrer le texte envoyé. La suite de votre saisie reste
 dans le brouillon. Si la connexion est perdue pendant un commit, vérifiez Git avant de
@@ -355,10 +360,6 @@ définition ou à son implémentation dans ce dossier. Pendant la modification, 
 la définition ou Alt+F12 pour l’implémentation. Tous les langages utilisent les outils installés
 sur l’ordinateur de la session. Si un outil manque, Code indique son nom dès la première
 tentative de navigation.
-
-Si vous fermez une session sans enregistrer, ouvrez Code dans le même dossier sur cet appareil
-dans les 30 jours. Choisissez **Voir le brouillon** pour récupérer le texte. Si le fichier a été
-supprimé, vous pouvez enregistrer le brouillon dans un nouveau fichier.
 
 ### Documents en direct et pages
 

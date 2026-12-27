@@ -122,11 +122,10 @@ to see something, the agent can open Code or point to a file, lines, a phrase, a
 a commit. The display commands cannot edit files or change Git. An offered location waits
 while the person writes. Each viewer browses and selects text independently.
 
-Each person has a separate draft with a local recovery copy. Save checks that the original
-file is still there and has the same contents. If another program changed it, compare the two before choosing what to save.
-Closing a session keeps a private recovery copy for 30 days. Open Code in the same checkout
-on the same device to recover it. If the file was deleted, creating it again takes an explicit
-choice and stops if another program has already recreated it.
+The session computer’s file is authoritative. When an agent or another session changes it,
+the open view follows that change, even while someone is typing. Unsaved edits stay in a private
+draft for comparison, copying or discard. An older draft cannot overwrite or recreate the file.
+The draft survives a restart of the same session and is removed when the session ends.
 
 Jumping to a definition or implementation uses language tools on the session computer. They
 are optional and reading a file never installs them.

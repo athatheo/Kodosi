@@ -1705,8 +1705,8 @@
         <translation>Ses programmes s&apos;arrêtent.</translation>
     </message>
     <message>
-        <source>After closing, reopen Code in the same folder within 30 days to recover your draft.</source>
-        <translation>Après la fermeture, rouvrez Code dans le même dossier sous 30 jours pour récupérer votre brouillon.</translation>
+        <source>Unsaved changes in Code will be lost.</source>
+        <translation>Les modifications non enregistrées dans Code seront perdues.</translation>
     </message>
 </context>
 <context>

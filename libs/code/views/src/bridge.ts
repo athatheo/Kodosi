@@ -1,3 +1,11 @@
+export interface Changes {
+  file?: boolean;
+  git?: boolean;
+  tree?: boolean;
+  directories?: string[];
+  fallback?: boolean;
+}
+
 export interface Target {
   at: number;
   root: string;
@@ -14,6 +22,7 @@ export interface Target {
   agent?: string;
 }
 
+export type Route = Pick<Target, "kind" | "path" | "staged" | "commit">;
 export type Theme = Record<string, string>;
 export interface Draft {
   root: string;
@@ -28,9 +37,7 @@ export interface Options {
   ready(): void;
   target?: Target;
   lastDraft?: Draft;
-  recover?(root: string): Promise<{ id: string; path: string } | null>;
-  claim?(root: string, id: string, discard: boolean): Promise<Draft | null>;
-  lastRoute?: Pick<Target, "kind" | "path" | "commit" | "staged" | "root"> & { top?: number };
+  lastRoute?: Route & { root: string; top?: number };
   visited?(route: NonNullable<Options["lastRoute"]>): void;
   pending?(target: Target | null): void;
   draft(draft: Draft | null): void;
@@ -79,13 +86,13 @@ export interface Listing {
   truncated: boolean;
 }
 
+type Unchanged = { unchanged: true; version: string; committing?: boolean };
 type Methods = {
   status: Status;
   list: Listing;
   history: { commits: Commit[]; more: boolean };
-  read: Source;
-  version: { version: string; committing?: boolean };
-  diff: Patch;
+  read: Source | Unchanged;
+  diff: Patch | Unchanged;
   commit: Revision;
   save: { version: string };
   stage: Status;
@@ -103,13 +110,13 @@ interface Job {
   reject: (err: Error) => void;
 }
 
+const encoder = new TextEncoder();
+const decoder = new TextDecoder("utf-8", { fatal: true });
+
 function encode(message: unknown) {
-  const data = new TextEncoder().encode(JSON.stringify(message));
+  const data = encoder.encode(JSON.stringify(message));
   if (data.byteLength > 8 * 1024 * 1024) throw Error("tooLarge");
-  let s = "";
-  for (let start = 0; start < data.length; start += 16384)
-    s += String.fromCharCode(...data.subarray(start, start + 16384));
-  return btoa(s);
+  return data.toBase64();
 }
 
 // A slow jump cannot hold up file access. Each queue sends only its first
@@ -120,7 +127,7 @@ export class Bridge {
   private navigation: Job[] = [];
   private commit: Job[] = [];
   private lanes = [this.queue, this.navigation, this.commit];
-  private send: (frame: string) => void;
+  onChange?: (changes: Changes) => void;
   private connected = false;
   private connecting = false;
   get ready() {
@@ -136,8 +143,9 @@ export class Bridge {
     this.connecting = false;
     return status;
   }
-  constructor(post: (frame: string) => void) {
-    this.send = post;
+  constructor(private send: (frame: string) => void) {}
+  watch(subscription: { paused?: boolean; path?: string; directories?: string[]; git?: boolean }) {
+    if (this.ready) this.send(encode({ op: "watch", ...subscription }));
   }
   call<K extends keyof Methods>(op: K, args: Record<string, unknown> = {}): Promise<Methods[K]> {
     return new Promise((accept, reject) => {
@@ -157,9 +165,11 @@ export class Bridge {
   }
   deliver(frame: string) {
     try {
-      const reply = JSON.parse(
-        new TextDecoder().decode(Uint8Array.from(atob(frame), (c) => c.charCodeAt(0))),
-      );
+      const reply = JSON.parse(decoder.decode(Uint8Array.fromBase64(frame)));
+      if (reply.event === "changed") {
+        if (this.ready) this.onChange?.(reply);
+        return;
+      }
       const queue = this.lanes.find((lane) => lane[0]?.id === reply.id);
       if (!queue) return;
       const job = queue.shift();

@@ -34,6 +34,21 @@ pub(crate) async fn run(directory: &Path, args: &[&str]) -> Result<String> {
     String::from_utf8(bytes).map_err(|_| Error::Invalid("Git output is not UTF-8.".into()))
 }
 
+/// Read-only previews must not start a checkout's configured monitor.
+pub(crate) async fn inspect(directory: &Path, args: &[&str], most: usize) -> Result<Vec<u8>> {
+    let args = [
+        &[
+            "--literal-pathspecs",
+            "--no-pager",
+            "-c",
+            "core.fsmonitor=false",
+        ][..],
+        args,
+    ]
+    .concat();
+    read(directory, &args, most).await
+}
+
 /// Return one extra byte on overflow so callers can distinguish a partial preview.
 pub(crate) async fn read(directory: &Path, args: &[&str], most: usize) -> Result<Vec<u8>> {
     let unavailable = || Error::Refused(text!("Git is not available on this computer."));
@@ -89,4 +104,32 @@ pub(crate) async fn read(directory: &Path, args: &[&str], most: usize) -> Result
             .unwrap_or("Git refused the command.")
             .to_owned(),
     ))
+}
+
+// Git's normal diff omits untracked files. Format the caller's bounded read
+// without touching the index or running checkout filters.
+pub(crate) fn append_new_file(patch: &mut String, path: &str, text: &str, lines: u32) {
+    use std::fmt::Write as _;
+    if !patch.is_empty() && !patch.ends_with('\n') {
+        patch.push('\n');
+    }
+    let name = |side: char| {
+        let path = format!("{side}/{path}");
+        if path.contains(['"', '\\']) || path.chars().any(char::is_control) {
+            format!("{path:?}")
+        } else {
+            path
+        }
+    };
+    let (a, b) = (name('a'), name('b'));
+    let _ = writeln!(patch, "diff --git {a} {b}\nnew file mode 100644");
+    if !text.is_empty() {
+        let _ = write!(patch, "--- /dev/null\n+++ {b}\n@@ -0,0 +1,{lines} @@\n");
+        for line in text.lines() {
+            let _ = writeln!(patch, "+{line}");
+        }
+        if !text.ends_with('\n') {
+            patch.push_str("\\ No newline at end of file\n");
+        }
+    }
 }

@@ -1,10 +1,9 @@
 import type { FileTree, GitStatus, GitStatusEntry } from "@pierre/trees";
-import type { Bridge, Commit, Listing, Revision, Status, Target } from "./bridge";
+import type { Bridge, Commit, Listing, Revision, Route, Status } from "../bridge";
+import { action, attempt, button, el, glyph, nameOf, report, sheet, treeAppearance } from "../ui";
+import { say, treeLabels } from "../words";
 import { commitGraph } from "./graph";
-import { action, attempt, button, el, glyph, nameOf, report, sheet, treeAppearance } from "./ui";
-import { say, treeLabels } from "./words";
 
-export type Route = Pick<Target, "kind" | "path" | "staged" | "commit">;
 const list = document.getElementById("list")!;
 const tabs = document.querySelector("nav")!;
 const repository = document.getElementById("repository")!;
@@ -45,10 +44,6 @@ function directory(): Directory {
 }
 
 export class Sidebar {
-  private commit: () => void;
-  private sync: () => void;
-  private bridge: Bridge;
-  private select: (route: Route) => void;
   private tree?: FileTree;
   private generation = 0;
   private commits: Commit[] = [];
@@ -56,7 +51,28 @@ export class Sidebar {
   private historyHead?: string;
   private expanded: readonly string[] = [];
   private git = false;
-  private path?: string;
+  get reviewing() {
+    return this.git;
+  }
+  get folders() {
+    // When the Git tree replaces the folder tree, continue following the
+    // directories of its changed files and the folders the person opened.
+    const folders = new Set<string>();
+    for (const dir of this.tree?.getExpandedPaths() ?? this.expanded) {
+      folders.add(dir.replace(/\/$/, ""));
+      if (folders.size >= 24) break;
+    }
+    if (this.git && this.status)
+      for (const { path } of this.status.files) {
+        if (folders.size >= 24) break;
+        const end = path.lastIndexOf("/");
+        if (end > 0) folders.add(path.slice(0, end));
+      }
+    return [...folders];
+  }
+  private get path() {
+    return this.route?.path;
+  }
   private status?: Status;
   private route?: Route;
   private revision?: Revision;
@@ -65,21 +81,19 @@ export class Sidebar {
   private commitOpen = true;
   private revealGitRow = false;
   constructor(
-    bridge: Bridge,
-    select: (route: Route) => void,
-    commit: () => void,
-    sync: () => void,
+    private bridge: Bridge,
+    private select: (route: Route) => void,
+    private commit: () => void,
+    private sync: () => void,
+    private watch: () => void,
   ) {
-    this.sync = sync;
-    this.commit = commit;
-    this.bridge = bridge;
-    this.select = select;
     new ResizeObserver(() => this.reveal()).observe(list);
   }
   private toggle(git: boolean) {
     if (git === this.git) return;
     this.git = git;
     this.render();
+    this.watch();
     if (git) this.sync();
   }
   private header(status: Status) {
@@ -114,7 +128,7 @@ export class Sidebar {
     this.expandedCommit = undefined;
     this.expanded = [];
     this.commits = [];
-    this.path = undefined;
+
     this.tree?.cleanUp();
     this.tree = undefined;
     this.generation++;
@@ -142,7 +156,7 @@ export class Sidebar {
     }
     this.revision = revision;
     this.status = status;
-    this.path = path;
+
     this.git = git;
     if (reuse && path && reuse.getItem(path)) {
       reuse.setGitStatus(marks(status));
@@ -164,13 +178,18 @@ export class Sidebar {
     }
     row.scrollIntoView({ block: "nearest" });
   }
-  async refresh(status: Status) {
+  refresh(status: Status) {
     this.status = status;
+    if (this.git && !status.git) {
+      this.toggle(false);
+      return;
+    }
     if (this.git) {
       const active = document.activeElement;
       const key =
         active instanceof HTMLElement && list.contains(active) ? active.dataset.nav : undefined;
       this.render();
+      this.watch();
       if (key)
         Array.from(list.querySelectorAll<HTMLElement>("[data-nav]"))
           .find((row) => row.dataset.nav === key)
@@ -181,15 +200,18 @@ export class Sidebar {
     const tree = this.tree;
     if (!tree) return;
     tree.setGitStatus(marks(status));
-    // Git's changed-path list is not a directory listing. Refresh the loaded
-    // folders in place, including the root, without rebuilding the tree.
-    const dirs = [...tree.getExpandedPaths()].slice(0, 24);
-    for (const dir of ["", ...dirs]) {
+  }
+  async refreshFolders(paths?: string[]) {
+    const tree = this.tree;
+    if (!tree) return;
+    const visible = ["", ...this.folders];
+    const changed = paths ? visible.filter((p) => paths.includes(p)) : visible;
+    for (const dir of changed.sort((a, b) => a.length - b.length)) {
       if (tree !== this.tree) return;
-      if (dir && !tree.getItem(dir)) continue;
-      const listing = await this.bridge.call("list", { path: dir.replace(/\/$/, "") });
-      if (tree !== this.tree || this.status !== status) return;
-      if (!listing.truncated) tree.replaceChildren(dir || null, children(listing));
+      if (dir && !tree.getItem(dir + "/")) continue;
+      const listing = await this.bridge.call("list", { path: dir });
+      if (tree !== this.tree) return;
+      if (!listing.truncated) tree.replaceChildren(dir ? dir + "/" : null, children(listing));
     }
   }
   private render() {
@@ -269,6 +291,7 @@ export class Sidebar {
       search: false,
       renaming: false,
       dragAndDrop: false,
+      onExpandedChange: () => queueMicrotask(this.watch),
       onSelectionChange: (paths) => {
         const file = paths.at(-1);
         if (file && !file.endsWith("/") && file !== this.path && generation === this.generation)
@@ -279,6 +302,7 @@ export class Sidebar {
       children(await this.bridge.call("list", { path: dir.replace(/\/$/, "") })),
     );
     tree.render({ containerWrapper: list });
+    this.watch();
     if (selected[0]) tree.scrollToPath(selected[0], { focus: false });
   }
   private fold(key: string, summary: HTMLElement, children: HTMLElement[], cls: string) {
@@ -387,6 +411,10 @@ export class Sidebar {
         ? [current, ...this.commits]
         : this.commits;
     const graph = commitGraph(this.commits);
+    const date = new Intl.DateTimeFormat(document.documentElement.lang, {
+      day: "numeric",
+      month: "short",
+    });
     for (const c of history) {
       const rail = graph.get(c.oid) ?? commitGraph([c]).get(c.oid)!;
       const row = button(
@@ -403,17 +431,7 @@ export class Sidebar {
       row.append(rail.node);
       row.dataset.nav = c.oid;
       row.title = c.subject + " · " + c.author + " · " + c.oid;
-      row.append(
-        el("span", "grow cut", c.subject),
-        el(
-          "small",
-          "",
-          new Date(c.time * 1000).toLocaleDateString(document.documentElement.lang, {
-            day: "numeric",
-            month: "short",
-          }),
-        ),
-      );
+      row.append(el("span", "grow cut", c.subject), el("small", "", date.format(c.time * 1000)));
       items.push(row);
       if (c.oid === current?.oid && this.commitOpen) {
         const expanded = el("div", "revision-files");

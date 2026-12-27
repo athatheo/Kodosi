@@ -20,7 +20,7 @@ const SEARCH_ENTRIES: usize = 20_000;
 const MATCHES: usize = 200;
 const BOM: &[u8] = b"\xef\xbb\xbf";
 
-pub(super) fn check_path(path: &str) -> Reply<()> {
+pub(in crate::code) fn check_path(path: &str) -> Reply<()> {
     if path.len() > 4096
         || path.contains(['\\', ':', '\0'])
         || path.split('/').any(|name| {
@@ -44,31 +44,8 @@ fn file_error(error: io::Error) -> &'static str {
 
 pub(super) struct Snapshot {
     pub(super) bytes: Vec<u8>,
-    pub(super) version: String,
-}
-
-fn binding(mut checkout: DefaultHasher, path: &str) -> String {
-    path.hash(&mut checkout);
-    format!("{:016x}", checkout.finish())
-}
-
-// The stable part identifies the contents the person saw. A separate identity
-// guards Git staging and the final check immediately before atomic replacement.
-fn version(checkout: DefaultHasher, file: &Handle, path: &str, bytes: &[u8]) -> String {
-    let mut stamp = DefaultHasher::new();
-    file.hash(&mut stamp);
-    #[cfg(unix)]
-    if let Ok(metadata) = file.as_file().metadata() {
-        use std::os::unix::fs::PermissionsExt as _;
-        metadata.permissions().mode().hash(&mut stamp);
-    }
-    let format = u8::from(bytes.starts_with(BOM)) + 2 * u8::from(bytes.contains(&b'\r'));
-    format!(
-        "{}-{format}-{}.{:016x}",
-        binding(checkout, path),
-        sha256_hex(bytes),
-        stamp.finish()
-    )
+    handle: Handle,
+    permissions: std::fs::Permissions,
 }
 
 fn encoded(text: &str, bom: bool, crlf: bool) -> Reply<Vec<u8>> {
@@ -170,100 +147,89 @@ impl Folder {
             return Err("changed");
         }
         Ok(Snapshot {
-            version: version(self.checkout(), &handle, path, &bytes),
             bytes,
+            handle,
+            permissions: metadata.permissions(),
         })
     }
 
-    pub(super) fn read(&self, path: &str) -> Reply {
-        let Snapshot { bytes, version } = self.snapshot(path)?;
-        let text = source(&bytes)?.replace("\r\n", "\n");
-        let can_edit = editable(&bytes) && fs::can_write(&self.root.join(path));
+    // Saving and reading compare only checkout, path and original bytes.
+    // Replacing a file with the same contents leaves its version unchanged.
+    pub(super) fn version(&self, path: &str, bytes: &[u8]) -> String {
+        let mut stamp = self.checkout();
+        path.hash(&mut stamp);
+        format!("{:016x}{}", stamp.finish(), sha256_hex(bytes))
+    }
+
+    pub(super) fn working_version(&self, path: &str) -> Reply<String> {
+        let snapshot = match self.snapshot(path) {
+            Ok(snapshot) => snapshot,
+            Err("missing") => return Ok("deleted".into()),
+            Err(code) => return Err(code),
+        };
+        let mut version = self.version(path, &snapshot.bytes);
+        // Git can stage a mode change without changing the contents.
+        // Retain the identity of the specific file that was reviewed.
+        let mut identity = DefaultHasher::new();
+        snapshot.handle.hash(&mut identity);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            snapshot.permissions.mode().hash(&mut identity);
+        }
+        version.push_str(&format!("{:016x}", identity.finish()));
+        Ok(version)
+    }
+
+    pub(super) fn read(&self, path: &str, known: Option<&str>) -> Reply {
+        let snapshot = self.snapshot(path)?;
+        let version = self.version(path, &snapshot.bytes);
+        if known == Some(version.as_str()) {
+            return Ok(json!({"unchanged":true, "version": version}));
+        }
+        let text = source(&snapshot.bytes)?.replace("\r\n", "\n");
+        let can_edit = editable(&snapshot.bytes) && fs::can_write(&self.root.join(path));
         Ok(json!({"text": text, "version": version, "editable": can_edit}))
     }
 
     pub(super) fn save(&self, path: &str, expected: &str, text: &str) -> Reply {
-        let snapshot = self.snapshot(path)?;
-        if expected.split_once('.').map(|v| v.0) != snapshot.version.split_once('.').map(|v| v.0) {
+        let original = self.snapshot(path)?;
+        if expected != self.version(path, &original.bytes) {
             return Err("changed");
         }
-        source(&snapshot.bytes)?;
+        source(&original.bytes)?;
         let target = self.root.join(path);
-        if !editable(&snapshot.bytes) || !fs::can_write(&target) {
+        if !editable(&original.bytes) || !fs::can_write(&target) {
             return Err("invalid");
         }
         let bytes = encoded(
             text,
-            snapshot.bytes.starts_with(BOM),
-            snapshot.bytes.contains(&b'\r'),
+            original.bytes.starts_with(BOM),
+            original.bytes.contains(&b'\r'),
         )?;
-        let parent = target.parent().ok_or("invalid")?;
-        let mut tmp = tempfile::NamedTempFile::new_in(parent).map_err(file_error)?;
+        let mut tmp = tempfile::NamedTempFile::new_in(target.parent().ok_or("invalid")?)
+            .map_err(file_error)?;
         tmp.write_all(&bytes).map_err(file_error)?;
-        // Serialize competing saves of this version, including by another worker.
-        // An external writer can ignore advisory locks, so check the bytes again.
-        let original = self.open(path).map_err(|_| "changed")?;
-        let file = original.as_file();
-        file.try_lock().map_err(|_| "busy")?;
-        let permissions = file.metadata().map_err(file_error)?.permissions();
         tmp.as_file()
-            .set_permissions(permissions)
+            .set_permissions(original.permissions.clone())
             .map_err(file_error)?;
         tmp.as_file().sync_data().map_err(file_error)?;
-        let mut current = Vec::with_capacity(snapshot.bytes.len());
-        file.take(EDIT_BYTES as u64 + 1)
-            .read_to_end(&mut current)
-            .map_err(file_error)?;
+
+        // Leave the agent free to write while staging the replacement. Check
+        // the bytes and mode again, then verify the name still points to the
+        // same file in the same checkout immediately before the rename.
+        let current = self.snapshot(path)?;
         self.check()?;
-        if version(self.checkout(), &original, path, &current) != snapshot.version
-            || self.open(path)? != original
+        if current.handle != original.handle
+            || current.permissions != original.permissions
+            || current.bytes != original.bytes
+            || self.open(path)? != original.handle
         {
             return Err("changed");
         }
-        let saved = tmp
-            .persist(&target)
+        tmp.persist(&target)
             .map_err(|error| file_error(error.error))?;
-        let saved = Handle::from_file(saved).map_err(file_error)?;
-        Ok(json!({"version": version(self.checkout(), &saved, path, &bytes)}))
-    }
-
-    // A vanished file requires an explicit user choice. Never replace a file
-    // recreated by another writer between the prompt and the click.
-    pub(super) fn recreate(&self, path: &str, expected: &str, text: &str) -> Reply {
-        check_path(path)?;
-        let mut fields = expected.split('-');
-        if fields.next() != Some(binding(self.checkout(), path).as_str()) {
-            return Err("changed");
-        }
-        let format = match fields.next() {
-            Some("0") => 0,
-            Some("1") => 1,
-            Some("2") => 2,
-            Some("3") => 3,
-            _ => return Err("invalid"),
-        };
-        let bytes = encoded(text, format & 1 != 0, format & 2 != 0)?;
-        let parent = path.rsplit_once('/').map_or("", |p| p.0);
-        let dir = Handle::from_file(self.directory_at(parent)?).map_err(file_error)?;
-        let directory = self.root.join(parent);
-        let mut tmp = tempfile::NamedTempFile::new_in(&directory).map_err(file_error)?;
-        tmp.write_all(&bytes).map_err(file_error)?;
-        tmp.as_file().sync_data().map_err(file_error)?;
-        self.check()?;
-        if Handle::from_file(self.directory_at(parent)?).map_err(file_error)? != dir {
-            return Err("changed");
-        }
-        let saved = tmp
-            .persist_noclobber(self.root.join(path))
-            .map_err(|error| {
-                if error.error.kind() == io::ErrorKind::AlreadyExists {
-                    "changed"
-                } else {
-                    file_error(error.error)
-                }
-            })?;
-        let saved = Handle::from_file(saved).map_err(file_error)?;
-        Ok(json!({"version":version(self.checkout(),&saved,path,&bytes)}))
+        Ok(json!({"version": self.version(path, &bytes)}))
     }
 
     fn children(&self, path: &str, remaining: &mut usize) -> Reply<Vec<Entry>> {

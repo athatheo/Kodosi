@@ -333,6 +333,11 @@ Premi Cmd+S su Mac o Ctrl+S su Linux e Windows per salvare il file. Kodosi conse
 dispositivo una copia privata di ripristino di una bozza per sessione. La copia viene eliminata
 quando salvi o scarti la bozza.
 
+Codice mostra il file sul computer della sessione. Se un agente o un’altra sessione lo modifica
+mentre scrivi, vedrai la versione più recente. Puoi confrontare, copiare o scartare la tua
+bozza. La chiusura della sessione la elimina. Quando esci da Kodosi, le bozze delle sessioni che
+si riavviano vengono conservate.
+
 Se il salvataggio è in attesa di una connessione o di un commit, tieni Codice aperto. Kodosi
 ricontrolla il file prima di salvare il testo inviato. Ciò che scrivi dopo rimane nella bozza.
 Se la connessione si interrompe durante un commit, controlla Git prima di riprovare.
@@ -342,10 +347,6 @@ definizione o all’implementazione in questa cartella. Durante la modifica, usa
 definizione o Alt+F12 per l’implementazione. Tutti i linguaggi utilizzano gli strumenti
 installati sul computer della sessione. Se ne manca uno, Codice ne indica il nome al primo
 tentativo di navigazione.
-
-Se chiudi una sessione senza salvare, apri Codice nella stessa cartella su questo dispositivo
-entro 30 giorni. Scegli **Visualizza bozza** per recuperare il testo. Se il file è stato
-eliminato, puoi salvare la bozza come nuovo file.
 
 ### Documenti dal vivo e pagine
 
