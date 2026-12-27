@@ -28,7 +28,7 @@ impl Adapter for Codex {
             arguments.extend(owned(&["-m", model]));
         }
         if let Some(effort) = choice.effort {
-            arguments.extend(owned(&["-c", &format!("model_reasoning_effort={effort}")]));
+            arguments.extend(owned(&["--effort", effort]));
         }
         if !choice.system_prompt.is_empty() {
             let instructions = crate::agents::codex_instructions(choice.system_prompt);

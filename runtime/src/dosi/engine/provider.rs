@@ -25,6 +25,7 @@ pub(super) struct Key {
     pub conversation: String,
     pub agent: Agent,
     pub account: String,
+    pub model: Option<String>,
     pub effort: Option<String>,
 }
 
@@ -223,7 +224,6 @@ impl Engine {
             })
         });
         self.save();
-        let pick = self.saved.setup.pick(key.agent);
         let system_prompt = folder::system_prompt(
             self.text(DosiFile::Instructions),
             self.text(DosiFile::Memory),
@@ -233,7 +233,7 @@ impl Engine {
             &Choice {
                 conversation: own.as_deref(),
                 resume: resuming,
-                model: pick.model.as_deref(),
+                model: key.model.as_deref(),
                 effort: key.effort.as_deref(),
                 system_prompt: &system_prompt,
                 directory: &self.folder,

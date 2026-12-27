@@ -4,9 +4,7 @@ use tokio::time::Instant;
 use uuid::Uuid;
 
 use super::{
-    BEAT, Engine, FLUSH_DELAY, Typing, expression,
-    provider::{Key, Process},
-    saved::TurnTime,
+    BEAT, Engine, FLUSH_DELAY, Typing, expression, provider::Process, saved::TurnTime,
     writing::Writing,
 };
 use crate::{
@@ -45,13 +43,11 @@ const SIGN_IN: [&str; 8] = [
     "unauthorized",
 ];
 
-pub(super) fn effective_effort(configured: Option<&str>, spoken: bool) -> Option<String> {
-    if !spoken {
-        return configured.map(str::to_owned);
-    }
-    match configured {
-        Some("none" | "minimal") => configured.map(str::to_owned),
-        _ => Some(SPOKEN_EFFORT.to_owned()),
+pub(super) fn effective_effort(configured: Option<String>, spoken: bool) -> Option<String> {
+    if spoken && !matches!(configured.as_deref(), Some("none" | "minimal")) {
+        Some(SPOKEN_EFFORT.to_owned())
+    } else {
+        configured
     }
 }
 
@@ -298,15 +294,7 @@ impl Engine {
             self.save();
         }
         let shared = self.chat.book_user().is_some();
-        let key = Key {
-            conversation: id,
-            agent,
-            account: self.account(agent),
-            effort: effective_effort(
-                self.saved.setup.pick(agent).effort.as_deref(),
-                voice.is_some(),
-            ),
-        };
+        let key = self.process_key(id, agent, voice.is_some());
         self.turn = Some(Turn {
             message: String::new(),
             text,

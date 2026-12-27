@@ -138,8 +138,16 @@ impl Engine {
     }
 
     pub(crate) fn desktop_decisions(&self) -> Option<agents::decisions::Account> {
-        let agent = self.agent().filter(|_| self.chat.is_on())?;
-        agents::decisions::Account::of_dosi(agent, self.saved.setup.pick(agent).account)
+        if !self.chat.is_on() {
+            return None;
+        }
+        let (agent, account) = if let Some(process) = &self.process {
+            (process.key.agent, Some(process.key.account.clone()))
+        } else {
+            let agent = self.agent()?;
+            (agent, self.saved.setup.pick(agent).account)
+        };
+        agents::decisions::Account::of_dosi(agent, account.filter(|name| name != "default"))
     }
 
     pub(crate) fn desktop_process(&self) -> Option<kodosi_os::process::Identity> {
@@ -224,7 +232,7 @@ impl Engine {
         self.jobs.start(installed, Self::know_agents);
     }
 
-    fn agent(&self) -> Option<Agent> {
+    pub(crate) fn agent(&self) -> Option<Agent> {
         let installed = |agent: Agent| {
             self.agents.is_empty()
                 || self
@@ -239,12 +247,16 @@ impl Engine {
             .or_else(|| Agent::FOR_DOSI.into_iter().find(|agent| installed(*agent)))
     }
 
-    fn account(&self, agent: Agent) -> String {
-        self.saved
-            .setup
-            .pick(agent)
-            .account
-            .unwrap_or_else(|| "default".to_owned())
+    /// Keep the choices for this turn together, even if they change while the provider starts.
+    fn process_key(&self, conversation: String, agent: Agent, spoken: bool) -> Key {
+        let pick = self.saved.setup.pick(agent);
+        Key {
+            conversation,
+            agent,
+            account: pick.account.unwrap_or_else(|| "default".to_owned()),
+            model: pick.model,
+            effort: effective_effort(pick.effort, spoken),
+        }
     }
 
     fn state(&self) -> DosiState {
@@ -275,16 +287,22 @@ impl Engine {
         }
     }
 
+    /// Settings can be read independently of the conversation and workspace.
+    pub(crate) fn setup(&self) -> AgentChoice {
+        AgentChoice {
+            agent: self.agent(),
+            picks: Agent::FOR_DOSI
+                .into_iter()
+                .map(|agent| self.saved.setup.pick(agent))
+                .collect(),
+        }
+    }
+
     pub(crate) fn snapshot(&self) -> DosiSnapshot {
         let queued = self.queue.iter();
         let queued = queued.map(|(message, _)| message.clone().shown());
         DosiSnapshot {
-            setup: AgentChoice {
-                agent: self.agent(),
-                picks: Agent::FOR_DOSI
-                    .map(|agent| self.saved.setup.pick(agent))
-                    .to_vec(),
-            },
+            setup: self.setup(),
             agents: self.agents.clone(),
             instructions_edited: self.files.instructions.text.is_some(),
             memory_edited: self.files.memory.text.is_some(),
@@ -420,18 +438,14 @@ impl Engine {
         let Some(agent) = self.agent().filter(|_| self.chat.is_on()) else {
             return;
         };
-        let key = Key {
-            conversation: conversation.to_owned(),
-            agent,
-            account: self.account(agent),
-            effort: effective_effort(self.saved.setup.pick(agent).effort.as_deref(), true),
-        };
+        if per_turn(agent) || self.chat.conversation_id() != Some(conversation) {
+            return;
+        }
+        let key = self.process_key(conversation.to_owned(), agent, true);
         let continues = self.saved.conversations.iter().any(|saved| {
             key.matches(saved) && saved.native_conversation_id.is_some() && !saved.retired
         });
-        if !per_turn(agent)
-            && self.chat.conversation_id() == Some(conversation)
-            && continues
+        if continues
             && self
                 .process
                 .as_ref()
@@ -582,15 +596,19 @@ impl Engine {
     }
 
     pub(crate) fn configure(&mut self, change: AgentChoiceChange) -> Result<()> {
-        let agent = match &change {
-            AgentChoiceChange::Tab { agent } => *agent,
-            AgentChoiceChange::Pick(pick) => Some(pick.agent),
+        let setup = &self.saved.setup;
+        let (agent, unchanged) = match &change {
+            AgentChoiceChange::Tab { agent } => (*agent, *agent == setup.agent),
+            AgentChoiceChange::Pick(pick) => (Some(pick.agent), setup.picks.contains(pick)),
             AgentChoiceChange::View { .. } => {
                 return Err(Error::Invalid("Dosi has no terminal to open.".to_owned()));
             }
         };
         if agent.is_some_and(|agent| !Agent::FOR_DOSI.contains(&agent)) {
             return Err(Error::Refused(text!("Dosi cannot run on that agent.")));
+        }
+        if unchanged {
+            return Ok(());
         }
         let used = |engine: &Self| engine.agent().map(|agent| engine.saved.setup.pick(agent));
         let before = used(self);
@@ -599,7 +617,6 @@ impl Engine {
             self.renew_agent();
         }
         self.save();
-        self.look_for_agents();
         self.chat.out.snapshot = true;
         Ok(())
     }

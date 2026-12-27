@@ -151,6 +151,27 @@ fn claude_repeats_no_words_and_may_use_every_tool() {
 }
 
 #[test]
+fn codex_gets_the_selected_model_and_effort_even_when_resuming_a_thread() {
+    let mut codex = adapter(Agent::Codex).unwrap();
+    for resume in [false, true] {
+        let choice = Choice {
+            conversation: Some("th1"),
+            resume,
+            model: Some("gpt-6.3-astra"),
+            effort: Some("high"),
+            system_prompt: "",
+            directory: std::path::Path::new("/tmp/dosi"),
+        };
+        let launch = codex.launch(&choice, Some("Continue"));
+        let has = |pair: [&str; 2]| launch.arguments.windows(2).any(|args| args == pair);
+        assert_eq!(has(["resume", "th1"]), resume);
+        assert!(has(["-m", "gpt-6.3-astra"]));
+        assert!(has(["--effort", "high"]));
+        assert!(matches!(launch.input, Input::Whole(input) if input == "Continue"));
+    }
+}
+
+#[test]
 fn codex_tells_its_words_its_commands_and_why_a_turn_did_not_end() {
     let command = "/bin/zsh -lc 'kodosi session read api'";
     let mut codex = adapter(Agent::Codex).unwrap();

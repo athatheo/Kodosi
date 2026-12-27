@@ -645,11 +645,12 @@
       "latestVersion": "string | null",
       "updateAvailable": "boolean"
     },
-    "AgentsLook": {"asked":"boolean","models":"[Agent]","plans":"[Agent]","updates":"boolean","usage":"boolean"},
+    "AgentsLook": {"asked":"boolean","dosi":"boolean","models":"[Agent]","plans":"[Agent]","updates":"boolean","usage":"boolean"},
     "AgentsShown": {
       "agents": "[AgentInfo]",
       "checksUpdates": "boolean",
       "choice": "AgentChoice",
+      "dosi?": "AgentChoice | null",
       "findsKodosi": "boolean",
       "revision": "u64"
     },

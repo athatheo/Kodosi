@@ -10,7 +10,7 @@ use tokio::time::timeout;
 
 use super::{Launcher, PlanReading, accounts::AgentHere, kept::lock, usage::PLAN_LIFE};
 use crate::agents::{
-    AccountInfo, Agent, AgentInfo, AgentTaskKind, AgentUpdate, AgentsLook, AgentsShown,
+    AccountInfo, Agent, AgentChoice, AgentInfo, AgentTaskKind, AgentUpdate, AgentsLook, AgentsShown,
 };
 
 const AGENTS_LIFE: Duration = Duration::from_secs(8);
@@ -99,7 +99,7 @@ impl Launcher {
     }
 
     /// What the apps show now.
-    pub(crate) fn shown(&self, look: &AgentsLook) -> AgentsShown {
+    pub(crate) fn shown(&self, look: &AgentsLook, dosi: Option<AgentChoice>) -> AgentsShown {
         // The count comes first, so that what comes meanwhile is news again.
         let revision = self.news.count();
         let catalog = self.last_catalog().unwrap_or_default();
@@ -108,8 +108,13 @@ impl Launcher {
         let mut updates = updates.unwrap_or_default();
         let agents = Agent::ALL.into_iter().map(|agent| {
             let info = self.info(agent, catalog.get(agent), updates.remove(&agent));
-            let is_wanted = look.models.contains(&agent);
-            let models = self.said_models(agent).filter(|_| is_wanted);
+            let is_wanted = look.models.contains(&agent)
+                || dosi.as_ref().and_then(|own| own.agent) == Some(agent);
+            let models = if is_wanted {
+                self.said_models(agent).as_deref().cloned()
+            } else {
+                None
+            };
             let comes = agent != Agent::Antigravity || self.models.of(agent).is_being_read();
             AgentInfo {
                 models_pending: is_wanted && info.installed && models.is_none() && comes,
@@ -121,6 +126,7 @@ impl Launcher {
             revision,
             agents: agents.collect(),
             choice: self.choice(),
+            dosi,
             checks_updates,
             finds_kodosi: catalog.finds_kodosi,
         }
