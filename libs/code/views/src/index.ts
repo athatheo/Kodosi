@@ -234,7 +234,10 @@ function hosted(options: Options, post: (base64: string) => void) {
     }
     if (!current()) return;
     const file = route.kind === "file" && route.path && change.file;
-    const diff = route.kind === "diff" && (change.file || change.git);
+    // A diff is read again for its file, and for Git only when the index or
+    // HEAD moved since: the file is read and hashed whole each time.
+    const diff =
+      route.kind === "diff" && (change.file || (change.git && page.index !== status.index));
     if (!route.commit && (file || diff || wasBusy)) {
       const next = await readPage(pipe, status, route, page);
       if (!current()) return;
