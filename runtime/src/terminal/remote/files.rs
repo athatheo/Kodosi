@@ -104,7 +104,7 @@ impl Files {
             return None;
         }
         if !carries {
-            // Only a missing connection or screen counts, never a healthy file ahead of this one.
+            // Count only time without a connection or screen. Ignore any healthy file transfer ahead of this one.
             self.due = due.or(Some(lost_since.unwrap_or(now) + RECONNECT_WAIT));
             return None;
         }

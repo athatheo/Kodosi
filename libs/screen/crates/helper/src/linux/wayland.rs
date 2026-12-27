@@ -118,7 +118,7 @@ struct Linked {
     _awake: Option<Awake>,
 }
 
-/// Hears that the portal session closed, until it is dropped.
+/// Listen for the portal session to close until this subscription ends.
 struct Closing(JoinHandle<()>);
 
 impl Drop for Closing {

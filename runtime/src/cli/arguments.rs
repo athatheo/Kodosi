@@ -33,7 +33,7 @@ pub(super) enum Action {
     Session(SessionAction),
     #[command(
         subcommand,
-        about = "List the agents with their accounts, models and efforts, and show their plan use."
+        about = "List agents, accounts, models, effort levels and plan usage."
     )]
     Agent(AgentAction),
     #[command(
@@ -62,9 +62,7 @@ pub(super) enum Action {
         about = "Read the saved conversations of Claude Code, Codex and Copilot CLI."
     )]
     Provider(ProviderAction),
-    #[command(
-        about = "Print the skill that lets an agent work with the people and agents in Kodosi, or another part of it."
-    )]
+    #[command(about = "Print the Kodosi manual for agents or a guide to a specific feature.")]
     Skill {
         /// context: the short note for an agent; canvas: show files, URLs or a remote desktop and use the canvas browser; desktop: operate local or remote app windows; documents: co-edit files; meeting: record a call or meeting and write notes; drawing: sketch in Notes; pencil: the drawing module; page: the canvas page template.
         #[arg(value_enum)]
@@ -107,7 +105,7 @@ pub(super) enum Action {
         arguments: Vec<String>,
     },
     #[command(
-        about = "Run an agent's server for programs (ACP) in this session, and show its conversation in the session's chat: kodosi acp -- agy acp."
+        about = "Run an agent's ACP server in this session and show the conversation in chat. Use kodosi acp -- agy acp."
     )]
     Acp {
         /// The agent's model.
@@ -122,7 +120,7 @@ pub(super) enum Action {
         /// The conversation to go on with.
         #[arg(long)]
         resume: Option<String>,
-        /// The first message to the agent, which the chat sends once a new conversation starts.
+        /// First message to send when a new chat starts.
         #[arg(long)]
         prompt: Option<String>,
         /// The agent's server and its arguments, after --.
@@ -138,13 +136,14 @@ pub(super) enum Action {
 
 pub(super) const SESSION: &str =
     "The session: its name, its ID or the end of its ID that `kodosi session list` shows";
-const PERMISSIONS: &str = "How the agent asks before it acts: ask; auto, where the agent's own safety check decides and asks for the rest; or unrestricted, which never asks. It starts with your last choice, else auto for Antigravity CLI, unrestricted for the other agents that have it, and ask for the rest";
-const LIVE_PERMISSIONS: &str = "How the agent asks before it acts: ask, auto or unrestricted, as far as the agent can change it while it runs";
-const OUTPUT: &str = "How much of its work the agent shows: quiet, standard or detailed for Claude Code, Codex and Antigravity CLI, and quiet or standard for Copilot CLI. It starts with your last choice, else quiet";
+const PERMISSIONS: &str = "Use ask to approve actions yourself. With auto, the agent's safety check decides when to ask. Use unrestricted to run without approval. Kodosi remembers your last choice. Antigravity CLI defaults to auto. Other agents default to unrestricted if supported. The rest use ask";
+const LIVE_PERMISSIONS: &str =
+    "Choose ask, auto or unrestricted. Available modes depend on what the running agent supports";
+const OUTPUT: &str = "Choose quiet, standard or detailed for Claude Code, Codex and Antigravity CLI. Copilot CLI supports quiet or standard. The default is your last choice or quiet";
 const FAST: &str = "Fast mode of Claude Code and Codex: on for faster answers that cost more, or off. Each start is off unless you turn it on";
-const CONTEXT: &str = "The model's context window, for Copilot CLI: default, or long_context for a longer one, which costs more with most models. `kodosi agent models copilot` shows each model's windows. An empty value starts with Copilot's own choice";
-const LIVE_CONTEXT: &str = "The model's context window, as `kodosi agent models copilot` shows it, for Copilot CLI through its chat";
-const CHAT: &str = "Open in chat (on) or the terminal (off) for this launch only. Claude Code, Codex and Copilot CLI open in chat by default unless you chose the terminal. On macOS and Linux, Antigravity CLI also defaults to chat, which uses a separate conversation";
+const CONTEXT: &str = "Choose default or long_context for Copilot CLI. A longer window costs more with most models. `kodosi agent models copilot` shows each model's windows. Leave the value empty to let Copilot choose";
+const LIVE_CONTEXT: &str = "Set Copilot CLI’s context window through chat. Run `kodosi agent models copilot` for available windows";
+const CHAT: &str = "Open in chat (on) or the terminal (off) for this launch only. Claude Code, Codex and Copilot CLI open in chat by default unless you chose the terminal. On macOS and Linux, Antigravity CLI also defaults to chat. Its terminal uses a separate conversation";
 const LIVE_FAST: &str =
     "Fast mode of Claude Code and Codex: on for faster answers that cost more, or off";
 
@@ -164,7 +163,7 @@ pub(super) enum SkillTopic {
 
 #[derive(Subcommand)]
 pub(super) enum DosiAction {
-    /// Print the skill that lets an agent act as Dosi, which sees your sessions and projects and acts on them.
+    /// Print Dosi's instructions for working with sessions and projects.
     Skill,
     /// Tell Dosi something and print what it says and does until it answers.
     Say {
@@ -173,25 +172,25 @@ pub(super) enum DosiAction {
         /// Attach a file to this message. Repeat for more files.
         #[arg(long = "file")]
         files: Vec<PathBuf>,
-        /// Stop waiting after this many seconds; Dosi goes on in Kodosi.
+        /// Stop waiting after this many seconds. Dosi keeps working.
         #[arg(long, default_value_t = 600)]
         timeout: u64,
     },
-    /// Show Dosi's conversation, which all your computers share.
+    /// Show the Dosi conversation shared across your computers.
     Show,
-    /// Stop what Dosi does now, on this computer or on another one.
+    /// Stop Dosi's current task on this computer or another one.
     Stop,
     /// Ask the person a question with choices in Dosi's conversation. Only Dosi in the Kodosi app asks this way.
     Ask {
         question: String,
-        /// One choice; repeat it for each choice. With --session, write the words to show, = and what to type, as Yes=y.
+        /// Repeat --option for each choice. With --session, use label=input. For example, Yes=y sends y.
         #[arg(long = "option", required = true)]
         options: Vec<String>,
         /// Let the person pick more than one choice.
         #[arg(long)]
         multiple: bool,
-        /// Type what the chosen option types, and Enter, into the terminal of this session: its
-        /// name, its ID or the end of its ID that `kodosi session list` shows.
+        /// Send the selected input and Enter to the session. Use its name, ID or ID suffix
+        /// from `kodosi session list`.
         #[arg(long)]
         session: Option<String>,
     },
@@ -232,7 +231,7 @@ pub(super) enum SessionAction {
         /// Also print the earlier lines that scrolled away.
         #[arg(long)]
         history: bool,
-        /// Print the conversation of the session's agent, as its chat shows it, in place of the screen. That agent gets no message.
+        /// Print the session's chat instead of the terminal screen. This sends no message to the agent.
         #[arg(long, conflicts_with = "history")]
         conversation: bool,
     },
@@ -276,7 +275,8 @@ pub(super) enum SessionAction {
         #[arg(long)]
         name: Option<String>,
     },
-    /// Open the terminal of a session in this window. Press Ctrl-] and then . to leave; the session keeps running.
+    /// Open the session's terminal in this window. Press Ctrl-] and then . to leave.
+    /// The session keeps running.
     Attach {
         #[arg(help = SESSION)]
         session: String,
@@ -316,9 +316,8 @@ pub(super) enum SessionAction {
         #[arg(long)]
         enter: bool,
     },
-    /// Paste files into the terminal of a session, as a person does: Kodosi types their paths. For
-    /// a session of another computer it sends each file there first, as it is, and waits until the
-    /// files arrive.
+    /// Paste file paths into the terminal. For a remote session, Kodosi first transfers the
+    /// original files to the session's computer.
     File {
         #[arg(help = SESSION)]
         session: String,
@@ -363,8 +362,7 @@ pub(super) enum SessionAction {
 
 #[derive(clap::Args)]
 pub(super) struct StartOptions {
-    /// The name of the session. The default is the name of the new branch, or two words that
-    /// no other session has, as in the apps.
+    /// Session name. The default is the new branch name or a unique two-word name.
     #[arg(long)]
     pub(super) name: Option<String>,
     /// The folder to start in. The default is your home folder.
@@ -376,7 +374,8 @@ pub(super) struct StartOptions {
     /// Start the session in this project, by its name or ID.
     #[arg(long = "project", value_name = "PROJECT")]
     pub(super) project: Option<String>,
-    /// Make a new branch of the repository in --directory (or the current folder), with its own folder, and start the session there.
+    /// Create a branch in its own folder and start the session there. Kodosi uses the repository
+    /// in --directory or the current folder.
     #[arg(long)]
     pub(super) branch: Option<String>,
     /// Start an agent in the session, for example claude or codex, with your last choice of account, model, effort, context window, permissions and output.
@@ -418,7 +417,7 @@ pub(super) enum AgentAction {
     List,
     /// List the models and efforts of an agent.
     Models { agent: String },
-    /// Show how much of the plan limits each signed-in account has used, and when each limit resets.
+    /// Show plan usage and reset times for each signed-in account.
     Usage,
 }
 
@@ -442,7 +441,7 @@ pub(super) enum DeviceAction {
         #[arg(long)]
         code: Option<String>,
     },
-    /// Show a code that a new phone scans, and wait until that phone is approved.
+    /// Show a code for a new phone to scan. Wait for approval.
     Add,
     /// Cancel the request of this device.
     CancelLink,
@@ -459,8 +458,8 @@ pub(super) enum DeviceAction {
         /// The computer: its name, its ID or the end of its ID that `kodosi devices list` shows.
         computer: String,
     },
-    /// Wake one of your computers from sleep. This device sends the wake signal when it is on the
-    /// network of that computer, and so does each of your computers that is awake there.
+    /// Wake one of your computers from sleep. Each of your awake computers on the same
+    /// network sends a wake signal. This device also sends one if it is on that network.
     Wake {
         /// The computer: its name, its ID or the end of its ID that `kodosi devices list` shows.
         computer: String,
@@ -470,10 +469,12 @@ pub(super) enum DeviceAction {
         /// The computer: its name, its ID or the end of its ID that `kodosi devices list` shows.
         computer: String,
     },
-    /// Choose when a computer stays awake: `agents` while an agent works on it and for a few
-    /// minutes after, which is the setting at the start, `always` while it is plugged in and on
-    /// its battery as `agents`, or `never`. An agent that waits for you does not keep it awake.
-    /// Without a choice, show what this computer does.
+    /// Show or set when a computer stays awake.
+    ///
+    /// The default, `agents`, keeps it awake during agent work and for a few minutes afterward.
+    /// An agent waiting for you lets it sleep. Use `always` to stay awake on external power
+    /// and follow `agents` on battery. Use `never` to leave sleep to the system.
+    /// Omit the value to see the local setting.
     KeepAwake {
         #[arg(value_parser = ["agents", "always", "never"])]
         when: Option<String>,
@@ -481,9 +482,10 @@ pub(super) enum DeviceAction {
         #[arg(long, requires = "when")]
         computer: Option<String>,
     },
-    /// Start fresh on this device. Every other device loses access until you approve it again.
-    /// When your account has devices, this device waits a day; then run it again. With one of
-    /// those devices, approve this device instead: `kodosi devices link`.
+    /// Start fresh on this device. Other devices lose access until you approve them again.
+    ///
+    /// If your account has devices, wait a day and repeat the command. To approve this device
+    /// from another one, run `kodosi devices link`.
     Reset,
     /// Stop the device that asked to start fresh.
     ResetStop,

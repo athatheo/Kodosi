@@ -60,9 +60,9 @@ pub(crate) async fn read(directory: &Path, args: &[&str], most: usize) -> Result
     Ok(output)
 }
 
-/// Hands over each record of a NUL-separated listing as it arrives, so the
-/// names of a large checkout are never held at once. Paths are literal, as in
-/// `inspect`. Returns whether Git had more than `most` bytes to say.
+/// Streams a NUL-separated listing one record at a time to bound memory use in
+/// large checkouts. Paths are literal, as in `inspect`. Returns whether Git had
+/// more than `most` bytes to say.
 pub(crate) async fn inspect_records(
     directory: &Path,
     args: &[&str],

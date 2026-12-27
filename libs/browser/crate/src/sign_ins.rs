@@ -49,7 +49,7 @@ impl SignIns {
     }
 }
 
-// A leading dot records a domain cookie. Never widen a selection to a parent or sibling site.
+// A leading dot records a domain cookie. Do not widen a selection to a parent or sibling site.
 fn selected(site: Option<&str>, domain: &str) -> bool {
     site.is_none_or(|host| {
         domain
@@ -272,7 +272,7 @@ pub(crate) async fn add(
     let cookies = sign_ins.cookies;
     let mut keys = read_keys(profile)?;
     for part in cookies.chunks(COOKIES_PER_CALL) {
-        // A lost reply leaves only an attempted key, never permission to expire an existing sign-in.
+        // A lost reply records an attempted key only. It cannot authorize expiring an existing sign-in.
         let mut batch = Vec::new();
         for cookie in part {
             let mut key = Key {

@@ -3,7 +3,7 @@
 The iOS app shares the [macOS visual system](../macos/DESIGN.md) adapted to native iOS
 navigation:
 
-- Text scales with Dynamic Type, and all touch targets are at least 44 pt.
+- Text scales with Dynamic Type. All touch targets are at least 44 pt.
 - Navigation uses the tab bar of the system on iPhone, with icons alone, and switches to a sidebar on
   iPad; navigation stacks use large titles, sheets use detents, and lists support swipe actions and
   context menus. The bar keeps its size while a page scrolls, because a list that is scrolled to its
@@ -12,19 +12,19 @@ navigation:
   in JetBrains Mono at a user-selected font size in Settings (independent of Dynamic Type). The
   accessory key row above the keyboard adopts the terminal's theme, while the chat view follows
   the app's appearance.
-- On iPhone, the bar over a session gives its name all the room that the keys leave, and no key moves
-  when somebody comes. Who else is here stands below the name, before the place, which leaves out its
-  folder and then its computer when they do not fit. Beside the canvas key, the changes are in the menu.
+- On iPhone, the bar over a session gives its name all the room that the keys leave. Keep the keys
+  in place when someone joins. Show participants below the session name, before the location.
+  If space runs out, hide the folder first and then the computer. Put changes in the menu
+  beside the canvas key.
 - Terminal keys stay on one row without scrolling. The small raised caps have touch targets at
   least 44 pt across. Control C, the arrows and Hide keyboard stay in reach. More holds Write a
   message and any other keys that don't fit.
-- What an agent just showed on a canvas that is not in view appears as itself: the file's sheet and
-  its name on one lifted capsule under the canvas key. The capsule is the key that opens it, so it
-  has no Open key and no close key; a swipe sends it away, and it goes back into the canvas key by
-  itself, which keeps a dot.
+- When the canvas is out of view, show the file icon and name in one raised capsule under
+  the canvas key. Tap the capsule to open the file or swipe to dismiss it. When the capsule
+  hides automatically, a dot stays on the canvas key.
 - Mark up has its key in the bar of the canvas, on iPhone as an icon. The key stays there while the
   marks are open, because it also puts them away. When you write about them, only their own bar rises
-  above the keyboard, and the picture keeps its place.
+  above the keyboard. The picture keeps its place.
 - With the keyboard up in landscape, the canvas leaves its bars out, so a text, the marks and a page
   in the browser get all the room. The header of the browser and of a screen stays, because its key
   puts the keyboard away.
@@ -53,8 +53,8 @@ navigation:
   follows the finger to the next picture, and down, where the ground fades to show the chat and a
   long enough swipe closes it.
 - Notes gives the page all the room it has, in its tab bar place or a sheet. The title, the pens and
-  the K bar float over the paper as light cards with a hairline and a soft shadow, and the
+  the K bar float over the paper as light cards with a hairline and a soft shadow. The
   `Notes | Calendar` list slides in over the page. The pens are a slim rail beside the page, on
-  iPhone a row under the title. The K bar at the bottom folds into its K, and while you type on
-  iPhone, a few keys that format stand in its place above the keyboard.
+  iPhone a row under the title. The K bar at the bottom folds into its K. While you type on
+  iPhone, formatting keys replace it above the keyboard.
 - Desktop-only controls are omitted rather than shown disabled.

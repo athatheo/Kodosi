@@ -86,7 +86,7 @@ fn a_tab_keeps_its_own_cells_whatever_numbers_excel_and_the_editor_give_it() {
     assert_eq!(number(&read(&new), "Mine", "A1"), Some(98.0));
     assert_eq!(number(&read(&new), "Mine", "A5"), Some(7.0));
 
-    // It goes, and a program that never saw it gives its number to a tab of its own.
+    // Another program can reuse the number of a removed tab it did not see.
     let mut open = Open::<Xlsx>::new(&file);
     open.edit(json!({ "kind": "addSheet", "id": "k9a8s7d6", "name": "Mine" }));
     open.edit(put("k9a8s7d6", 0, 0, 99));

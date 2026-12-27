@@ -1,5 +1,5 @@
-//! Words for Dosi go once, and never again after a computer may have acted on them. The person sees
-//! which ones did not get there.
+//! Show failed deliveries to the person. Do not resend a Dosi request if a computer may have acted
+//! on it.
 
 use super::rig::*;
 use crate::dosi::{Chat, chat::MAX_WAITING, store::Store};

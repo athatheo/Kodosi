@@ -146,7 +146,7 @@ async fn exchange(
         }
         tokio::select! {
             // Keep old request IDs reserved until the queue drains. A late reply must
-            // never satisfy a retry on the next line.
+            // not satisfy a retry on the next line.
             () = std::future::poll_fn(|cx| {
                 for reply in waiting.values_mut() {
                     if reply.poll_closed(cx).is_ready() {

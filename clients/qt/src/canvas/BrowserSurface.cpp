@@ -21,8 +21,8 @@
 
 namespace kodosi {
 namespace {
-// libs/browser/engine/src/pixels.rs publishes a generation only after filling
-// its slot. The mapping never changes dimensions and has no file on disk.
+// libs/browser/engine/src/pixels.rs publishes a generation only after filling its
+// slot. The mapping has fixed dimensions and no file on disk.
 struct Header {
     quint32 magic;
     quint16 width;

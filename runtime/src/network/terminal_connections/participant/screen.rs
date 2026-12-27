@@ -1,4 +1,4 @@
-//! The screen of a session as it arrives, and what the other computer hears about that.
+//! Incoming session screen updates and feedback to the other computer.
 
 use std::time::Duration;
 

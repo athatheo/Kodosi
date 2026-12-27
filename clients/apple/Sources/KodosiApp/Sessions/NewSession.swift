@@ -2,8 +2,8 @@ import Foundation
 import KodosiBridge
 import Observation
 
-/// A session that the person is about to start: its computer, folder, project, agent and first words.
-/// A late answer never takes a newer draft.
+/// The computer, folder, project, agent and first prompt for a new session. A late reply cannot
+/// replace a newer draft.
 @MainActor
 @Observable
 public final class NewSession: Identifiable {

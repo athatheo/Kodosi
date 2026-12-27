@@ -81,7 +81,7 @@ ColumnLayout {
         Layout.fillWidth: true
         visible: Models.Account.ready && root.resetAsked
         title: qsTr("%1 asked to start fresh").arg(root.reset.deviceLabel ?? "")
-        footer: qsTr("If nobody stops it, it can start fresh after %1, and all your devices lose access. Stop it unless you asked for it.").arg(Models.Devices.readyAt(root.reset))
+        footer: qsTr("The requesting device can start fresh after %1. If it does, all your devices lose access. Stop the request unless you made it.").arg(Models.Devices.readyAt(root.reset))
 
         ListRow {
             iconName: "warning"
@@ -91,7 +91,7 @@ ColumnLayout {
             KButton {
                 compact: true
                 variant: KButton.Primary
-                text: qsTr("Stop it")
+                text: qsTr("Stop request")
 
                 onClicked: Models.Devices.stopReset()
             }

@@ -59,7 +59,7 @@ impl Notes {
             .any(|replica| chunks::references(replica).any(|name| name == block))
     }
 
-    /// Lets go of ink and attachments that were written for a page that never got to the disk.
+    /// Release ink and attachments for a page that failed to save.
     pub(super) fn discard_unattached(&mut self) -> io::Result<()> {
         if self.store.unread() != 0 {
             return Ok(());

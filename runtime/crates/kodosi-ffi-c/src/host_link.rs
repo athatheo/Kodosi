@@ -40,7 +40,7 @@ const RECONNECT_FIRST: Duration = Duration::from_millis(250);
 const RECONNECT_LAST: Duration = Duration::from_secs(30);
 
 fn lost() -> Text {
-    text!("The Kodosi host stopped before it answered, and Kodosi did not send the request again.")
+    text!("The Kodosi host stopped before it answered. Kodosi did not send the request again.")
 }
 
 /// Hands something to a task that must not hold up the app.
@@ -102,8 +102,8 @@ impl Link {
             return false;
         }
         let accepted = result.await.unwrap_or(false);
-        // At this point the host has committed. Even if another process acquires
-        // the lock first, never force a second stop or restart the old host.
+        // The host has committed. Even if another process acquires the lock first,
+        // do not force a second stop or restart the old host.
         if accepted && let Err(error) = local_host::wait_until_stopped(&self.root).await {
             tracing::warn!(%error, "the update did not see the host lock released");
         }

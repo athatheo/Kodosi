@@ -204,7 +204,7 @@ private extension DeviceNotice {
     var message: String {
         switch self {
         case let .reset(reset):
-            String(localized: "\(reset.deviceLabel) asked to start fresh. Stop it unless you asked for it.")
+            String(localized: "\(reset.deviceLabel) asked to start fresh. Stop the request unless you made it.")
         case let .requests(requests) where requests.count == 1:
             String(localized: "\(requests[0]) wants to use your account.")
         case let .requests(requests):

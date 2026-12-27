@@ -29,7 +29,7 @@ impl Device {
         self.pressed.dragging()
     }
 
-    /// Plays an input on this page, unless it ends what never began.
+    /// Send input to this page. Ignore an end event without a matching start.
     pub(crate) fn send(&mut self, tools: &Devtools, session: String, event: Input) -> bool {
         if self.session.as_ref().is_some_and(|old| old != &session) {
             self.interrupt(tools);
@@ -42,7 +42,7 @@ impl Device {
         true
     }
 
-    /// Lets go of what is held, outside of the page, so that nothing is clicked or dropped.
+    /// Release held input outside the page to avoid a click or drop.
     pub(crate) fn interrupt(&mut self, tools: &Devtools) {
         let Some(session) = self.session.take() else {
             return;

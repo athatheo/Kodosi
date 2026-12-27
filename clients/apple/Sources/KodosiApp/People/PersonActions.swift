@@ -47,7 +47,7 @@ private struct FriendRemovalQuestion: ViewModifier {
             Button("Remove", role: .destructive) { people.remove(friend) }
                 .accessibilityIdentifier("people.confirmRemove")
         } message: { _ in
-            Text("You stop sharing sessions with each other, and each of you leaves the projects that the other owns. Kodosi does not undo the commands that they already ran.")
+            Text("You stop sharing sessions and leave each other’s projects. Kodosi does not undo the commands they already ran.")
         }
     }
 }
@@ -61,8 +61,8 @@ private struct BlockQuestion: ViewModifier {
             Button("Block", role: .destructive) { people.block(handle: person.handle) }
         } message: { _ in
             Text("""
-            They cannot send you friend requests. If you are friends, you stop sharing sessions with each other, \
-            and each of you leaves the projects that the other owns.
+            They cannot send you friend requests. \
+            If you are friends, you stop sharing sessions and leave each other’s projects.
             """)
         }
     }

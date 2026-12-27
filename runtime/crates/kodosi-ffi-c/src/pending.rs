@@ -16,7 +16,7 @@ use super::{
 };
 
 fn late() -> text::Text {
-    text!("No answer arrived in time, and Kodosi did not send the request again.")
+    text!("The request timed out. Kodosi did not send it again.")
 }
 
 struct Request {

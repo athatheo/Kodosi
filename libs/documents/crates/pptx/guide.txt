@@ -27,8 +27,8 @@ addTextBox: Adds a text box
   text (text, required): Its text
   x (points, required): In points from the top left
   y (points, required): In points from the top left
-  width (points, required): In points from the top left
-  height (points, required): In points from the top left
+  width (points, required): Text box width
+  height (points, required): Text box height
 removeShape: Removes a shape
   {"op": "removeShape", "slide": …, "shape": …}
   slide (slide id, required): The slide

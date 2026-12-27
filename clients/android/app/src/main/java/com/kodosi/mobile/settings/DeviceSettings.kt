@@ -64,7 +64,7 @@ internal fun DeviceList(model: AppModel, account: AccountState, asks: DeviceAsks
             ListLine(
                 reset.deviceLabel,
                 subtitle = stringResource(
-                    R.string.start_fresh_wait,
+                    R.string.start_fresh_other,
                     java.text.DateFormat.getDateTimeInstance().format(java.util.Date(reset.readyAtMs))
                 ),
                 leading = { IconTile(AppSymbol.WARNING, TileTint.amber) }

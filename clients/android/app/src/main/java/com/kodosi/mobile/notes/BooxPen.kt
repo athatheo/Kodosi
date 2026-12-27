@@ -85,7 +85,7 @@ internal class BooxPen private constructor(private val view: InkLayer) : RawInpu
         if (current !== this || started) return
         if (!view.isShown || !view.hasWindowFocus()) return stop(view)
         runCatching {
-            // DRAWING can take the stylus away from Android. Never enter it without a live reader.
+            // DRAWING can take the stylus away from Android. Enter it only with a live reader.
             if (!reader.isFdValid) {
                 val elapsed = SystemClock.uptimeMillis() - opening
                 check(elapsed < OPEN_MILLIS) { "BOOX pen reader did not open." }

@@ -181,8 +181,8 @@ fn help_in_kodosi() -> String {
     format!(
         "In Kodosi:\n\
          - Write `kodosi browser` where this help writes `agent-browser`.\n\
-         - `kodosi browser skills` gives Kodosi's guide to this browser, as `kodosi skill canvas` does.\n\
-         - Kodosi runs the browser of this session, so these are not available here: {all}, close --all."
+         - `kodosi browser skills` and `kodosi skill canvas` print the same browser guide.\n\
+         - Kodosi manages the session browser. Unavailable commands and options: {all}, close --all."
     )
 }
 

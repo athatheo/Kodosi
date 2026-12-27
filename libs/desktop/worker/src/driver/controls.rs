@@ -214,8 +214,7 @@ fn secret_places(rows: &[Value]) -> HashSet<u64> {
     hidden
 }
 
-/// Which control of the walk before each of these is. It has to be the only one like that in both
-/// walks. Never carry SDK tokens forward.
+/// Match controls across walks only when each match is unique in both. Use fresh SDK tokens.
 fn origins<'a>(elements: &[Element], previous: &'a [Element]) -> Vec<Option<&'a Control>> {
     let mut origins = vec![None; elements.len()];
     let old = unique(previous);

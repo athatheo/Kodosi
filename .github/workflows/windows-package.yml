@@ -57,7 +57,7 @@ jobs:
             -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
           $version = (Get-Content VERSION).Trim()
           Add-AppxPackage -Path (Resolve-Path "clients\qt\build\release\Kodosi-$version.msixbundle").Path
-          # Windows would look for a newer Kodosi in the public feed. Once there is one, kodosi never starts on this machine.
+          # Windows checks the public feed for updates. A newer release would prevent this machine from starting the test build.
           Remove-AppxPackageAutoUpdateSettings -PackageFamilyName (Get-AppxPackage com.kodosi.Kodosi).PackageFamilyName
           $output = & "$env:LOCALAPPDATA\Microsoft\WindowsApps\kodosi.exe" --version
           if ($LASTEXITCODE -ne 0 -or "$output" -notmatch [regex]::Escape($version)) {

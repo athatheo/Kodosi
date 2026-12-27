@@ -53,7 +53,7 @@ pub(super) enum Action {
     },
     /// Recover the current run without reading the app.
     Status,
-    /// Wait up to 45 seconds for the user to resume and return fresh controls. Never retries input.
+    /// Wait up to 45 seconds for the user to resume and return fresh controls. Input is not retried.
     WaitResume,
     /// Read current controls. Only --image asks for a window screenshot.
     Inspect {
@@ -134,7 +134,7 @@ pub(super) enum Action {
         timeout: u32,
     },
     /// Read 1–8 already-decided steps from stdin as a JSON array (16 KiB maximum).
-    /// Use refs from one view. Set requires value; click and press require expect.
+    /// Use refs from one view. A set step requires value. Both click and press require expect.
     /// Each step must verify before the next. Run `kodosi skill desktop` for examples.
     Batch {
         #[arg(long, required = true)]

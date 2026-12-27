@@ -25,7 +25,7 @@ struct GeneralSettingsView: View {
 
     private var closeNote: String {
         deps.settings.keepRunning
-            ? String(localized: "Your sessions keep running, and Kodosi stays in the menu bar.")
+            ? String(localized: "Your sessions keep running. Kodosi stays in the menu bar.")
             : String(localized: "Closing the window quits Kodosi and stops your sessions until it opens again.")
     }
 

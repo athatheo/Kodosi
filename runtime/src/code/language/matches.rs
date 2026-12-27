@@ -1,5 +1,5 @@
-//! Short-lived suggestions, never jump targets without a person's choice.
-//! Search the visible buffer first, then make one bounded, literal Git query.
+//! These suggestions require a person's choice before a jump. Search the visible
+//! buffer first, then make one bounded, literal Git query.
 
 use std::{cmp::Reverse, path::Path, time::Duration};
 
@@ -147,8 +147,8 @@ impl<'a> Symbol<'a> {
     }
 }
 
-// A simple import is useful evidence when several files export the same
-// name. Use only a module name for ranking. Never open a path from source.
+// A simple import is useful evidence when several files export the same name. Use
+// only a module name for ranking. Do not open a path from source.
 fn imported_from<'a>(line: &'a str, name: &str) -> Option<&'a str> {
     let line = line.trim_start();
     let (names, module) = if let Some(import) = line.strip_prefix("import ") {

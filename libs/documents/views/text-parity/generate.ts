@@ -217,7 +217,7 @@ function applied(step: Step, doc: Node): Node | null {
   }
 }
 
-/** ProseMirror counts in UTF-16, but a position never stands inside a character. */
+/** ProseMirror counts in UTF-16. Positions must stay on character boundaries. */
 function whole(doc: Node, position: number): number {
   const $position = doc.resolve(position);
   const text = $position.parent.maybeChild($position.index())?.text;

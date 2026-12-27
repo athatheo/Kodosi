@@ -22,7 +22,7 @@ pub enum Sound<'a> {
     Hush,
 }
 
-/// Called from the voice's thread and from the runtime's, never at the same time for one wave.
+/// The voice and runtime threads call this function. Calls for one wave cannot overlap.
 pub type Speaker = Arc<dyn Fn(u64, Sound<'_>) + Send + Sync>;
 
 pub(super) const CUE: u64 = u32::MAX as u64;

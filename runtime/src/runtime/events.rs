@@ -48,7 +48,7 @@ impl Runtime {
             let Some(asker) = self.clients.asker(request, last) else {
                 return tracing::debug!(
                     kind = event.event.kind(),
-                    "an answer for a client that left was dropped"
+                    "discarded the reply because the client disconnected"
                 );
             };
             event.recipient = Some(asker);

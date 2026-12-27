@@ -64,7 +64,7 @@ impl Capture {
         resize(&configuration, wanted);
         let taker = Taker::new(Arc::clone(&frames));
         let queue = DispatchQueue::new("com.kodosi.screen.frames", None);
-        // SAFETY: the filter and configuration are valid, and `taker` is dropped after the stream.
+        // SAFETY: the filter and configuration are valid. `taker` outlives the stream.
         let stream = unsafe {
             SCStream::initWithFilter_configuration_delegate(
                 SCStream::alloc(),

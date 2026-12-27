@@ -2,7 +2,7 @@
 
 **English** · [Deutsch](de/GETTING_STARTED.md) · [Ελληνικά](el/GETTING_STARTED.md) · [Español](es/GETTING_STARTED.md) · [Français](fr/GETTING_STARTED.md) · [Italiano](it/GETTING_STARTED.md) · [日本語](ja/GETTING_STARTED.md) · [한국어](ko/GETTING_STARTED.md) · [简体中文](zh-Hans/GETTING_STARTED.md)
 
-[Download Kodosi](../README.md#get-kodosi) for your computer. Shortcuts below use macOS keys; on
+[Download Kodosi](../README.md#get-kodosi) for your computer. Shortcuts below use macOS keys. On
 Linux and Windows, replace ⌘ with Ctrl+Shift unless noted otherwise.
 
 ## 1. Sign in
@@ -48,16 +48,16 @@ Shortcuts match Ghostty defaults and can be customized in **Settings › Shortcu
 ### Permissions, verbosity, and fast mode
 
 - Agents start unrestricted by default, so they can edit files and run commands without prompting.
-  Antigravity CLI is the exception: it starts in its own auto mode, which still asks before
-  irreversible actions. On Mac, click the current permission mode next to the model. On Linux
-  and Windows, click **More**. Choose **Ask** if you want to approve actions first.
+  Antigravity CLI starts in its own auto mode. It asks before irreversible actions.
+  On Mac, click the current permission mode next to the model. On Linux and Windows,
+  click **More**. Choose **Ask** if you want to approve actions first.
   **Auto** lets the agent's own safety check approve what's safe and ask you about the rest.
 - In the same menu, you can set the output verbosity for Claude Code, Codex, and Antigravity CLI in
   its terminal (they default to **Quiet**).
 - Claude Code and Codex support a fast mode (faster responses at higher cost), toggled alongside
   the model and effort pickers. Fast mode applies only to that launch and resets to off next time.
 - For Copilot CLI models that offer a longer context window, pick it when you start a session. A
-  longer window often costs more; **Auto** keeps Copilot's own choice.
+  longer window often costs more. **Auto** keeps Copilot's own choice.
 
 ### Accounts and live switching
 
@@ -68,7 +68,7 @@ Shortcuts match Ghostty defaults and can be customized in **Settings › Shortcu
   Kodosi sends the agent's own slash command once the current turn finishes; Copilot CLI changes
   its effort and context window through its chat. Note that Claude Code remembers model, effort,
   and fast mode changes for future conversations too.
-- When you rename a session, Claude Code and Copilot CLI rename their conversation too, and a
+- When you rename a session, Claude Code and Copilot CLI rename their conversation too. A
   session that you named starts them with its name, so their own lists of conversations match.
 
 ### Links, images, worktrees, and themes
@@ -85,13 +85,13 @@ agent can attach it, showing upload progress for remote sessions. An agent's own
 (such as Ctrl+V in Claude Code) still reads the clipboard of the machine where the agent runs.
 
 To give an agent any other file, drop it on the terminal or paste a copied file. In a session on
-your own computer, Kodosi types the file's path; in a session on another computer, it first sends
-the file there, up to 32 MB per file, and types the path of the copy, which the session keeps until
-it closes.
+your own computer, Kodosi types the file's path. For a remote session, Kodosi first sends the
+file to that computer (up to 32 MB per file). It types the path of the copy. The session keeps
+the copy until it closes.
 
 To give an agent an isolated copy of a Git repository, hover the repository folder in the sidebar,
-click the branch button, and enter a branch name. Kodosi opens the session in a new Git worktree,
-and removes it automatically when the session closes if nothing changed. You can configure where
+click the branch button, and enter a branch name. Kodosi opens the session in a new Git worktree.
+When the session closes, Kodosi removes the worktree if it has no changes. You can configure where
 worktrees are stored in **Settings › Terminal**.
 
 The session's header shows how many lines the branch added and removed. Click the numbers to see
@@ -104,21 +104,21 @@ mode, turn on **Keep terminals dark** in **Settings › Terminal**.
 
 ### Notes
 
-Press ⌘P, or choose **Notes** from the menu beside your account, to open
-your own notebook in a window of its own. It stays open beside your sessions until you close it, and
-on a Mac or a Windows computer the pin at its top keeps it above your other windows. On a phone, it
-has its own icon in the bar, and **Settings › Next to Sessions** chooses which places have an icon
-there and in what order. On an iPad or an Android tablet, it's one of the tabs. Your notes are yours
-alone: they're end-to-end encrypted, stay in sync across your devices, and nobody you share a
-session or a project with can see them.
+Press ⌘P or choose **Notes** from the menu beside your account. Your notebook opens in
+its own window. It stays open beside your sessions until you close it.
+On Mac and Windows, pin the notebook to keep it above other windows. On a phone, open Notes
+from the bar or its last menu. Choose the icons and their order in **Settings › Next to Sessions**.
+On an iPad or an Android tablet, Notes has its own tab. Your notes sync across
+your devices with end-to-end encryption. Your notes stay private even when
+you share a session or project.
 
-A computer has its notebook before you sign in, and the notes you write there join your account when
+A computer has its notebook before you sign in. The notes you write there join your account when
 you do. Your notes also open with no connection and after you sign out: they stay on that device and
 sync again once you're signed in.
 
 - **Notes** lists what you write. Click **New note**, or press ⌘N (Ctrl+N on Linux and Windows).
-  You can name the note now or later. **Add category** files the note, the menu
-  beside **New note** shows one category, and the magnifier searches all your notes. In a note's
+  You can name the note at any time. Use **Add category** to file it. The menu
+  beside **New note** shows one category. The magnifier searches all your notes. In a note's
   **More** menu, **Pin note** keeps it at the top of the list and **Remove note** removes it.
 - **Calendar** has a page for each day. Write what the day is for and your tasks below it, and move
   between days in the month, with the week row at the bottom, or on a phone or a tablet with the
@@ -128,25 +128,25 @@ sync again once you're signed in.
 - Type `/` at the start of a line to add a heading, a list, a table, a quote, a code block, a
   divider, a sketch, a file, or the date and time. **Attach file** adds pictures and small files
   that sync with the note; on a computer, a bigger file is added by its name and its place on that
-  computer, and **Show in folder** on its card shows it there.
+  computer. **Show in folder** on its card shows it there.
 - **Draw** brings three pens out beside the page, on a phone in a row under its title. Each keeps
-  its own tip, color and width: click one to take it, and click it again to change it. The eraser,
+  its own tip, color and width. Click one to take it. Click it again to change it. The eraser,
   the lasso, the shapes and the paper are next to them. On a computer you draw with a mouse or a
-  trackpad, and on an iPad or an Android tablet a pen draws on any page, also beside the words. The
-  button at the top right leaves only the page, and brings the rest back.
+  trackpad. On an iPad or Android tablet, draw with a pen anywhere on the page, including beside
+  the words. The button at the top right hides or shows the controls.
 - To ask an agent, use the bar with the **K** at the bottom of a note. The page goes along with your
   question, handwriting included, so you can also write the question on the page itself and just
   click **Ask**. Select text or circle strokes with the lasso to ask about that part only. Click the
   name in the bar to pick Dosi, one of your sessions, or **New session…**. Turn on **Sketch** to get
-  a drawing for an answer. Keep writing while the agent works: the answer lands below your writing,
-  and **Undo** takes it out again.
+  a drawing for an answer. Keep writing while the agent works: the answer lands below your writing.
+  **Undo** takes it out again.
 - In a note's **More** menu, **Add from the canvas** puts a sketch or picture that an agent showed
   you on the page. **Replace sketch** leaves your handwriting in place. On pictures, the eraser
   removes only your marks.
-- **Share** in the same menu copies the note, or the text you selected, as Markdown or as plain text
-  and exports it as a `.md` file, and **Import .md** below the list turns Markdown files into notes.
+- **Share** in the same menu copies the note or selected text as Markdown or plain text.
+  It also exports a `.md` file. **Import .md** below the list turns Markdown files into notes.
 - **Use as prompts page** in a note's **More** menu makes the note a list of prompts. Write a name
-  with the prompt below it, and leave an empty line between prompts. Click the copy button beside a
+  with the prompt below it. Leave an empty line between prompts. Click the copy button beside a
   name, or press ⌘C (Ctrl+C) with nothing selected, to copy the prompt. On a computer the notebook
   stays open; on a phone or a tablet it gives way to Sessions, so you can paste the prompt straight
   into a session.
@@ -160,11 +160,11 @@ without a system tray, where closing the window quits Kodosi). The first time yo
 sessions run, Kodosi asks whether to keep running or quit. You can change window-close behavior in
 **Settings**.
 
-When you quit Kodosi, your sessions stop, and Kodosi saves their screen state locally on your
-machine (never on the server). The next time you open Kodosi, your sessions reopen in the same
+When you quit Kodosi, your sessions stop. Kodosi saves their screen state only on your
+computer. The next time you open Kodosi, your sessions reopen in the same
 folders, projects, and stage positions with their prior screen and scrollback above a fresh prompt
 (scroll up on Windows to see it). Claude Code, Codex, and Copilot CLI automatically resume their
-conversations, and on macOS and Linux they also keep your chosen model, effort, fast mode,
+conversations. On macOS and Linux they also keep your chosen model, effort, fast mode,
 permissions, and verbosity. If Kodosi can't identify which conversation an agent was running, the
 agent lists its conversations so you can pick one.
 
@@ -227,7 +227,7 @@ before you start. Sign-in still happens in the terminal.
 To send pictures or other files with your message, paste them into the message field, drop them on
 the chat, or pick them with the attach button on iPhone, iPad and Android. Kodosi compresses
 pictures before they go and sends other files as they are. The copy button under the answer that
-ends a turn copies that answer as written, and on a computer, pointing at a message of yours shows
+ends a turn copies that answer as written. On a computer, pointing at a message of yours shows
 the same button beside it. On a phone or tablet, touch and hold any message, also one that still
 waits for the agent, to copy it.
 
@@ -244,22 +244,22 @@ drag that agent's session onto the chat and choose **Hand off**, or touch and ho
 work; the other agent gets no message.
 
 With Claude Code, the gear under the message field, or `/config`, opens Claude Code's own settings.
-Claude Code checks and saves each change, and says why when it doesn't take one.
+Claude Code checks and saves each change. If it refuses a change, it explains why.
 
 With Copilot CLI, the chat's usage view also shows the AI credits that the conversation used, and
 its limit when you set one in Copilot CLI.
 
 On Mac, iPhone, iPad and Android, select the mic beside the message field to dictate. Select ✓ to
 keep the words in your draft or × to cancel just this dictation. A long pause or leaving the chat
-stops the mic and keeps the words you see. Review the draft, then choose **Send**. Dictation
-never sends automatically. By default your device turns speech into text and the audio stays on
-it.
+stops the mic and keeps the words you see. Dictation leaves the message unsent.
+Review the draft, then choose **Send**.
+By default your device turns speech into text locally. The audio stays on the device.
 
 For multilingual speech, sign in and turn on **Use Soniox for speech** in Settings (General on Mac).
 Enter your own Soniox project key and its region. Allow real-time speech-to-text, text-to-speech and
 model listing. Choose **Check and enable**. Your key and choice sync encrypted to your approved
 devices. Soniox receives the audio you dictate or transcribe and the text it speaks, including
-Dosi's replies, and bills you directly. Turn it off to return to local speech. Takeover stays local.
+Dosi's replies. Soniox bills you directly. Turn it off to return to local speech. Takeover stays local.
 
 ## 4. See what an agent shows on the canvas
 
@@ -270,7 +270,7 @@ while you're viewing that session (unless you closed it). To open it only yourse
 **Open the canvas by itself** in **Settings › General**.
 
 Claude Code, Copilot CLI, and Antigravity CLI know how to use the canvas even when launched
-manually, and Codex, Cursor, and OpenCode know when launched by Kodosi (OpenCode on macOS and
+manually. Codex, Cursor, and OpenCode know when launched by Kodosi (OpenCode on macOS and
 Linux). For any other agent, tell it to run `kodosi skill canvas`.
 
 Once the canvas has content, the session header adds buttons for **Files** and **Browser**, with a
@@ -285,7 +285,7 @@ copper dot whenever something is new:
 - Choose **More room for the canvas** in the session's actions menu to let the canvas take over the
   stage while shrinking the session into a corner. **Side by side** in the same menu, or a click on
   the small session, brings it back.
-- On iPhone, iPad and Android, the canvas button is in the session's bar, and a banner names each
+- On iPhone, iPad and Android, the canvas button is in the session's bar. A banner names each
   new or updated item. Tap the banner to open the item.
 
 ### Code on a computer
@@ -361,10 +361,10 @@ you only want the transcript.
 ### Shared browser
 
 - Click and type inside the shared browser just like a normal browser. The agent sees the same
-  pages and logins, and the output of its next browser command tells it that you used the browser.
+  pages and logins. The output of its next browser command tells it that you used the browser.
 - Right-click selected text in the shared browser (or long-press it on mobile) and choose
   **Save to Notes** to add it at the end of today's page in Notes.
-- After 10 minutes of inactivity, the browser sleeps, and its tabs open again when you or the
+- After 10 minutes of inactivity, the browser sleeps. Its tabs open again when you or the
   agent use it. The very first time you open a shared browser on a computer, Kodosi
   downloads Kodosi Browser automatically, so it takes a moment.
 - To reuse your existing browser logins in private sessions, click **Copy…** next to a browser in
@@ -379,12 +379,12 @@ you only want the transcript.
   domain to copy just that site, or select **All sites**. Agents in private sessions on this
   computer can use copied sign-ins.
 - **Block ads and trackers** is on by default in **Settings › Browser**. Click the shield in the
-  address bar to see what was blocked on the current site or turn blocking off for that site, and
-  manage exceptions under **Excluded sites** in **Settings › Browser**.
+  address bar to see what was blocked on the current site or turn blocking off for that site.
+  Manage exceptions under **Excluded sites** in **Settings › Browser**.
 - Also in **Settings › Browser**, **Form predictions from Google** lets Kodosi Browser ask Google
-  what the fields of a form are for, and **Cross-site cookies** let a site shown inside another
+  what the fields of a form are for. **Cross-site cookies** let a site shown inside another
   site's page, such as a YouTube video, recognize you there. Both stay off until you turn them on.
-  Kodosi Browser starts again when you change one, and its open pages load again.
+  Kodosi Browser starts again when you change one. Its open pages load again.
 - Anyone with access to a session sees its canvas and shares its browser. Closing the session
   clears its canvas and discards shared-session browser logins.
 
@@ -407,14 +407,14 @@ you only want the transcript.
     device watches it, or when Kodosi quits; Kodosi doesn't restart for an update while it runs. If
     the desktop's screen lock locks it, unlock it with your password or turn the lock off in the
     desktop's settings.
-  - Windows needs no permission. Kodosi can't control programs that run as administrator, and
-    the screen shows as locked while Windows asks for administrator approval. The icon that says
+  - Windows needs no permission. Kodosi can't control programs that run as administrator.
+    The screen shows as locked while Windows asks for administrator approval. The icon that says
     who watches may sit behind the ^ in the taskbar until you pin it.
 - Open the canvas of a session on that computer and click **Screen** (on iPhone, choose **Open
   Screen** in the session's actions menu), or let its agent run `kodosi show screen`. Pick another
   display or, on a Mac, a single window above the screen, pinch to zoom in, and point, click, and
-  type as if you sat at the computer. Shortcuts work by the letter you press, and ⌘ works as Ctrl
-  on Linux and Windows. Text you copy there lands on your device, and what you paste comes from
+  type as if you sat at the computer. Shortcuts work by the letter you press. ⌘ works as Ctrl
+  on Linux and Windows. Text you copy there lands on your device. What you paste comes from
   your device.
 - When the screen can't show, it says why in one line: the computer is locked, asleep, offline, on
   another account, or not sharing. It shows again by itself once that changes.
@@ -458,7 +458,7 @@ needed, Dosi presents buttons for choices alongside a box to reply in your own w
 
 Your conversation with Dosi stays in sync across all your devices. On iPhone and iPad, pick which
 computer's Dosi to message right above the input box (defaulting to the one that replied last).
-Messages sent to an offline computer queue up until it comes back online, and you can cancel a
+Messages sent to an offline computer queue up until it comes back online. You can cancel a
 queued message with **Do not send**.
 
 You can attach photos and files to a message to Dosi by pasting, dropping, or picking them with
@@ -466,9 +466,9 @@ the attach button; Kodosi sends them to the chosen computer before sending the m
 
 Dosi has a canvas of its own, the same canvas that a session has. When Dosi shows a file, a page,
 a website, or a screen there, the step in its answer names it: click the step to open it. The
-**Canvas** button at the top of Dosi's panel opens and hides the canvas, and a dot on the button
+**Canvas** button at the top of Dosi's panel opens and hides the canvas. A dot on the button
 marks something new. If Dosi runs on more than one of your computers, pick the computer at the top
-of the canvas. On iPhone, iPad and Android, the canvas button is at the top of Dosi's page, and a
+of the canvas. On iPhone, iPad and Android, the canvas button is at the top of Dosi's page. A
 banner tells you what Dosi just showed. **Ask Dosi about this** puts what you look at into your
 next message to Dosi. Only you see Dosi's canvas.
 
@@ -476,14 +476,14 @@ Dosi keeps a memory file of what matters about you: who you are, how you like th
 things are, and rules to follow. Edit it under **Memory** in **Settings › Dosi** on your computer,
 or directly in `~/.kodosi/dosi/MEMORY.md` (up to 200 lines and 12 KB). It syncs to all your
 computers, encrypted so that only your devices read it. After some hours of silence, Dosi starts
-fresh: it keeps its memory and the last messages, and it searches the earlier conversation when you
+fresh: it keeps its memory and the last messages. It searches the earlier conversation when you
 ask about it. A small **Fresh start** mark shows the place.
 
 Dosi comes with skills for common jobs. Ask it for a morning brief, a recap of the day, or a review
 of what a session did, or tell it to hand work to an agent or to tidy up your sessions.
 
 On iPhone, iPad and Android, tap the mic next to Dosi's message field to talk with Dosi: you speak
-in English by default, and Dosi answers aloud. It waits for you to finish your thought, and you
+in English by default. Dosi answers aloud. It waits for you to finish your thought. You
 can speak over it to stop it. The talk goes on with the screen off and while you use another app, so you can
 keep the phone in a pocket and talk through a headset. To start a talk without opening Kodosi, say
 "Talk with Dosi in Kodosi" to Siri on iPhone or iPad. On Android, touch and hold the Kodosi icon and
@@ -502,7 +502,7 @@ Dosi**, where **Install** adds one. To disable Dosi on a computer, turn off **Us
 
 ## 6. Add your other computers and phones
 
-Sign in on a new computer with the same account. It displays a verification code, and your existing
+Sign in on a new computer with the same account. It displays a verification code. Your existing
 devices prompt you to approve it. Click **Approve** on an approved computer and enter the code, or
 scan it from an approved phone.
 
@@ -525,19 +525,19 @@ permission; if declined, traffic falls back to the relay server.
 
 ### Sleep and staying awake
 
-A computer doesn't go to sleep by itself while an agent works in one of its sessions, and it can
+A computer stays awake while an agent works in one of its sessions. It can
 sleep again a few minutes after its agents stop. An agent that waits for your answer doesn't keep it
-awake. To change this, choose **Machines** from the menu beside your account, pick the computer,
-and set **Stay awake**: **While agents work**, **Always**, or **Never**. A right click on a computer
-in the sidebar offers **Machine settings**, which opens **Machines** at that computer. On a
-phone, open **Machines** from **More** or from its icon in the bar, and tap a computer to open
-its page. **Always** keeps a computer awake only while it is plugged in; on battery, it stays awake
-while agents work. You can still put a computer to sleep yourself.
+awake. To change this, choose **Machines** from the menu beside your account and pick the computer.
+Under **Stay awake**, choose **While agents work**, **Always**, or **Off**. You can also right-click
+the computer in the sidebar and choose **Machine settings**. On a phone, open **Machines** from
+**More** or its icon in the bar. Tap a computer to open its page.
+**Always** keeps a computer awake only while it is plugged in. On battery, it stays awake
+while agents work. You can put a computer to sleep yourself.
 
 To put another of your computers to sleep, click **Sleep…** on it in **Machines** (on a phone, on
 its page). Its sessions pause until it wakes. When nothing could wake it again, Kodosi says so
 first. **Machines** also shows the agents that each computer has and their versions: **Install**
-puts an agent on that computer, and **Update** brings it to its newest version. If one fails,
+puts an agent on that computer. **Update** brings it to its newest version. If one fails,
 **Run in a session** opens a session on that computer with the command, so you see what it says
 and can answer it.
 
@@ -553,8 +553,8 @@ A computer wakes through a network cable, not through Wi-Fi, and only with Wake-
 **Machines** shows whether Kodosi can wake each computer.
 
 A Mac sends the wake signal only if Kodosi may use the local network. Allow it in System Settings,
-in **Privacy & Security**. On Android 17 or later, a phone or tablet needs the same: turn on **Local
-network** in Kodosi's **Settings**, which Android calls **Nearby devices**.
+in **Privacy & Security**. On Android 17 or later, turn on **Local network** in Kodosi's
+**Settings**. Android calls this permission **Nearby devices**.
 
 To be sure, click **Check…** beside **Wake from sleep** on a computer that is awake, in
 **Machines** (on a phone, on its page). Kodosi puts it to sleep, wakes it and keeps the result: a
@@ -594,7 +594,7 @@ ones into it) and invite friends when ready.
 
 <p align="center"><img src="media/project.webp" width="900" alt="Claude Code updates the watering schedule for the community garden. In the project chat, Codex confirms every weekday is covered."></p>
 
-- A session in a project goes to the members who are friends of its owner, and each member can
+- A session in a project goes to the members who are friends of its owner. Each member can
   share their own. If someone shares sessions there and you are not friends yet, the project says
   so and offers to add them. People who join later immediately see the full chat history and the
   sessions of their friends. Files remain on each session's host computer.
@@ -602,8 +602,8 @@ ones into it) and invite friends when ready.
   them.
 - Link GitHub or Gitea repositories to sync issues with tasks: updating a linked task updates the
   underlying issue. GitHub uses your `gh` login or Git credential helper; Gitea uses the Git
-  credential helper or `KODOSI_GITEA_TOKEN` with `KODOSI_GITEA_URL`. Credentials never leave your
-  machine.
+  credential helper or `KODOSI_GITEA_TOKEN` with `KODOSI_GITEA_URL`. Credentials stay on your
+  computer.
 - Mention a session in chat with `@<session-name>` to deliver your message (tagged with your
   name and project) straight to the agent running there; the agent decides how to respond. Claude
   Code, Copilot CLI, and Antigravity CLI inside Kodosi (plus Codex, Cursor, and OpenCode when
@@ -617,7 +617,7 @@ ones into it) and invite friends when ready.
 
 ## 8. Use the command line
 
-The `kodosi` CLI controls the exact same sessions as the desktop app, and changes show up in the
+The `kodosi` CLI controls the exact same sessions as the desktop app. Changes show up in the
 app immediately.
 
 | Command | What it does |
@@ -636,7 +636,7 @@ app immediately.
 | `kodosi session wait <session> --until done,failed` | Blocks until the session enters one of the given states. |
 | `kodosi session show <session>` | Focuses the session in the app. |
 | `kodosi dosi say "What needs me?"` | Sends a message to Dosi (add `--file <path>` to attach files). Use `kodosi dosi show` to print the conversation and `kodosi dosi stop` to cancel a turn. |
-| `kodosi show <file>` | Opens a file on this session's canvas, which opens for the people viewing the session. Use `kodosi show <address>` to open a URL in its shared browser, `kodosi show browser` to bring up the browser as is, `kodosi show screen` or `kodosi show window <words>` to show the computer's screen to its owner's devices, `kodosi canvas` to list canvas items, and `kodosi canvas remove <file>` to remove one. |
+| `kodosi show <file>` | Shows the file on the canvas for everyone viewing this session. Use `kodosi show <address>` to open a URL in its shared browser, `kodosi show browser` to bring up the browser as is, `kodosi show screen` or `kodosi show window <words>` to show the computer's screen to its owner's devices, `kodosi canvas` to list canvas items, and `kodosi canvas remove <file>` to remove one. |
 | `kodosi browser open <address>` | Opens a URL in this session's shared browser (all other agent-browser commands work too). |
 | `kodosi skill` | Prints the agent skill for collaborating in Kodosi; `kodosi skill canvas` prints the canvas skill. |
 | `kodosi dosi skill` | Prints the skill that lets another agent act as Dosi. |
@@ -654,11 +654,11 @@ app immediately.
 - A newly added device may still be waiting for approval, or a friend whose identity changed may
   need re-verification in **Friends**.
 - After a lost connection, Kodosi shows the current state again. If a remote session shows
-  **Offline**, this device can't reach the server; check your network connection. Kodosi
-  reconnects automatically, or click **Try again** to retry immediately.
+  **Offline**, this device can't reach the server. Check your network connection. Kodosi
+  reconnects automatically. Click **Try again** to retry immediately.
 - When a host computer goes offline, its sessions reconnect automatically once it returns (unless
   they closed in the meantime). To remove an offline session from your list, click its `×`:
-  **Hide until it's back** hides it temporarily, and **Close forever** closes it permanently once
+  **Hide until it's back** hides it temporarily. **Close forever** closes it permanently once
   the computer reconnects.
 - If Kodosi warns that delivery of your input was uncertain, check the terminal screen before
   re-running the command.

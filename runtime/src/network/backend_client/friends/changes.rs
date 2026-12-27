@@ -140,7 +140,7 @@ impl BackendClient {
                 let (list, _) = self.sync_friends(&credentials).await?;
                 let (user, record) = list.trustable(username).ok_or_else(|| {
                     Error::Trust(text!(
-                        "Ask this friend for a new invite, and verify their identity with it."
+                        "Ask this friend for a new invite to verify their identity."
                     ))
                 })?;
                 let bundle = credentials.bundle(user).await?;

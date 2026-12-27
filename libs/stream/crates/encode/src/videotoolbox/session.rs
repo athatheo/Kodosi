@@ -111,7 +111,7 @@ impl Session {
     pub(super) fn supports(codec: Codec) -> bool {
         let specification = low_latency();
         let mut raw = ptr::null_mut();
-        // SAFETY: valid pointers, and no frame is submitted, so the null callback is never called.
+        // SAFETY: the pointers are valid. No frame is submitted to invoke the null callback.
         let status = unsafe {
             VTCompressionSession::create(
                 None,

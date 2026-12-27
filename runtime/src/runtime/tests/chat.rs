@@ -167,7 +167,7 @@ async fn a_message_without_an_answer_goes_out_again_as_the_same_one_until_it_arr
     runtime.tend_outbox();
     assert_eq!(
         told(&mut events, &next.request).await["message"],
-        "Kodosi does not know whether the message arrived. You can send it again. It arrives only once."
+        "Kodosi couldn’t confirm delivery. You can resend this message without creating a duplicate."
     );
 }
 
@@ -308,13 +308,13 @@ async fn a_dosi_upload_only_uses_the_chosen_owners_canvas_and_wont_join_a_replac
     runtime.replace_remotes(vec![friend]);
     assert!(
         runtime.dosi_command(&send).is_err(),
-        "never upload to a friend's computer"
+        "uploads to a friend’s computer must fail"
     );
     remote.dosi = false;
     runtime.replace_remotes(vec![remote.clone()]);
     assert!(
         runtime.dosi_command(&send).is_err(),
-        "never upload into an ordinary terminal"
+        "uploads to an ordinary terminal must fail"
     );
     remote.dosi = true;
     runtime.replace_remotes(vec![remote.clone()]);
@@ -331,7 +331,7 @@ async fn a_dosi_upload_only_uses_the_chosen_owners_canvas_and_wont_join_a_replac
     };
     assert!(
         matches!(runtime.mark_canvas(&mark), Err(Error::Stale)),
-        "never upload to a canvas that the person does not see"
+        "uploads to a stale canvas must fail"
     );
     let mut events = runtime.clients.listen();
     runtime.command(&as_client(&runtime, send.clone()), Client::new(Origin::App));

@@ -588,7 +588,7 @@ Un ordenador no se suspende por sí solo mientras un agente trabaja en una de su
 volver a suspenderse unos minutos después de que sus agentes terminen. Un agente que espera tu
 respuesta no lo mantiene despierto. Para cambiarlo, elige **Equipos** en el menú situado junto a
 tu cuenta, selecciona el ordenador y ajusta **Mantener despierto**:
-**Mientras trabajan los agentes**, **Siempre** o **Nunca**. Un clic derecho sobre un ordenador en la
+**Mientras trabajan los agentes**, **Siempre** o **Desactivado**. Un clic derecho sobre un ordenador en la
 barra lateral ofrece **Ajustes del equipo**, que abre **Equipos** en ese ordenador. En un
 teléfono, abre **Equipos** desde **Más** o desde su icono en la barra, y toca un ordenador para
 abrir su página. **Siempre** mantiene un ordenador despierto solo mientras está enchufado; con

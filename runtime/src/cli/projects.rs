@@ -90,7 +90,7 @@ pub(super) enum ProjectAction {
         /// Message ID or short ID from `kodosi project read`.
         message: String,
     },
-    /// Clear the project's chat up to now for yourself on all devices (other members keep it).
+    /// Clear the existing project chat on all your devices. Other members keep it.
     Clear,
     /// Wait for new activity in the project.
     Wait {
@@ -101,7 +101,7 @@ pub(super) enum ProjectAction {
         #[arg(long)]
         after: Option<u64>,
     },
-    /// Share full control of a session with all project members (defaults to this session).
+    /// Give your friends in the project full control of a session. Defaults to this session.
     Share {
         #[arg(help = SESSION)]
         session: Option<String>,
@@ -132,7 +132,8 @@ pub(super) enum TaskAction {
         /// Task description.
         #[arg(long, default_value = "")]
         description: String,
-        /// Link a project repository (by name or URL from `kodosi project repo list`); repeatable.
+        /// Link a project repository by name or URL from `kodosi project repo list`.
+        /// Repeat for more repositories.
         #[arg(long = "repo")]
         repositories: Vec<String>,
         /// Also open this task as an issue in the specified project repository (kept in sync).

@@ -170,7 +170,7 @@ impl Taking {
                 },
             },
         };
-        // SAFETY: this is a dedicated capture thread. All WinRT objects are dropped before the apartment.
+        // SAFETY: this is a dedicated capture thread. All WinRT objects are released before the apartment.
         unsafe {
             RoInitialize(RO_INIT_MULTITHREADED)?;
         }

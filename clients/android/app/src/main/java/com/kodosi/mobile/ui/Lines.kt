@@ -41,7 +41,7 @@ fun FirstThatFits(lines: List<@Composable () -> Unit>, modifier: Modifier = Modi
     }
 }
 
-/** Words that never take a second line. What does not fit is cut off where [cut] says. */
+/** Keep text on one line. Truncate it where [cut] specifies. */
 @Composable
 fun OneLine(
     text: String,

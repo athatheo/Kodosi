@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the private desktop worker from pinned Cua Driver sources, never an installed CLI."""
+"""Build the private desktop worker using only the pinned Cua Driver sources."""
 from __future__ import annotations
 
 import argparse

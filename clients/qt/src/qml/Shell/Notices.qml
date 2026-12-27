@@ -17,7 +17,7 @@ Item {
         if (Models.Account.ready) {
             const reset = Models.Devices.waitingReset;
             if (reset.resetId !== undefined)
-                return qsTr("%1 asked to start fresh. Stop it unless you asked for it.").arg(reset.deviceLabel);
+                return qsTr("%1 asked to start fresh. Stop the request unless you made it.").arg(reset.deviceLabel);
             const requests = Models.Devices.waitingRequests;
             if (requests.length === 1)
                 return qsTr("%1 wants to use your account.").arg(requests[0].deviceLabel);

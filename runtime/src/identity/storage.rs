@@ -222,7 +222,7 @@ impl Secrets {
             Place::System(_) => IN_KEYCHAIN,
             Place::Files => IN_FILES,
         };
-        // Claim the location before writing the first secret. Never overwrite another writer's choice.
+        // Claim the location before writing the first secret. Preserve another writer's choice.
         write_private_new(&self.root.join(LOCATION_FILE), name.as_bytes())?;
         *self.lock_place()? = Some(place.clone());
         Ok(place)

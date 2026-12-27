@@ -1,13 +1,13 @@
 ---
 name: kodosi-documents
-description: "Create .docx, .xlsx, and .pptx files, and read and co-edit them, PDFs, and text files (.txt, .json, .yaml, .yml, .toml, .xml) live alongside people in a Kodosi session so edits appear immediately under your name without overwriting each other. Use when drafting or co-editing a document with the user on the canvas (Markdown and HTML are read-only there; Office files cost more, so not for reports or other artifacts unless the user asks), and instead of scripts or libraries for any .docx, .xlsx, .pptx, or .pdf file or any text file currently open on the canvas."
+description: "Use kodosi doc instead of scripts or libraries for .docx, .xlsx, .pptx and .pdf files or a text file open on the canvas. Create Office files or edit live documents with the user."
 ---
 
 # Kodosi documents
 
 `kodosi doc` creates Office files and reads and edits live documents. When people have a file open
-on the canvas, your edits appear immediately under your name and you see theirs in real time; when
-no one has it open, edits save in place while leaving untouched parts byte-intact.
+on the canvas, they see your edits under your name in real time. You see theirs as they work.
+When no one has the file open, edits save in place. Untouched parts keep their original bytes.
 
 HTML and Markdown are read-only on the canvas, so use them for presenting plans, comparisons, or
 reports to read (or for repo docs that must stay Markdown). When drafting or editing a document
@@ -15,8 +15,9 @@ together with the user, prefer a live `.docx` (or `.xlsx`, `.pptx`, or text file
 right away with `kodosi show <file>`. Office files cost more, so use them only when the document
 is the goal or the user asks.
 
-Text files keep their line endings and BOM. If a file exceeds live editing limits (10,000 lines or
-512 KB), `kodosi doc` tells you so you can fall back to normal file tools.
+Live text files (.txt, .json, .yaml, .yml, .toml, .xml) keep their line endings and BOM.
+If a file exceeds live editing limits (10,000 lines or 512 KB), `kodosi doc` tells you.
+Use normal file tools for larger files.
 
 ## Commands
 
@@ -60,10 +61,10 @@ Each operation is a JSON object identified by `"op"`:
 - PDFs: `{ "op": "setField", "name": "Name", "value": "Ana" }`. `addNote` places a yellow box note
   using bottom-left PDF points in the unrotated page within each page's `width` and `height` from
   `read` (`rotation` tells how `render` turned the page). Its fields are `page`, `x`, `y`, `text`,
-  optional `width`/`height` (defaulting to 24 pt), and `kind` (`Text`, `FreeText`, or `Highlight`,
-  which only changes how other PDF apps show it); `read` returns no text positions, so verify
-  placement with `kodosi doc render`. `redact` permanently removes content in
-  `[left, bottom, right, top]` rects, with every file attached to the PDF, and saves immediately.
+  optional `width`/`height` (defaulting to 24 pt), and `kind` (`Text`, `FreeText`, or `Highlight`).
+  The kind only changes how other PDF apps show the note. `read` returns no text positions.
+  Verify placement with `kodosi doc render`. `redact` permanently removes content in
+  `[left, bottom, right, top]` rects and all files attached to the PDF. It saves immediately.
   Each op in a batch counts the pages as the ops before it left them: after `removePage` 1, the
   page that `read` numbered 3 is page 2.
 - Text files: `{ "op": "replaceText", "find": "port: 80\n", "with": "port: 8080\n" }` matches

@@ -119,9 +119,8 @@ export function explain(error: unknown): Word {
   return (error instanceof Error && failures[error.message]) || "Could not complete the action.";
 }
 const notice = document.querySelector<HTMLElement>("#notice")!;
-// A sentence, what can be done about it, and a close mark. One choice sits
-// beside the sentence. Several go below it, so a long sentence is never
-// pressed into a column of words.
+// A sentence, what can be done about it, and a close mark. One choice sits beside the
+// sentence. Put several below it to leave room for the text.
 export function line(holder: HTMLElement, text: string, close: () => void, keys: HTMLElement[]) {
   const [only, ...rest] = keys;
   const beside = only && !rest.length ? [only] : [];

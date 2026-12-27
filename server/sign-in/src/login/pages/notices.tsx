@@ -51,11 +51,7 @@ export function Info({
         lead={say("oauth2DeviceVerificationCompleteMessage")}
         sign="done"
         banner
-        foot={
-          <p className="rise font-mono text-caption text-ink-muted [animation-delay:0.5s]">
-            {say("kdsTagline")}
-          </p>
-        }
+        foot={false}
       />
     );
   if (isMessage(message.summary, "userDeletedSuccessfully"))

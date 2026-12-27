@@ -69,7 +69,7 @@ internal fun sealedWeb(context: Context): WebView = WebView(context).apply {
     settings.minimumLogicalFontSize = 1
 }
 
-/** What [script] gives. A page that is gone never answers: the question ends with its [lifetime]. */
+/** Return the result of [script]. Stop waiting when the page's [lifetime] ends. */
 internal suspend fun WebView.answer(script: String, lifetime: Job): JsonElement {
     val said = CompletableDeferred<JsonElement>(lifetime)
     evaluateJavascript(script) { answer ->

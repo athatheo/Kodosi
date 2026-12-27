@@ -4,5 +4,5 @@
     public void onTouchPointReceived(...);
 }
 
-# Serialization metadata on TouchPointList; the reader never serializes a list.
+# Serialization metadata on TouchPointList. The reader does not serialize lists.
 -dontwarn org.nustaq.serialization.annotations.Flat

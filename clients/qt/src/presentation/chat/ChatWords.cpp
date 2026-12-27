@@ -62,15 +62,15 @@ QString ChatWords::approval(const QString& choice)
     if (choice == "go"_L1)
         return tr("Approve");
     if (choice == "ask"_L1)
-        return tr("Approve, and ask before each change");
+        return tr("Approve and ask before each change");
     if (choice == "edits"_L1)
-        return tr("Approve, and allow its edits");
+        return tr("Approve and allow edits");
     if (choice == "auto"_L1)
-        return tr("Approve, and use the safety check");
+        return tr("Approve and use the safety check");
     if (choice == "alone"_L1)
-        return tr("Approve, and ask nothing");
+        return tr("Approve without further prompts");
     if (choice == "helpers"_L1)
-        return tr("Approve, and let helpers work alone");
+        return tr("Approve and let helpers work alone");
     if (choice == "leave"_L1)
         return tr("Leave plan mode");
     return {};

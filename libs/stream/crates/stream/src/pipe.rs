@@ -92,7 +92,7 @@ pub struct Pipe<R: Room> {
     runtime: Handle,
 }
 
-/// The worker's end. The pipe closes when it is dropped.
+/// The worker's end. Releasing it closes the pipe.
 pub struct Place<S, M> {
     pub viewer: Viewer,
     pub number: u64,

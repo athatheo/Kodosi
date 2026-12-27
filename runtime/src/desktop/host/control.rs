@@ -176,7 +176,7 @@ impl Session {
         let (run, generation) = (&grant.run, grant.generation);
         if physical && self.channel.origin.is_some() {
             // The person at a routed destination has no session UI to hand control back.
-            // Never give that decision to a spectator on the originating computer.
+            // Do not give that decision to a spectator on the originating computer.
             self.stop(|held| held.id == *run, Code::Stopped);
         } else if physical {
             let local = Some(Viewer::Local);

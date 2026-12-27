@@ -246,7 +246,7 @@
     <string name="stay_awake">Rester éveillé</string>
     <string name="keep_awake_agents">Pendant le travail des agents</string>
     <string name="keep_awake_always">Toujours</string>
-    <string name="keep_awake_never">Jamais</string>
+    <string name="keep_awake_never">Désactivé</string>
     <string name="stay_awake_battery">Sur batterie, seulement pendant le travail des agents.</string>
     <string name="wake_from_sleep">Réveil depuis la veille</string>
     <string name="computer_agents">Agents</string>
@@ -274,6 +274,7 @@
     <string name="replace_recovery_key_message">Votre clé de récupération actuelle cessera de fonctionner.</string>
     <string name="replace_recovery_key_action">Créer une nouvelle clé</string>
     <string name="start_fresh_wait">Vous pourrez repartir de zéro après %1$s. Un appareil approuvé peut arrêter cette demande.</string>
+    <string name="start_fresh_other">L’appareil à l’origine de la demande peut repartir de zéro à partir de %1$s. Dans ce cas, tous vos appareils perdront l’accès. Arrêtez la demande si vous n’en êtes pas à l’origine.</string>
     <string name="stop_reset">Arrêter la demande</string>
     <string name="appearance">Apparence</string>
     <string name="automatic">Auto</string>
@@ -561,7 +562,7 @@
     <string name="agent_standard">Standard</string>
     <string name="agent_detailed">Détaillée</string>
     <string name="agent_ask_detail">Demande avant de modifier des fichiers ou d\'exécuter des commandes.</string>
-    <string name="agent_unrestricted_detail">Ne demande jamais et exécute chaque commande avec vos droits.</string>
+    <string name="agent_unrestricted_detail">Exécute chaque commande avec vos droits sans demander votre accord.</string>
     <string name="agent_auto_check_detail">Continue quand c’est sûr et vous demande sinon. Consomme plus de jetons.</string>
     <string name="agent_auto_safe_detail">Travaille seul et demande avant tout ce qui ne peut pas être annulé.</string>
     <string name="agent_auto_detail">Continue seul, sauf ce que vous avez bloqué.</string>

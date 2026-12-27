@@ -101,8 +101,8 @@ extension AppTerminalView {
         }
     }
 
-    /// A window that was never on screen reports no occlusion yet. Its terminals draw, so that
-    /// the window appears with their first frame.
+    /// A window has no occlusion report before its first appearance. Draw the terminals to
+    /// include them in its first frame.
     private var startsVisible: Bool {
         guard let window, !NSApplication.shared.isHidden, !window.isMiniaturized else { return false }
         return window.occlusionState.contains(.visible) || !window.isVisible

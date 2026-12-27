@@ -106,7 +106,7 @@ int TerminalView::accessibleOffsetAt(const QPoint& globalPoint) const
 void TerminalView::announce(const QString& before, bool readyChanged)
 {
     if (const auto now = accessibleText(); now != before) {
-        // Only the part that changed is read, and never half a character.
+        // Read only the changed part. Keep each character whole.
         const auto shared = std::min(before.size(), now.size());
         qsizetype prefix = 0;
         while (prefix < shared && before[prefix] == now[prefix])

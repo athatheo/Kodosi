@@ -37,7 +37,7 @@ impl Server {
 
     pub(super) async fn start(checkout: &Path, root: &Path, tool: &'static str) -> Reply<Self> {
         let (mut helper, options) = tools::launch(checkout, root, tool)?;
-        // Never interrupt a partial Content-Length frame when a lookup times
+        // Finish reading a partial Content-Length frame even if a lookup times
         // out. A bounded reader keeps the next request on a packet boundary.
         let mut reader = BufReader::new(helper.child.stdout.take().ok_or("serverStart")?);
         let (frames, output) = mpsc::channel(1);
@@ -309,7 +309,7 @@ fn location(folder: &Folder, item: &Value, outside: &mut bool) -> Option<Place> 
     }
     let file = uri.to_file_path().ok()?;
     let Ok(relative) = file.strip_prefix(&folder.root) else {
-        // Never open or send a path outside the checkout.
+        // Do not open or send a path outside the checkout.
         *outside = true;
         return None;
     };

@@ -195,8 +195,8 @@ impl CanvasHandle {
 
     pub(crate) fn moved_to(&self, folder: PathBuf) {
         self.folder.send_replace(folder.clone());
-        // Retire the last agent reveal only on leaving that checkout. A
-        // directory change never opens Code or starts a repository worker.
+        // Retire the last agent reveal only on leaving that checkout. A directory
+        // change does not open Code or start a repository worker.
         let Some(at) = self.state.borrow().code.as_ref().map(|code| code.at) else {
             return;
         };

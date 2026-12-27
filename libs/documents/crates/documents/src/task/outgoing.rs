@@ -30,7 +30,7 @@ impl Outgoing {
     pub(super) fn send(&self, frame: &Arc<[u8]>, catchup: bool) -> bool {
         let permit = match self.frames.try_reserve() {
             Ok(permit) => permit,
-            // A dropped writer has already queued Left behind its edits.
+            // A closed writer has already queued Left behind its edits.
             Err(mpsc::error::TrySendError::Closed(())) => return true,
             Err(mpsc::error::TrySendError::Full(())) => return false,
         };

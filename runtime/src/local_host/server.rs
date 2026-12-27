@@ -40,7 +40,7 @@ use crate::{
 
 const ACCEPT_AGAIN: Duration = Duration::from_millis(100);
 
-/// Serves until it is dropped. `shutdown` also waits until everything has ended.
+/// Serve until this handle is released. `shutdown` also waits for completion.
 pub struct LocalServer {
     running: tokio_util::sync::DropGuard,
     task: tokio::task::JoinHandle<()>,

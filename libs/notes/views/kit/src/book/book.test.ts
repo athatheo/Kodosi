@@ -91,7 +91,7 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-test("an edit carries only what changed, and never half a letter", () => {
+test("an edit carries only changed text and preserves character boundaries", () => {
   const glyphs = ["α", "🖊", "🖋", "漢", "e\u0301"];
   const before = glyphs.join("");
   for (let left = 0; left <= glyphs.length; left++) {
@@ -301,7 +301,7 @@ test("an attachment that was taken off comes back with what is in it", () => {
   desk.save(desk.last, 7);
   desk.write(page);
   expect(desk.last.bytes).toEqual(bytes);
-  // One that this view never showed is asked for before the notebook lets go of it.
+  // Request an attachment this view has not shown before the notebook releases it.
   const far = { ...words("![](file:far)"), files: { far: meta } };
   const other = new Desk(far);
   other.write(words(""));

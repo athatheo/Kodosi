@@ -246,7 +246,7 @@
     <string name="stay_awake">깨어 있기</string>
     <string name="keep_awake_agents">에이전트 작업 중</string>
     <string name="keep_awake_always">항상</string>
-    <string name="keep_awake_never">안 함</string>
+    <string name="keep_awake_never">꺼짐</string>
     <string name="stay_awake_battery">배터리로 작동할 때는 에이전트가 작업하는 동안에만 깨어 있어요.</string>
     <string name="wake_from_sleep">잠자기에서 깨우기</string>
     <string name="computer_agents">에이전트</string>
@@ -274,6 +274,7 @@
     <string name="replace_recovery_key_message">지금 가진 복구 키는 더는 쓸 수 없어요.</string>
     <string name="replace_recovery_key_action">새 키 만들기</string>
     <string name="start_fresh_wait">%1$s 이후에 새로 시작할 수 있습니다. 승인된 기기에서 이 요청을 중지할 수 있습니다.</string>
+    <string name="start_fresh_other">요청한 기기는 %1$s 이후에 새로 시작할 수 있어요. 새로 시작하면 내 모든 기기가 접근 권한을 잃어요. 직접 요청하지 않았다면 요청을 중지하세요.</string>
     <string name="stop_reset">요청 중지</string>
     <string name="appearance">모양</string>
     <string name="automatic">자동</string>

@@ -8,7 +8,7 @@ function opening(height: number): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="${height}" viewBox="0 0 1000 ${height}" fill="none" stroke-linecap="round" stroke-linejoin="round">`;
 }
 
-// Only the pen's path records cross into a note. Never mount, fetch or evaluate supplied markup.
+// Only the pen's path records cross into a note. Do not mount, fetch or evaluate supplied markup.
 export function readSketch(source: string) {
   if (source.length > MOST_BYTES) return;
   const lines = source.trim().split(/\r?\n/);

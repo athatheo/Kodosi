@@ -13,7 +13,7 @@ final class ChatReplies {
         let ask: ChatAsk
         fileprivate(set) var state = State.editing
         var text = ""
-        /// The words that went out with the answer. Any other words in the field were never sent.
+        /// The words sent with the answer. Any other text in the field remains unsent.
         private var submitted = ""
         fileprivate(set) var picks: [Int: [ChatPick]] = [:]
         /// The person turned to the question from a message that they had begun.
@@ -64,8 +64,8 @@ final class ChatReplies {
         current.picks[index] = picks
     }
 
-    /// Takes what the agent asks now, and gives back the words that were never sent with the questions that went away.
-    /// Nobody knows if an answer arrived when it went out before the link was `renewed`.
+    /// Update the agent's questions and return unsent text from closed questions. Delivery is uncertain
+    /// for answers sent before the link was `renewed`.
     func follow(_ asks: [ChatAsk], renewed: Bool = false) -> [String] {
         let left = all.filter { !asks.contains($0.ask) }.compactMap(\.unsent)
         all = asks.map { ask in

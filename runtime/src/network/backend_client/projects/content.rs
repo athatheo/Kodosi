@@ -129,8 +129,8 @@ impl BackendClient {
             self.load_kind(credentials, project, "task"),
             self.load_kind(credentials, project, "repository"),
         )?;
-        // The parallel reads can straddle account deletion. Never install a stale
-        // message page just because the tasks or repositories were already newer.
+        // The parallel reads can straddle account deletion. Newer tasks or
+        // repositories alone cannot justify installing a stale message page.
         let purge = tasks
             .iter()
             .chain(&repositories)

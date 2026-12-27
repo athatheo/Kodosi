@@ -39,9 +39,9 @@ struct Slot {
 static ACTIVE: LazyLock<Mutex<HashMap<PathBuf, Weak<Slot>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
-/// An agent may edit files in folders nobody has expanded. Check Git when a
-/// turn finishes in this checkout, without enumerating every directory or
-/// creating a watcher for a session that has never opened Code.
+/// An agent may edit files in folders nobody has expanded. Check Git when a turn
+/// finishes in this checkout without scanning every directory. Skip watcher
+/// creation for sessions that have not opened Code.
 pub(crate) fn turn_finished(directory: &str) {
     if ACTIVE.try_lock().is_ok_and(|slots| slots.is_empty()) {
         return;

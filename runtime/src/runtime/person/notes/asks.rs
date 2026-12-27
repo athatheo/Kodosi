@@ -259,7 +259,7 @@ impl Runtime {
         if let Some(target) = self.note_targets.find(&ask.question.target) {
             ask.name.clone_from(&target.name);
         }
-        // Whoever has no name was never in the list.
+        // A missing name means the target was absent from the list.
         if ask.name.is_empty() {
             ask.outcome = failed(&Error::NotFound.text());
         } else if busy {

@@ -260,7 +260,7 @@ impl Drop for Server {
     }
 }
 
-/// The last that a program says on this pipe. It is read to its end, so that it never fills up.
+/// Keep the end of the program's output. Drain the pipe to prevent it from filling up.
 async fn last_line(pipe: Option<tokio::process::ChildStderr>) -> Option<String> {
     let mut lines = Lines::new(pipe?, MOST_COMPLAINT);
     let mut last = None;

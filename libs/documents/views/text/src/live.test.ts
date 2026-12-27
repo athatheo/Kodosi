@@ -67,7 +67,7 @@ test("typing comes onto a snapshot in which others changed the blocks around it"
   }
 });
 
-test("typing in a block that others changed too comes back as text and never twice", () => {
+test("typing in a block others edited is recovered as text only once", () => {
   const file = docOf(["i2", "Intro!"], ["p2", "Plan A and C"], ["e", "End"]);
   for (const [sent, lost] of [
     ["unknown", " A B"],

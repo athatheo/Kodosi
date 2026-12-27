@@ -82,7 +82,7 @@ impl Process {
         }
     }
 
-    /// When it ends unless something happens: it never got ready, or nobody needs it any more.
+    /// Deadline for a provider that fails to start or is no longer in use.
     pub(super) fn over_at(&self) -> Option<Instant> {
         match &self.state {
             State::Running { adapter, since, .. } if adapter.sets_up() => Some(*since + SETUP_WAIT),

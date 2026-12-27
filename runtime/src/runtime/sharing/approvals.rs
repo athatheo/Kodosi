@@ -256,11 +256,11 @@ impl Runtime {
         };
         let message = if running == 1 {
             text!(
-                "The session that runs on this computer moves to that account, which gets full control of it."
+                "The session on this computer moves to that account. The account gets full control."
             )
         } else {
             text!(
-                "The {count} sessions that run on this computer move to that account, which gets full control of them.",
+                "The {count} sessions on this computer move to that account. The account gets full control.",
                 count = running
             )
         };

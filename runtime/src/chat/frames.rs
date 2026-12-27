@@ -36,8 +36,8 @@ pub enum Frame<Snapshot, Update> {
         failure: Option<crate::text::Text>,
     },
     Picture(PicturePart),
-    /// The unsent message that this device keeps for the conversation that the next frame names. It never comes from
-    /// the session's host.
+    /// The unsent message this device keeps for the conversation named by the next frame. The draft
+    /// belongs to this device alone.
     Draft {
         key: String,
         draft: crate::chat::ChatDraft,

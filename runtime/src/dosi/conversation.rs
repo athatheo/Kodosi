@@ -402,7 +402,7 @@ impl Conversation {
         let distinct = choices.iter().collect::<HashSet<_>>().len() == choices.len();
         if choices.is_empty() || own > 1 || !distinct || (!*multiple && choices.len() > 1) {
             return Err(text!(
-                "Choose from the answers, and add at most one of your own."
+                "Choose from the answers. You can add one of your own."
             ));
         }
         *answer = Some(choices);

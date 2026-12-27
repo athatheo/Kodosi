@@ -29,8 +29,8 @@ private final class TapRefresher: @unchecked Sendable {
 }
 
 final class CallTap {
-    /// Only the tap queue uses the format after registration. Callbacks must
-    /// never hold the tap itself, whose teardown drains that same queue.
+    /// Only the tap queue uses the format after registration. Callbacks must not
+    /// hold the tap itself. Teardown drains that same queue.
     private final class TapFormat: @unchecked Sendable {
         var value: AVAudioFormat
 

@@ -1,8 +1,8 @@
 import Foundation
 import GhosttyKit
 
-// A view and the operations already inside Ghostty own the attachment.
-// Queued operations carry only its generation, never a native reference.
+// A view and the operations already inside Ghostty own the attachment. Queued
+// operations carry only its generation. They hold no native reference.
 @MainActor
 final class TerminalSurfaceAttachment {
     nonisolated(unsafe) let rawValue: ghostty_surface_t

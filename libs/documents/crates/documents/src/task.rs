@@ -109,7 +109,7 @@ impl Task {
                         Ok(false) => Some(self),
                         Ok(true) => None,
                         Err(problem) => {
-                            // An edit must never be acknowledged without its log.
+                            // Acknowledge an edit only with its log.
                             tracing::warn!(%problem, "the document journal failed");
                             self.close_pipes(ClosedReason::Failed);
                             None

@@ -206,7 +206,7 @@ void SessionChat::refreshQuestion()
 void SessionChat::reconcileReplies(bool snapshot)
 {
     const auto previous = std::exchange(m_replies, {});
-    // Words under a question that closed were never sent. They become the message.
+    // Unsent text from a closed question becomes the message.
     for (const auto& reply : previous) {
         if (reply.unsent() && !m_chat->asks.contains(reply.question))
             write(reply.words);

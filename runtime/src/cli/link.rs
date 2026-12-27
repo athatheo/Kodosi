@@ -82,7 +82,7 @@ impl Cli {
         let mut deadline = Instant::now() + time;
         loop {
             let said = timeout_at(deadline, self.client.next()).await;
-            let late = "No answer arrived in time, and Kodosi did not send the command again.";
+            let late = "The command timed out. Kodosi did not send it again.";
             let said = said.map_err(|_| Error::Other(late.into()))??;
             let FromHost::Event { event } = said else {
                 continue;

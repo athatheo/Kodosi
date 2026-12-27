@@ -10,8 +10,8 @@ use crate::{
 const MOST_FILE_UNIT_BYTES: usize = 34 * 1024;
 
 impl Notes {
-    /// The attachments that came to a page and have nothing behind them. One that stays on its own
-    /// computer has a path instead, and never had bytes here.
+    /// Attachments missing their data. A local-only attachment has a path in place of stored
+    /// bytes.
     pub(super) fn without_bytes(&self, page: &Body, before: &Body) -> Vec<String> {
         page.files
             .iter()

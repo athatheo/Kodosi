@@ -120,8 +120,8 @@ impl Runtime {
             };
             return self.notes.tell(notebook, gallery);
         };
-        // Never turn a name from a note into a file read. Only the exact revision
-        // still offered by the person's own canvas can cross into Notes.
+        // Do not open a file by name from a note. Only the exact revision offered
+        // by the person's own canvas can cross into Notes.
         let mut choices = self.pictures().into_iter();
         let chosen = choices.find(|choice| choice.artwork.id == *id);
         let reading = chosen.and_then(|choice| self.read_picture(choice));

@@ -41,8 +41,8 @@ directory. Set the realm's login, account and email themes to `kodosi`.
 
 Use [the pinned Bun](../../docs/DEVELOPMENT.md#toolchains), [Node.js](.node-version) and Docker.
 From `server/sign-in`, run `bun ci`. Both `bun run theme` and `extension/maven.sh` use the
-[project Maven wrapper](tools/maven/mvn), which verifies Maven, runs it in a pinned JDK
-container and caches dependencies in the main checkout's `.tools/maven/`.
+[project Maven wrapper](tools/maven/mvn). It verifies Maven, runs it in a pinned JDK container
+and caches dependencies in the main checkout's `.tools/maven/`.
 
 - `bun run dev` previews the pages with sample data at `http://localhost:3184`.
   Select a page with `?scene=<name>`, a contact sheet with `?sheet=0,12` or a language with
@@ -55,10 +55,10 @@ container and caches dependencies in the main checkout's `.tools/maven/`.
 
 ## Implementation notes
 
-- Preserve Keycloak's original form field `name` and `id` attributes; Keycloak's scripts and
+- Preserve Keycloak's original form field `name` and `id` attributes. Keycloak's scripts and
   password managers rely on them.
-- Never leak whether an account exists in UI copy or the email-code flow: existing addresses see
-  the same screens and receive an informational email instead of a verification code.
+- Keep account existence private in the UI and email-code flow. Show the same screens for
+  existing addresses. Send those addresses an informational email instead of a verification code.
 - Escape apostrophes by doubling them (`''`) in `src/email/messages/` (Java `MessageFormat` syntax).
 - Write an email once, in `src/email/html/`. Its file in `src/email/text/` includes it and only
   changes the layout.

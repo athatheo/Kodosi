@@ -2,10 +2,12 @@
 
 [English](../SECURITY.md) · [Deutsch](../de/SECURITY.md) · [Ελληνικά](../el/SECURITY.md) · **Español** · [Français](../fr/SECURITY.md) · [Italiano](../it/SECURITY.md) · [日本語](../ja/SECURITY.md) · [한국어](../ko/SECURITY.md) · [简体中文](../zh-Hans/SECURITY.md)
 
-El tráfico de las sesiones y el contenido de los proyectos se cifran de extremo a extremo en tus
-dispositivos, y las claves privadas nunca salen de ellos sin cifrar. El servidor enruta las
-conexiones y guarda los registros cifrados de los proyectos; nunca ejecuta comandos ni ve su texto
-en claro. Para ver el modelo de amenazas completo, los mecanismos criptográficos y las limitaciones
+Tus dispositivos cifran de extremo a extremo el tráfico de las sesiones y el contenido de los
+proyectos. Las claves privadas solo pueden salir del dispositivo cifradas. El servidor enruta
+las conexiones y guarda los registros cifrados de los proyectos. No puede leer ni ejecutar tus
+comandos.
+
+Para ver el modelo de amenazas completo, los mecanismos criptográficos y las limitaciones
 conocidas, consulta el [diseño del cifrado](../CRYPTOGRAPHY.md) (en inglés). Ningún tercero
 independiente ha auditado todavía este diseño ni su implementación.
 
@@ -76,13 +78,13 @@ cookies a ninguno de ellos:
   componente, su propia versión, y el sistema operativo y el procesador, pero ningún dato de
   navegación.
 - Navegación segura: mantiene listas de sitios peligrosos obtenidas de
-  `safebrowsing.googleapis.com`, y solo envía el estado de sus listas. Cuando la dirección de una
-  página coincide con una lista, envía los primeros 4 bytes de un hash de la dirección, nunca la
-  dirección. Si la comprobación de phishing que hace en tu ordenador considera que una página es de
-  phishing, envía la dirección de esa página a `sb-ssl.google.com` para confirmarlo.
-- Hora de la red: cuando no está seguro de la hora, pregunta a `clients2.google.com`, que le indica
-  si el certificado de un sitio ha caducado aunque tu reloj esté mal. La solicitud no contiene nada
-  sobre ti.
+  `safebrowsing.googleapis.com`, y solo envía el estado de sus listas. Cuando una dirección
+  coincide con una lista, envía solo los primeros 4 bytes del hash de la dirección. Si la
+  comprobación de phishing que se ejecuta por separado en tu ordenador detecta una página
+  sospechosa, envía la dirección completa a `sb-ssl.google.com` para confirmarlo.
+- Hora de la red: si el navegador no está seguro de la hora, consulta `clients2.google.com`.
+  Usa la hora que recibe para comprobar si el certificado de un sitio ha caducado, aunque tu
+  reloj esté mal. La solicitud no contiene información sobre ti.
 
 La opción **Predicciones de formularios de Google** permanece desactivada hasta que la actives en
 **Ajustes › Navegador**. Una vez activada, Kodosi Browser envía a `content-autofill.googleapis.com`

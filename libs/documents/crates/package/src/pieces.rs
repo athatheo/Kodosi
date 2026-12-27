@@ -51,9 +51,7 @@ impl Pieces {
     pub fn check(&self, owner: &str, key: Option<&Value>) -> Result<(), String> {
         match key.and_then(Value::as_str) {
             Some(key) if self.holds(key) => Ok(()),
-            Some(key) => Err(format!(
-                "The {owner} names the piece {key} of the file, which the document does not hold."
-            )),
+            Some(key) => Err(format!("The {owner} refers to missing XML fragment {key}.")),
             None => Err(format!(
                 "The {owner} needs the piece of the file that it stands for."
             )),

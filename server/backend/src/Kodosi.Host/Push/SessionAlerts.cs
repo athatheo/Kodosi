@@ -319,9 +319,9 @@ internal sealed partial class SessionAlerts(ConnectionDirectory directory, TimeP
     [LoggerMessage(Level = LogLevel.Information, Message = "Account {Account} gets a push for session {Session}, state {State}, sound {Sound}, because {Reason}")]
     private static partial void Decided(ILogger logger, Guid account, Guid session, string? state, bool sound, string reason);
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Account {Account} has a push taken back, and {Listed} sessions stay in its list")]
+    [LoggerMessage(Level = LogLevel.Information, Message = "Withdrew a push notification for account {Account}. Its list retains {Listed} sessions")]
     private static partial void Withdrawn(ILogger logger, Guid account, int listed);
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "A push notification of account {Account} was dropped, because it had {Most} in the last hour")]
+    [LoggerMessage(Level = LogLevel.Information, Message = "Skipped a push notification for account {Account}. It reached the hourly limit of {Most}")]
     private static partial void Capped(ILogger logger, Guid account, int most);
 }

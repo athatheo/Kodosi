@@ -96,7 +96,7 @@ If the owning checkout was deleted, inspect the stack and its volume before stop
 For disposable sign-in, `server/sign-in/keycloak.sh` serves Keycloak on port 8284. Starting Compose
 alone leaves the backend on the authority from `appsettings.json`. Check the effective issuer
 across the client, identity provider and backend before testing login. Apple debug builds default to
-`localhost` and Android to `127.0.0.1`. These are distinct issuer names, and a container has its own
+`localhost` and Android to `127.0.0.1`. These are distinct issuer names. A container has its own
 loopback interface. Qt and the CLI read `KODOSI__BACKEND__API` and `KODOSI__AUTH__ISSUER`.
 
 Validate against disposable `KODOSI_DATA_ROOT`, real `KODOSI_PRODUCTION_DATA_ROOT`, and disposable `HOME` (`KODOSI__RUNTIME__INITIAL_SHELL` on non-macOS; bogus `DBUS_SESSION_BUS_ADDRESS` on Linux). For `runtime/links/` changes, run `claude plugin validate`.

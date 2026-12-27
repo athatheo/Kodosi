@@ -286,7 +286,7 @@ open class AppCore {
         power[lastComputer]?.canStart == true ? NewSession.Place(lastComputer) : usualPlace
     }
 
-    /// The same when they never chose, or that computer is away.
+    /// Fallback if no computer was selected or the selected computer is offline.
     open var usualPlace: NewSession.Place? { power.startable.first.map { .computer($0.deviceId) } }
 
     /// The folder on this computer that a new session starts in when the person does not choose one.

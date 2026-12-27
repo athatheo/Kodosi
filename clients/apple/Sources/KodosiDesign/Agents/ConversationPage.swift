@@ -27,9 +27,9 @@ public struct ConversationPart<Row: Identifiable<String>>: Identifiable {
 /// The parts of a conversation, one below the other. A part more than a page away from what is in sight is only the space
 /// that it takes.
 ///
-/// A lazy stack guesses that space from what it has made. After a long answer it takes a short message for a long one, the
-/// end of the page lies below the last row, and nothing is in sight there. Here a part keeps the height that it had, and the
-/// newest ones always exist, so the end is exact. Only a part that was never near has an estimate.
+/// A lazy stack can overestimate a short message's height following a long reply. That leaves blank space
+/// below the last row. Keep measured heights and the newest parts to locate the end precisely. Estimate
+/// only parts outside the area visited so far.
 ///
 /// What a person reads keeps its place: when a part above it comes in, goes away or gets another height, the page moves by
 /// the difference.

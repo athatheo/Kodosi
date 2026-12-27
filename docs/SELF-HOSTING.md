@@ -22,7 +22,7 @@ Access tokens must be signed with `RS256` or `ES256`, include the issuer, audien
 start fresh). The backend identifies accounts by `(issuer, sub)`. Each account must also have a
 unique, immutable `preferred_username` of 3 to 64 characters using `a-z`, `0-9`, `_`, and `-`
 (uppercase is lowercased); logins missing a valid username or colliding with another account are
-rejected. The `name` claim supplies the display name, and a new name in a newer token replaces it.
+rejected. The `name` claim supplies the display name. A new name in a newer token replaces it.
 
 ## Backend
 
@@ -111,7 +111,7 @@ the server refuses new submissions until space is available.
 
 The backend sends push notifications to iOS and Android devices when a session starts waiting,
 finishes, or fails while the user is inactive on all devices. Leave these unset to disable push, or
-configure APNs, FCM, or both. APNs only delivers to apps signed by the team owning the key, and FCM
+configure APNs, FCM, or both. APNs only delivers to apps signed by the team owning the key. FCM
 only delivers to apps registered in that Firebase project:
 
 | Variable | Value |
@@ -147,10 +147,10 @@ owner and pending invites), `SharePeople` (people who can see one of the user's 
 `ProjectBytes` (encrypted storage in an owned project), `Friends`, `SentFriendRequests`, and
 `ReceivedFriendRequests`.
 
-Any omitted field falls back to the backend's built-in limit, and a project or session uses its
-owner's plan. Exceeding `ProjectBytes` evicts the project's oldest messages, and refuses the write
-once only tasks and repositories are left. A person's notes and Dosi's conversation count against
-their `ProjectBytes` too, and notes are never evicted: the write is refused. Moving to a smaller
+Any omitted field falls back to the backend's built-in limit. A project or session uses its
+owner's plan. Exceeding `ProjectBytes` evicts the project's oldest messages. The backend refuses
+the write when only tasks and repositories remain. Notes and Dosi's conversation count against
+`ProjectBytes` too. At the limit, the backend refuses new writes to notes and keeps existing notes. Moving to a smaller
 plan does not delete existing data. The recovery key itself uses no device slot. Restoring a new
 device with that key still requires a free slot under `Devices`. At the limit, a person needs an
 approved device to remove an old one or an administrator to raise the limit. Edits to `users.Plan`

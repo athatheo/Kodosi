@@ -50,7 +50,7 @@ export function withColor({ tip, width }: Pen, color: Color | undefined): Pen {
   return { tip, ...(color && { color }), width };
 }
 
-/** The same pen with another tip. A marker is never as dark as the words, and a pen never yellow. */
+/** Keep the pen and change its tip. Markers stay lighter than text. Pens exclude yellow. */
 export function withTip({ color, width }: Pen, tip: Tip): Pen {
   const colors = colorsOf(tip);
   return withColor({ tip, width }, colors.includes(color) ? color : colors[0]);

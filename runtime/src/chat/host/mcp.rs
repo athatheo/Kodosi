@@ -15,7 +15,7 @@ const MOST_VALUES: usize = 16;
 const MOST_VALUE: usize = 200;
 
 pub(super) fn mcp(server: &str, tool: &str, arguments: &Value) -> ToolDetail {
-    // Arguments and results are arbitrary MCP payloads. Only project readable fields, never serialize them.
+    // Arguments and results are arbitrary MCP payloads. Extract only readable fields. Do not serialize the payloads.
     let input = [
         "query", "pattern", "path", "filename", "owner", "repo", "name", "title", "url",
     ]

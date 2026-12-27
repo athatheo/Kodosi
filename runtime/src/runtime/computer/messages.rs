@@ -49,7 +49,7 @@ pub(super) struct Mentions {
 
 impl Mentions {
     /// Apply removals to both waiting messages and author checks already in flight.
-    /// The latest position never moves backwards when a page is cleared or reordered.
+    /// Preserve the latest position when clearing or reordering a page.
     pub(super) fn observe<'a>(&mut self, project: Uuid, content: &'a Snapshot) -> Vec<&'a Message> {
         let cleared = content.cleared_position;
         let deleted: HashSet<_> = content

@@ -1,6 +1,5 @@
-//! What this device still has to write to the shared log, in order. One record is on its way at a
-//! time. What a person typed is on disk before it goes, so that it is never lost and never sent
-//! again after a computer may have acted on it.
+//! Write one record at a time to the shared log in order. Save typed messages to disk before
+//! sending to prevent loss. Do not resend a message if a computer may have acted on it.
 
 use std::{collections::VecDeque, io, path::PathBuf};
 
@@ -43,8 +42,8 @@ struct Outgoing {
     record: DosiRecord,
     /// The server may have it.
     attempted: bool,
-    /// The words of an answer for another computer. Only they are on disk: the answer can be
-    /// terminal input, which must never go again without the person's explicit choice.
+    /// Store only the answer text for another computer. An answer can trigger terminal
+    /// input. Repeating it requires the person's explicit choice.
     review: Option<Failed>,
 }
 
@@ -383,8 +382,8 @@ impl Outbox {
                 turn: turn.to_owned(),
             }));
         }
-        // On disk, a request that may have arrived and its withdrawal must never both be missing,
-        // and one that did not go must not come back.
+        // If a request may have reached its destination, keep it or its withdrawal on disk.
+        // Unsent requests cancelled locally must stay cancelled.
         let saved = if self.pending().count() > MAX_PENDING {
             Err(Error::Busy)
         } else if sent || request.is_some_and(|request| request.lasts()) {

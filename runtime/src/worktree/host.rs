@@ -95,7 +95,7 @@ fn linked_main_repository(root: &Path, dot_git: &Path) -> Option<PathBuf> {
 }
 
 fn read_small_text(path: &Path) -> Option<String> {
-    // Refuse FIFOs/devices so an untrusted .git or commondir path can never block a worker thread.
+    // Reject FIFOs and devices to prevent an untrusted .git or commondir path from blocking a worker thread.
     if !std::fs::metadata(path).ok()?.is_file() {
         return None;
     }

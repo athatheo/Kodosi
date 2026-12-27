@@ -8,7 +8,7 @@ pub fn utc_offset_at(unix_secs: i64) -> Option<i32> {
 
     let secs = libc::time_t::try_from(unix_secs).ok()?;
     let mut local = std::mem::MaybeUninit::<libc::tm>::uninit();
-    // SAFETY: localtime_r writes only `local`. It reads TZ, which Kodosi never mutates at runtime.
+    // SAFETY: localtime_r writes only `local`. Kodosi leaves TZ unchanged at runtime.
     if unsafe { libc::localtime_r(&raw const secs, local.as_mut_ptr()) }.is_null() {
         return None;
     }

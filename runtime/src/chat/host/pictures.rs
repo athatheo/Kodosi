@@ -15,7 +15,7 @@ use crate::{
 pub(super) const KEY: &str = "picture";
 
 // Blocking decoders can outlive the task that asked for a picture. The last user
-// of the session's cache removes it, never the directory of files sent to the shell.
+// removes only the session cache. Keep the directory of files sent to the shell.
 pub(super) struct Cache(pub PathBuf);
 
 impl Drop for Cache {

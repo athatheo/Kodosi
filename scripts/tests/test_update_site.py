@@ -90,7 +90,7 @@ def windows_bundle(x64: str = VERSION, arm64: str = VERSION) -> bytes:
 
 
 class UpdateSiteTest(unittest.TestCase):
-    """The site is what apt, Windows and the installed apps read, and only the keys that they have may sign it."""
+    """apt, Windows and the installed apps read the site. Only keys they trust may sign it."""
 
     def setUp(self) -> None:
         # The socket of gpg-agent needs a short path.

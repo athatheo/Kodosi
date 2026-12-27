@@ -520,7 +520,7 @@ pub(crate) fn shareable(
         .any(|user| record(user).is_none_or(|friend| friend.verified && changed.contains(user)))
     {
         Err(Error::Trust(text!(
-            "Ask this friend for a new invite, and verify their identity with it."
+            "Ask this friend for a new invite to verify their identity."
         )))
     } else {
         Err(new_identity())

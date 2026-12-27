@@ -26,7 +26,7 @@ const DEEPEST_FORM: usize = 16;
 
 fn unsure(name: &[u8]) -> String {
     format!(
-        "The page draws {}, which a redaction cannot look into, so it redacts nothing.",
+        "Cannot inspect {} on this page. No content was redacted.",
         String::from_utf8_lossy(name)
     )
 }

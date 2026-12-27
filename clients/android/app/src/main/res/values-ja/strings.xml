@@ -246,7 +246,7 @@
     <string name="stay_awake">スリープ防止</string>
     <string name="keep_awake_agents">エージェントの作業中</string>
     <string name="keep_awake_always">常に</string>
-    <string name="keep_awake_never">なし</string>
+    <string name="keep_awake_never">オフ</string>
     <string name="stay_awake_battery">バッテリー駆動中は、エージェントの作業中のみです。</string>
     <string name="wake_from_sleep">スリープからの復帰</string>
     <string name="computer_agents">エージェント</string>
@@ -274,6 +274,7 @@
     <string name="replace_recovery_key_message">現在のリカバリーキーは使えなくなります。</string>
     <string name="replace_recovery_key_action">新しいキーを作成</string>
     <string name="start_fresh_wait">%1$s以降に新しく開始できます。承認済みのデバイスでこのリクエストを停止できます。</string>
+    <string name="start_fresh_other">リクエストを送ったデバイスは %1$s 以降に新しく始められます。新しく始めると、すべてのデバイスからアクセスできなくなります。自分でリクエストしていない場合は、リクエストを停止してください。</string>
     <string name="stop_reset">リクエストを停止</string>
     <string name="appearance">外観</string>
     <string name="automatic">自動</string>

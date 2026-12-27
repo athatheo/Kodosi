@@ -291,8 +291,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         let stopsHost = !dependencies.hostForeground
         let listening = dependencies.listener.busy || (stopsHost && dependencies.listener.recordingOnHost)
         var lines = [
-            String(localized: "Your sessions keep running, and Kodosi stays in the menu bar."),
-            String(localized: "If Kodosi quits, your sessions stop, and start again when it opens."),
+            String(localized: "Your sessions keep running. Kodosi stays in the menu bar."),
+            String(localized: "Your sessions stop when Kodosi quits. They restart when you reopen it."),
         ]
         if let note = Self.workQuitNote(stopsHost: stopsHost, workingHere: dependencies.dosi.status.worksHere, recording: listening) {
             lines.append(note)

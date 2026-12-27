@@ -35,9 +35,10 @@ public struct DeviceTrustChoices: View {
         } message: {
             Text("""
             Your other devices lose access until you approve them again from this \(device). \
-            Friends confirm your identity again, and you make your projects again. \
-            When your account has devices, this \(device) waits a day. \
-            If you have another device or a recovery key, cancel and use it: you keep your friends and projects.
+            Friends must confirm your identity again. \
+            You must recreate your projects. \
+            If your account has devices, this \(device) waits a day. \
+            To keep your friends and projects, cancel and use another device or a recovery key.
             """, bundle: .module)
         }
     }
@@ -149,7 +150,7 @@ public struct DeviceTrustChoices: View {
             Text("""
             This \(device) can start fresh after \(reset.readyAt, format: .dateTime.weekday(.wide).hour().minute()). \
             Until then, your other devices can stop it. \
-            If you still have one of them, approve this device with it instead, and keep your friends and projects.
+            To keep your friends and projects, approve this device from one of them.
             """, bundle: .module)
                 .appTextStyle(.callout)
                 .foregroundStyle(theme.colors.inkMuted)

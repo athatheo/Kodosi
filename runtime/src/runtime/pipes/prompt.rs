@@ -1,5 +1,5 @@
-//! Words for one agent that a person did not write in its chat, but in the notes or on the canvas,
-//! for example. The runtime opens the chat for them as an app does, and closes it again.
+//! Messages for an agent from outside its chat, such as Notes or the canvas. The runtime opens
+//! chat like an app and closes it again.
 
 use serde::{Deserialize, de::IgnoredAny};
 use tokio::{

@@ -161,7 +161,7 @@ impl Binding {
     }
 }
 
-/// The pipe takes the viewer's place back when it is dropped, also while this waits.
+/// Releasing the pipe frees the viewer's slot even during this wait.
 async fn join(
     live: Steps<Live>,
     viewer: Viewer,

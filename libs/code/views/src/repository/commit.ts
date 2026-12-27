@@ -2,8 +2,8 @@ import type { Status } from "../bridge";
 import { action, attempt, el, explain, modal, panel, report } from "../ui";
 import { say } from "../words";
 
-// The dialog can be dismissed while a hook runs. Its eventual result must
-// never close a newer dialog or switch files after the person navigated.
+// The dialog can be dismissed while a hook runs. Its result must not close a newer
+// dialog or switch files after the person navigates.
 export class CommitDialog {
   private message = "";
   running = false;

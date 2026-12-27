@@ -372,7 +372,7 @@ impl Engine {
                     MAX_MEMORY_BYTES / 1024
                 ),
                 format!(
-                    " Trim `{name}`—move longer notes into `notes/` with one-line pointers—to sync it."
+                    " To sync `{name}`, move longer notes to `notes/` and leave one-line pointers."
                 ),
             ),
         };

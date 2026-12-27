@@ -60,8 +60,8 @@ impl Access {
         self.project.is_some() || !self.people.is_empty()
     }
 
-    /// Nobody else has the session any more. The number of the last choice of a project stays, so
-    /// that an older choice which the owner once signed never counts again.
+    /// The session is private again. Retain the latest project selection number to reject older
+    /// signed selections.
     pub(super) fn end(&mut self) {
         *self = Self {
             project_sequence: self.project_sequence,

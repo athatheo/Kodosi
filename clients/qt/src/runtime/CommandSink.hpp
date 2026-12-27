@@ -57,8 +57,9 @@ public:
     [[nodiscard]] virtual Sent sendFrame(const QString& pipe, const QByteArray& frame) = 0;
     /// Sends a command, and says in the window when it was not done. Answers whether the runtime took it.
     bool perform(QLatin1StringView type, QJsonObject fields = {});
-    /// Sends a command and gives its one answer to the owner, never before this returns. An owner that is gone hears nothing.
-    /// The id of the request is empty when the runtime did not take it, and the answer says why.
+    /// Send a command and deliver one reply to its owner only after this call returns. Discard the reply
+    /// if the owner is gone. An empty request ID means the runtime refused the command. The reply explains
+    /// why.
     QString ask(QLatin1StringView type, QJsonObject fields, QObject* owner, Answered answered);
     /// Whether the owner still waits for an answer.
     [[nodiscard]] bool asks(const QObject* owner, QLatin1StringView type) const;

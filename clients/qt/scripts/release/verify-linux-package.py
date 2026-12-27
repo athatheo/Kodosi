@@ -241,7 +241,7 @@ def check_links(root: Path) -> None:
             fields = line.split()
             target = fields[2] if len(fields) > 2 and fields[1] == "=>" else ""
             if not os.path.normpath(target).startswith(private):
-                fail(f"{name} links {line.strip()}, which is outside {PRIVATE}")
+                fail(f"{name} links a library outside {PRIVATE}: {line.strip()}")
 
 
 def check_home(root: Path) -> None:

@@ -8,7 +8,7 @@ use crate::mac::clipboard;
 #[cfg(windows)]
 use crate::windows::clipboard;
 
-/// Tells of each new text until it is dropped.
+/// Report new clipboard text until this subscription ends.
 pub(crate) struct Copying(JoinHandle<()>);
 
 impl Copying {

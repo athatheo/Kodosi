@@ -116,7 +116,7 @@ impl Views {
             .filter(|(_, shown)| !shown.lifetime.is_cancelled())
     }
 
-    /// Whether a client that has the view open shows it. One that never said what it shows does.
+    /// Whether any client displays this open view. Assume it does until the client reports otherwise.
     fn shows(&self, id: Uuid) -> bool {
         let key = id.to_string();
         self.get(id).is_some_and(|view| {
@@ -271,9 +271,9 @@ impl Views {
     }
 }
 
-// A view outlives a transport outage, but never a replacement terminal.
-// The runtime changes it, one change after the other. A hidden surface still owns its
-// last screen, while a standalone command only owns its outstanding work.
+// A view survives a transport outage and ends when the terminal is replaced. The
+// runtime applies changes one at a time. A hidden surface keeps its last screen. A
+// standalone command owns only its outstanding work.
 #[derive(Default)]
 pub(in crate::runtime) struct View {
     incarnation: Option<Uuid>,

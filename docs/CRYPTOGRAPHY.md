@@ -28,7 +28,7 @@ Kodosi uses AWS-LC (via `aws-lc-rs`) and `rustls` for:
 - AES-256-GCM with random 96-bit nonces
 - HKDF-SHA256 and SHA-256
 
-All signed and authenticated payloads begin with a domain-separation label, and all variable-length
+All signed and authenticated payloads begin with a domain-separation label. All variable-length
 fields are length-prefixed.
 
 ## Mechanisms
@@ -43,9 +43,9 @@ files, or app storage sealed with AES-GCM under an Android Keystore key.
 The first device's self-signed certificate establishes the account's identity root. If the server's
 answer to that step is lost, the device recognizes the root later by its own signature, as long as
 no other device is in the account. Existing approved devices certify new devices and sign a device
-list renewed every 24 hours. Clients pin every account identity they verify: an account's root only
-changes when explicitly accepted by the user, device list versions never roll back, and removed
-devices can never be re-added.
+list renewed every 24 hours. Clients pin every account identity they verify. Changing an account's root
+requires explicit user approval. Clients reject older device lists and attempts to add removed
+devices again.
 
 Starting fresh creates a new identity root. If the account still has active devices, the backend
 only registers the new root for the requesting device key after a 24-hour delay, preventing a
@@ -53,7 +53,7 @@ compromised sign-in alone from silently replacing the root.
 
 ### Friend list
 An account's friend list is a signed hash chain of friends' identity roots (also carried in
-invites). Each update embeds the SHA-256 hash of the previous list, and devices only accept lists
+invites). Each update embeds the SHA-256 hash of the previous list. Devices only accept lists
 that extend their current list and are validly signed by an approved device. If the latest list was
 signed by a device that has since been removed, an approved device re-signs its own list.
 
@@ -66,7 +66,7 @@ Typed link codes carry 60 bits of entropy stretched with PBKDF2-HMAC-SHA512 (2^2
 with HMAC-SHA256 proofs binding the request, approval, and identity root.
 
 QR codes shown by an approved computer for a new mobile device carry 256 bits of entropy with no
-typed fallback. HKDF-SHA256 derives the authentication key, and the approving computer accepts a
+typed fallback. HKDF-SHA256 derives the authentication key. The approving computer accepts a
 single valid proof within the code's 10-minute window.
 
 ### Recovery key
@@ -88,16 +88,16 @@ requires no new handshake.
 
 On a direct connection, the video frames of the canvas browser, screens, and controlled native
 windows, as well as shared browser tab audio, travel as QUIC datagrams of that connection, outside
-the channel. Its TLS 1.3 layer, which ends at the two devices and authenticates them with their
-device keys, is then their only encryption.
+the channel. TLS 1.3 provides the only encryption for these datagrams. It terminates at the
+two devices and authenticates them with their device keys.
 
-Traffic keys rekey after 2^24 frames or one hour, and reconnections perform a fresh key exchange.
+Traffic keys rekey after 2^24 frames or one hour. Reconnections perform a fresh key exchange.
 The viewer verifies the host device's approved public key. The host only admits verified,
-non-recovery devices belonging to authorized accounts, and re-checks authorization whenever sharing
+non-recovery devices belonging to authorized accounts. It re-checks authorization whenever sharing
 or device lists change. For project sessions, the host only admits friends of the session owner
 whose friend record matches the identity recorded in the project's key state. Live document edits
-and shared browser input travel inside this channel, as does canvas video on the relay, leaving the
-backend with only timing and frame sizes.
+and shared browser input travel inside this channel. Relayed canvas video uses it too. The
+backend sees only timing and frame sizes.
 
 ### Remote host calls
 A device opens the same encrypted channel to another computer on its own account to work with that
@@ -107,10 +107,10 @@ session, and add an agent account or change an agent's choices for it; to change
 that computer is shared with; to view or control a native app window
 from a private session (`window.v1`); and to put the computer to sleep, set when it stays awake,
 learn how it wakes, have it send the wake signal for another computer, and tell it how a wake test
-went. The caller pins the host's approved key, and the host accepts only verified, non-recovery
-devices from its own account and restricts requests to those operations. A sharing change still runs
-the host's own checks and is written by the host, so the backend never learns of a person before the
-host has chosen them.
+went. The caller pins the host's approved key. The host accepts only verified, non-recovery
+devices from its own account and restricts requests to those operations. The host checks and
+writes each sharing change.
+The backend learns who can join only after the host accepts the change.
 
 ### Session project assignments
 Adding a session to a project or removing it from one is signed by the acting device with a
@@ -181,7 +181,7 @@ contents remain encrypted.
 9. A recovery key plus account sign-in is sufficient to approve a new device. If a recovered
    device is removed before it obtains its own per-project keys everywhere, it still holds the
    recovery project key pair; generate a new recovery key in that case.
-10. A recovering device trusts the backend's latest device list, which could still include a
+10. A recovering device trusts the backend's latest device list. That list could include a
     removed device. Kodosi tells you to make a new recovery key after you remove a lost or stolen
     device.
 11. A project owner who starts fresh loses decryption access to projects they previously created.
@@ -190,11 +190,11 @@ contents remain encrypted.
     the updated device list without it can still be served lists it signed. Once a device receives
     the removal, it rejects any device approved by the removed one.
 14. The backend can withhold newer friend-list updates. A device with no prior friend list accepts
-    the newest validly signed one the server offers, which could be stale.
+    the newest validly signed one the server offers. That list could be stale.
 15. The backend retains the 1,024 most recent friend-list updates. A device that falls further
     behind (or diverges from retained history) can't verify the chain; removing and re-approving
     it resets it to an empty list, subject to limitation 14.
-16. Deleting a message does not erase it from devices that already synced it, and anyone with an
+16. Deleting a message does not erase it from devices that already synced it. Anyone with an
     archived copy of the old ciphertext can still decrypt it with the project keys.
 17. The IDs of note items are derived without a secret, so the backend can test which weeks a
     person has notes for. It cannot do the same for pages, whose names include a random ID.

@@ -37,7 +37,7 @@ public struct SpeechSettings: View {
             if editing || speech.configured {
                 VStack(alignment: .leading, spacing: 12) {
                     if editing || speech.enabled {
-                        Text("Soniox receives your audio and the text it reads aloud, and bills you directly. Your key and settings sync to your approved devices with end-to-end encryption.", bundle: .module)
+                        Text("Soniox receives your audio and the text it reads aloud. It bills you directly. Your key and settings sync to your approved devices with end-to-end encryption.", bundle: .module)
                             .appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted).fixedSize(horizontal: false, vertical: true)
                     }
                     if editing {

@@ -61,7 +61,7 @@ pub(super) async fn run(action: DosiAction, cli: &mut Cli) -> Result<()> {
                 .transpose()?;
             let (options, keys) = choices(options, session.is_some());
             let command = json!({"type":"dosi.ask","token":token,"question":question,"options":options,"keys":keys,"multiple":multiple,"terminal":session});
-            let words = "The person sees the question. End your turn; the answer comes as the next message.";
+            let words = "The person sees the question. End your turn. The next message contains the answer.";
             cli.run(command, said(words)).await
         }
     }
@@ -142,7 +142,7 @@ async fn say(cli: &mut Cli, text: &str, files: &[PathBuf], seconds: u64) -> Resu
     .await
     .map_err(|_| {
         Error::Other(format!(
-            "Timed out after {seconds}s; Dosi continues working in Kodosi."
+            "Timed out after {seconds}s. Dosi continues working in Kodosi."
         ))
     })?
 }

@@ -122,7 +122,7 @@ class Record:
             fail(f"{self.label} has an unknown key: {', '.join(unknown)}")
         for key in keys:
             if key.endswith("_sha256") and not SHA256.fullmatch(self.values[key]):
-                fail(f"{self.label} has {key}={self.values[key]}, which is not a SHA-256 digest")
+                fail(f"{self.label} requires a SHA-256 digest for {key}. Got {self.values[key]}")
 
     def expect(self, key: str, expected: str, source: str) -> None:
         actual = self.value(key)
@@ -258,9 +258,9 @@ class Verifier:
                     )
         for key, value in lock.values.items():
             if key.endswith("_ghostty_commit") and not COMMIT.fullmatch(value):
-                fail(f"{lock.label} has {key}={value}, which is not a lowercase 40-character commit")
+                fail(f"{lock.label} requires a lowercase 40-character commit ID for {key}. Got {value}")
             if key.endswith("_archive_sha256") and not SHA256.fullmatch(value):
-                fail(f"{lock.label} has {key}={value}, which is not a SHA-256 digest")
+                fail(f"{lock.label} requires a SHA-256 digest for {key}. Got {value}")
         return lock
 
     def verify_commit(self, platform: str) -> str:

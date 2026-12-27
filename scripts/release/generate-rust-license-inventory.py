@@ -50,7 +50,7 @@ def main() -> None:
     parser.add_argument("--manifest", required=True, type=Path)
     parser.add_argument("--target", required=True)
     parser.add_argument("--no-default-features", action="store_true")
-    parser.add_argument("--features", help="more features, as Cargo takes them")
+    parser.add_argument("--features", help="additional Cargo features")
     parser.add_argument("--output-dir", required=True, type=Path)
     parser.add_argument("--overrides", type=Path, default=ROOT / "scripts/licenses/rust-license-overrides.json")
     parser.add_argument(

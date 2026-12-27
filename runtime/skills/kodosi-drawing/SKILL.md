@@ -67,4 +67,4 @@ For revisions change the program, show the same file again and have them choose 
 beside it. Only your paths change. Their ink stays. An ordinary image goes in as a picture they can
 draw on.
 
-Never read or write the private notebook store.
+Do not read or write the private notebook store.

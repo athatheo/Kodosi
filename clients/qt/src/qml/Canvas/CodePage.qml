@@ -258,7 +258,7 @@ LocalWebView {
 
         target: Models.ApplicationLifecycle
     }
-    // A page that never answers goes all the same.
+    // Stop waiting if the page does not answer.
     Timer {
         id: patience
 
@@ -266,7 +266,7 @@ LocalWebView {
         onTriggered: root.settled()
     }
 
-    // One ping at a time. Never charge the page for time the whole app spent asleep.
+    // One ping at a time. Exclude time the whole app spent asleep.
     Timer {
         id: health
 

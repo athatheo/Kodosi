@@ -612,7 +612,7 @@ Un ordinateur ne se met pas en veille de lui-même pendant qu'un agent travaille
 sessions, et il peut de nouveau se mettre en veille quelques minutes après l'arrêt de ses agents.
 Un agent qui attend votre réponse ne le garde pas éveillé. Pour changer cela, choisissez
 **Machines** dans le menu à côté de votre compte, sélectionnez l'ordinateur et réglez
-**Rester éveillé** : **Pendant le travail des agents**, **Toujours** ou **Jamais**. Un clic droit
+**Rester éveillé** : **Pendant le travail des agents**, **Toujours** ou **Désactivé**. Un clic droit
 sur un ordinateur dans la barre latérale propose **Réglages de la machine**, qui ouvre
 **Machines** sur cet ordinateur. Sur un téléphone, ouvrez **Machines** depuis **Plus** ou
 depuis son icône dans la barre, puis touchez un ordinateur pour ouvrir sa page. **Toujours** ne

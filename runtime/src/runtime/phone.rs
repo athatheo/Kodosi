@@ -159,7 +159,7 @@ impl Runtime {
     }
 }
 
-/// What happens on a computer, and never here.
+/// Operations available only on a computer.
 impl Runtime {
     pub(super) fn tend_here(&mut self) {}
     pub(super) fn freshen_dosi(&mut self) {}

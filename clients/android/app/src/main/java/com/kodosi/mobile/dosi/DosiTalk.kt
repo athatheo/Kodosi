@@ -122,7 +122,7 @@ internal class DosiTalk(
         changed()
         limit = scope.launch {
             delay(READY_MILLIS)
-            Log.w(TAG, "A talk with Dosi stopped, as it did not get ready in time.")
+            Log.w(TAG, "Timed out starting a talk with Dosi.")
             fail(TalkNote.FAILED)
         }
         // The foreground notification must own a working Stop action before we open the microphone.

@@ -52,8 +52,8 @@ internal static class SessionAccess
         return people.ToLookup(x => x.SessionId, x => x.UserId);
     }
 
-    // Decide who keeps access while the transaction still holds the sessions. Once committed,
-    // a dropped request or a database failure must not leave the old views open.
+    // Decide who keeps access while the transaction holds the sessions. Following commit, a
+    // cancelled request or database failure must not leave the old views open.
     public static async Task<ILookup<Guid, Guid>> CommitAsync(KodosiDbContext db, ConnectionDirectory connections, IReadOnlyCollection<Session> sessions,
         CancellationToken ct, Func<Guid, string, bool>? keepDevice = null)
     {

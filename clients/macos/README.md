@@ -26,7 +26,7 @@ transcription in one Swift package.
 
 The app binary also acts as the `kodosi` CLI, sharing the app's Keychain identity. Installing the
 app into `/Applications` symlinks `~/.local/bin/kodosi` automatically (the Homebrew cask creates
-its own link), and shells inside Kodosi always find it on `PATH`. For a local build from source:
+its own link). Shells inside Kodosi always find it on `PATH`. For a local build from source:
 
 ```sh
 ln -s /absolute/path/Kodosi.app/Contents/MacOS/Kodosi ~/.local/bin/kodosi

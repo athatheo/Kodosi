@@ -32,7 +32,7 @@ impl Reconnect {
     }
 
     pub(super) fn offer(&mut self, endpoint: &str, token: String, url: String) -> Result<()> {
-        // Preserve the opaque query verbatim, but never forward a key outside its project region.
+        // Preserve the opaque query verbatim. Send the key only within its project region.
         let suffix = url.strip_prefix(endpoint).ok_or_else(unavailable)?;
         if !self.token.is_empty()
             || token.is_empty()

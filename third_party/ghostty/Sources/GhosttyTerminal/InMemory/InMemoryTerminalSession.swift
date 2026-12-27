@@ -121,7 +121,7 @@ public final class InMemoryTerminalSession: @unchecked Sendable {
         guard surfaceAccess.enqueueHostResize(viewport) else {
             TerminalDebugLog.log(
                 .metrics,
-                "host resize dropped cols=\(viewport.columns) rows=\(viewport.rows)"
+                "host resize rejected cols=\(viewport.columns) rows=\(viewport.rows)"
             )
             return false
         }

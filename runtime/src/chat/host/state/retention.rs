@@ -10,7 +10,7 @@ const MOST_ITEMS: usize = 8192;
 /// Steps are rarely read again, and they are most of what a phone loads when it opens a chat.
 const MOST_STEPS: usize = 1024;
 const RECENT_STEPS: usize = 40;
-/// Words and the previews of steps have so much each. Never spend the conversation budget on previews.
+/// Keep separate budgets for conversation text and step previews. Charge previews only to their own budget.
 const MOST_BYTES: usize = 8 * 1024 * 1024;
 /// So many leave together, because every row behind one that leaves moves and goes to each viewer
 /// again.
@@ -99,7 +99,7 @@ impl ChatBody {
     }
 
     // A completed tool can keep its identity, target, outcome and changed paths
-    // without holding the full output. Never rewrite a running command.
+    // without holding the full output. Leave running commands intact.
     fn release_preview(&mut self) -> usize {
         let Self::Tool { tool } = self else { return 0 };
         if tool.state != ToolState::Done {
@@ -213,8 +213,8 @@ impl Chat {
             let recent = rest.len().saturating_sub(RECENT_STEPS);
             rest[..recent].sort_by_key(|group| group.step);
             rest[recent..].sort_by_key(|group| group.step);
-            // A count limit needs whole rows. A byte limit should first discard
-            // optional payloads, and never a read which would free no bytes.
+            // A count limit requires whole rows. For a byte limit, discard optional
+            // payloads first. Keep reads whose removal would free no bytes.
             for group in rest.drain(..steps.count.saturating_sub(most)) {
                 steps.drop(group, &mut gone);
             }

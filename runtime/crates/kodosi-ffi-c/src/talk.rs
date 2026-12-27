@@ -13,7 +13,7 @@ pub const KODOSI_TALK_SOUND: i32 = 0;
 pub const KODOSI_TALK_SENTENCE_END: i32 = 1;
 pub const KODOSI_TALK_HUSH: i32 = 2;
 
-/// The callback runs on two threads, never at the same time for one wave.
+/// The callback runs on two threads. Calls for the same wave cannot overlap.
 type TalkSoundCb = Option<unsafe extern "C" fn(u64, i32, u64, *const f32, usize, *mut c_void)>;
 
 #[unsafe(no_mangle)]

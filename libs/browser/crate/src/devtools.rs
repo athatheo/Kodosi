@@ -19,7 +19,7 @@ use crate::{Error, socket::Connection};
 const CALL_LIMIT: Duration = Duration::from_secs(10);
 /// Chromium takes each message at once, so one that leaves this many waiting hangs.
 const OUTGOING: usize = 4096;
-/// An agent waits for room, and never holds up what the people do.
+/// Agents wait for room without blocking people.
 const OF_AGENTS: usize = 256;
 const MOST_HEARD: usize = 4096;
 
@@ -321,7 +321,7 @@ fn told(agents: &Agents, text: &str) -> bool {
         }
         _ => {}
     }
-    // An agent that stopped reading ends. It never holds up the browser.
+    // Disconnect an agent that stops reading to keep the browser responsive.
     if hears.try_send(text.to_owned()).is_err() {
         agents.retain(|_, other| !other.same_channel(&hears));
     }

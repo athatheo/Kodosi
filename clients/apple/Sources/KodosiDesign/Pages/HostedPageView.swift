@@ -1,7 +1,7 @@
 import SwiftUI
 import WebKit
 
-/// Shows a page of Kodosi's own that fills its place. The person moves what is in it, never the page as a whole.
+/// A built-in page fills the available space. Only its contents scroll.
 struct HostedPageView: View {
     let page: HostedPage
     let takesInput: Bool

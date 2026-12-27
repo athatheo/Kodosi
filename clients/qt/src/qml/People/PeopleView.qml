@@ -182,7 +182,7 @@ Item {
         sourceComponent: Question {
             destructive: true
             title: qsTr("Remove %1?").arg(removeFriend.fullName)
-            message: qsTr("You stop sharing sessions with each other, and each of you leaves the projects that the other owns. Kodosi does not undo the commands that they already ran.")
+            message: qsTr("You stop sharing sessions and leave each other’s projects. Kodosi does not undo the commands they already ran.")
             action: qsTr("Remove")
 
             onAccepted: Models.People.remove(removeFriend.username)

@@ -29,7 +29,7 @@ export function summaryOf(body: Body): LeafSummary | undefined {
   return summary;
 }
 
-/** The notebook says the same of a page that is not here, but with the marks of the lines. */
+/** Strip formatting marks from the notebook's summary of a page outside this view. */
 export function unmarked(summary: LeafSummary): LeafSummary {
   const { title, preview } = read(`${summary.title}\n${summary.preview}`);
   return { ...summary, title, preview };

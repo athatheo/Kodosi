@@ -440,7 +440,7 @@ impl<'a, T: Transport> Stream<'a, T> {
                 self.typed.check(offset).await?;
                 if self.heartbeat.wrapping_sub(heartbeat) > LATE_HEARTBEATS {
                     return Err(Error::Text(text!(
-                        "Your typing arrived too late, and the session's computer did not use it."
+                        "Your input reached the session too late. The computer ignored it."
                     )));
                 }
                 let length = bytes.len() as u64;

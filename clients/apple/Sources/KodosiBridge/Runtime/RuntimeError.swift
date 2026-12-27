@@ -15,7 +15,7 @@ public enum RuntimeError: LocalizedError, Equatable {
     case notSent(String)
     /// Kodosi asks again by itself.
     case refresh(String)
-    /// The answer never came, so nobody knows if it worked.
+    /// The request timed out. The outcome is unknown.
     case timedOut(String)
 
     /// What the runtime says of a request that failed.

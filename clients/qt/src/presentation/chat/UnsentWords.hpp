@@ -7,7 +7,7 @@
 namespace kodosi {
 class CommandSink;
 
-/// What a person wrote for a message. Literal words never run a command, although they begin with a slash.
+/// Send literal text as a message even when it begins with a slash.
 struct MessageWords {
     QString text;
     bool literal = false;

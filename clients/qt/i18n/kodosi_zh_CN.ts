@@ -291,8 +291,8 @@
         <translation>询问</translation>
     </message>
     <message>
-        <source>Never asks, and runs every command as you.</source>
-        <translation>从不询问，以你的权限运行每条命令。</translation>
+        <source>Runs every command as you without asking.</source>
+        <translation>以你的权限运行所有命令，无需确认。</translation>
     </message>
     <message>
         <source>Asks before it changes files or runs commands.</source>
@@ -413,7 +413,7 @@
         <translation>屏蔽</translation>
     </message>
     <message>
-        <source>They cannot send you friend requests. If you are friends, you stop sharing sessions with each other, and each of you leaves the projects that the other owns.</source>
+        <source>They cannot send you friend requests. If you are friends, you stop sharing sessions and leave each other’s projects.</source>
         <translation>此人无法再向你发送好友请求。如果你们是好友，你们将不再互相共享会话，并且各自退出对方拥有的项目。</translation>
     </message>
 </context>
@@ -435,7 +435,7 @@
         <translation>分支名称</translation>
     </message>
     <message>
-        <source>The branch gets its own folder, and a session starts there.</source>
+        <source>The session starts in a separate folder for this branch.</source>
         <translation>该分支会有自己的文件夹，并在其中启动一个会话。</translation>
     </message>
     <message>
@@ -609,7 +609,7 @@
         <translation>全部移除</translation>
     </message>
     <message>
-        <source>Sites forget you in your private sessions on this computer, and open pages reload.</source>
+        <source>This signs you out of sites in private sessions on this computer. Open pages reload.</source>
         <translation>这台电脑上你的私有会话中的网站将不再记得你，已打开的页面会重新加载。</translation>
     </message>
     <message>
@@ -1539,23 +1539,23 @@
         <translation>批准</translation>
     </message>
     <message>
-        <source>Approve, and ask before each change</source>
+        <source>Approve and ask before each change</source>
         <translation>批准，并在每次更改前询问</translation>
     </message>
     <message>
-        <source>Approve, and allow its edits</source>
+        <source>Approve and allow edits</source>
         <translation>批准，并允许其更改</translation>
     </message>
     <message>
-        <source>Approve, and use the safety check</source>
+        <source>Approve and use the safety check</source>
         <translation>批准，并使用安全检查</translation>
     </message>
     <message>
-        <source>Approve, and ask nothing</source>
+        <source>Approve without further prompts</source>
         <translation>批准，并不再询问</translation>
     </message>
     <message>
-        <source>Approve, and let helpers work alone</source>
+        <source>Approve and let helpers work alone</source>
         <translation>批准，并让助手独立工作</translation>
     </message>
     <message>
@@ -1787,7 +1787,7 @@
         <translation>在那台设备上打开“设置”并选择“添加设备”。</translation>
     </message>
     <message>
-        <source>This computer can start fresh after %1. Until then, your other devices can stop it. If you still have one of them, approve this computer with it instead, and keep your friends and projects.</source>
+        <source>This computer can start fresh after %1. Until then, your other devices can stop it. To keep your friends and projects, approve this computer from one of them.</source>
         <translation>这台电脑可在 %1 之后重新开始。在此之前，你的其他设备可以阻止它。如果你还有其中一台设备，请改用它批准这台电脑，这样可以保留你的好友和项目。</translation>
     </message>
     <message>
@@ -1839,7 +1839,7 @@
         <translation>在这台电脑上重新开始？</translation>
     </message>
     <message>
-        <source>Your other devices lose access until you approve them again from this computer. Friends confirm your identity again, and you make your projects again. When your account has devices, this computer waits a day. If you have another device or a recovery key, cancel and use it: you keep your friends and projects.</source>
+        <source>Your other devices lose access until you approve them again from this computer. Friends must confirm your identity again. You must recreate your projects. If your account has devices, this computer waits a day. To keep your friends and projects, cancel and use another device or a recovery key.</source>
         <translation>在你从这台电脑重新批准之前，你的其他设备将无法访问。好友需要重新确认你的身份，你也需要重新创建项目。如果你的账号有设备，这台电脑需要等待一天。如果你有另一台设备或恢复密钥，请取消并使用它：这样可以保留你的好友和项目。</translation>
     </message>
 </context>
@@ -1866,12 +1866,12 @@
         <translation>%1 请求重新开始</translation>
     </message>
     <message>
-        <source>If nobody stops it, it can start fresh after %1, and all your devices lose access. Stop it unless you asked for it.</source>
-        <translation>如果没有人阻止，它可在 %1 之后重新开始，你的所有设备都将失去访问权限。除非是你自己请求的，否则请阻止它。</translation>
+        <source>The requesting device can start fresh after %1. If it does, all your devices lose access. Stop the request unless you made it.</source>
+        <translation>发起请求的设备可以在 %1 之后重新开始。重新开始后，你的所有设备都将失去访问权限。如果不是你发起的请求，请停止该请求。</translation>
     </message>
     <message>
-        <source>Stop it</source>
-        <translation>阻止</translation>
+        <source>Stop request</source>
+        <translation>停止请求</translation>
     </message>
     <message>
         <source>Your devices</source>
@@ -2594,7 +2594,7 @@
         <translation>关闭窗口会退出 Kodosi。</translation>
     </message>
     <message>
-        <source>Your sessions keep running, and Kodosi stays in the system tray.</source>
+        <source>Your sessions keep running. Kodosi stays in the system tray.</source>
         <translation>你的会话将继续运行，Kodosi 会留在系统托盘中。</translation>
     </message>
     <message>
@@ -2907,11 +2907,11 @@
         <translation>退出 Kodosi</translation>
     </message>
     <message>
-        <source>Your sessions keep running, and Kodosi stays in the system tray.</source>
+        <source>Your sessions keep running. Kodosi stays in the system tray.</source>
         <translation>你的会话将继续运行，Kodosi 会留在系统托盘中。</translation>
     </message>
     <message>
-        <source>If Kodosi quits, your sessions stop, and start again when it opens.</source>
+        <source>Your sessions stop when Kodosi quits. They restart when you reopen it.</source>
         <translation>退出 Kodosi 后，你的会话将停止，并在 Kodosi 打开时重新启动。</translation>
     </message>
     <message>
@@ -3248,8 +3248,8 @@
         <translation>始终</translation>
     </message>
     <message>
-        <source>Never</source>
-        <translation>永不</translation>
+        <source>Off</source>
+        <translation>关闭</translation>
     </message>
     <message>
         <source>Wake from sleep</source>
@@ -3349,8 +3349,8 @@
         <translation>Kodosi 已更新。重启即可使用新版本。</translation>
     </message>
     <message>
-        <source>%1 asked to start fresh. Stop it unless you asked for it.</source>
-        <translation>%1 请求重新开始。除非是你自己请求的，否则请阻止它。</translation>
+        <source>%1 asked to start fresh. Stop the request unless you made it.</source>
+        <translation>%1 请求重新开始。如果不是你发起的请求，请停止该请求。</translation>
     </message>
     <message>
         <source>%1 wants to use your account.</source>
@@ -3487,7 +3487,7 @@
         <translation>移除 %1？</translation>
     </message>
     <message>
-        <source>You stop sharing sessions with each other, and each of you leaves the projects that the other owns. Kodosi does not undo the commands that they already ran.</source>
+        <source>You stop sharing sessions and leave each other’s projects. Kodosi does not undo the commands they already ran.</source>
         <translation>你们将不再互相共享会话，并且各自退出对方拥有的项目。Kodosi 不会撤销对方已执行的命令。</translation>
     </message>
     <message>

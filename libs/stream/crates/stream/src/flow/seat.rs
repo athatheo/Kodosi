@@ -27,7 +27,7 @@ const RETRY_ANCHOR: Duration = Duration::from_millis(500);
 /// What a viewer can show next.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Holds {
-    /// It never had a picture of this run, and waits for a key frame.
+    /// Waiting for the first key frame of this run.
     Joining,
     /// It waits for a key frame.
     Nothing,

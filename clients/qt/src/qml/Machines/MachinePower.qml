@@ -30,7 +30,7 @@ ListGroup {
             options: [
                 { value: "agents", label: qsTr("While agents work") },
                 { value: "always", label: qsTr("Always") },
-                { value: "never", label: qsTr("Never") }
+                { value: "never", label: qsTr("Off") }
             ]
             currentValue: root.keepAwake
             onActivated: value => {

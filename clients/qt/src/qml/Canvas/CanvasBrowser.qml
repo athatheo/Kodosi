@@ -73,7 +73,7 @@ Item {
         waitingAddress = "";
     }
     onActiveTabIdChanged: {
-        // The words were meant for the other tab, and never for its page.
+        // The text belongs to the other tab only.
         if (address?.activeFocus && !(openingTab && blank))
             address.focus = false;
         openingTab = false;

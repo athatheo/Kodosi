@@ -75,9 +75,9 @@ impl Layer {
     }
 }
 
-// Shared with BrowserSurface.cpp. A fixed header and two full BGRA slots.
-// The writer never waits for the viewer. The viewer rechecks the generation
-// after copying and discards a frame if the writer has lapped it.
+// Shared with BrowserSurface.cpp. A fixed header and two full BGRA slots. The
+// writer proceeds without waiting for the viewer. The viewer rechecks the
+// generation after copying and discards a frame if the writer has lapped it.
 #[repr(C)]
 struct Header {
     magic: u32,

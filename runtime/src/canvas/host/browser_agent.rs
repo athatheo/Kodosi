@@ -16,7 +16,7 @@ pub(super) const MOST_OUTPUT: usize = 1024 * 1024;
 const MOST_READ: usize = MOST_OUTPUT + 3;
 const DAEMON_IDLE_MS: &str = "60000";
 const MISSING_WORD: &str = "Missing arguments for:";
-const POWERSHELL_WORDS: &str = "PowerShell drops a word that starts with @ or #. Write a reference without the @ sign, for example e2, and a selector such as \"#name\" in quotes.";
+const POWERSHELL_WORDS: &str = "PowerShell drops a word that starts with @ or #. Write references without @, for example e2. Quote selectors such as \"#name\".";
 
 pub(super) struct AgentBrowser {
     binary: PathBuf,
@@ -196,7 +196,7 @@ pub(super) fn blocked(dialog: &Dialog, command: &str, person: bool) -> CanvasAns
     let answer = "`dialog accept` or `dialog dismiss`";
     let text = if person {
         format!(
-            "✗ A person is using the page, and it asks them: \"{words}\" Leave the answer to them, then retry `{command}`. Use {answer} only if they ask you to."
+            "✗ The page asks the user \"{words}\" Wait for them to answer before retrying `{command}`. Use {answer} only if they ask you to."
         )
     } else {
         format!("✗ The page asks: \"{words}\" Use {answer}, then retry `{command}`.")

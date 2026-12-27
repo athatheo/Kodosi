@@ -69,7 +69,7 @@
     <string name="signing_in">Signing in</string>
     <string name="start_fresh">Start fresh</string>
     <string name="do_not_start_fresh">Do not start fresh</string>
-    <string name="start_fresh_message">Your other devices lose access until you approve them again from this phone. Friends confirm your identity again, and you make your projects again. When your account has devices, this phone waits a day. If you have another device or a recovery key, cancel and use it: you keep your friends and projects.</string>
+    <string name="start_fresh_message">Your other devices lose access until you approve them again from this phone. Friends must confirm your identity again. You must recreate your projects. If your account has devices, this phone waits a day. To keep your friends and projects, cancel and use another device or a recovery key.</string>
     <string name="start_fresh_title">Start fresh on this phone?</string>
     <string name="starting_fresh">Starting fresh</string>
     <string name="storage_failed">Kodosi could not prepare its storage.</string>
@@ -203,11 +203,11 @@
     <string name="identity_changed_invite">Their identity changed. Verify it with a new invite from them.</string>
     <string name="verify_invite">Paste their invite</string>
     <string name="remove_friend">Remove friend</string>
-    <string name="remove_friend_message">You stop sharing sessions with each other, and each of you leaves the projects that the other owns. Kodosi does not undo the commands that they already ran.</string>
+    <string name="remove_friend_message">You stop sharing sessions and leave each other’s projects. Kodosi does not undo the commands they already ran.</string>
     <string name="block">Block</string>
     <string name="block_person">Block %1$s?</string>
     <string name="unblock">Unblock</string>
-    <string name="block_message">They cannot send you friend requests. If you are friends, you stop sharing sessions with each other, and each of you leaves the projects that the other owns.</string>
+    <string name="block_message">They cannot send you friend requests. If you are friends, you stop sharing sessions and leave each other’s projects.</string>
     <string name="report">Report</string>
     <string name="report_person">Report %1$s</string>
     <string name="report_more">Report…</string>
@@ -254,7 +254,7 @@
     <string name="stay_awake">Stay awake</string>
     <string name="keep_awake_agents">While agents work</string>
     <string name="keep_awake_always">Always</string>
-    <string name="keep_awake_never">Never</string>
+    <string name="keep_awake_never">Off</string>
     <string name="stay_awake_battery">On battery, only while agents work.</string>
     <string name="wake_from_sleep">Wake from sleep</string>
     <string name="computer_agents">Agents</string>
@@ -282,6 +282,7 @@
     <string name="replace_recovery_key_message">The recovery key that you have now stops working.</string>
     <string name="replace_recovery_key_action">Make a new key</string>
     <string name="start_fresh_wait">You can start fresh after %1$s. An approved device can stop this request.</string>
+    <string name="start_fresh_other">The requesting device can start fresh after %1$s. If it does, all your devices lose access. Stop the request unless you made it.</string>
     <string name="stop_reset">Stop request</string>
     <string name="appearance">Appearance</string>
     <string name="automatic">Auto</string>
@@ -293,7 +294,7 @@
     <string name="on">On</string>
     <string name="off">Off</string>
     <string name="epaper_found">On for this %1$s</string>
-    <string name="boox_notifications">For notifications on a BOOX, let Kodosi stay active in the background under App Optimization, and turn App Freeze off.</string>
+    <string name="boox_notifications">For notifications on a BOOX, let Kodosi run in the background under App Optimization. Turn off App Freeze.</string>
     <string name="refresh_screen">Refresh screen</string>
     <string name="smaller">Smaller</string>
     <string name="default_value">Default</string>
@@ -488,7 +489,7 @@
     <string name="select_text">Select text</string>
     <string name="read_aloud">Read aloud</string>
     <string name="speech_soniox">Use Soniox for speech</string>
-    <string name="speech_disclosure">Soniox receives your audio and the text it reads aloud, and bills you directly. Your key and settings sync to your approved devices with end-to-end encryption.</string>
+    <string name="speech_disclosure">Soniox receives your audio and the text it reads aloud. It bills you directly. Your key and settings sync to your approved devices with end-to-end encryption.</string>
     <string name="speech_region">Project region</string>
     <string name="speech_key">Soniox API key</string>
     <string name="speech_replace_key">Replace API key</string>
@@ -524,7 +525,7 @@
     <string name="tabs">Tabs</string>
     <string name="document_stopped">The document view stopped. Try again.</string>
     <string name="local_network">Local network</string>
-    <string name="local_network_message">Connects straight to your computers on the same Wi-Fi, which is faster.</string>
+    <string name="local_network_message">Connects directly to your computers for faster access on the same Wi-Fi.</string>
     <string name="local_network_off_system">Turn on nearby devices for Kodosi in Settings</string>
     <string name="permission_allow">Allow</string>
     <string name="open_settings">Open settings</string>
@@ -563,7 +564,7 @@
     <string name="agent_standard">Standard</string>
     <string name="agent_detailed">Detailed</string>
     <string name="agent_ask_detail">Asks before it changes files or runs commands.</string>
-    <string name="agent_unrestricted_detail">Never asks, and runs every command as you.</string>
+    <string name="agent_unrestricted_detail">Runs every command as you without asking.</string>
     <string name="agent_auto_check_detail">Goes ahead when it is safe and asks you otherwise. Uses extra tokens.</string>
     <string name="agent_auto_safe_detail">Works on its own and asks before anything it cannot undo.</string>
     <string name="agent_auto_detail">Goes ahead on its own, except what you blocked.</string>
@@ -592,11 +593,11 @@
     <string name="chat_this_session">Allow %1$s for this session</string>
     <string name="chat_answer_terminal">Answer in terminal</string>
     <string name="chat_keep_planning">Keep planning</string>
-    <string name="chat_approve_ask">Approve, and ask before each change</string>
-    <string name="chat_approve_edits">Approve, and allow its edits</string>
-    <string name="chat_approve_auto">Approve, and use the safety check</string>
-    <string name="chat_approve_alone">Approve, and ask nothing</string>
-    <string name="chat_approve_helpers">Approve, and let helpers work alone</string>
+    <string name="chat_approve_ask">Approve and ask before each change</string>
+    <string name="chat_approve_edits">Approve and allow edits</string>
+    <string name="chat_approve_auto">Approve and use the safety check</string>
+    <string name="chat_approve_alone">Approve without further prompts</string>
+    <string name="chat_approve_helpers">Approve and let helpers work alone</string>
     <string name="chat_leave_plan">Leave plan mode</string>
     <string name="chat_compacted">compacted</string>
     <string name="chat_reverted">Chat rewound. File changes remain.</string>
@@ -741,7 +742,7 @@
     <string name="dosi_talk_notification">Talking with Dosi</string>
     <string name="dosi_talk_start">Talk with Dosi</string>
     <string name="local_network_title">Reach your computer directly</string>
-    <string name="local_network_reason">On the same Wi-Fi, your phone connects straight to your own computer, which is faster. Android calls this permission “nearby devices”.</string>
+    <string name="local_network_reason">Your phone connects directly to your computer for faster access on the same Wi-Fi. Android calls this permission “nearby devices”.</string>
     <string name="local_network_wake_title">Wake over this network</string>
     <string name="local_network_wake_reason">To wake it, your phone sends a signal over this Wi-Fi. Android calls this permission “nearby devices”.</string>
     <string name="local_network_continue">Continue</string>

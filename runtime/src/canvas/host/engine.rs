@@ -241,7 +241,7 @@ fn copy_problem(problem: shared_browser::CopyError) -> Text {
     use shared_browser::CopyError;
     match problem {
         CopyError::NoAccess(name) if cfg!(target_os = "macos") => text!(
-            "macOS did not give Kodosi the key of the sign-ins of {name}. Copy again, and allow Kodosi when macOS asks.",
+            "macOS denied access to the key for {name} sign-ins. Try copying again and allow access when macOS asks.",
             name = name
         ),
         CopyError::NoAccess(name) => text!(

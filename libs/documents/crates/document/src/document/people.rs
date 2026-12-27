@@ -280,8 +280,8 @@ impl<F: Format> Document<F> {
         let changed = changed_of(&ordered);
         let mut record = serde_json::to_vec(&changed).unwrap_or_default();
         if let (Some(saved), Some(bytes)) = (read, imported) {
-            // The ordered change uses live positions. Keep the writer's actual
-            // copy in the journal, never in the change sent to readers.
+            // The ordered change uses live positions. Keep the writer's actual copy
+            // in the journal. Exclude it from changes sent to readers.
             record.push(b'\n');
             record.extend_from_slice(&saved.to_be_bytes());
             record.extend_from_slice(bytes);

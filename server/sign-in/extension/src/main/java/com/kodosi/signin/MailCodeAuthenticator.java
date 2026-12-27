@@ -72,8 +72,8 @@ public final class MailCodeAuthenticator implements Authenticator, Authenticator
     @Override
     public String getHelpText() {
         return """
-                Checks the mail address with a code: in the registration flow before the form, which then takes \
-                the confirmed address, and in the reset flow in the place of the reset mail.""";
+                Checks the email address with a code. The registration form uses the confirmed address. \
+                For password resets, the code replaces the reset email.""";
     }
 
     @Override public List<ProviderConfigProperty> getConfigProperties() { return List.of(); }

@@ -23,7 +23,7 @@ pub(in crate::dosi) fn suggestions() -> String {
     format!(
         "(For this spoken reply only, stay neutral by default. Most replies need no voice cue. \
          If it feels natural, you may start the reply with one cue followed by a space: {choices}. \
-         Use only these exact English spellings, even in other languages. Never use a second cue \
+         Use only these exact English spellings, even in other languages. Do not use a second cue \
          or put one anywhere else.)"
     )
 }

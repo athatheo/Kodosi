@@ -100,8 +100,8 @@ impl BackendClient {
         }
     }
 
-    /// A message to a project waits for a server that is out of reach, and comes back to the person after a while. It
-    /// goes out under the id of its request each time, so it arrives once.
+    /// Queue a project message briefly while the server is unreachable. Use the same request ID on retries
+    /// to prevent duplicates. Return the message to the person on timeout.
     async fn carry_out(
         &self,
         command: &Command,

@@ -423,7 +423,7 @@ pub(super) async fn wait(
         return Ok(1);
     }
     Err(Error::Other(match current {
-        Some(state) => format!("Timed out after {seconds}s; session is currently {state}."),
+        Some(state) => format!("Timed out after {seconds}s. The session is {state}."),
         None => format!("Timed out after {seconds}s."),
     }))
 }

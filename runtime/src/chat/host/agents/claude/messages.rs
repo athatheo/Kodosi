@@ -124,10 +124,10 @@ impl Claude {
         self.handed.iter_mut().find(|handed| handed.n == n)
     }
 
-    /// The link is heard again. What Claude accepted long ago and never wrote down did not reach it.
+    /// When the link reconnects, treat a message as undelivered if Claude accepted it long ago without recording it.
     pub(super) fn wait_on(&mut self, chat: &mut Chat) {
-        // The next step can be minutes away. Only idle time after acceptance counts
-        // against a missing transcript row, never time spent waiting for a tool.
+        // The next step can be minutes away. Count only idle time since acceptance
+        // toward the transcript timeout. Exclude time spent waiting for a tool.
         let busy = self.turn.is_some() || self.compacting || !chat.asks.is_empty();
         self.handed.retain_mut(|item| {
             match item.receipt {

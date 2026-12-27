@@ -20,7 +20,7 @@ export async function restore(facts) {
   const journal = await pictureJournal(copilot.session, terminal, history, arriving)
   if (arriving !== copilot.early) return restore(facts)
 
-  // What arrives still goes into `arriving`, so nothing may wait from here until it is told.
+  // New events keep entering `arriving`. Do not await between taking this snapshot and sending the history.
   const earlier = restoredHistory(history, arriving, journal)
   if (facts) tell('hello', facts)
   for (const event of earlier) fill(event, assets)
@@ -34,8 +34,8 @@ export async function restore(facts) {
   readAll()
 }
 
-// All events of the record, and the list that takes what arrives from now on. An empty record is that of a
-// conversation that went back to its start. A read that failed is tried once more.
+// Read the recorded events alongside the list of incoming events. Rewinding to the start leaves an empty
+// record. Retry a failed read once.
 async function record() {
   const arriving = copilot.early
   const read = () => optional(() => copilot.session.getEvents())
@@ -86,8 +86,8 @@ export function restoredHistory(events, arriving, journal) {
   return events.filter(event => !live.has(event.id))
 }
 
-// Match only the SDK attachment, event and session that requested this file.
-// Normalise the parent (e.g. /tmp on macOS), never a symlink at the session or journal.
+// Match only the SDK attachment, event and session that requested this file. Normalise
+// the parent (e.g. /tmp on macOS). Do not follow a symlink at the session or journal.
 async function readJournal({ sessionId, workspacePath }, terminal, events) {
   if (!workspacePath || !sessionId || path.basename(workspacePath) !== sessionId) return null
   const parent = await realpath(path.dirname(workspacePath))

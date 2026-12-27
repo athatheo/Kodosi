@@ -195,7 +195,8 @@ pub struct DosiLiveItem {
 pub enum DosiBody {
     Person {
         text: String,
-        /// The note that the person asks about, apart from the words. Only an app gets it so, never the log.
+        /// The note associated with the question, separate from the text. Send it only to the app. Keep it
+        /// out of the log.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         from_note: Option<FromNote>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -218,7 +219,7 @@ pub enum DosiBody {
         text: Option<String>,
         status: DosiToolStatus,
         output: Option<String>,
-        /// How the step reads. Only an app gets it, never the log.
+        /// The step text for the app. Keep it out of the log.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         words: Option<DosiWords>,
     },

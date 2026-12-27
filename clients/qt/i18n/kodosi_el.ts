@@ -292,8 +292,8 @@
         <translation>Ερώτηση</translation>
     </message>
     <message>
-        <source>Never asks, and runs every command as you.</source>
-        <translation>Δεν ρωτά ποτέ και εκτελεί κάθε εντολή με τα δικαιώματά σας.</translation>
+        <source>Runs every command as you without asking.</source>
+        <translation>Εκτελεί κάθε εντολή με τα δικαιώματά σου χωρίς να ρωτά.</translation>
     </message>
     <message>
         <source>Asks before it changes files or runs commands.</source>
@@ -414,7 +414,7 @@
         <translation>Αποκλεισμός</translation>
     </message>
     <message>
-        <source>They cannot send you friend requests. If you are friends, you stop sharing sessions with each other, and each of you leaves the projects that the other owns.</source>
+        <source>They cannot send you friend requests. If you are friends, you stop sharing sessions and leave each other’s projects.</source>
         <translation>Το άτομο δεν μπορεί να σας στέλνει αιτήματα φιλίας. Αν είστε φίλοι, σταματάτε να μοιράζεστε συνεδρίες μεταξύ σας, και ο καθένας φεύγει από τα έργα του άλλου.</translation>
     </message>
 </context>
@@ -436,7 +436,7 @@
         <translation>Όνομα branch</translation>
     </message>
     <message>
-        <source>The branch gets its own folder, and a session starts there.</source>
+        <source>The session starts in a separate folder for this branch.</source>
         <translation>Το branch αποκτά δικό του φάκελο και μια συνεδρία ξεκινά εκεί.</translation>
     </message>
     <message>
@@ -611,7 +611,7 @@
         <translation>Αφαίρεση όλων</translation>
     </message>
     <message>
-        <source>Sites forget you in your private sessions on this computer, and open pages reload.</source>
+        <source>This signs you out of sites in private sessions on this computer. Open pages reload.</source>
         <translation>Οι ιστότοποι σας ξεχνούν στις ιδιωτικές συνεδρίες σας σε αυτόν τον υπολογιστή, και οι ανοιχτές σελίδες φορτώνουν ξανά.</translation>
     </message>
     <message>
@@ -1548,23 +1548,23 @@
         <translation>Έγκριση</translation>
     </message>
     <message>
-        <source>Approve, and ask before each change</source>
+        <source>Approve and ask before each change</source>
         <translation>Έγκριση, με ερώτηση πριν από κάθε αλλαγή</translation>
     </message>
     <message>
-        <source>Approve, and allow its edits</source>
+        <source>Approve and allow edits</source>
         <translation>Έγκριση, με άδεια για τις αλλαγές του</translation>
     </message>
     <message>
-        <source>Approve, and use the safety check</source>
+        <source>Approve and use the safety check</source>
         <translation>Έγκριση, με τον έλεγχο ασφαλείας</translation>
     </message>
     <message>
-        <source>Approve, and ask nothing</source>
+        <source>Approve without further prompts</source>
         <translation>Έγκριση, χωρίς ερωτήσεις</translation>
     </message>
     <message>
-        <source>Approve, and let helpers work alone</source>
+        <source>Approve and let helpers work alone</source>
         <translation>Έγκριση, με βοηθούς που δουλεύουν μόνοι</translation>
     </message>
     <message>
@@ -1801,7 +1801,7 @@
         <translation>Σε εκείνη τη συσκευή, ανοίξτε τις Ρυθμίσεις και επιλέξτε «Προσθήκη συσκευής».</translation>
     </message>
     <message>
-        <source>This computer can start fresh after %1. Until then, your other devices can stop it. If you still have one of them, approve this computer with it instead, and keep your friends and projects.</source>
+        <source>This computer can start fresh after %1. Until then, your other devices can stop it. To keep your friends and projects, approve this computer from one of them.</source>
         <translation>Από %1 αυτός ο υπολογιστής μπορεί να κάνει νέα αρχή. Μέχρι τότε, οι άλλες συσκευές σας μπορούν να το σταματήσουν. Αν έχετε ακόμα μία από αυτές, χρησιμοποιήστε την για να εγκρίνετε αυτόν τον υπολογιστή και κρατήστε τους φίλους και τα έργα σας.</translation>
     </message>
     <message>
@@ -1853,7 +1853,7 @@
         <translation>Νέα αρχή σε αυτόν τον υπολογιστή;</translation>
     </message>
     <message>
-        <source>Your other devices lose access until you approve them again from this computer. Friends confirm your identity again, and you make your projects again. When your account has devices, this computer waits a day. If you have another device or a recovery key, cancel and use it: you keep your friends and projects.</source>
+        <source>Your other devices lose access until you approve them again from this computer. Friends must confirm your identity again. You must recreate your projects. If your account has devices, this computer waits a day. To keep your friends and projects, cancel and use another device or a recovery key.</source>
         <translation>Οι άλλες συσκευές σας χάνουν την πρόσβαση μέχρι να τις εγκρίνετε ξανά από αυτόν τον υπολογιστή. Οι φίλοι επιβεβαιώνουν ξανά την ταυτότητά σας και δημιουργείτε ξανά τα έργα σας. Αν ο λογαριασμός σας έχει συσκευές, αυτός ο υπολογιστής περιμένει μία ημέρα. Αν έχετε άλλη συσκευή ή κλειδί ανάκτησης, ακυρώστε και χρησιμοποιήστε τα: κρατάτε τους φίλους και τα έργα σας.</translation>
     </message>
 </context>
@@ -1880,12 +1880,12 @@
         <translation>Η συσκευή %1 ζήτησε νέα αρχή</translation>
     </message>
     <message>
-        <source>If nobody stops it, it can start fresh after %1, and all your devices lose access. Stop it unless you asked for it.</source>
-        <translation>Αν κανείς δεν το σταματήσει, μπορεί να κάνει νέα αρχή από %1, και όλες οι συσκευές σας χάνουν την πρόσβαση. Σταματήστε το, εκτός αν το ζητήσατε εσείς.</translation>
+        <source>The requesting device can start fresh after %1. If it does, all your devices lose access. Stop the request unless you made it.</source>
+        <translation>Η συσκευή που υπέβαλε το αίτημα μπορεί να κάνει νέα αρχή από %1. Αν το κάνει, όλες οι συσκευές σας θα χάσουν την πρόσβαση. Σταματήστε το αίτημα αν δεν το υποβάλατε εσείς.</translation>
     </message>
     <message>
-        <source>Stop it</source>
-        <translation>Διακοπή</translation>
+        <source>Stop request</source>
+        <translation>Διακοπή αιτήματος</translation>
     </message>
     <message>
         <source>Your devices</source>
@@ -2609,7 +2609,7 @@
         <translation>Το κλείσιμο του παραθύρου τερματίζει το Kodosi.</translation>
     </message>
     <message>
-        <source>Your sessions keep running, and Kodosi stays in the system tray.</source>
+        <source>Your sessions keep running. Kodosi stays in the system tray.</source>
         <translation>Οι συνεδρίες σας συνεχίζουν να τρέχουν και το Kodosi μένει στο system tray.</translation>
     </message>
     <message>
@@ -2923,11 +2923,11 @@
         <translation>Έξοδος από το Kodosi</translation>
     </message>
     <message>
-        <source>Your sessions keep running, and Kodosi stays in the system tray.</source>
+        <source>Your sessions keep running. Kodosi stays in the system tray.</source>
         <translation>Οι συνεδρίες σας συνεχίζουν να τρέχουν και το Kodosi μένει στο system tray.</translation>
     </message>
     <message>
-        <source>If Kodosi quits, your sessions stop, and start again when it opens.</source>
+        <source>Your sessions stop when Kodosi quits. They restart when you reopen it.</source>
         <translation>Αν τερματιστεί το Kodosi, οι συνεδρίες σας σταματούν και ξεκινούν ξανά όταν ανοίξει.</translation>
     </message>
     <message>
@@ -3264,8 +3264,8 @@
         <translation>Πάντα</translation>
     </message>
     <message>
-        <source>Never</source>
-        <translation>Ποτέ</translation>
+        <source>Off</source>
+        <translation>Ανενεργό</translation>
     </message>
     <message>
         <source>Wake from sleep</source>
@@ -3365,8 +3365,8 @@
         <translation>Το Kodosi ενημερώθηκε. Κάντε επανεκκίνηση για να χρησιμοποιήσετε τη νέα έκδοση.</translation>
     </message>
     <message>
-        <source>%1 asked to start fresh. Stop it unless you asked for it.</source>
-        <translation>Η συσκευή %1 ζήτησε νέα αρχή. Σταματήστε την, εκτός αν τη ζητήσατε εσείς.</translation>
+        <source>%1 asked to start fresh. Stop the request unless you made it.</source>
+        <translation>Η συσκευή %1 ζήτησε νέα αρχή. Σταματήστε το αίτημα αν δεν το υποβάλατε εσείς.</translation>
     </message>
     <message>
         <source>%1 wants to use your account.</source>
@@ -3504,7 +3504,7 @@
         <translation>Αφαίρεση %1;</translation>
     </message>
     <message>
-        <source>You stop sharing sessions with each other, and each of you leaves the projects that the other owns. Kodosi does not undo the commands that they already ran.</source>
+        <source>You stop sharing sessions and leave each other’s projects. Kodosi does not undo the commands they already ran.</source>
         <translation>Σταματάτε να μοιράζεστε συνεδρίες μεταξύ σας, και ο καθένας φεύγει από τα έργα του άλλου. Το Kodosi δεν αναιρεί τις εντολές που έχει ήδη εκτελέσει.</translation>
     </message>
     <message>

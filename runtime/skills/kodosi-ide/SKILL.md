@@ -1,6 +1,6 @@
 ---
 name: kodosi-ide
-description: "Display only. Use only when the user explicitly asks to see a file, specific lines or text, a diff or a commit in the Kodosi IDE. Never use this skill to inspect, write, edit, save, stage or commit code."
+description: "Display only. Use only when the user explicitly asks to see a file, specific lines or text, a diff or a commit in the Kodosi IDE. Do not use this skill to inspect, write, edit, save, stage or commit code."
 ---
 
 # Show the user a place in the IDE

@@ -406,11 +406,11 @@ private struct ChatPlan: View {
     private static func label(_ choice: PlanChoice) -> Text {
         switch choice {
         case .go: Text("Approve", bundle: .module)
-        case .ask: Text("Approve, and ask before each change", bundle: .module)
-        case .edits: Text("Approve, and allow its edits", bundle: .module)
-        case .auto: Text("Approve, and use the safety check", bundle: .module)
-        case .alone: Text("Approve, and ask nothing", bundle: .module)
-        case .helpers: Text("Approve, and let helpers work alone", bundle: .module)
+        case .ask: Text("Approve and ask before each change", bundle: .module)
+        case .edits: Text("Approve and allow edits", bundle: .module)
+        case .auto: Text("Approve and use the safety check", bundle: .module)
+        case .alone: Text("Approve without further prompts", bundle: .module)
+        case .helpers: Text("Approve and let helpers work alone", bundle: .module)
         case .leave: Text("Leave plan mode", bundle: .module)
         }
     }

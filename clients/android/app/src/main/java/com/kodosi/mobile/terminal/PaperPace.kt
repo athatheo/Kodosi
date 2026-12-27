@@ -4,7 +4,7 @@ import android.os.SystemClock
 import android.view.View
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** When a terminal draws on e-paper: at once after a key, otherwise a few times a second, and never half of a change. */
+/** Draw complete updates on e-paper. Draw on every keypress and a few times a second otherwise. */
 internal class PaperPace(private val view: View, private val holdLeft: () -> Long, private val draw: () -> Unit) {
     private val asked = AtomicBoolean()
     private var typedAt = 0L

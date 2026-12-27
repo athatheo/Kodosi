@@ -319,8 +319,9 @@ async fn a_pipe_that_came_back_and_waits_to_be_asked_is_not_called_lost() {
     attempt_finished(&mut runtime).await;
     let frames = pipe_opened(&mut requests).await;
     assert_eq!(heard(&mut code).await.event.kind(), "pipe.opened");
-    // Code speaks only when asked, and the first answer of a large checkout takes a while.
-    // An app that hears "lost" here stops sending and never hears "opened" again.
+    // Code replies only on request. The first reply can take time in a large
+    // checkout. If the app hears "lost" here, it stops sending requests and
+    // misses "opened".
     tokio::time::advance(Duration::from_secs(4)).await;
     frames.send(b"{}".to_vec()).await.unwrap();
     assert!(matches!(code.direct.recv().await, Some(Direct::Frame(..))));

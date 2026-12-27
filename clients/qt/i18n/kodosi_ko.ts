@@ -291,7 +291,7 @@
         <translation>묻기</translation>
     </message>
     <message>
-        <source>Never asks, and runs every command as you.</source>
+        <source>Runs every command as you without asking.</source>
         <translation>묻지 않고 모든 명령을 내 권한으로 실행해요.</translation>
     </message>
     <message>
@@ -413,7 +413,7 @@
         <translation>차단</translation>
     </message>
     <message>
-        <source>They cannot send you friend requests. If you are friends, you stop sharing sessions with each other, and each of you leaves the projects that the other owns.</source>
+        <source>They cannot send you friend requests. If you are friends, you stop sharing sessions and leave each other’s projects.</source>
         <translation>이 사람은 나에게 친구 요청을 보낼 수 없어요. 친구라면 서로 세션을 더 이상 공유하지 않고, 각자 상대가 만든 프로젝트에서 나가요.</translation>
     </message>
 </context>
@@ -435,7 +435,7 @@
         <translation>브랜치 이름</translation>
     </message>
     <message>
-        <source>The branch gets its own folder, and a session starts there.</source>
+        <source>The session starts in a separate folder for this branch.</source>
         <translation>브랜치에 전용 폴더가 생기고, 거기서 세션이 시작돼요.</translation>
     </message>
     <message>
@@ -609,7 +609,7 @@
         <translation>모두 제거</translation>
     </message>
     <message>
-        <source>Sites forget you in your private sessions on this computer, and open pages reload.</source>
+        <source>This signs you out of sites in private sessions on this computer. Open pages reload.</source>
         <translation>이 컴퓨터의 비공개 세션에서 사이트 로그인이 풀리고, 열린 페이지는 다시 불러와요.</translation>
     </message>
     <message>
@@ -1539,23 +1539,23 @@
         <translation>승인</translation>
     </message>
     <message>
-        <source>Approve, and ask before each change</source>
+        <source>Approve and ask before each change</source>
         <translation>승인하고 변경마다 묻기</translation>
     </message>
     <message>
-        <source>Approve, and allow its edits</source>
+        <source>Approve and allow edits</source>
         <translation>승인하고 변경 허용</translation>
     </message>
     <message>
-        <source>Approve, and use the safety check</source>
+        <source>Approve and use the safety check</source>
         <translation>승인하고 안전 검사 사용</translation>
     </message>
     <message>
-        <source>Approve, and ask nothing</source>
+        <source>Approve without further prompts</source>
         <translation>승인하고 묻지 않기</translation>
     </message>
     <message>
-        <source>Approve, and let helpers work alone</source>
+        <source>Approve and let helpers work alone</source>
         <translation>승인하고 서브에이전트에 맡기기</translation>
     </message>
     <message>
@@ -1787,7 +1787,7 @@
         <translation>그 기기에서 설정을 열고 &apos;기기 추가&apos;를 고르세요.</translation>
     </message>
     <message>
-        <source>This computer can start fresh after %1. Until then, your other devices can stop it. If you still have one of them, approve this computer with it instead, and keep your friends and projects.</source>
+        <source>This computer can start fresh after %1. Until then, your other devices can stop it. To keep your friends and projects, approve this computer from one of them.</source>
         <translation>이 컴퓨터는 %1 이후에 새로 시작할 수 있어요. 그때까지 다른 기기에서 중지할 수 있어요. 다른 기기가 아직 있다면 대신 그 기기에서 이 컴퓨터를 승인하세요. 친구와 프로젝트를 그대로 유지할 수 있어요.</translation>
     </message>
     <message>
@@ -1839,7 +1839,7 @@
         <translation>이 컴퓨터에서 새로 시작할까요?</translation>
     </message>
     <message>
-        <source>Your other devices lose access until you approve them again from this computer. Friends confirm your identity again, and you make your projects again. When your account has devices, this computer waits a day. If you have another device or a recovery key, cancel and use it: you keep your friends and projects.</source>
+        <source>Your other devices lose access until you approve them again from this computer. Friends must confirm your identity again. You must recreate your projects. If your account has devices, this computer waits a day. To keep your friends and projects, cancel and use another device or a recovery key.</source>
         <translation>다른 기기는 이 컴퓨터에서 다시 승인할 때까지 접근할 수 없어요. 친구가 내 신원을 다시 확인해야 하고, 프로젝트도 다시 만들어야 해요. 계정에 기기가 있으면 이 컴퓨터는 하루를 기다려야 해요. 다른 기기나 복구 키가 있다면 취소하고 그것을 사용하세요. 친구와 프로젝트를 그대로 유지할 수 있어요.</translation>
     </message>
 </context>
@@ -1866,12 +1866,12 @@
         <translation>%1에서 새로 시작하려고 해요</translation>
     </message>
     <message>
-        <source>If nobody stops it, it can start fresh after %1, and all your devices lose access. Stop it unless you asked for it.</source>
-        <translation>아무도 중지하지 않으면 %1 이후에 새로 시작할 수 있고, 내 모든 기기가 접근할 수 없게 돼요. 직접 요청한 게 아니라면 중지하세요.</translation>
+        <source>The requesting device can start fresh after %1. If it does, all your devices lose access. Stop the request unless you made it.</source>
+        <translation>요청한 기기는 %1 이후에 새로 시작할 수 있어요. 새로 시작하면 내 모든 기기가 접근 권한을 잃어요. 직접 요청하지 않았다면 요청을 중지하세요.</translation>
     </message>
     <message>
-        <source>Stop it</source>
-        <translation>중지</translation>
+        <source>Stop request</source>
+        <translation>요청 중지</translation>
     </message>
     <message>
         <source>Your devices</source>
@@ -2594,7 +2594,7 @@
         <translation>창을 닫으면 Kodosi가 종료돼요.</translation>
     </message>
     <message>
-        <source>Your sessions keep running, and Kodosi stays in the system tray.</source>
+        <source>Your sessions keep running. Kodosi stays in the system tray.</source>
         <translation>세션은 계속 실행되고, Kodosi는 시스템 트레이에 남아요.</translation>
     </message>
     <message>
@@ -2907,11 +2907,11 @@
         <translation>Kodosi 종료</translation>
     </message>
     <message>
-        <source>Your sessions keep running, and Kodosi stays in the system tray.</source>
+        <source>Your sessions keep running. Kodosi stays in the system tray.</source>
         <translation>세션은 계속 실행되고, Kodosi는 시스템 트레이에 남아요.</translation>
     </message>
     <message>
-        <source>If Kodosi quits, your sessions stop, and start again when it opens.</source>
+        <source>Your sessions stop when Kodosi quits. They restart when you reopen it.</source>
         <translation>Kodosi를 종료하면 세션은 멈추고 Kodosi를 열면 다시 시작돼요.</translation>
     </message>
     <message>
@@ -3248,8 +3248,8 @@
         <translation>항상</translation>
     </message>
     <message>
-        <source>Never</source>
-        <translation>안 함</translation>
+        <source>Off</source>
+        <translation>꺼짐</translation>
     </message>
     <message>
         <source>Wake from sleep</source>
@@ -3349,8 +3349,8 @@
         <translation>Kodosi가 업데이트됐어요. 새 버전을 쓰려면 다시 시작하세요.</translation>
     </message>
     <message>
-        <source>%1 asked to start fresh. Stop it unless you asked for it.</source>
-        <translation>%1에서 새로 시작하려고 해요. 직접 요청한 게 아니라면 중지하세요.</translation>
+        <source>%1 asked to start fresh. Stop the request unless you made it.</source>
+        <translation>%1에서 새로 시작하려고 해요. 직접 요청하지 않았다면 요청을 중지하세요.</translation>
     </message>
     <message>
         <source>%1 wants to use your account.</source>
@@ -3487,7 +3487,7 @@
         <translation>%1을(를) 제거할까요?</translation>
     </message>
     <message>
-        <source>You stop sharing sessions with each other, and each of you leaves the projects that the other owns. Kodosi does not undo the commands that they already ran.</source>
+        <source>You stop sharing sessions and leave each other’s projects. Kodosi does not undo the commands they already ran.</source>
         <translation>서로 세션을 더 이상 공유하지 않고, 각자 상대가 만든 프로젝트에서 나가요. 상대가 이미 실행한 명령은 Kodosi가 되돌리지 않아요.</translation>
     </message>
     <message>

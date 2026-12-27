@@ -500,7 +500,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi connects straight to your other computers on this network, so that their sessions and shared browsers answer at once, and it can wake them from sleep."
+            "value" : "Kodosi connects directly to your other computers on this network for faster sessions and shared browsing. It can also wake them from sleep."
           }
         },
         "es" : {

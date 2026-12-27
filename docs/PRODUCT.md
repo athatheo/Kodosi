@@ -15,7 +15,7 @@ from any device, and let a friend or another agent jump into the same work.
 ### Every session in one place
 Sessions from all your computers, plus sessions friends share with you, appear side by side on
 every device. Each session is a real shell running on the computer that hosts it. A file that you
-drop or paste into a session goes to that computer, and Kodosi types its path there.
+drop or paste into a session goes to that computer. Kodosi types its path there.
 
 ### Attention and status
 Each session surfaces what its running program reports: working, waiting for input, done, or
@@ -30,9 +30,9 @@ When the provider sends readable thinking, it opens in a bounded scrollable pane
 works and folds when the turn ends unless you toggled it. Each public reply stays in the
 conversation where the agent wrote it, including updates between commands. Consecutive steps
 and completed thinking share a quiet line that marks any reported question or failure even
-when the call that started a helper succeeded. Opening that line shows
-aggregated outcomes—including a filterable file list when many files changed—and a borderless step
-rail with each step's reported arguments, results, errors and helper activity. A file shown on the
+when the call that started a helper succeeded. Open that line for the results and a borderless step
+rail with each step's reported arguments, results, errors and helper activity. When many files
+changed, you can filter the file list. A file shown on the
 session's canvas has its own row with the Kodosi mark and an open arrow without absorbing earlier
 steps; external references fold behind a quiet line when the provider reports them. Dosi's conversation uses the same quiet one-line trail above each answer: showing stacked marks for
 touched sessions and projects, surfacing clickable session/project targets, memory updates, and
@@ -42,8 +42,8 @@ The loaded chat keeps recent activity in order. When it fills, earlier routine s
 finished thinking give way before messages, replies, questions, failures and pictures.
 Long sequences of tool calls leave room for earlier questions and replies. Older step details
 can drop out of the loaded view. Each provider keeps its own conversation record.
-You can find words in the loaded chat—unfolding matched thinking, steps or references—or quote
-part of an answer in your next message without sending it yet.
+Search the loaded chat to unfold matching thinking, steps or references. You can also quote
+part of an answer in a draft without sending it.
 Pictures and other files that you paste, drop or pick go with your message: pictures at the size
 that the agents read and without where a photo was taken, other files as they are. The chat shows
 your pictures and those pasted into the agent's terminal with the message. You can see what a tool
@@ -56,8 +56,8 @@ Agents that support chat open in Chat by default. Choose Terminal in the launche
 to change how an agent starts. You can switch between the two views of the same conversation.
 Antigravity CLI uses separate conversations, so choose its view before starting.
 Typing `@` in a chat
-names another of your running agents so the two can talk, and you can hand an agent's work to the
-chat's agent, which reads the first agent's conversation and carries on without disturbing it.
+names another of your running agents so the two can talk. You can hand an agent's work to the
+chat's agent. It reads the first agent's conversation and carries on without disturbing it.
 Messages relayed from another agent, project chat, or person appear as incoming multiplayer cards
 showing the sender's mark, owner, and clickable session or project chip instead of raw wrapper text.
 In somebody else's session, words from the chat show who wrote them. All others count as the
@@ -71,8 +71,8 @@ gets full control.
 A project groups a chat, tasks, linked repositories, and sessions from multiple computers. You
 can use a project solo and invite friends whenever you want. When you start a session, you can
 choose a project. Starting from a project selects it for you. A session in a project goes to the
-members who are friends of its owner, and a member who is not one sees whose sessions wait for a
-friendship.
+members who are friends of its owner. Other members see whose sessions they could
+access by becoming friends.
 
 ### Canvas
 Every session has a canvas beside it where the agent can display files (including `.svg` and
@@ -94,14 +94,14 @@ wrote the other line sees it and can put it back. When a program changes the sam
 sheet, slides or a PDF, whoever can edit chooses which version stays in the file. The other one
 goes beside it as a copy, so neither is lost.
 
-**Mark up** lets people show what they mean. It holds still the page, document, picture or shared
-browser on the canvas, and nothing under the drawing reacts. The thing keeps its place, and a page
-still scrolls. Everyone who has it on a canvas draws on one sheet with one red pen, so there is
-nothing to choose first, and a name beside a new stroke says for a moment whose it is. One finger
-draws and two move the page. Once a pen was used, only the pen draws, so the hand can rest beside it.
+**Mark up** lets people draw over a page, document, picture or shared browser on the canvas.
+The content keeps its place and ignores drawing gestures. You can scroll the page. Everyone
+draws on the same layer with one red pen. A name beside each new stroke briefly identifies
+who drew it. Draw with one finger and move the page with two. When you use a pen, only the
+pen draws. You can rest your hand on the screen.
 
-The marks are no part of the file. They stay in the memory of the session's computer until somebody
-sends them or takes them off. They open by themselves for a person who looks at what somebody else
+Marks stay in memory on the session's computer until someone sends or removes them.
+They leave the file unchanged. They open by themselves for a person who looks at what somebody else
 draws on, unless that person writes there. Whoever puts them away does so only on their own device,
 and gets them back when somebody starts to draw there again. A dot on **Mark up** says that marks
 wait. Pictures of the marked places go, with or without words, to who works there: the agent's chat,
@@ -116,14 +116,14 @@ person at the computer can allow control.
 ### Code
 
 On a computer, **Show Code in Canvas** in Settings adds **Code** to a terminal session’s canvas.
-It starts turned off on each device. Turned off, it is fully off: the section is gone and
-nothing of Code runs. A person can browse a folder, inspect changes and commits, type into
+Code is off by default on each device. When it is off, the section is hidden and no Code
+processes run. A person can browse a folder, inspect changes and commits, type into
 a file and stage or commit changes on the session computer. **Changes**
 shows a changed file’s diff in the same place and leads back to the file. When the person asks
 to see something, the agent can open Code or point to a file, lines, a phrase, a diff or
 a commit. Agents know it as the IDE and hear of it only on a computer where it is turned on.
-The display commands cannot edit files or change Git. An offered location waits
-while the person writes, and one line above the code says so. Each viewer browses and selects
+The display commands cannot edit files or change Git. While the person writes, a line
+above the code shows that a location is waiting. Each viewer browses and selects
 text independently.
 
 Code saves to the session computer half a second after the last edit. Save requests an
@@ -136,10 +136,10 @@ computer. While it starts, or if it is missing, Code can suggest declarations wi
 name. Only a single confirmed result opens automatically. If the person scrolls or switches
 focus, even a single result waits for a choice. An answer outside the checkout or without
 a location clears the suggestions. Escape, a new jump, changing files or changing the text
-cancels the lookup. Reading a file starts no language tools and installs nothing.
-Someone can read without language tools altogether: with **Jump with language servers** turned
-off, a jump lists declarations with the same name and starts nothing, and the list can ask the
-tool for that one jump. A large project’s tool can take gigabytes of memory while it runs.
+cancels the lookup. Reading a file does not start or install language tools.
+With **Jump with language servers** turned off, a jump lists declarations with the same name
+without starting a tool. From the list, you can ask the tool to check just that jump.
+A large project’s tool can take gigabytes of memory while it runs.
 
 ### Native apps
 
@@ -165,49 +165,46 @@ month to pick a day from and one page for each day with its tasks. A note takes 
 typed: headings, nested bullets, numbered lists, checklists, quotes, code blocks that copy, tables
 that are edited in place, images and files, and sketches. Notes import and export `.md` files. A
 note or a selection copies as Markdown or goes to the system's share sheet. On a computer it has a
-window of its own, which stays open beside the work until the person closes it, and on a phone or a
-tablet it is a page of the app. The notebook lives on the device, and an account only syncs it: a
-computer has one before anyone signs in, a device keeps its notebook open with no connection and
-after a sign-out, and the notes that it wrote with no account join the account that signs in. It is
-never shared with anyone.
+window of its own that stays open beside the work until the person closes it. On a phone or
+tablet it is a page of the app. The notebook lives on the device. An account only syncs it.
+A computer has a notebook before anyone signs in. It stays open offline and after sign-out.
+Notes written without an account join the account that signs in. The notebook is private.
 
-The page has all the room of its window. Its keys float over it and step back while the person types
-on a computer, the list slides in over the page where there is no room beside it, and one key puts
-all of that away, so that only the page is left. What can be done with a note, and what there is to
-know about it, is in its **More** menu.
+The page fills its window. The floating keys recede while you type on a computer.
+If the list cannot fit beside the page, it slides over it. One key hides everything except
+the page. The **More** menu holds the note's actions and details.
 
-A pen writes across typed lines, beside them and above them, as far as the paper shows, and the
-paper has no end. The lines of words stay as they are when the pens come out. A finger scrolls or
-places the cursor, and Draw mode lets a mouse, trackpad or finger draw, while two fingers move the
+You can write anywhere on the page with a pen, including across typed lines. The paper
+extends as you write. The lines of words stay as they are when the pens come out. A finger scrolls or
+places the cursor. Draw mode lets a mouse, trackpad or finger draw, while two fingers move the
 page. The pens float in a slim rail beside the page, on the side the person puts it, or in a row
 under the title on a phone: three pens that each keep their own tip (Pen, Fineliner or Marker),
 color and width, then Eraser, Lasso and Shapes (line, arrow, rectangle, circle, triangle and
-diamond). One tap takes a tool, and a tap on the tool in hand opens its choices. The eraser has
+diamond). One tap takes a tool. A tap on the tool in hand opens its choices. The eraser has
 three sizes and can return to the pen after one erase. A device keeps all of them as the person left
 them. Paper belongs to the page: blank, dots, ruled, faint, narrow, wide or dotted lines, two sizes
 of squares, Cornell, music staves, or a calendar for the page's month. A page for a pen has dots
-until the person picks another paper. A scribble over strokes erases them, a line held still at its
-end straightens, the lasso moves, duplicates, recolors, saves or removes the strokes it surrounds,
-and a tap of two fingers undoes, of three redoes. The page's ink or a lasso selection can be saved
+until the person picks another paper. Scribble over strokes to erase them. Hold the end of a
+line to straighten it. Lasso strokes to move, duplicate, recolor, save or remove them. Tap with
+two fingers to undo or three to redo. The page's ink or a lasso selection can be saved
 as a PNG without the typed text or paper template.
 
 The bar with the K at the bottom of a note is the one place to ask an agent. The page goes with the
 question as text and with pictures of its handwriting, drawings and photos, or only the part that
 the person selected or holds in the lasso, so one tap on **Ask** is enough. **Sketch** asks for a
 drawing. The question goes to Dosi or to one of the person's own sessions: the one asked last comes
-first, and **New session…** starts one and picks it. The person keeps writing while the agent works.
-The bar says when the agent needs the person, and **Open chat** leads there. The answer, with the
-sketch if the agent drew one, lands below everything on the note that asked, also when the notes are
-closed or the person writes there at that moment, and Undo takes it back. When Kodosi was closed
-meanwhile, it lands once Kodosi opens again. If the note is gone or full by then, the answer stays
-in the chat and the bar says so. The chat shows what the person asked, and below that the name of
-the note as one line, which opens the words that went along. Dosi gets a long note as a file with
-its name. A question can be stopped, and the agent stops with it unless somebody wrote in the chat
-meanwhile. One that fails says why and can be sent again. When its agent is gone, the key says who
-gets the question instead, and nobody gets it without that press. The bar folds into its K, which
-still tells when a question needs the person. A sketch or picture that the person adds from the
-canvas is a block of its own, and **Replace sketch** changes only the sketch's paths, never the
-person's ink.
+first. **New session…** starts one and picks it. The person keeps writing while the agent works.
+The bar says when the agent needs the person. **Open chat** leads there. The answer and any sketch
+appear at the end of the original note even if Notes is closed or the person is typing.
+Undo removes the answer. If Kodosi was closed, it adds the answer when it reopens.
+If the note is gone or full by then, the answer stays in the chat and the bar says so. Chat shows the question above the name of the note.
+Open that line to see the text sent with the question. Dosi gets a long note as a file with
+its name. A question can be stopped. The agent stops with it unless somebody wrote in the chat
+meanwhile. If a request fails, the bar explains why and offers a retry. If the agent is no longer
+available, the button names the new recipient. Press it to send the question. The bar folds into its K.
+The K continues to signal questions. A sketch or picture that the person adds from the
+canvas is a block of its own. **Replace sketch** changes only the sketch's paths.
+The person's ink stays intact.
 
 ### Dosi
 **Use Dosi** in Settings turns it on or off for this device. Until you choose, Dosi appears only
@@ -220,7 +217,7 @@ and inspects or acts on your sessions, agents, and projects via the `kodosi` CLI
 asking you to pick from clear choices when a decision is needed.
 
 Dosi has a canvas on each computer where it runs: the same canvas that a session has, with nothing
-of its own kind. Dosi shows there what reads better than its words, and you open it from Dosi's
+of its own kind. Dosi shows there what reads better than its words. You open it from Dosi's
 conversation on any of your devices. Dosi's canvas is yours alone.
 
 You can send Dosi photos and files, with or without words. They travel to the computer you
@@ -233,16 +230,16 @@ and `skills/` (bundled Kodosi and workflow skills plus your own). `SOUL.md` and 
 to your account: they sync across your computers and are also editable in Settings. Kodosi always
 supplies its built-in operating rules directly to the agent. You have one conversation with Dosi.
 After a long silence its agent starts fresh with that context and the last messages, so an old
-conversation is not summarized again and again, and Dosi finds earlier words with a search.
+conversation is not summarized again and again. Dosi finds earlier words with a search.
 
-On a phone or tablet you can also talk with Dosi: you speak, and it answers aloud, in English by default. Dosi
-answers when you finished your thought, you can speak over it to stop it, and a short line tells you
-that it works when an answer takes time. A talk needs no look at the screen: it goes on with the
-screen off and behind other apps, so you can talk through a headset with the phone in a pocket. A
+On a phone or tablet you can also talk with Dosi. It answers aloud in English by default.
+Dosi waits for you to finish your thought. Speak over it to interrupt. If an answer takes time,
+a short status line shows that Dosi is working. A talk continues with the screen off or another
+app in front. You can use a headset with the phone in a pocket. A
 talk also starts from outside the app, by a phrase to Siri on iPhone and from the home screen or the
-quick settings on Android, after the app's own lock, and the lock screen shows a talk while it goes
+quick settings on Android, after the app's own lock. The lock screen shows a talk while it goes
 on, with a key that ends it. Short sounds tell you when Dosi listens, when it took your words, and
-when the talk ends, and a few plain words end the talk, stop Dosi, or make it say its answer again.
+when the talk ends. A few plain words end the talk, stop Dosi, or make it say its answer again.
 While you talk, Dosi also tells you when one of your sessions starts to wait for you, is done, or
 failed. By default your device turns speech into text and makes Dosi's voice.
 
@@ -298,7 +295,7 @@ between you.
 Every change that lets someone new into your sessions or projects asks you first in the Kodosi
 app of the device where it starts, including changes the `kodosi` command asks for on behalf of an
 agent or of anyone typing in your sessions. The question is a warning that you accept twice: you
-tick that you trust them, and the button that lets them in works only after a short countdown, so
+tick that you trust them. The button that lets them in works only after a short countdown, so
 nobody lets someone in by reflex. This guards against mistakes and agents, not against a person in
 your shell, who acts as you. The computer that runs a session stays the only one that
 writes who may enter it; your other devices ask it over the encrypted channel.
@@ -308,49 +305,48 @@ writes who may enter it; your other devices ask it over the encrypted channel.
 A person can report a reply, a picture, a sketch, a project message or another person.
 The form shows the sending account and the receiving server. It starts empty. A person
 can add an excerpt, edit it and decide what to send. Opening the form, reading a message or
-using the terminal never submits anything. Blocking someone is a separate choice.
+using the terminal does not submit a report. Blocking someone is a separate choice.
 
 ### Agents stay with their providers
 Agents run through their own CLIs. Execution, prompts, permissions, settings, memory, and
 conversation history remain with the provider. Kodosi launches an agent by typing its command into
 a shell, passes a short note explaining that it's inside Kodosi, and makes the `kodosi` CLI and
-skills available. The agent decides when to use them. Kodosi never reads provider credentials.
+skills available. The agent decides when to use them. Kodosi does not read provider credentials.
 
-Kodosi's chat reaches Copilot CLI as an extension, which Copilot still calls experimental. Kodosi
-turns on that one feature with a variable in its own terminals, so the person's settings stay as they
-are, and approves its extension in each folder where it launches Copilot. Antigravity CLI loads
+Kodosi's chat reaches Copilot CLI as an extension. Copilot calls extensions experimental.
+Kodosi enables them with a variable in its own terminals. The person's settings stay the same.
+Kodosi approves its extension in each folder where it launches Copilot. Antigravity CLI loads
 plugins only from its own configuration folder, so Kodosi links its plugin there while Kodosi runs
 and removes it when Kodosi stops.
 
 Antigravity CLI's terminal app has no interface for add-ons, so its chat runs Antigravity CLI's own
-server for editors in the session's terminal, which Google's terms allow for other apps. There it
-works in a conversation of its own, so the person picks whether it opens in its terminal app or in
-the chat.
+server for editors in the session's terminal. Google's terms allow other apps to use that server.
+It has a separate conversation. The person chooses whether to open the terminal app or the chat.
 
 ### Chat and terminal are two views of a session
-The agent still runs inside the session's terminal as usual; the chat is simply a structured view
-of it. Supported agents report activity through their native extension or server interface, and
-messages, answers, and stops travel back the same way. Kodosi never scrapes the terminal screen or
-simulates keypresses for chat, so UI updates to an agent don't break it. Answering in chat answers
-the agent's real prompt, and permissions stay with the provider. A message sent while the agent
-works goes to the agent as early as its interface takes it, as typing in the agent's terminal
-does: into the running turn where the interface takes it there, else into the agent's own queue
-for its next turn, and otherwise it waits in Kodosi's queue. A question from a note waits until
-the agent rests and gets a turn of its own, so its answer is about nothing else. Stopping a turn
-never drops a message that the agent hasn't read. Reconnecting to the same conversation keeps
-those messages in the queue. If the conversation changes, unsent messages stay visible with an
+The agent runs inside the session's terminal. Chat shows a structured view of it.
+Supported agents report activity through their native extension or server interface.
+Messages, answers, and stops travel back the same way. Chat works without scraping the terminal
+screen or simulating keypresses. This keeps chat working when the agent's UI changes.
+Answering in chat answers the agent's real prompt. Permissions stay with the provider.
+
+When the agent is busy, Kodosi sends your message as soon as the agent's interface accepts it.
+The provider can accept it in the current turn or queue it for the next turn. Otherwise the
+message waits in Kodosi's queue. A question from a note waits for a separate turn to keep
+its answer focused on the note. Unread messages stay queued when you stop a turn or reconnect
+to the same conversation. If the conversation changes, unsent messages stay visible with an
 explanation so the person can decide what to send again. The terminal stays visible until chat
 connects, so startup questions stay in sight. Agents without chat stay in the terminal. Each
 device remembers the view a person picks for a session.
 
-The mic in a session chat dictates a draft. Stopping, leaving the chat or pausing never sends a
-message. A file selected for one conversation cannot follow a switch to another conversation.
+The mic in a session chat dictates a draft. Stopping, leaving the chat or pausing keeps the
+draft unsent. A file selected for one conversation cannot follow a switch to another conversation.
 
-Unsent text stays on the device where you wrote it. It comes back when you open the same
-conversation, terminal, project, Dosi, new session or marks again, also after the app was closed. It
-never goes to another device or the agent until you send it. If the connection falls while a message
-is on its way, Kodosi sends it again by itself, and it arrives once. Reopening a draft does not
-reopen files. A text of more than 100,000 letters is too long to keep, and Kodosi says so once.
+Unsent text stays on the device where you wrote it until you send it. It comes back when you
+reopen the same conversation, terminal, project, Dosi, new session or marks, even across app
+restarts. If the connection fails during delivery, Kodosi retries without creating a duplicate.
+Reopening a draft does not reopen files. Kodosi warns you once if a draft exceeds the
+100,000-character storage limit.
 
 A message that is begun keeps its box when the agent asks something, so no word of it ever answers a
 question: it is begun once it has words, a quote or files, while you dictate it and, on a phone or
@@ -367,28 +363,27 @@ if the agent is prompting a human or if someone is actively typing in that sessi
 
 ### One host per computer
 A single local host process owns all sessions on a computer. Desktop apps and the `kodosi` CLI
-are equal clients of that host: actions from one immediately appear in the others, and an agent in
+are equal clients of that host: actions from one immediately appear in the others. An agent in
 a shell can drive Kodosi just like a human in the UI. Interactive typing from a human always takes
 priority.
 
 ### Data stays where it lives
-A session's files stay on its host computer. Canvas files are ordinary files on disk, the
-providers of linked repositories remain the source of truth for their issues, and Git credentials
-never leave the user's machine.
+A session's files stay on its host computer. Canvas files are ordinary files on disk.
+The providers of linked repositories remain the source of truth for their issues.
+Git credentials stay on the user's machine.
 
 ### End-to-end encryption
-Client devices encrypt session traffic, project data, and notes, and private keys never leave
-devices.
-The backend connects peers and relays ciphertext; two devices belonging to the same user connect
+Client devices encrypt session traffic, project data, and notes. Private keys stay on devices.
+The backend connects peers and relays ciphertext. Two devices belonging to the same user connect
 directly whenever they can reach each other. The server runs no commands. It can read a session's
 name, agent type and reported state, but not terminal titles or contents. New devices can't access
-anything until an existing approved device approves them, and a recovery key lets you keep your
+anything until an existing approved device approves them. A recovery key lets you keep your
 friends and projects if you lose all your devices.
 
 ### Sessions outlive connections
 Reconnecting restores current state without disrupting other viewers and without replaying input
-whose delivery is uncertain. A stale connection can never control a replacement session, and
-dropping offline doesn't alter sharing permissions. After you quit and reopen the app, your
+whose delivery is uncertain. A stale connection cannot control a replacement session.
+Going offline doesn't alter sharing permissions. After you quit and reopen the app, your
 sessions come back with their previous screen contents. An agent that a restart stopped in the
 middle of a task goes on by itself only after a recent update, when the saved sessions match
 that update and the agent is ready in time. Otherwise the session waits for someone to continue it.
@@ -409,7 +404,7 @@ platform interactions, show progress where the work happens, and add a control o
 someone do the work.
 
 User-facing text uses one consistent term per concept: **session**, **project**, **friend**,
-**agent**, and **device**. A session's two views are its **terminal** and its **chat**, and an
+**agent**, and **device**. A session's two views are its **terminal** and its **chat**. An
 agent's own history, kept by its provider, is a **conversation**. Terms like *host* and *runtime*
 stay internal.
 
@@ -420,8 +415,8 @@ Simplified Chinese. The `kodosi` CLI, logs, and internal error details stay in E
 
 - The macOS, Linux, and Windows desktop apps run sessions on the computer's local host, join
   projects, and bundle the `kodosi` CLI.
-- The [mobile apps](#mobile-access) connect to hosts and never run sessions locally.
+- The [mobile apps](#mobile-access) connect to sessions running on computers.
 - Desktop apps download updates in the background and restart to install them only while nobody
   uses Kodosi, no agent is busy, no session runs another program, and no desktop runs on a virtual
-  screen, so an update never ends someone's work. One setting turns this off for people who want to
-  choose the moment.
+  screen. This keeps updates from interrupting work. You can turn off automatic updates
+  and choose when to restart.
