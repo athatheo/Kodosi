@@ -47,7 +47,7 @@
     <key>NSLocationUsageDescription</key>
     <string>A program in a Kodosi terminal wants to know where this Mac is.</string>
     <key>NSMicrophoneUsageDescription</key>
-    <string>Kodosi transcribes speech in chats and meetings on this Mac. Programs in its terminals can also use the microphone.</string>
+    <string>Kodosi uses the microphone for chats and meetings. Transcription runs on this Mac unless you choose your own Soniox project. Terminal programs can also use the microphone.</string>
     <key>NSMotionUsageDescription</key>
     <string>A program in a Kodosi terminal wants to use motion data.</string>
     <key>NSPhotoLibraryUsageDescription</key>

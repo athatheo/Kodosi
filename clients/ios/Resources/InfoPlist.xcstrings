@@ -188,55 +188,55 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi hört zu, wenn du in einem Chat oder mit Dosi sprichst, und macht aus deinen Worten auf diesem Gerät Text."
+            "value" : "Kodosi nutzt das Mikrofon zum Diktieren und für Gespräche mit Dosi. Die Spracherkennung läuft auf diesem Gerät, außer du aktivierst dein eigenes Soniox-Projekt."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Το Kodosi ακούει όταν μιλάτε σε μια συνομιλία ή με το Dosi και μετατρέπει τα λόγια σας σε κείμενο σε αυτήν τη συσκευή."
+            "value" : "Το Kodosi χρησιμοποιεί το μικρόφωνο για υπαγόρευση και συνομιλία με το Dosi. Η μεταγραφή γίνεται σε αυτή τη συσκευή, εκτός αν ενεργοποιήσετε το δικό σας έργο Soniox."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi listens when you talk in a chat or with Dosi, and turns your words into text on this device."
+            "value" : "Kodosi uses the microphone for dictation and talking with Dosi. Speech is transcribed on this device unless you enable your own Soniox project."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi escucha cuando hablas en un chat o con Dosi y convierte tus palabras en texto en este dispositivo."
+            "value" : "Kodosi usa el micrófono para dictar y hablar con Dosi. La voz se transcribe en este dispositivo, salvo que actives tu propio proyecto de Soniox."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi écoute quand vous parlez dans une discussion ou avec Dosi et transforme vos mots en texte sur cet appareil."
+            "value" : "Kodosi utilise le micro pour la dictée et les conversations avec Dosi. La transcription se fait sur cet appareil, sauf si vous activez votre propre projet Soniox."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi ascolta quando parli in una chat o con Dosi e trasforma le tue parole in testo su questo dispositivo."
+            "value" : "Kodosi usa il microfono per dettare e parlare con Dosi. La trascrizione avviene su questo dispositivo, a meno che tu non attivi il tuo progetto Soniox."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "チャットで話すとき、または Dosi と話すとき、Kodosi が聞き取り、このデバイス上であなたの言葉をテキストにします。"
+            "value" : "Kodosi は音声入力や Dosi との会話にマイクを使います。ご自身の Soniox プロジェクトを有効にしない限り、文字起こしはこのデバイスで行われます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "채팅에서 말하거나 Dosi와 대화하면 Kodosi가 듣고 이 기기에서 말을 텍스트로 바꿉니다."
+            "value" : "Kodosi는 받아쓰기와 Dosi와의 대화에 마이크를 사용해요. 본인의 Soniox 프로젝트를 켜지 않으면 이 기기에서 음성을 텍스트로 변환해요."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "当你在聊天中说话或与 Dosi 交谈时，Kodosi 会聆听，并在这台设备上把你的话变成文字。"
+            "value" : "Kodosi 使用麦克风进行听写和与 Dosi 对话。除非你启用自己的 Soniox 项目，否则语音会在此设备上转为文字。"
           }
         }
       }

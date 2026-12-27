@@ -608,55 +608,55 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi wandelt Sprache in Chats und Besprechungen auf diesem Mac in Text um. Auch Programme in den Terminals können das Mikrofon verwenden."
+            "value" : "Kodosi nutzt das Mikrofon für Chats und Besprechungen. Die Transkription erfolgt auf diesem Mac, außer du wählst dein eigenes Soniox-Projekt. Auch Terminalprogramme können das Mikrofon nutzen."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Το Kodosi μετατρέπει την ομιλία σε κείμενο σε συνομιλίες και συναντήσεις σε αυτό το Mac. Τα προγράμματα στα τερματικά του μπορούν επίσης να χρησιμοποιούν το μικρόφωνο."
+            "value" : "Το Kodosi χρησιμοποιεί το μικρόφωνο για συνομιλίες και συσκέψεις. Η μεταγραφή γίνεται σε αυτό το Mac, εκτός αν επιλέξετε το δικό σας έργο Soniox. Το μικρόφωνο μπορούν να χρησιμοποιούν και προγράμματα στο τερματικό."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi transcribes speech in chats and meetings on this Mac. Programs in its terminals can also use the microphone."
+            "value" : "Kodosi uses the microphone for chats and meetings. Transcription runs on this Mac unless you choose your own Soniox project. Terminal programs can also use the microphone."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi transcribe lo que se dice en chats y reuniones en este Mac. Los programas de sus terminales también pueden usar el micrófono."
+            "value" : "Kodosi usa el micrófono en chats y reuniones. La transcripción se realiza en este Mac, salvo que elijas tu propio proyecto de Soniox. Los programas del terminal también pueden usar el micrófono."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi transcrit les paroles des chats et des réunions sur ce Mac. Les programmes dans ses terminaux peuvent aussi utiliser le micro."
+            "value" : "Kodosi utilise le micro pour les discussions et réunions. La transcription se fait sur ce Mac, sauf si vous choisissez votre propre projet Soniox. Les programmes du terminal peuvent aussi utiliser le micro."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi trascrive il parlato nelle chat e nelle riunioni su questo Mac. Anche i programmi nei suoi terminali possono usare il microfono."
+            "value" : "Kodosi usa il microfono per chat e riunioni. La trascrizione avviene su questo Mac, a meno che tu non scelga il tuo progetto Soniox. Anche i programmi del terminale possono usare il microfono."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi はこの Mac でチャットや会議の音声を文字に起こします。ターミナル内のプログラムもマイクを使えます。"
+            "value" : "Kodosi はチャットや会議でマイクを使います。ご自身の Soniox プロジェクトを選択しない限り、この Mac で文字起こしを行います。ターミナルのプログラムもマイクを使えます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi는 이 Mac에서 채팅과 회의 중에 하는 말을 받아써요. 터미널에서 실행되는 프로그램도 마이크를 사용할 수 있어요."
+            "value" : "Kodosi는 채팅과 회의에 마이크를 사용해요. 본인의 Soniox 프로젝트를 선택하지 않으면 이 Mac에서 음성을 텍스트로 변환해요. 터미널 프로그램도 마이크를 사용할 수 있어요."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi 在这台 Mac 上将聊天和会议中的语音转成文字。终端中的程序也可以使用麦克风。"
+            "value" : "Kodosi 在聊天和会议中使用麦克风。除非你选择自己的 Soniox 项目，否则语音会在此 Mac 上转为文字。终端中的程序也可以使用麦克风。"
           }
         }
       }

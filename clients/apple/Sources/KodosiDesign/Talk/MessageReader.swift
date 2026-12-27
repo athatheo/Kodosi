@@ -26,16 +26,18 @@ public final class MessageReader: NSObject {
         guard !words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         request &+= 1
         let mine = request
+        let speech = SpeechAccount.shared.active
         if TalkMicrophone.busy {
             reading = text
             Task {
                 guard self.request == mine else { return }
                 await TalkMicrophone.releaseCurrent()
                 guard self.request == mine else { return }
-                self.startSpeaking(words, text: text)
+                guard SpeechAccount.shared.active == speech else { return self.stop() }
+                self.startSpeaking(words, text: text, speech: speech)
             }
         } else {
-            startSpeaking(words, text: text)
+            startSpeaking(words, text: text, speech: speech)
         }
     }
 
@@ -45,7 +47,7 @@ public final class MessageReader: NSObject {
         }
     }
 
-    private func startSpeaking(_ words: String, text: String) {
+    private func startSpeaking(_ words: String, text: String, speech: UInt64?) {
         soniox?.stop()
         soniox = nil
         #if os(iOS)
@@ -55,7 +57,7 @@ public final class MessageReader: NSObject {
             try? session.setActive(true)
         #endif
         let language = NLLanguageRecognizer.dominantLanguage(for: words)
-        if let speech = SpeechAccount.shared.active {
+        if let speech {
             current = nil
             voice.stopSpeaking(at: .immediate)
             reading = text
