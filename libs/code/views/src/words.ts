@@ -238,7 +238,7 @@ const words = {
   ],
   "The file changed on disk. Your draft is safe.": [
     "Die Datei wurde auf dem Laufwerk geändert. Dein Entwurf ist erhalten geblieben.",
-    "Το αρχείο άλλαξε στον δίσκο. Το πρόχειρό σου διατηρήθηκε.",
+    "Το αρχείο άλλαξε στον δίσκο. Το πρόχειρό σας διατηρήθηκε.",
     "El archivo cambió en el disco. Tu borrador se ha conservado.",
     "Le fichier a changé sur le disque. Votre brouillon a été conservé.",
     "Il file su disco è cambiato. La bozza è stata conservata.",
@@ -681,7 +681,7 @@ const words = {
   ],
   "The text you typed will be lost.": [
     "Der eingegebene Text geht verloren.",
-    "Το κείμενο που πληκτρολόγησες θα χαθεί.",
+    "Το κείμενο που πληκτρολογήσατε θα χαθεί.",
     "El texto que escribiste se perderá.",
     "Le texte saisi sera perdu.",
     "Il testo che hai digitato andrà perso.",
