@@ -91,7 +91,9 @@ impl Delivery {
                 .as_ref()
                 .filter(|_| display.is_none())
                 .and_then(Video::stale_due);
-            let patience = self.lost_at.filter(|_| !self.told).map(|at| at + PATIENCE);
+            // An open pipe is not lost, however long its host waits to be asked.
+            let down = self.frames.is_none() && !self.told;
+            let patience = self.lost_at.filter(|_| down).map(|at| at + PATIENCE);
             let going = tokio::select! {
                 Some(news) = self.news.recv() => self.heard(news).await,
                 frame = next_frame(&mut self.frames), if takes => match frame {
