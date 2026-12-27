@@ -76,6 +76,16 @@ fun firebaseFields(packageName: String): Map<String, String> {
     return fields
 }
 
+if (providers.gradleProperty("kodosiPlay").isPresent) {
+    check(providers.environmentVariable("KODOSI_BUILD").isPresent) {
+        "Choose an explicit KODOSI_BUILD for Google Play."
+    }
+    check(releaseKey.values.all { it != null }) { "Set the four KODOSI_ANDROID signing variables for Google Play." }
+    check(firebaseFields("com.kodosi.mobile").values.all { it.isNotBlank() }) {
+        "Google Play builds require the release Firebase client in app/google-services.json."
+    }
+}
+
 android {
     namespace = "com.kodosi.mobile"
     compileSdk {

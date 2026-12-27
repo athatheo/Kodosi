@@ -16,6 +16,17 @@ case "$mode" in
         scripts/prepare-assets.sh dist --with-talk-models
         ./gradlew --quiet assembleRelease
         ;;
+    play)
+        # Reject missing credentials before building the native libraries.
+        : "${KODOSI_BUILD:?Choose a new build number for Google Play}"
+        : "${KODOSI_ANDROID_KEYSTORE:?Set the path to the Play upload keystore}"
+        scripts/build-runtime.sh dist
+        scripts/prepare-assets.sh dist --with-talk-models
+        ./gradlew --quiet -PkodosiPlay bundleRelease
+        verification=$("$JAVA_HOME/bin/jarsigner" -J-Duser.language=en -verify app/build/outputs/bundle/release/app-release.aab)
+        printf '%s\n' "$verification"
+        grep -q '^jar verified\.' <<<"$verification" || { echo "Play bundle is unsigned." >&2; exit 1; }
+        ;;
     bundle)
         scripts/build-runtime.sh dist
         scripts/prepare-assets.sh dist --with-talk-models
@@ -33,7 +44,7 @@ case "$mode" in
         ./gradlew --quiet assembleDebug assembleDebugAndroidTest connectedDebugAndroidTest
         ;;
     *)
-        echo "usage: $0 [debug|release|bundle|run|device-test]" >&2
+        echo "usage: $0 [debug|release|bundle|play|run|device-test]" >&2
         exit 64
         ;;
 esac

@@ -66,6 +66,12 @@ To sign release builds (`app-release.apk` and AAB), set all four variables toget
 Git and shell history. For apps already on Google Play, sign with the existing upload key; Play
 App Signing handles delivery signing.
 
+Use `clients/android/scripts/build.sh play` for a Google Play upload. It requires an explicit
+`KODOSI_BUILD`, all four signing variables and the release Firebase client. Keep `bundle` for local
+bundles. When enabling Play App Signing, use the app signing identity of the published APK so existing
+installations can update in place. Compare its public certificate and version code with Play Console,
+then test an update from the direct APK on a disposable device.
+
 Android requires monotonically increasing version codes, and Google Play accepts each version code
 only once. The version code combines the app version and `KODOSI_BUILD` (defaults to `1`); bump
 `KODOSI_BUILD` to upload a new build of the same version.
