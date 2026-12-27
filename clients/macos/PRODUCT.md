@@ -24,8 +24,10 @@ keeps running or quits.
 
 **Notes** has a window of its own, so it stays open beside your sessions while you write, look
 at your week or copy a prompt. It is there with no account too, and stays open when you sign in or
-out. The sidebar's menu, **Go to**, the menu bar and a shortcut open it, and the same shortcut hides
-it. Only you close it: a copied prompt and Escape leave it where it is.
+out. **Open Notes** in the Dock menu or the **Window** menu opens it or brings it forward,
+including when minimized. The sidebar's menu, **Go to** and the menu bar also open it.
+The Notes shortcut brings it forward or closes it if it already has the keyboard. A copied
+prompt and Escape leave it where it is.
 On a prompt page, drag its copy key to paste the whole prompt without sending.
 The pin at its top keeps it above your other windows. While you are in it, you are away from your
 sessions: ⌘N makes a note, Kodosi's keys that open something, such as **Go to** or Settings, take

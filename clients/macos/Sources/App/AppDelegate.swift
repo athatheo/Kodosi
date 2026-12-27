@@ -266,6 +266,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         }
     }
 
+    func applicationDockMenu(_: NSApplication) -> NSMenu? {
+        guard dependencies.notes.notebook != nil else { return nil }
+        let menu = NSMenu()
+        menu.addItem(withTitle: String(localized: "Open Notes"), action: #selector(openNotesFromDock), keyEquivalent: "").target = self
+        return menu
+    }
+
+    @objc private func openNotesFromDock(_: NSMenuItem) {
+        dependencies.openNotes()
+    }
+
     func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows _: Bool) -> Bool {
         if AppWindow.main.window?.isVisible != true {
             dependencies.windows.showMain()

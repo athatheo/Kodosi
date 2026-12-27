@@ -35,6 +35,7 @@ export const TOOLS: Tools = {
   once: false,
   side: "left",
   sketch: false,
+  folded: false,
 };
 
 export function colorsOf(tip: Tip): readonly (Color | undefined)[] {

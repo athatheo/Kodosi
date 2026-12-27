@@ -55,6 +55,6 @@ navigation:
 - Notes gives the page all the room it has, in its tab bar place or a sheet. The title, the pens and
   the K bar float over the paper as light cards with a hairline and a soft shadow, and the
   `Notes | Calendar` list slides in over the page. The pens are a slim rail beside the page, on
-  iPhone a row under the title. The K bar at the bottom folds into its K, and while you type on
-  iPhone, a few keys that format stand in its place above the keyboard.
+  iPhone a row under the title. The folded bar shows a small K and the agent's name. Where the
+  keyboard leaves little room, formatting keys take its place until you select text to ask about.
 - Desktop-only controls are omitted rather than shown disabled.

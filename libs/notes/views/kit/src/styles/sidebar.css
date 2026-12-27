@@ -1,3 +1,7 @@
+.sidebar {
+  --control-radius: 0.625rem;
+}
+
 /* Its parts keep their places while it comes and goes beside the page. */
 .shell:not([data-overlay]) .sidebar > .list-head,
 .shell:not([data-overlay]) .sidebar > .list-pane {
@@ -18,15 +22,18 @@
 }
 
 .seg-track {
+  --tab-inset: 0.1875rem;
+  --tab-gap: 0.125rem;
+  --thumb-radius: calc(var(--control-radius) - var(--tab-inset));
   container: tabs / inline-size;
   position: relative;
   flex: 1;
   min-inline-size: 0;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.125rem;
-  padding: 0.1875rem;
-  border-radius: 99px;
+  gap: var(--tab-gap);
+  padding: var(--tab-inset);
+  border-radius: var(--control-radius);
   background: var(--well);
   box-shadow: var(--well-inset);
 }
@@ -34,11 +41,10 @@
 .seg-track::before {
   content: "";
   position: absolute;
-  inset-block: 0.1875rem;
-  inset-inline-start: 0.1875rem;
-  inline-size: calc(50% - 0.25rem);
+  grid-area: 1 / 1 / 2 / 2;
+  inset: 0;
   border: var(--hairline);
-  border-radius: 99px;
+  border-radius: var(--thumb-radius);
   background: var(--bar);
   box-shadow: var(--float-low);
   pointer-events: none;
@@ -46,7 +52,7 @@
 }
 
 .seg-track[data-mode="calendar"]::before {
-  transform: translateX(calc(100% + 0.125rem));
+  transform: translateX(calc(100% + var(--tab-gap)));
 }
 
 .list-tab {
@@ -56,9 +62,9 @@
   align-items: center;
   justify-content: center;
   gap: 0.375rem;
-  block-size: 1.875rem;
+  block-size: 1.75rem;
   padding: 0 0.125rem;
-  border-radius: 99px;
+  border-radius: var(--thumb-radius);
   color: var(--ink-soft);
   font: 600 0.78125rem / 1 var(--sans);
   white-space: nowrap;
@@ -85,7 +91,7 @@
   justify-content: space-between;
   block-size: 2.125rem;
   padding: 0 0.875rem;
-  border-radius: 99px;
+  border-radius: var(--control-radius);
   background: var(--copper);
   color: var(--on-accent);
   font: 600 0.8125rem / 1 var(--sans);
@@ -405,7 +411,7 @@
   block-size: 1.875rem;
   padding: 0 0.875rem;
   border: var(--hairline);
-  border-radius: 99px;
+  border-radius: var(--control-radius);
   background: var(--bar);
   color: var(--ink);
   font: 500 0.78125rem / 1 var(--sans);
@@ -427,6 +433,10 @@
 }
 
 @media (pointer: coarse) {
+  .sidebar {
+    --control-radius: 0.8125rem;
+  }
+
   .list-foot-btn,
   .list-import-btn {
     justify-content: center;

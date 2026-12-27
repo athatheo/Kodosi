@@ -6,7 +6,8 @@
 
 .dock[data-folded] {
   align-self: flex-end;
-  inline-size: auto;
+  inline-size: fit-content;
+  max-inline-size: min(15rem, 100%);
 }
 
 .dock-card {
@@ -214,25 +215,29 @@
 
 /* Folded, the bar is one key. It tells when a question needs the person. */
 .dock-k {
+  --least: var(--tap);
   position: relative;
-  display: grid;
-  place-items: center;
-  inline-size: 3rem;
-  block-size: 3rem;
-  border-radius: 1.0625rem;
+  display: flex;
+  align-items: center;
+  gap: 0.4375rem;
+  max-inline-size: 100%;
+  block-size: 2.5rem;
+  padding-inline: 0.75rem 0.9375rem;
+  border-radius: 99px;
   box-shadow: var(--float-high);
+  font: 600 0.875rem / 1.4 var(--sans);
 }
 
 .dock-k .mark {
-  inline-size: 1.625rem;
-  block-size: 1.625rem;
+  inline-size: 1rem;
+  block-size: 1rem;
 }
 
 .dock-k[data-phase]::after {
   content: "";
   position: absolute;
-  inset-block-start: -0.25rem;
-  inset-inline-end: -0.25rem;
+  inset-block-start: -0.125rem;
+  inset-inline-end: 0;
   inline-size: 0.875rem;
   block-size: 0.875rem;
   border: 2px solid var(--bar);
@@ -334,9 +339,4 @@
   padding: 0.5rem 1.25rem 0;
   color: var(--ink-soft);
   font: 400 0.8125rem / 1.35 var(--sans);
-}
-
-/* While the person types on a phone, the keyboard has the room of the bar. */
-.shell[data-narrow="true"] .paper:has(.scroll [contenteditable]:focus) .dock {
-  display: none;
 }

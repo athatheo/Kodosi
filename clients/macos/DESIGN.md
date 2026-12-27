@@ -124,7 +124,8 @@ Inside, a collapsible sidebar on `surface` separates Notes and Calendar via top 
 wide New note key and category picker with on-demand search and footer filters beside the paper.
 Everything else floats over the paper as a light card with a hairline and a soft shadow, with icons
 drawn in lines: the keys at the top, which recede while you type, the pens in a slim rail beside the
-page, the formatting bar, and the bar to ask an agent, which folds into the Kodosi mark. The open
+page, the formatting bar, and the bar to ask an agent. The folded bar names the agent beside a
+small Kodosi mark. The keys over selected text are for formatting and copying. The open
 note in the list, the menus and the blocks of a page are cards of the same kind. Copper fills only
 the key that acts, and a soft tint marks what is chosen. In a narrow window the page keeps the full
 width and the list slides in over it.

@@ -25,7 +25,7 @@ import {
 } from "../ink/pens";
 import { type GlyphName, glyph } from "../signs";
 
-type Kept = Omit<Tools, "sketch">;
+type Kept = Omit<Tools, "sketch" | "folded">;
 type Doing = "pen" | "eraser" | "lasso" | "shape";
 
 interface Hooks {

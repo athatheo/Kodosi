@@ -127,6 +127,9 @@ tableta Android, es una de las pestañas. Tus notas son solo tuyas: están cifra
 extremo, se mantienen sincronizadas en tus dispositivos, y nadie con quien compartas una sesión o
 un proyecto puede verlas.
 
+En un Mac, haz clic con el botón derecho en el icono de Kodosi en el Dock y elige **Abrir Notas**
+para traer la ventana del cuaderno al primer plano.
+
 Un ordenador tiene su cuaderno antes de que inicies sesión, y lo que escribas ahí pasa a tu cuenta
 cuando la inicies. Tus notas también se abren sin conexión y después de cerrar sesión: se quedan en
 ese dispositivo y vuelven a sincronizarse cuando inicies sesión.
@@ -160,6 +163,9 @@ ese dispositivo y vuelven a sincronizarse cuando inicies sesión.
   sesiones o **Nueva sesión…**. Activa **Boceto** si quieres un dibujo como respuesta. Sigue
   escribiendo mientras el agente trabaja: la respuesta aparece debajo de lo que has escrito, y
   **Deshacer** la quita.
+- Elige **Ocultar** para reducir la barra a un botón con la **K** y el nombre del agente.
+  Haz clic en el botón para volver a abrir la barra. Este dispositivo recuerda tu elección para
+  todas las notas y todos los días del calendario.
 - En el menú **Más** de una nota, **Añadir desde el lienzo** pone en la página un boceto o una
   imagen que te haya mostrado un agente. **Reemplazar boceto** conserva tus anotaciones. En las
   imágenes, el borrador solo borra tus trazos.
