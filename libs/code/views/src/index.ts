@@ -195,7 +195,7 @@ function hosted(options: Options, post: (base64: string) => void) {
     const token = generation;
     checking = true;
     try {
-      if (status.git && (sidebar.reviewing || route.kind === "diff")) {
+      if (status.git && (!workspace.classList.contains("collapsed") || route.kind === "diff")) {
         const current = await pipe.call("status");
         if (token !== generation || writing) return;
         if (JSON.stringify(current) !== JSON.stringify(status)) {
@@ -394,6 +394,14 @@ function hosted(options: Options, post: (base64: string) => void) {
         review.append(meta);
       }
       if (!patch.truncated && small(patch.patch)) {
+        const hunk = patch.patch.indexOf("\n@@ ");
+        if (hunk >= 0) {
+          const body = patch.patch.slice(hunk);
+          const additions = body.match(/^\+/gm)?.length ?? 0;
+          const deletions = body.match(/^-/gm)?.length ?? 0;
+          if (additions) review.append(el("small", "additions", "+" + additions));
+          if (deletions) review.append(el("small", "deletions", "−" + deletions));
+        }
         review.append(
           action(surface.split ? "Unified" : "Split", () => {
             surface.split = !surface.split;
@@ -469,12 +477,15 @@ function hosted(options: Options, post: (base64: string) => void) {
       ) {
         toolbar.append(action(route.staged ? "Unstage" : "Stage", attempt(stage), "raised"));
       }
-      toolbar.append(
-        action(
-          route.commit ? "Working tree" : "Open file",
-          attempt(() => open({ kind: "file", path })),
-        ),
+      const label = route.commit ? "Working tree" : "Open file";
+      const file = icon(
+        "doc",
+        label,
+        attempt(() => open({ kind: "file", path })),
       );
+      file.classList.add("open-file");
+      file.append(el("span", "cut", say(label)));
+      toolbar.append(file);
     }
     toolbar.append(icon("more", "More", more));
     const key = toolbar.querySelector("button.raised, button.primary");

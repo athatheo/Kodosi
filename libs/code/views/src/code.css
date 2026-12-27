@@ -396,6 +396,40 @@ header button {
   height: 16px;
   fill: currentColor;
 }
+.additions,
+.deletions {
+  flex: none;
+  font: 0.9rem var(--mono);
+  color: var(--ready);
+}
+.deletions {
+  color: var(--danger);
+}
+@media (min-width: 621px) {
+  header .open-file {
+    display: flex;
+    width: auto;
+    gap: 5px;
+    padding: 0 6px;
+    color: var(--ink);
+  }
+}
+@media (max-width: 620px) {
+  header .open-file span {
+    display: none;
+  }
+  .revision-files .path {
+    padding-left: 9px;
+  }
+  .revision-files .badge {
+    font-size: 0.72rem;
+    min-width: 12px;
+    padding: 2px;
+  }
+  #review small.cut {
+    max-width: 28%;
+  }
+}
 .draft {
   color: var(--accent);
 }

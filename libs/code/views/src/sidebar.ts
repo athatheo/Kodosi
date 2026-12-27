@@ -67,9 +67,6 @@ export class Sidebar {
     this.bridge = bridge;
     this.select = select;
   }
-  get reviewing() {
-    return this.git;
-  }
   private toggle(git: boolean) {
     if (git === this.git) return;
     this.git = git;
@@ -258,6 +255,7 @@ export class Sidebar {
       }
       dir.files.push(entry);
     }
+    const titles = treeLabels().gitStatusTitles;
     const render = (dir: Directory, parent: string): HTMLElement[] => {
       const result: HTMLElement[] = [];
       for (const [name, child] of dir.dirs) {
@@ -265,12 +263,7 @@ export class Sidebar {
           current = child;
         // Fold a long chain of otherwise empty directories into a single label.
         let label = name;
-        while (
-          current.files.length === 0 &&
-          current.dirs.size === 1 &&
-          label.includes("/") === false &&
-          path.split("/").length > 2
-        ) {
+        while (current.files.length === 0 && current.dirs.size === 1 && parent.length > 0) {
           const [next, sub] = current.dirs.entries().next().value!;
           label += "/" + next;
           path += "/" + next;
@@ -299,7 +292,9 @@ export class Sidebar {
         );
         row.title = path;
         const badge = el("small", "badge " + gitStatus(status), status);
-        badge.title = treeLabels().gitStatusTitles?.[gitStatus(status)] ?? status;
+        badge.title =
+          status === "U" ? say("Resolve conflicts before committing.") : titles[gitStatus(status)];
+        badge.setAttribute("aria-label", badge.title);
         row.append(sheet(path), el("span", "cut grow", nameOf(path)), badge);
         if (
           this.path === path &&
@@ -362,7 +357,7 @@ export class Sidebar {
       items.push(row);
       if (c.oid === current?.oid && this.commitOpen) {
         const expanded = el("div", "revision-files");
-        expanded.style.paddingLeft = Number(rail.node.getAttribute("width")) + 9 + "px";
+        expanded.style.paddingLeft = Number(rail.node.getAttribute("width")) + 4 + "px";
         expanded.append(rail.rails(), ...this.groups(current.files, false, c.oid));
         items.push(expanded);
         if (current.truncated) items.push(el("small", "", say("The list is incomplete.")));

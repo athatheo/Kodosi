@@ -128,14 +128,16 @@ function patchRows(lines: string[], old: boolean, from: number, to: number) {
 function phrase(node: Node, start: number, end: number) {
   const walk = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
   const range = document.createRange();
+  const boxes: DOMRect[] = [];
   let offset = 0;
   for (let part = walk.nextNode(); part; part = walk.nextNode()) {
     const next = offset + (part.textContent?.length ?? 0);
-    if (offset <= start && start < next) range.setStart(part, start - offset);
-    if (end <= next) {
-      range.setEnd(part, end - offset);
-      return Array.from(range.getClientRects()).filter((rect) => rect.width > 0);
+    if (start < next && end > offset) {
+      range.setStart(part, Math.max(0, start - offset));
+      range.setEnd(part, Math.min(end, next) - offset);
+      for (const rect of range.getClientRects()) if (rect.width) boxes.push(rect);
     }
+    if (end <= next) return boxes;
     offset = next;
   }
   return [];
