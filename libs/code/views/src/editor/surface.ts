@@ -59,6 +59,11 @@ const BARS =
 // Pierre draws a box around the line the caret is on. The caret says enough.
 const LINE = "[data-line][data-editor-active-line]:after{box-shadow:none!important}";
 
+// The worker writes a file of at most this many bytes (`EDIT_BYTES` in
+// `runtime/src/code/worker/files.rs`).
+const MAX_SAVE = 1024 * 1024;
+const encoder = new TextEncoder();
+
 const surrogate = (unit: number, low: boolean) =>
   low ? unit >= 0xdc00 && unit <= 0xdfff : unit >= 0xd800 && unit <= 0xdbff;
 
@@ -172,12 +177,21 @@ export class Surface extends Viewport {
     this.root.addEventListener(
       "paste",
       (e) => {
-        if (!this.editing || !e.clipboardData) return;
-        const addition = e.clipboardData.getData("text/plain");
-        if (addition.length + (this.content?.length ?? 0) > 2 * 1024 * 1024) {
+        const document = this.editor?.getEditState()?.document;
+        if (!document || !e.clipboardData) return;
+        // Text that the worker would refuse to write never enters the editor.
+        // The paste goes to every caret and takes the place of what is selected.
+        const pasted = e.clipboardData.getData("text/plain");
+        const selections = this.editor?.getViewState().selections ?? [];
+        const carets = Math.max(1, selections.length);
+        const text = document.getText();
+        if ((text.length + carets * pasted.length) * 3 <= MAX_SAVE) return;
+        const bytes = (part: string) => encoder.encode(part).length;
+        const replaced = selections.reduce((sum, range) => sum + bytes(document.getText(range)), 0);
+        if (bytes(text) + carets * bytes(pasted) - replaced > MAX_SAVE) {
           e.stopImmediatePropagation();
           e.preventDefault();
-          report("This file is too large to open.");
+          report("The file would be too large to save.");
         }
       },
       true,

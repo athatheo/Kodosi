@@ -443,6 +443,16 @@ const words = {
     "파일이 너무 커서 열 수 없습니다.",
     "文件过大，无法打开。",
   ],
+  "The file would be too large to save.": [
+    "Die Datei wäre zum Speichern zu groß.",
+    "Το αρχείο θα ήταν πολύ μεγάλο για αποθήκευση.",
+    "El archivo sería demasiado grande para guardarlo.",
+    "Le fichier serait trop volumineux pour être enregistré.",
+    "Il file sarebbe troppo grande per essere salvato.",
+    "ファイルが大きくなりすぎて保存できません。",
+    "파일이 너무 커져 저장할 수 없습니다.",
+    "文件会过大，无法保存。",
+  ],
   "The list is incomplete.": [
     "Die Liste ist unvollständig.",
     "Η λίστα είναι ελλιπής.",
