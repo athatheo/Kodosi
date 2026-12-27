@@ -41,23 +41,27 @@ pub(super) const fn unfinished(body: &DosiBody) -> bool {
         )
 }
 
-/// Takes an update and returns the items that it changed. One that does not follow what is shown
-/// changes nothing.
-pub(super) fn take(shown: &mut Vec<DosiItem>, live: DosiLive) -> Option<Vec<DosiItem>> {
-    let ids = live.items.iter().map(|entry| entry.item.id.as_str());
-    if ids.collect::<HashSet<_>>().len() != live.items.len() {
+/// Returns the changes and whether a message was withdrawn. Validate every suffix before
+/// applying any of them, so a failed update needs no rollback or copy of the old replies.
+pub(super) fn take(shown: &mut Vec<DosiItem>, live: DosiLive) -> Option<(Vec<DosiItem>, bool)> {
+    if live.items.len() > MAX_LIVE_ITEMS || live.retracted.len() > MAX_LIVE_ITEMS {
         return None;
     }
-    let mut next = shown.clone();
+    let ids = live.items.iter().map(|entry| &entry.item.id);
+    let distinct = ids.chain(&live.retracted).collect::<HashSet<_>>();
+    if distinct.len() != live.items.len() + live.retracted.len() {
+        return None;
+    }
     let mut changed = Vec::new();
+    let mut added = 0;
     for entry in live.items {
         let mut item = entry.item;
         if item.turn != live.turn || !unfinished(&item.body) {
             return None;
         }
-        let known = next.iter().position(|old| old.id == item.id);
+        let known = shown.iter().find(|old| old.id == item.id);
         if let Some(from) = entry.from {
-            let old = &next[known?];
+            let old = known?;
             let had = growing(&old.body)?;
             if old.turn != live.turn
                 || discriminant(&old.body) != discriminant(&item.body)
@@ -70,16 +74,32 @@ pub(super) fn take(shown: &mut Vec<DosiItem>, live: DosiLive) -> Option<Vec<Dosi
         if growing(&item.body).is_some_and(|text| text.len() > MAX_TEXT_BYTES) {
             return None;
         }
-        match known {
-            Some(at) if next[at] == item => continue,
-            Some(at) => next[at] = item.clone(),
-            None => next.push(item.clone()),
+        if known != Some(&item) {
+            added += usize::from(known.is_none());
+            changed.push(item);
         }
-        changed.push(item);
     }
-    if next.len() > MAX_LIVE_ITEMS {
+    // A missing item can be finished but not yet in the log. Only explicit withdrawals
+    // remove text, and only from this turn's unfinished items.
+    let keep = |item: &DosiItem| {
+        !live.retracted.contains(&item.id)
+            || item.turn != live.turn
+            || growing(&item.body).is_none()
+    };
+    let remaining = shown.iter().filter(|item| keep(item)).count();
+    if remaining + added > MAX_LIVE_ITEMS {
         return None;
     }
-    *shown = next;
-    Some(changed)
+    let removed = remaining != shown.len();
+    if removed {
+        shown.retain(keep);
+    }
+    for item in &changed {
+        if let Some(old) = shown.iter_mut().find(|old| old.id == item.id) {
+            old.clone_from(item);
+        } else {
+            shown.push(item.clone());
+        }
+    }
+    Some((changed, removed))
 }

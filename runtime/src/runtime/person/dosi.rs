@@ -7,7 +7,10 @@ use uuid::Uuid;
 use crate::runtime::{MAX_JOBS, Runtime, asking::Question};
 use crate::{
     Command, Error, EventBody, Result,
-    dosi::{DosiAttachment, DosiComputer, DosiContext, DosiLive, DosiRow, DosiStatus},
+    dosi::{
+        DosiAttachment, DosiBody, DosiComputer, DosiContext, DosiLive, DosiRow, DosiRowKind,
+        DosiStatus, Output,
+    },
     files::{Attached, Picture, SentFile},
     network::{self, SavedSignIn},
     protocol::{DraftPlace, Reply, SessionEntry, SessionKind},
@@ -80,6 +83,19 @@ pub(in crate::runtime) struct Told {
 }
 
 impl Told {
+    /// Once the last line is on screen, more words in it change only the item.
+    /// First words, final answers, tools and withdrawals still lay the conversation out.
+    fn extending_last_row(&self, out: &Output) -> bool {
+        let ([item], Some(last)) = (out.items.as_slice(), self.rows.last()) else {
+            return false;
+        };
+        !out.snapshot
+            && last.kind == DosiRowKind::Item
+            && last.items.first() == Some(&item.id)
+            && matches!(&item.body, DosiBody::Text { live: true, text, .. }
+                | DosiBody::Reasoning { live: true, text, .. } if !text.is_empty())
+    }
+
     pub(in crate::runtime) fn status(&self) -> Option<EventBody> {
         let dosi = self.status.clone()?;
         Some(EventBody::DosiStatus { dosi })
@@ -423,7 +439,9 @@ impl Runtime {
             self.emit(self.dosi_snapshot());
         }
         if changed {
-            self.tell_dosi_rows();
+            if !self.dosi_told.extending_last_row(&out) {
+                self.tell_dosi_rows();
+            }
             self.hear_dosi();
         }
         self.dosi_told_here(&out);

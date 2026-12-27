@@ -33,7 +33,7 @@ use crate::{
 #[cfg(unix)]
 pub(crate) use acp::{Choices as AcpChoices, run as run_acp};
 pub(crate) use claude::is_prompt as claude_prompt;
-pub(crate) use codex::plain as codex_command;
+pub(crate) use codex::{message_visible as codex_message_visible, plain as codex_command};
 pub(crate) use copilot::tool_succeeded as copilot_tool_succeeded;
 
 #[derive(Clone, Copy, PartialEq, Eq)]

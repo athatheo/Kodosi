@@ -1102,7 +1102,7 @@
     "DosiFileText": {"edited":"boolean","revision":"string","text":"string"},
     "DosiFound": {"at":"i64","id":"string","person":"boolean","text":"string"},
     "DosiItem": {"at":"i64","body":"DosiBody","computer?":"string | null","id":"string","turn":"string"},
-    "DosiLive": {"items":"[DosiLiveItem]","turn":"string"},
+    "DosiLive": {"items":"[DosiLiveItem]","retracted?":"[string]","turn":"string"},
     "DosiLiveItem": {"from?":"u32 | null","item":"DosiItem"},
     "DosiMood": "'off' | 'resting' | 'asking' | 'stuck' | 'stopping' | 'thinking' | 'talking' | 'reading' | 'working'",
     "DosiPage": {"earlier":"boolean","items":"[DosiItem]"},

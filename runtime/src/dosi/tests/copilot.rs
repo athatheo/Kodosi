@@ -41,6 +41,27 @@ async fn copilot_runs_many_turns_and_starts_over_when_it_lost_its_session() {
 }
 
 #[tokio::test]
+async fn a_spoken_prompt_joining_warm_up_reaches_the_resumed_session_once() {
+    let mut rig = Rig::with(Agent::Copilot);
+    rig.send("first");
+    rig.idle().await;
+    rig.reopen();
+    let conversation = rig.engine.chat.conversation_id().unwrap().to_owned();
+    rig.engine.warm(&conversation);
+    // Let the runner start the process, but leave the resume response unread.
+    let started = rig.engine.next().await;
+    started(&mut rig.engine);
+    rig.engine
+        .send("next", vec![], None, None, Some(DosiVoice::Local))
+        .unwrap();
+    rig.idle().await;
+    let sent = prompts(&rig);
+    assert_eq!(sent.len(), 2);
+    assert!(sent[1].ends_with("next"));
+    assert_eq!(rig.file("copilot_log").matches("session.resume").count(), 1);
+}
+
+#[tokio::test]
 async fn a_failed_or_stopped_turn_ends_once_and_the_next_message_runs() {
     let mut rig = Rig::with(Agent::Copilot);
     // An agent that says "idle" after an error does not end the next turn with it.

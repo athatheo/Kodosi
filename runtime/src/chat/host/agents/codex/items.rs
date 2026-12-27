@@ -23,17 +23,20 @@ use crate::chat::{
     steps::{ToolDetail, ToolKind, ToolState},
 };
 
+pub(crate) fn message_visible(item: &Value) -> bool {
+    let moderation = &item["moderation"];
+    match text(&moderation["display"], "mode") {
+        "show" => true,
+        "" => moderation["moderated"] != true,
+        _ => false,
+    }
+}
+
 impl Codex {
     pub(super) fn message(&mut self, chat: &mut Chat, item: &Value, at: u64, done: bool) {
         let id = text(item, "id");
-        let moderation = &item["moderation"];
-        let visible = match text(&moderation["display"], "mode") {
-            "show" => true,
-            "" => moderation["moderated"] != true,
-            _ => false,
-        };
         let words = text(item, "text");
-        if !visible || (done && item["text"] == "") {
+        if !message_visible(item) || (done && item["text"] == "") {
             self.items.retract(chat, id);
         } else if done {
             self.items.finish(chat, id, at, words, answer);

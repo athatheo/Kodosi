@@ -38,7 +38,6 @@ mod turn;
 mod workspace;
 mod writing;
 
-use adapters::per_turn;
 pub(crate) use folder::SKILL;
 use provider::{Key, Process};
 pub(crate) use runners::Installed;
@@ -273,12 +272,13 @@ impl Engine {
     }
 
     pub(crate) fn status(&self) -> DosiStatus {
-        let work = self.unfinished().map_or_else(
+        let running = self.turn.as_ref().zip(self.chat.conversation());
+        let work = running.map_or_else(
             || self.chat.work_elsewhere(),
-            |(turn, steps)| Work {
-                turn: Some(turn),
+            |(turn, chat)| Work {
+                turn: Some(turn.writing.turn()),
                 computer: None,
-                step: steps.last().copied(),
+                step: turn.writing.unfinished(chat).next(),
             },
         );
         DosiStatus {
@@ -319,29 +319,30 @@ impl Engine {
         Some(self.turn.as_ref()?.writing.turn())
     }
 
-    fn unfinished(&self) -> Option<(&str, Vec<&DosiItem>)> {
-        let writing = &self.turn.as_ref()?.writing;
-        Some((
-            writing.turn(),
-            writing.unfinished(self.chat.conversation()?),
-        ))
+    fn unfinished(&self) -> Option<(&Turn, Vec<&DosiItem>)> {
+        let turn = self.turn.as_ref()?;
+        let mut items: Vec<_> = turn.writing.unfinished(self.chat.conversation()?).collect();
+        items.reverse();
+        Some((turn, items))
     }
 
     pub(crate) fn live_version(&self) -> u64 {
-        self.unfinished()
-            .map_or(0, |(turn, items)| told::version(turn, &items))
+        self.unfinished().map_or(0, |(turn, items)| {
+            told::version(turn.writing.turn(), &items, &turn.retracted)
+        })
     }
 
     pub(crate) fn live_since(&mut self, after: Option<u64>) -> (u64, Option<DosiLive>) {
         let Some((turn, items)) = self.unfinished() else {
             return (0, None);
         };
-        let version = told::version(turn, &items);
+        let version = told::version(turn.writing.turn(), &items, &turn.retracted);
         if after == Some(version) {
             return (version, None);
         }
         let live = DosiLive {
-            turn: turn.to_owned(),
+            turn: turn.writing.turn().to_owned(),
+            retracted: turn.retracted.clone(),
             items: items
                 .into_iter()
                 .map(|item| DosiLiveItem {
@@ -438,7 +439,7 @@ impl Engine {
         let Some(agent) = self.agent().filter(|_| self.chat.is_on()) else {
             return;
         };
-        if per_turn(agent) || self.chat.conversation_id() != Some(conversation) {
+        if self.chat.conversation_id() != Some(conversation) {
             return;
         }
         let key = self.process_key(conversation.to_owned(), agent, true);
@@ -486,7 +487,17 @@ impl Engine {
             return;
         }
         self.chat.out.snapshot = true;
-        if self.process.as_mut().is_some_and(Process::interrupt) {
+        if turn.pending.is_some() {
+            // Discard the unsent prompt. Let Codex finish any account upgrade in progress.
+            if self
+                .process
+                .as_ref()
+                .is_some_and(|p| p.key.agent != Agent::Codex || p.child().is_none())
+            {
+                self.process = None;
+            }
+            self.finish(false, None);
+        } else if self.process.as_mut().is_some_and(Process::interrupt) {
             turn.ends_at = Some(Instant::now() + STOP_GRACE);
         } else if let Some(child) = self.process.as_ref().and_then(Process::child) {
             child.end();
@@ -506,8 +517,7 @@ impl Engine {
 
     /// Nobody waits for the answer in this turn any more. It never begins, or it stops.
     pub(crate) fn let_go(&mut self, turn: &str) -> Result<()> {
-        let running = self.unfinished();
-        if running.is_some_and(|(running, _)| running == turn) {
+        if self.turn() == Some(turn) {
             self.stop();
         } else if self.left_queue(turn).is_none() {
             self.chat.let_go(turn)?;
@@ -590,6 +600,7 @@ impl Engine {
             if self.turn.is_some() {
                 self.stop();
             }
+            self.renew_agent();
             self.chat.close_own_questions();
         }
         Ok(())

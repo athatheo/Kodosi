@@ -19,7 +19,13 @@ const MAX_HEADER: u64 = 1024;
 /// Let the server finish loading settings and indexing conversations even if its Codex
 /// client has left. Interrupting an upgrade can block the whole account for fifteen minutes.
 pub(crate) const CODEX_START: Duration = Duration::from_mins(5);
+pub(crate) const CODEX_SERVER: &[&str] = &["app-server"];
 pub(crate) const COPILOT_SERVER: &[&str] = &["--server", "--stdio", "--no-auto-update"];
+
+pub(crate) fn codex_hello() -> Value {
+    let client = json!({"name": "kodosi", "title": "Kodosi", "version": env!("CARGO_PKG_VERSION")});
+    json!({"method": "initialize", "id": 0, "params": {"clientInfo": client}})
+}
 
 pub(crate) fn encode_frame(body: &str) -> String {
     format!("Content-Length: {}\r\n\r\n{body}", body.len())

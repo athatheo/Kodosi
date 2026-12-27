@@ -40,6 +40,7 @@ use messages::Handed;
 use threads::{Follows, Startup};
 use turn::{Pause, Turn};
 
+pub(crate) use items::message_visible;
 pub(crate) use tools::plain;
 pub(in crate::chat::host) use tools::{has_pictures, take_pictures};
 

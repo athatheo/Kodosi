@@ -4,7 +4,7 @@ use std::collections::HashSet;
 
 use serde_json::{Map, Value, json};
 
-use super::{Adapter, Choice, Event, Framing, Input, Launch, owned, some_text, text};
+use super::{Adapter, Choice, Event, Framing, Launch, owned, some_text, text};
 use crate::agents::server::COPILOT_SERVER;
 
 const LOST: [&str; 3] = [
@@ -32,7 +32,6 @@ struct Setup {
     request: u64,
     resume: bool,
     params: Map<String, Value>,
-    message: Option<String>,
 }
 
 impl Setup {
@@ -53,7 +52,7 @@ fn failed(problem: Option<String>) -> Vec<Event> {
 }
 
 impl Adapter for Copilot {
-    fn launch(&mut self, choice: &Choice<'_>, message: Option<&str>) -> Launch {
+    fn launch(&mut self, choice: &Choice<'_>) -> Launch {
         let given = |name: &str, value: Option<Value>| Some((name.to_owned(), value?));
         let mut params = Map::from_iter([
             (
@@ -77,13 +76,12 @@ impl Adapter for Copilot {
             request: 0,
             resume: choice.resume && choice.conversation.is_some(),
             params,
-            message: message.map(str::to_owned),
         });
         Launch {
             arguments: owned(COPILOT_SERVER),
             framing: Framing::ContentLength,
             variables: vec![("COPILOT_AUTO_UPDATE".to_owned(), "false".to_owned())],
-            input: Input::Lines(Some(first)),
+            first: Some(first),
         }
     }
 
@@ -163,10 +161,7 @@ impl Copilot {
             return failed(None);
         };
         self.session = Some(session.to_owned());
-        let mut events = vec![Event::Conversation(session.to_owned())];
-        let line = setup.message.and_then(|message| self.message(&message));
-        events.extend(line.map(Event::Reply));
-        events
+        vec![Event::Conversation(session.to_owned())]
     }
 
     fn told(&mut self, params: &Value) -> Option<Event> {

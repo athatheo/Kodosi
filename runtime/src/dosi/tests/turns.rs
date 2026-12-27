@@ -9,6 +9,49 @@ use crate::{
     files::SentFile,
 };
 
+#[test]
+fn a_provider_can_replace_or_withdraw_streamed_text_but_late_deltas_never_restore_it() {
+    use crate::dosi::{conversation::Conversation, engine::Writing};
+
+    let mut chat = Conversation::begun("chat".into());
+    let mut writing = Writing::new("turn".into(), Some(DosiVoice::Soniox));
+    assert!(writing.retract(&mut chat, "hidden").is_none());
+    assert!(
+        writing
+            .words(&mut chat, "hidden", "Private", false, false)
+            .is_none()
+    );
+    assert!(
+        writing
+            .words(&mut chat, "one", "[warm]", false, false)
+            .is_none()
+    );
+    let (id, first) = writing
+        .words(&mut chat, "one", " Draft", false, false)
+        .unwrap();
+    assert!(first);
+    let id = id.to_owned();
+    let more = writing.words(&mut chat, "one", " later", false, false);
+    assert_eq!(more, Some((id.as_str(), false)));
+    assert_eq!(writing.retract(&mut chat, "one"), Some(id));
+    assert!(
+        writing
+            .words(&mut chat, "one", "Too late", false, true)
+            .is_none()
+    );
+    writing.words(&mut chat, "two", "Draft", false, false);
+    writing.words(&mut chat, "two", "Final answer", false, true);
+    assert!(
+        writing
+            .words(&mut chat, "two", " more", false, false)
+            .is_none()
+    );
+    assert!(writing.settle(&mut chat, false).is_empty());
+    let items = chat.items().cloned().collect::<Vec<_>>();
+    assert_eq!(items.len(), 1);
+    assert_eq!(replies(&items), ["Final answer"]);
+}
+
 #[tokio::test]
 async fn a_lost_provider_conversation_starts_over_with_the_whole_history() {
     let mut rig = Rig::new();

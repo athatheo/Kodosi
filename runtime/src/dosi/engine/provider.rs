@@ -9,13 +9,13 @@ use uuid::Uuid;
 
 use super::{
     Engine, IDLE_LIFE, MAX_CONVERSATIONS, SETUP_WAIT,
-    adapters::{Adapter, Choice, Event, adapter, per_turn},
+    adapters::{Adapter, Choice, Event, adapter},
     context, folder,
     process::{self, Child, Said, Spawn},
     saved::{ProviderConversation, Saved, TurnTime},
 };
 use crate::{
-    agents::{Agent, Runner},
+    agents::{Agent, Runner, server::CODEX_START},
     dosi::{DosiFile, TOKEN_VARIABLE, receipt},
     steps::Step,
 };
@@ -83,22 +83,22 @@ impl Process {
         }
     }
 
-    /// When it ends unless something happens: it never got ready, or nobody needs it any more.
+    /// Codex may be upgrading its account on first startup. Give it the same allowance
+    /// as a terminal session, separate from the wait for a submitted turn's receipt.
     pub(super) fn over_at(&self) -> Option<Instant> {
         match &self.state {
-            State::Running { adapter, since, .. } if adapter.sets_up() => Some(*since + SETUP_WAIT),
+            State::Running { adapter, since, .. } if adapter.sets_up() => Some(
+                *since
+                    + if self.key.agent == Agent::Codex {
+                        CODEX_START
+                    } else {
+                        SETUP_WAIT
+                    },
+            ),
+            State::Running { adapter, since, .. } if adapter.awaiting_receipt() => {
+                Some(*since + SETUP_WAIT)
+            }
             _ => self.idle_since.map(|since| since + IDLE_LIFE),
-        }
-    }
-
-    /// Takes a message, now or as soon as it runs. Some agents take only one.
-    fn takes(&mut self, message: &str) -> bool {
-        self.idle_since = None;
-        match &mut self.state {
-            State::Starting(_) => true,
-            State::Running { child, adapter, .. } => adapter
-                .message(message)
-                .is_some_and(|line| child.write(line)),
         }
     }
 
@@ -165,19 +165,48 @@ impl Engine {
     /// Hands the turn to the agent that runs if it is the right one, or else to a new one.
     pub(super) fn tell_agent(&mut self, key: Key, began: Option<TurnTime>) {
         let message = self.message(&key, began);
-        let process = self.process.as_mut().filter(|process| process.key == key);
-        let taken = process.is_some_and(|process| process.takes(&message));
         if let Some(turn) = &mut self.turn {
-            turn.message = message;
+            turn.pending = Some(message);
         }
-        if !taken {
+        if let Some(process) = self.process.as_mut().filter(|process| process.key == key) {
+            process.idle_since = None;
+            self.send_pending();
+        } else {
             self.launch(key);
+        }
+    }
+
+    /// A turn can arrive before, during or after warm-up. Once handed to the pipe it cannot
+    /// be retried safely, even if the child dies before acknowledging it.
+    fn send_pending(&mut self) {
+        let Some(State::Running {
+            child,
+            adapter,
+            since,
+            ..
+        }) = self.process.as_mut().map(|process| &mut process.state)
+        else {
+            return;
+        };
+        let Some(turn) = self.turn.as_mut().filter(|turn| !turn.stopping) else {
+            return;
+        };
+        if !adapter.sets_up()
+            && let Some(message) = turn.pending.take()
+        {
+            *since = Instant::now();
+            if !adapter
+                .message(&message)
+                .is_some_and(|line| child.write(line))
+            {
+                self.finish(true, None);
+            }
         }
     }
 
     /// Starts an agent instead of the one that runs. Without a turn it waits for the next one.
     pub(super) fn launch(&mut self, key: Key) {
-        if let Err(error) = self.prepare_folder(&[]) {
+        if let Err(error) = self.prepare_agent_folder() {
             self.finish(true, Some(format!("Dosi's folder is not ready: {error}")));
             return;
         }
@@ -201,6 +230,7 @@ impl Engine {
                 if let Some(process) = &mut self.process {
                     process.state = running;
                 }
+                self.send_pending();
             }
             Err(error) => self.finish(true, Some(error)),
         }
@@ -210,36 +240,35 @@ impl Engine {
         let mut adapter = adapter(key.agent)
             .ok_or_else(|| std::io::Error::other("Dosi cannot run on that agent."))?;
         let saved = key.record(&mut self.saved);
-        let known = saved
+        let own = saved
             .as_ref()
             .and_then(|saved| saved.native_conversation_id.clone());
-        let resuming = known.is_some();
-        let own = known.or_else(|| {
-            (!per_turn(key.agent)).then(|| {
-                let id = Uuid::now_v7().to_string();
-                if let Some(saved) = saved {
-                    saved.native_conversation_id = Some(id.clone());
-                }
-                id
-            })
-        });
-        self.save();
+        let resuming = own.is_some();
+        // Codex assigns the thread ID. The other agents accept one chosen before launch.
+        let own = if !resuming
+            && key.agent != Agent::Codex
+            && let Some(saved) = saved
+        {
+            let id = Uuid::now_v7().to_string();
+            saved.native_conversation_id = Some(id.clone());
+            self.save();
+            Some(id)
+        } else {
+            own
+        };
         let system_prompt = folder::system_prompt(
             self.text(DosiFile::Instructions),
             self.text(DosiFile::Memory),
             self.skills_text.as_deref().unwrap_or_default(),
         );
-        let launch = adapter.launch(
-            &Choice {
-                conversation: own.as_deref(),
-                resume: resuming,
-                model: key.model.as_deref(),
-                effort: key.effort.as_deref(),
-                system_prompt: &system_prompt,
-                directory: &self.folder,
-            },
-            self.turn.as_ref().map(|turn| turn.message.as_str()),
-        );
+        let launch = adapter.launch(&Choice {
+            conversation: own.as_deref(),
+            resume: resuming,
+            model: key.model.as_deref(),
+            effort: key.effort.as_deref(),
+            system_prompt: &system_prompt,
+            directory: &self.folder,
+        });
         let mut variables = runner
             .variables
             .into_iter()
@@ -258,7 +287,7 @@ impl Engine {
             path,
             variables,
             framing: launch.framing,
-            input: launch.input,
+            first: launch.first,
         })?;
         Ok(State::Running {
             child,
@@ -311,6 +340,7 @@ impl Engine {
                     known.native_conversation_id = Some(id);
                     self.save();
                 }
+                self.send_pending();
             }
             Event::ConversationLost => self.conversation_lost(),
             Event::Reply(line) => {
@@ -336,13 +366,16 @@ impl Engine {
                 thought,
                 done,
             } => {
-                let item = turn.writing.words(chat, &block, &text, thought, done);
-                if let Some(item) = item.filter(|_| !done) {
-                    let id = item.id.clone();
-                    turn.show(id);
-                    return;
+                let item = turn.words(chat, &block, &text, thought, done);
+                // A final answer can be empty after stripping speech cues.
+                if done && item.is_none() {
+                    self.chat.out.snapshot |= turn.retract(chat, &block);
                 }
-                item.cloned()
+                item
+            }
+            Event::Retract { block } => {
+                self.chat.out.snapshot |= turn.retract(chat, &block);
+                return;
             }
             Event::ToolStart { id, name, input } => {
                 turn.ran_tool = true;

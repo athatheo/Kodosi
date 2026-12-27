@@ -6,7 +6,6 @@ use super::{
     engine::{
         adapters::{Adapter, Choice, Event, Launch, adapter},
         folder,
-        process::Input,
     },
     store::Marks,
 };
@@ -37,6 +36,7 @@ fn preparing_a_workspace_preserves_user_instructions() {
     }
 }
 
+mod codex;
 #[cfg(unix)]
 mod copilot;
 #[cfg(unix)]
@@ -151,53 +151,6 @@ fn claude_repeats_no_words_and_may_use_every_tool() {
 }
 
 #[test]
-fn codex_gets_the_selected_model_and_effort_even_when_resuming_a_thread() {
-    let mut codex = adapter(Agent::Codex).unwrap();
-    for resume in [false, true] {
-        let choice = Choice {
-            conversation: Some("th1"),
-            resume,
-            model: Some("gpt-6.3-astra"),
-            effort: Some("high"),
-            system_prompt: "",
-            directory: std::path::Path::new("/tmp/dosi"),
-        };
-        let launch = codex.launch(&choice, Some("Continue"));
-        let has = |pair: [&str; 2]| launch.arguments.windows(2).any(|args| args == pair);
-        assert_eq!(has(["resume", "th1"]), resume);
-        assert!(has(["-m", "gpt-6.3-astra"]));
-        assert!(has(["--effort", "high"]));
-        assert!(matches!(launch.input, Input::Whole(input) if input == "Continue"));
-    }
-}
-
-#[test]
-fn codex_tells_its_words_its_commands_and_why_a_turn_did_not_end() {
-    let command = "/bin/zsh -lc 'kodosi session read api'";
-    let mut codex = adapter(Agent::Codex).unwrap();
-    let events = said(
-        &mut codex,
-        [
-            json!({"type":"thread.started","thread_id":"th1"}),
-            json!({"type":"item.started","item":{"id":"i1","type":"command_execution","command":command}}),
-            json!({"type":"item.completed","item":{"id":"i1","type":"command_execution","command":command,"aggregated_output":"$ ","exit_code":1}}),
-            json!({"type":"item.completed","item":{"id":"i2","type":"agent_message","text":"api waits."}}),
-            json!({"type":"error","message":"stream disconnected"}),
-        ],
-    );
-    assert_eq!(
-        events,
-        [
-            Event::Conversation("th1".to_owned()),
-            tool_start("i1", "shell", json!({"command":"kodosi session read api"})),
-            tool_end("i1", true, "$ "),
-            words("i2", "api waits.", false, true),
-        ]
-    );
-    assert_eq!(codex.problem().as_deref(), Some("stream disconnected"));
-}
-
-#[test]
 fn a_spoken_reply_loses_its_cues_and_no_other_word() {
     use super::{DosiBody, DosiVoice, conversation::Conversation, engine::Writing};
 
@@ -232,15 +185,12 @@ fn copilot_gets_the_message_once_its_session_is_open_and_tells_no_words_of_helpe
         directory: std::path::Path::new("/tmp/dosi"),
     };
     let request = |line: &str| serde_json::from_str::<Value>(line).unwrap();
-    let asked = |launch: &Launch| match &launch.input {
-        Input::Lines(Some(line)) => request(line),
-        other => panic!("Copilot gets no request: {other:?}"),
-    };
+    let asked = |launch: &Launch| request(launch.first.as_deref().unwrap());
     let error =
         |asked: &Value, problem: &str| json!({"id":asked["id"],"error":{"message":problem}});
     let start = |resume| {
         let mut copilot = adapter(Agent::Copilot).unwrap();
-        let asked = asked(&copilot.launch(&choice(resume), Some("Check api")));
+        let asked = asked(&copilot.launch(&choice(resume)));
         (copilot, asked)
     };
 
@@ -265,11 +215,10 @@ fn copilot_gets_the_message_once_its_session_is_open_and_tells_no_words_of_helpe
         &mut copilot,
         [json!({"id":retry["id"],"result":{"sessionId":"c1"}})],
     );
-    let [Event::Conversation(_), Event::Reply(send)] = opened.as_slice() else {
-        panic!("Copilot does not get the message: {opened:?}");
-    };
+    assert_eq!(opened, [Event::Conversation("c1".to_owned())]);
+    let send = copilot.message("Check api").unwrap();
     assert_eq!(
-        request(send)["params"],
+        request(&send)["params"],
         json!({"sessionId":"c1","prompt":"Check api"})
     );
 
