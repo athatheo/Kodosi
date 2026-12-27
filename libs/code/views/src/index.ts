@@ -75,6 +75,7 @@ function hosted(options: Options, post: (base64: string) => void) {
     },
     { passive: true },
   );
+  let attaching: Promise<void> | undefined;
   let commitMessage = "";
   let reviewedIndex: string | undefined;
   let checking = false;
@@ -113,6 +114,7 @@ function hosted(options: Options, post: (base64: string) => void) {
     }
     const occupied =
       writing ||
+      attaching ||
       surface.editing ||
       panel.open ||
       window.getSelection()?.toString() ||
@@ -183,6 +185,7 @@ function hosted(options: Options, post: (base64: string) => void) {
     if (
       !status ||
       checking ||
+      attaching ||
       writing ||
       !pipe.ready ||
       document.hidden ||
@@ -575,9 +578,12 @@ function hosted(options: Options, post: (base64: string) => void) {
       label.disabled = true;
       label.textContent = say("Loading…");
     }
+    const loading = surface.edit(route.path, activeText());
+    attaching = loading;
     try {
-      await surface.edit(route.path, activeText());
+      await loading;
     } finally {
+      if (attaching === loading) attaching = undefined;
       header();
     }
   }
@@ -609,26 +615,58 @@ function hosted(options: Options, post: (base64: string) => void) {
       header();
     }
   }
+  type Save = { source: Source; requested?: string };
+  let pendingSave: Save | undefined;
   async function save() {
-    if (compare || !draft || !hasDraft() || !source?.editable || !route.path) return;
-    const saving = draft;
+    // The first keystrokes may be in the handoff buffer until Pierre attaches.
+    // Honour the shortcut only for the document that received it.
+    if (attaching) {
+      const current = source,
+        token = generation;
+      await attaching;
+      if (source !== current || generation !== token || !surface.editing) return;
+    }
+    if (pendingSave && pendingSave.source === source && surface.editing) {
+      // A slow connection can leave the prior Save in flight. Snapshot only
+      // what this next keystroke asked to save, never text typed after it.
+      pendingSave.requested = surface.content;
+      return;
+    }
+    if (writing || compare || !draft || !hasDraft() || !source?.editable || !route.path) return;
     const current = source;
-    if (new TextEncoder().encode(saving.text).length > limit) throw Error("tooLarge");
+    const file = draft;
+    const token = generation;
     await mutation(async () => {
+      const job: Save = { source: current };
+      pendingSave = job;
+      let saving = file;
       try {
-        const reply = await pipe.call("save", {
-          path: saving.path,
-          text: saving.text,
-          version: saving.version,
-        });
-        current.text = saving.text;
-        current.version = reply.version;
-        const after = surface.content ?? saving.text;
-        keep(
-          after === saving.text ? undefined : { ...saving, version: reply.version, text: after },
-        );
-        options.preview(after);
-        report();
+        for (;;) {
+          job.requested = undefined;
+          if (new TextEncoder().encode(saving.text).length > limit) throw Error("tooLarge");
+          const reply = await pipe.call("save", {
+            path: saving.path,
+            text: saving.text,
+            version: saving.version,
+          });
+          if (current !== source || token !== generation) return;
+          current.text = saving.text;
+          current.version = reply.version;
+          const after = surface.content ?? saving.text;
+          keep(
+            after === saving.text ? undefined : { ...saving, version: reply.version, text: after },
+          );
+          options.preview(after);
+          report();
+          if (status) {
+            const next = await pipe.call("status");
+            if (current !== source || token !== generation || next.root !== file.root) return;
+            status = next;
+            sidebar.update(status, route, revision);
+          }
+          if (job.requested === undefined || job.requested === current.text) break;
+          saving = { ...file, version: reply.version, text: job.requested };
+        }
         if (!draft) {
           const done = el("small", "saved", say("Saved"));
           setTimeout(() => {
@@ -638,16 +676,14 @@ function hosted(options: Options, post: (base64: string) => void) {
             }
           }, 0);
         }
-        if (status) {
-          status = await pipe.call("status");
-          sidebar.update(status, route, revision);
-        }
       } catch (error) {
         if (error instanceof Error && error.message === "changed") {
           conflict();
           return;
         }
         throw error;
+      } finally {
+        pendingSave = undefined;
       }
     });
   }
@@ -806,7 +842,7 @@ function hosted(options: Options, post: (base64: string) => void) {
       )
         return;
       event.preventDefault();
-      if (!panel.open && !event.repeat && !writing) attempt(save)();
+      if (!panel.open && !event.repeat) attempt(save)();
     },
     true,
   );
