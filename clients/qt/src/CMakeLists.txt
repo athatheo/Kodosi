@@ -326,12 +326,13 @@ add_custom_target(kodosi-qt-host-program ALL
         "$<TARGET_FILE_DIR:kodosi-qt>"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${KODOSI_AGENT_BROWSER}"
         "$<TARGET_FILE_DIR:kodosi-qt>/${KODOSI_AGENT_BROWSER_NAME}"
-    COMMAND "${CMAKE_COMMAND}" -E copy_directory "${KODOSI_DOCUMENT_VIEWS}"
-        "$<TARGET_FILE_DIR:kodosi-qt>/DocumentViews"
-    COMMAND "${CMAKE_COMMAND}" -E copy_directory "${KODOSI_NOTES_VIEWS}"
-        "$<TARGET_FILE_DIR:kodosi-qt>/NotesViews"
-    COMMAND "${CMAKE_COMMAND}" -E copy_directory "${KODOSI_CODE_VIEWS}"
-        "$<TARGET_FILE_DIR:kodosi-qt>/CodeViews"
+    # The same exact copy as in kodosi-views-build: a page file that is gone leaves the app's folder too.
+    COMMAND "${Python3_EXECUTABLE}" "${KODOSI_RUNTIME_ROOT}/scripts/dev/build-views.py" documents
+        --output-dir "$<TARGET_FILE_DIR:kodosi-qt>/DocumentViews"
+    COMMAND "${Python3_EXECUTABLE}" "${KODOSI_RUNTIME_ROOT}/scripts/dev/build-views.py" notes
+        --output-dir "$<TARGET_FILE_DIR:kodosi-qt>/NotesViews"
+    COMMAND "${Python3_EXECUTABLE}" "${KODOSI_RUNTIME_ROOT}/scripts/dev/build-views.py" code
+        --output-dir "$<TARGET_FILE_DIR:kodosi-qt>/CodeViews"
     COMMENT "Placing the kodosi program, Kodosi Screen, agent-browser and the views next to the app"
     VERBATIM
 )
