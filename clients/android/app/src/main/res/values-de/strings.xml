@@ -563,6 +563,8 @@
     <string name="agent_effort_high">Hoch</string>
     <string name="agent_effort_xhigh">Sehr hoch</string>
     <string name="agent_effort_max">Maximal</string>
+    <string name="agent_effort_ultra">Ultra</string>
+    <string name="agent_effort_persistent">Ausdauernd</string>
     <string name="terminal">Terminal</string>
     <string name="chat">Chat</string>
     <string name="chat_message_agent">Nachricht an %1$s</string>
@@ -756,5 +758,9 @@
     <string name="marks_wait">Hier ist etwas markiert</string>
     <string name="use_dosi">Dosi verwenden</string>
     <string name="dosi_about">Dein persönlicher Assistent. Frag ihn von jedem deiner Geräte aus, was du willst: Er schaut in deine Sessions und Projekte und erledigt Arbeit für dich. Er läuft mit vollem Zugriff auf einem deiner Computer und nutzt den Tarif des Agents, den du wählst.</string>
+    <string name="dosi_settings">Dosi-Einstellungen</string>
+    <string name="agent">Agent</string>
+    <string name="no_dosi_agents">Kein Agent auf diesem Computer unterstützt Dosi.</string>
+    <string name="dosi_next_message">Dosi verwendet sie ab deiner nächsten Nachricht.</string>
     <string name="dosi_enable_computer">Aktiviere Dosi in den Kodosi-Einstellungen auf einem deiner Computer.</string>
 </resources>

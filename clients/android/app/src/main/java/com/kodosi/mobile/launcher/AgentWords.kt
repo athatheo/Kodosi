@@ -74,5 +74,7 @@ internal fun effortLabel(id: String): String = when (id) {
     "high" -> stringResource(R.string.agent_effort_high)
     "xhigh" -> stringResource(R.string.agent_effort_xhigh)
     "max" -> stringResource(R.string.agent_effort_max)
+    "ultra" -> stringResource(R.string.agent_effort_ultra)
+    "persistent" -> stringResource(R.string.agent_effort_persistent)
     else -> id
 }

@@ -67,6 +67,7 @@ internal sealed interface Page : NavKey {
 internal class Pages(
     private val stacks: List<NavBackStack<NavKey>>,
     private val chosen: MutableIntState,
+    private val beforeDosi: MutableIntState,
     private val compact: Boolean,
     private val bar: BarLayout,
     private val dosiOn: Boolean
@@ -83,8 +84,11 @@ internal class Pages(
     /** The places that the last key of the bar lists. */
     val rest: List<Place> = if (compact) bar.rest.shown() else emptyList()
 
-    val place: Place
-        get() = Place.entries[chosen.intValue].takeIf { it in keys || it in rest } ?: Place.SESSIONS
+    // Settings is always reachable, either directly or through More, outside the customizable slots.
+    private fun available(index: Int): Place =
+        Place.entries[index].takeIf { it == Place.SETTINGS || it in keys || it in rest } ?: Place.SESSIONS
+
+    val place: Place get() = available(chosen.intValue)
 
     private val stack: NavBackStack<NavKey> get() = stacks[place.ordinal]
 
@@ -92,12 +96,20 @@ internal class Pages(
 
     val atRoot: Boolean get() = stack.size == 1
 
-    /** Leads from the first page of a place without a key to the page that lists it. */
-    val toList: (() -> Unit)? get() = { show(bar.last) }.takeIf { place !in keys }
+    /** Dosi needs a way out while the keyboard covers the bar, even when it has its own key. */
+    private val parent: Place?
+        get() = when {
+            place !in keys -> bar.last
+            compact && place == Place.DOSI -> available(beforeDosi.intValue)
+            else -> null
+        }
 
-    val shown: List<NavKey> get() = if (toList == null) stack else stacks[bar.last.ordinal] + stack
+    val backFromRoot: (() -> Unit)? get() = parent?.let { { show(it) } }
+
+    val shown: List<NavKey> get() = parent?.let { stacks[it.ordinal] + stack } ?: stack
 
     fun show(place: Place) {
+        if (place == Place.DOSI && this.place != place) beforeDosi.intValue = this.place.ordinal
         chosen.intValue = place.ordinal
     }
 
@@ -122,7 +134,7 @@ internal class Pages(
     }
 
     fun back() {
-        if (atRoot) toList?.invoke() else stack.removeAt(stack.lastIndex)
+        if (atRoot) backFromRoot?.invoke() else stack.removeAt(stack.lastIndex)
     }
 
     /** An action can end after the person has gone on. It leaves its own page, not the one in view. */
@@ -142,5 +154,6 @@ internal class Pages(
 internal fun rememberPages(compact: Boolean, bar: BarLayout, dosiOn: Boolean): Pages {
     val stacks = Place.entries.map { rememberNavBackStack(Page.Root(it)) }
     val chosen = rememberSaveable { mutableIntStateOf(Place.SESSIONS.ordinal) }
-    return remember(compact, bar, dosiOn) { Pages(stacks, chosen, compact, bar, dosiOn) }
+    val beforeDosi = rememberSaveable { mutableIntStateOf(Place.SESSIONS.ordinal) }
+    return remember(compact, bar, dosiOn) { Pages(stacks, chosen, beforeDosi, compact, bar, dosiOn) }
 }

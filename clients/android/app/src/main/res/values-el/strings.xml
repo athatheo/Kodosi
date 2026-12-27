@@ -563,6 +563,8 @@
     <string name="agent_effort_high">Υψηλή</string>
     <string name="agent_effort_xhigh">Πολύ υψηλή</string>
     <string name="agent_effort_max">Μέγιστη</string>
+    <string name="agent_effort_ultra">Ultra</string>
+    <string name="agent_effort_persistent">Επίμονη</string>
     <string name="terminal">Τερματικό</string>
     <string name="chat">Συνομιλία</string>
     <string name="chat_message_agent">Μήνυμα στο %1$s</string>
@@ -756,5 +758,9 @@
     <string name="marks_wait">Υπάρχουν σημάνσεις εδώ</string>
     <string name="use_dosi">Χρήση του Dosi</string>
     <string name="dosi_about">Ο προσωπικός σας βοηθός. Ρωτήστε ό,τι θέλετε από οποιαδήποτε συσκευή σας: κοιτάζει τις συνεδρίες και τα έργα σας και δουλεύει για εσάς. Τρέχει σε έναν από τους υπολογιστές σας με πλήρη πρόσβαση και χρησιμοποιεί το πρόγραμμα του agent που επιλέγετε.</string>
+    <string name="dosi_settings">Ρυθμίσεις Dosi</string>
+    <string name="agent">Agent</string>
+    <string name="no_dosi_agents">Κανένας agent σε αυτόν τον υπολογιστή δεν υποστηρίζει το Dosi.</string>
+    <string name="dosi_next_message">Το Dosi τις χρησιμοποιεί από το επόμενο μήνυμά σας.</string>
     <string name="dosi_enable_computer">Ενεργοποιήστε το Dosi στις Ρυθμίσεις του Kodosi σε έναν από τους υπολογιστές σας.</string>
 </resources>

@@ -558,6 +558,8 @@
     <string name="agent_effort_high">높음</string>
     <string name="agent_effort_xhigh">매우 높음</string>
     <string name="agent_effort_max">최대</string>
+    <string name="agent_effort_ultra">울트라</string>
+    <string name="agent_effort_persistent">지속</string>
     <string name="terminal">터미널</string>
     <string name="chat">채팅</string>
     <string name="chat_message_agent">%1$s에 메시지</string>
@@ -736,5 +738,9 @@
     <string name="marks_wait">마크업이 있습니다</string>
     <string name="use_dosi">Dosi 사용</string>
     <string name="dosi_about">나의 개인 어시스턴트예요. 내 기기 어디서든 무엇이든 물어보세요. 세션과 프로젝트를 살펴보고 대신 작업해요. 내 컴퓨터 한 대에서 전체 접근 권한으로 실행되고, 선택한 에이전트의 요금제를 사용해요.</string>
+    <string name="dosi_settings">Dosi 설정</string>
+    <string name="agent">에이전트</string>
+    <string name="no_dosi_agents">이 컴퓨터에는 Dosi를 지원하는 에이전트가 없어요.</string>
+    <string name="dosi_next_message">다음 메시지부터 Dosi에 적용돼요.</string>
     <string name="dosi_enable_computer">컴퓨터 한 대에서 Kodosi 설정을 열어 Dosi를 켜세요.</string>
 </resources>

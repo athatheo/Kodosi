@@ -108,8 +108,12 @@ fun DosiScreen(
             field.requestFocus()
         }
     }.takeIf { open }
+    val short = compactIme()
     Column(Modifier.fillMaxSize().imePadding()) {
-        if (!compactIme()) DosiHeader(model, back, shown, canvas, written = rows.isNotEmpty()) { finding = true }
+        // In landscape the rail still offers a way out while the keyboard takes most of the height.
+        if (!short || back != null) {
+            DosiHeader(model, back, shown, canvas, written = rows.isNotEmpty()) { finding = true }
+        }
         ChatFind(find) {
             finding = false
             hideKeyboard()
@@ -134,7 +138,7 @@ fun DosiScreen(
                 }
             }
         }
-        if (!finding && !compactIme()) {
+        if (!finding && !short) {
             LatestKey({ following.behind }, Modifier.align(Alignment.CenterHorizontally)) {
                 following.on = true
                 scroll.animateScrollToItem(end)
@@ -144,7 +148,14 @@ fun DosiScreen(
         val reachable = computer != null && account.isOnline(computer.device) &&
             (attachments.attached.isEmpty() || shown?.isConnected == true)
         Unfolding(computers.isNotEmpty() && (computers.size > 1 || !reachable)) {
-            DosiComputers(computers, computer, reachable, enabled = !talking && !draft.sending, model.dosi::pick)
+            DosiComputers(
+                computers,
+                computer,
+                reachable,
+                enabled = !talking && !draft.sending,
+                model.dosi::pick,
+                Modifier.padding(horizontal = 12.dp)
+            )
         }
         DosiConnection(model, account.online, state, Modifier.fillMaxWidth().padding(horizontal = 12.dp))
         Unfolding(attachments.refusal ?: draft.failure) { ErrorNote(it, Modifier.padding(horizontal = 12.dp)) }
@@ -180,17 +191,30 @@ private fun DosiHeader(
     find: () -> Unit
 ) {
     var renewing by remember { mutableStateOf(false) }
-    PageHeader(stringResource(R.string.dosi), back, actions = {
+    var settings by rememberSaveable { mutableStateOf(false) }
+    val hideKeyboard = rememberHideKeyboard()
+    val leave = back?.let { exit ->
+        {
+            hideKeyboard()
+            exit()
+        }
+    }
+    PageHeader(stringResource(R.string.dosi), leave, actions = {
         if (shown?.canvas?.isEmpty == false) {
             CanvasKey(model.canvas, shown.id) { canvas(shown, null) }
         }
+        ActionIcon(AppSymbol.SETTINGS, R.string.dosi_settings, {
+            hideKeyboard()
+            settings = true
+        })
         if (written) {
-            ActionIcon(AppSymbol.COMPOSE, R.string.new_chat, { renewing = true })
-            MenuKey(AppSymbol.MENU, R.string.more) {
+            MenuKey(AppSymbol.MORE, R.string.more) {
                 Item(stringResource(R.string.chat_find)) { find() }
+                Item(stringResource(R.string.new_chat)) { renewing = true }
             }
         }
     })
+    if (settings) DosiSettings(model) { settings = false }
     if (renewing) {
         ConfirmDialog(
             stringResource(R.string.new_chat_title),

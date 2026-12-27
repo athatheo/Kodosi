@@ -558,6 +558,8 @@
     <string name="agent_effort_high">高</string>
     <string name="agent_effort_xhigh">超高</string>
     <string name="agent_effort_max">最高</string>
+    <string name="agent_effort_ultra">极致</string>
+    <string name="agent_effort_persistent">持续</string>
     <string name="terminal">终端</string>
     <string name="chat">聊天</string>
     <string name="chat_message_agent">给 %1$s 发消息</string>
@@ -736,5 +738,9 @@
     <string name="marks_wait">这里有标注</string>
     <string name="use_dosi">使用 Dosi</string>
     <string name="dosi_about">你的个人助手。可以从你的任何设备向它提问：它会查看你的会话和项目，并替你完成工作。它在你的一台电脑上运行，拥有完全访问权限，并使用你所选 Agent 的套餐。</string>
+    <string name="dosi_settings">Dosi 设置</string>
+    <string name="agent">Agent</string>
+    <string name="no_dosi_agents">这台电脑上没有支持 Dosi 的 Agent。</string>
+    <string name="dosi_next_message">Dosi 会从你的下一条消息开始使用这些内容。</string>
     <string name="dosi_enable_computer">请在你的一台电脑上打开 Kodosi 设置并启用 Dosi。</string>
 </resources>

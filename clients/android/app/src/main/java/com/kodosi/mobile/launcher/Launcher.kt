@@ -26,8 +26,8 @@ class Launcher(private val commands: CommandSink, private val scope: CoroutineSc
     val state: StateFlow<LauncherState>
         field = MutableStateFlow(LauncherState())
 
-    /** What a page shows beside which agents there are: the models and the plans of an agent, and newer versions. */
-    private class Look(val models: String?, val plan: String?, val updates: Boolean)
+    /** What a page shows beside the computer's list of agents. */
+    private class Look(val models: String?, val plan: String?, val updates: Boolean, val dosi: Boolean)
 
     private val looks = mutableListOf<Look>()
     private var following: Job? = null
@@ -39,27 +39,35 @@ class Launcher(private val commands: CommandSink, private val scope: CoroutineSc
         commands.request(operation, fields("computer" to computer, *extra))
 
     /** Keeps what a page shows up to date for as long as this runs. */
-    suspend fun look(models: String? = null, plan: String? = null, updates: Boolean = false) {
-        val look = Look(models, plan, updates)
+    suspend fun look(models: String? = null, plan: String? = null, updates: Boolean = false, dosi: Boolean = false) {
+        val look = Look(models, plan, updates, dosi)
         looks += look
-        following?.cancel()
-        following = scope.launch { follow() }
+        followLooks()
         try {
             awaitCancellation()
         } finally {
             looks -= look
-            if (looks.isEmpty()) following?.cancel()
+            val leftDosi = dosi && looks.none { it.dosi }
+            if (leftDosi) state.update { it.copy(dosi = null) }
+            if (looks.isEmpty() || leftDosi) followLooks()
         }
+    }
+
+    private fun followLooks() {
+        following?.cancel()
+        following = if (looks.isEmpty()) null else scope.launch { follow() }
     }
 
     /** The first answer comes at once, each later one with something new. */
     private suspend fun follow() {
         var seen: Long? = null
         while (true) {
+            val dosi = looks.any { it.dosi }
             val wanted = fields(
                 "models" to looks.mapNotNull { it.models }.distinct(),
                 "plans" to looks.mapNotNull { it.plan }.distinct(),
-                "updates" to looks.any { it.updates }
+                "updates" to looks.any { it.updates },
+                "dosi" to dosi
             )
             var answered = false
             val failure = failureOf("") {
@@ -68,7 +76,7 @@ class Launcher(private val commands: CommandSink, private val scope: CoroutineSc
             }
             if (answered) continue
             seen = null
-            state.update { if (it.loaded) it else it.copy(failure = failure) }
+            state.update { if (it.loaded && !dosi) it else it.copy(failure = failure, dosi = null) }
             delay(2.seconds)
         }
     }
@@ -103,11 +111,22 @@ class Launcher(private val commands: CommandSink, private val scope: CoroutineSc
         }
     }
 
-    suspend fun chooseAgent(agent: String?) =
-        choose(fields("type" to "tab", "agent" to agent)) { it.copy(agent = agent) }
+    private fun tab(agent: String?) = fields("type" to "tab", "agent" to agent)
 
-    suspend fun choose(pick: AgentPick) =
-        choose(JsonObject(pick.fields() + fields("type" to "pick"))) { it.with(listOf(pick)) }
+    private fun AgentPick.change() = JsonObject(fields() + fields("type" to "pick"))
+
+    suspend fun chooseAgent(agent: String?) = choose(tab(agent)) { it.copy(agent = agent) }
+
+    suspend fun choose(pick: AgentPick) = choose(pick.change()) { it.with(listOf(pick)) }
+
+    /** Only the computer's observed choices update Dosi, including changes made on another device. */
+    suspend fun chooseForDosi(agent: String) {
+        request("dosi.setup", "change" to tab(agent))
+    }
+
+    suspend fun chooseForDosi(pick: AgentPick) {
+        request("dosi.setup", "change" to pick.change())
+    }
 
     suspend fun chooseView(chat: Boolean) = choose(fields("type" to "view", "chat" to chat)) { choice ->
         choice.with(state.value.agents.filter { it.chat }.map { choice.pick(it.agent).copy(chat = chat) })
