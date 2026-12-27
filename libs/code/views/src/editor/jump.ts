@@ -149,7 +149,9 @@ export function jumps(
       "keydown",
       (e) => {
         if (e.key === "Escape") {
+          // This Escape closes the card and nothing else.
           e.preventDefault();
+          e.stopPropagation();
           cancel();
           return;
         }

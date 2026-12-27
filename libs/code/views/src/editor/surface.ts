@@ -7,20 +7,39 @@ import {
 } from "@pierre/diffs";
 import type { Editor } from "@pierre/diffs/edit";
 import type { Place, Theme } from "../bridge";
-import { el, report } from "../ui";
+import { el, mac, report } from "../ui";
 import { say } from "../words";
 import { themes } from "./theme";
 import { Viewport } from "./viewport";
+
+// A file that can be written opens as an editor, so its code is asked for as
+// the page starts and not at the first key.
+const editing = import("@pierre/diffs/edit");
+editing.catch(() => {});
 
 // Standalone read-only rows retain a browser selection when scrolling. For a
 // large source keep one selectable text node, without thousands of token spans.
 const MAX_LINES = 1600;
 const MAX_LENGTH = 160 * 1024;
+const MAX_LINE = 4096;
 export function small(text: string) {
   return (
     text.length <= MAX_LENGTH &&
-    text.split("\n", MAX_LINES + 1).every((line, index) => index < MAX_LINES && line.length <= 4096)
+    text
+      .split("\n", MAX_LINES + 1)
+      .every((line, index) => index < MAX_LINES && line.length <= MAX_LINE)
   );
+}
+// The editor draws only the rows near the screen, so a file's length does not
+// matter to it. Each character of a row is an element, so a very long line does.
+function typable(text: string) {
+  for (let start = 0; start < text.length; ) {
+    const end = text.indexOf("\n", start);
+    if ((end < 0 ? text.length : end) - start > MAX_LINE) return false;
+    if (end < 0) break;
+    start = end + 1;
+  }
+  return true;
 }
 
 // Pierre fades its caret, which draws the page again on every frame while the
@@ -36,6 +55,12 @@ const CARET =
 const BARS =
   '[data-overflow="wrap"]{--diffs-overflow-override:hidden}[data-overflow="scroll"]{--diffs-overflow-override:auto}';
 
+// Pierre draws a box around the line the caret is on. The caret says enough.
+const LINE = "[data-line][data-editor-active-line]:after{box-shadow:none!important}";
+
+const surrogate = (unit: number, low: boolean) =>
+  low ? unit >= 0xdc00 && unit <= 0xdfff : unit >= 0xd800 && unit <= 0xdbff;
+
 export class Surface extends Viewport {
   private file?: CodeFile;
   private editor?: Editor<"file">;
@@ -44,10 +69,14 @@ export class Surface extends Viewport {
   private generation = 0;
   private dark = true;
   private waitForMount?: () => void;
+  private fromDisk = false;
+  private reaching = false;
+  private searching = false;
   split = false;
   wrap = true;
   onToken?: (line: number, column: number, implementation?: boolean) => void;
-  onEdit?: (read: () => string) => void;
+  /** A key changed the text. The disk changing it does not count. */
+  onEdit?: () => void;
   get editing() {
     return this.editor != null;
   }
@@ -67,6 +96,32 @@ export class Surface extends Viewport {
   }
   get content() {
     return this.editor?.getText();
+  }
+  private get code() {
+    return this.root
+      .querySelector("diffs-container")
+      ?.shadowRoot?.querySelector<HTMLElement>("[data-content][contenteditable]");
+  }
+  // The editor has its own find, with replace. It opens on the find shortcut.
+  search() {
+    this.editor?.focus({ preventScroll: true });
+    this.code?.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "f",
+        code: "KeyF",
+        metaKey: mac,
+        ctrlKey: !mac,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  }
+  // Tab types a tab in the code, so Escape is the way out for the keyboard.
+  // The editor closes its find at the same key: that Escape stays in the code.
+  leave() {
+    if (this.searching) return;
+    this.editor?.setSelections([]);
+    this.editor?.blur();
   }
   constructor() {
     super();
@@ -104,6 +159,13 @@ export class Surface extends Viewport {
       event.preventDefault();
       this.onToken?.(line, column, menu ? undefined : event.altKey);
     };
+    window.addEventListener(
+      "keydown",
+      (e) => {
+        if (e.key === "Escape") this.searching = !!this.root.querySelector("[data-search-panel]");
+      },
+      true,
+    );
     this.root.addEventListener("contextmenu", pick, true);
     this.root.addEventListener("click", pick, true);
     this.root.addEventListener(
@@ -140,6 +202,7 @@ export class Surface extends Viewport {
     this.shown = undefined;
     this.previousText = undefined;
     this.plainPatch = false;
+    this.reaching = false;
     this.clear();
     this.editor = undefined;
     this.finish?.();
@@ -155,7 +218,7 @@ export class Surface extends Viewport {
   }
   private options() {
     return {
-      unsafeCSS: CARET + BARS,
+      unsafeCSS: CARET + BARS + LINE,
       preferredHighlighter: "highlights" as const,
       theme: themes,
       themeType: this.dark ? ("dark" as const) : ("light" as const),
@@ -168,7 +231,7 @@ export class Surface extends Viewport {
   fileView(path: string, text: string, plain = false) {
     const previous = this.shown?.path === path ? this.shown.text : undefined;
     const simple = plain || !small(text);
-    const reuse = previous != null && !simple && this.file;
+    const reuse = previous != null && !simple && !this.virtualizer ? this.file : undefined;
     if (!reuse) this.reset();
     else {
       this.generation++;
@@ -237,33 +300,24 @@ export class Surface extends Viewport {
     this.plainPatch = true;
     this.root.append(el("pre", "plain", patch));
   }
-  async edit(path: string, text: string) {
-    // The edit chunk can still be loading when the first key arrives. Buffer
-    // typing in this view only, and hand it off to the attached document.
-    const input = el("textarea", "opening");
-    input.setAttribute("aria-label", say("Loading…"));
-    input.maxLength = 1024 * 1024;
-    this.root.before(input);
-    input.focus({ preventScroll: true });
-    try {
-      await this.attach(path, text, input);
-    } finally {
-      input.remove();
-    }
+  // A file of the working tree. One that can be written is an editor from the
+  // first moment: there is nothing to press before typing. The editor holds
+  // the disk's text, and what the disk changes later goes into it.
+  source(path: string, text: string, editable: boolean) {
+    if (!editable || !typable(text)) this.fileView(path, text);
+    else if (!this.editor || this.shown?.path !== path) void this.begin(path, text);
+    else if (this.file?.options.overflow === (this.wrap ? "wrap" : "scroll")) this.replace(text);
+    // Wrapping lays the rows out again. What was typed stays in them.
+    else void this.begin(path, this.editor.getText());
   }
-  private async attach(path: string, text: string, input: HTMLTextAreaElement) {
-    const generation = this.generation;
-    const { Editor } = await import("@pierre/diffs/edit");
-    if (generation !== this.generation) return;
-    const place = this.capture();
-    const firstLine = place.line ?? 1;
+  private async begin(path: string, text: string) {
     this.reset();
     const current = this.generation;
-    const options = { ...this.options(), useTokenTransformer: true };
-    // Only the rows near the screen are in the page while editing, so a key
-    // costs the same in a long file as in a short one. Pierre watches the
-    // holder to learn the height of the rows it has measured. Without one it
-    // clamps a far line to the height it guessed, and find stops short.
+    this.shown = { path, text };
+    // Only the rows near the screen are in the page, so a key costs the same
+    // in a long file as in a short one. Pierre watches the holder to learn the
+    // height of the rows it has measured. Without one it clamps a far line to
+    // the height it guessed, and find stops short.
     const holder = el("div");
     this.root.append(holder);
     // Pierre makes a windowed file's container, reads the scroll position and
@@ -276,17 +330,20 @@ export class Surface extends Viewport {
     holder.append(container);
     this.virtualizer = new Virtualizer();
     this.virtualizer.setup(this.root, holder);
-    this.file = new VirtualizedFile(options, this.virtualizer);
-    this.file.render({
-      file: { name: path, contents: text },
-      fileContainer: container,
-      containerWrapper: holder,
-    });
+    const file = new VirtualizedFile(
+      { ...this.options(), useTokenTransformer: true },
+      this.virtualizer,
+    );
+    this.file = file;
     try {
-      await this.file.prepareForEditing();
+      // The rows show at once. Typing starts when the editor has them.
+      file.render({
+        file: { name: path, contents: text },
+        fileContainer: container,
+        containerWrapper: holder,
+      });
+      const [{ Editor }] = await Promise.all([editing, file.prepareForEditing()]);
       if (this.generation !== current) return;
-      // Large files may still have an empty virtual viewport when edit()
-      // returns. Compare the first attached buffer, never a placeholder.
       const attached = new Promise<void>((ready, reject) => {
         const timer = window.setTimeout(() => reject(Error("busy")), 8000);
         this.waitForMount = () => {
@@ -294,53 +351,97 @@ export class Surface extends Viewport {
           ready();
         };
       });
-      const read = () => editor.getText();
       const editor = new Editor("file", {
         onAttach: this.waitForMount,
         historyMaxEntries: 60,
         onChange: () => {
-          if (this.editor === editor) this.onEdit?.(read);
+          if (this.editor === editor && !this.fromDisk) this.onEdit?.();
         },
       });
-      this.finish = editor.edit(this.file);
+      this.finish = editor.edit(file);
       await attached;
       if (current !== this.generation) return;
       this.waitForMount = undefined;
+      // The editor keeps one line ending. A text it would change by holding it
+      // is only read.
       if (editor.getText() !== text) throw Error("unsupported");
-      if (this.file instanceof VirtualizedFile && firstLine > 1) {
-        const file = this.file;
-        await new Promise<void>((resolve) =>
-          file.scrollToLine(firstLine, "start", () => resolve()),
-        );
-        if (this.generation !== current) return;
-      }
-      this.restore(place);
       this.editor = editor;
-      if (input.value) {
-        const anchor = { line: firstLine - 1, character: 0 };
-        editor.applyEdits([{ range: { start: anchor, end: anchor }, newText: input.value }]);
-        const lines = input.value.split("\n");
-        editor.focus({ lineNumber: firstLine + lines.length - 1, character: lines.at(-1)!.length });
-      } else if (document.activeElement === input || document.activeElement === document.body) {
-        editor.focus({ preventScroll: true, lineNumber: firstLine });
-      }
-    } catch (error) {
+      this.position();
+    } catch {
       this.waitForMount?.();
       if (current === this.generation) this.fileView(path, text, true);
-      throw error;
     }
   }
-  compare(name: string, draft: string, saved: string) {
-    this.reset();
-    if (!small(saved) || !small(draft)) {
-      this.root.append(el("pre", "plain", draft), el("hr"), el("pre", "plain", saved));
+  // The file changed on disk, and the disk always wins. Its text goes into the
+  // editor as one edit over the part that differs, so the caret and the rows
+  // around it stay where they are. Undo cannot bring back what the disk no
+  // longer holds: the next save would write it over the newer file.
+  private replace(text: string) {
+    const editor = this.editor;
+    const shown = this.shown;
+    if (!editor || !shown) return;
+    const old = editor.getText();
+    this.previousText = old !== text ? old : undefined;
+    shown.text = text;
+    if (old === text) return;
+    const document = editor.getEditState()?.document;
+    if (!document) {
+      void this.begin(shown.path, text);
       return;
     }
-    this.diff = new FileDiff({ ...this.options(), diffStyle: "unified" });
-    this.diff.render({
-      oldFile: { name, contents: draft },
-      newFile: { name, contents: saved },
-      containerWrapper: this.root,
+    const most = Math.min(old.length, text.length);
+    let start = 0,
+      end = 0;
+    while (start < most && old.charCodeAt(start) === text.charCodeAt(start)) start++;
+    while (
+      end < most - start &&
+      old.charCodeAt(old.length - 1 - end) === text.charCodeAt(text.length - 1 - end)
+    )
+      end++;
+    if (start > 0 && surrogate(old.charCodeAt(start - 1), false)) start--;
+    if (end > 0 && surrogate(old.charCodeAt(old.length - end), true)) end--;
+    this.fromDisk = true;
+    try {
+      editor.applyEdits(
+        [
+          {
+            range: {
+              start: document.positionAt(start),
+              end: document.positionAt(old.length - end),
+            },
+            newText: text.slice(start, text.length - end),
+          },
+        ],
+        false,
+      );
+      document.clearHistory();
+    } finally {
+      this.fromDisk = false;
+    }
+    if (editor.getText() !== text) void this.begin(shown.path, text);
+  }
+  // Only the rows near the screen exist in the editor. A line further away is
+  // scrolled to first and then measured like any other.
+  protected override position() {
+    const file = this.file;
+    if (!(file instanceof VirtualizedFile)) {
+      super.position();
+      return;
+    }
+    // A place asked for while the editor takes the rows waits for it.
+    if (this.reaching || !this.editor) return;
+    const line = this.wanted;
+    if (!line || this.lineBounds(line)) {
+      super.position();
+      return;
+    }
+    this.reaching = true;
+    const current = this.generation;
+    file.scrollToLine(line, "start", () => {
+      if (current !== this.generation) return;
+      this.reaching = false;
+      super.position();
+      this.settle();
     });
   }
 }

@@ -424,9 +424,6 @@ header button {
 header .open-file[aria-pressed="true"] .symbol {
   color: var(--accent);
 }
-.draft {
-  color: var(--accent);
-}
 #review:not(:empty) {
   padding: 8px 12px;
   color: var(--ink-soft);
@@ -780,15 +777,6 @@ main[aria-busy="true"] header:after {
   font-size: 0.846rem;
   color: var(--ink);
   padding: 1px 5px;
-}
-
-.opening {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  min-height: 0;
-  opacity: 0;
-  pointer-events: none;
 }
 
 .operation {

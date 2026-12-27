@@ -1,6 +1,9 @@
 import { icons } from "./generated/icons";
 import { say, type Word } from "./words";
 
+// The primary modifier is Command there, as the editor also decides.
+export const mac = navigator.platform.startsWith("Mac");
+
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = "") {
   const node = document.createElement(tag);
   node.className = cls;

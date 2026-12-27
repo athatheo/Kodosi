@@ -4,14 +4,14 @@ import {
   type Changes,
   type Options,
   type Route,
+  type Source,
   type Status,
   type Target,
   type Theme,
 } from "./bridge";
-import { narrow, Reveals, saved, shortcuts, showPage, tagged, title, workspace } from "./controls";
+import { narrow, Reveals, saved, shortcuts, showPage, title, workspace } from "./controls";
 import { jumps } from "./editor/jump";
 import { navigation } from "./editor/navigation";
-import { Drafts, tooLarge } from "./editor/save";
 import { Surface } from "./editor/surface";
 import { configure, rescale } from "./editor/theme";
 import type { ScrollAnchor } from "./editor/viewport";
@@ -20,12 +20,17 @@ import { Locations, type Page, readPage } from "./repository/files";
 import { Live } from "./repository/live";
 import { Sidebar } from "./repository/sidebar";
 import { action, attempt, el, explain, icon, modal, panel, report } from "./ui";
+
+// What is typed goes to the file this long after the last key.
+const PAUSE = 500;
+// Someone who typed this recently is still at it.
+const AT_WORK = 5000;
+
 import { say } from "./words";
 
 function hosted(options: Options, post: (base64: string) => void) {
   const pipe = new Bridge(post),
-    surface = new Surface(),
-    drafts = new Drafts(options);
+    surface = new Surface();
   const reveals = new Reveals(options, (target) => show(target, true));
   let page: Page = { route: { kind: "file" } },
     status: Status | undefined;
@@ -35,18 +40,20 @@ function hosted(options: Options, post: (base64: string) => void) {
     loading = false,
     writing = false,
     first = true;
-  let attaching: Promise<void> | undefined;
   let servers = options.servers;
-  let beforeCompare: ScrollAnchor | undefined;
   let afterHook: Target | undefined;
   let lastInteraction = -Infinity,
     unknownWrite = false;
+  // The editor holds keys that the file does not. Their last write failed.
+  let typed = false,
+    failed = false,
+    lastKey = -Infinity;
+  let pause: number | undefined;
+  let saving: Promise<void> | undefined;
+  const atWork = () => typed || !!saving || performance.now() - lastKey < AT_WORK;
   const committing = () => commits.running || !!status?.committing;
-  const draft = () =>
-    page.route.kind === "file" ? drafts.at(status?.root, page.route.path) : undefined;
-  const stale = () => !!draft() && draft()?.version !== page.file?.version;
   const plain = () => surface.content ?? page.file?.text ?? page.diff?.patch ?? "";
-  const live = new Live(pipe, () => loading || writing || !!attaching || commits.running, update);
+  const live = new Live(pipe, () => loading || writing || !!saving || commits.running, update);
   const sidebar = new Sidebar(
     pipe,
     (route) => attempt(() => open(route))(),
@@ -101,7 +108,7 @@ function hosted(options: Options, post: (base64: string) => void) {
       if (scrollTimer !== undefined) return;
       scrollTimer = window.setTimeout(() => {
         scrollTimer = undefined;
-        if (!beforeCompare && page.route.path) visited(surface.root.scrollTop);
+        if (page.route.path) visited(surface.root.scrollTop);
       }, 120);
     },
     { passive: true },
@@ -123,11 +130,11 @@ function hosted(options: Options, post: (base64: string) => void) {
       return;
     }
     const occupied =
-      surface.editing ||
+      atWork() ||
       panel.open ||
       window.getSelection()?.toString() ||
       performance.now() - lastInteraction < 700;
-    if (writing || attaching || (!force && occupied)) {
+    if (writing || (!force && occupied)) {
       reveals.hold(target);
       return;
     }
@@ -150,8 +157,10 @@ function hosted(options: Options, post: (base64: string) => void) {
       locations = new Locations();
       commits = new CommitDialog();
       page = { route: { kind: "file" } };
-      drafts.queued = afterHook = beforeCompare = undefined;
+      afterHook = undefined;
       unknownWrite = false;
+      // The folder that the keys were typed in is gone from this page.
+      forget();
       reveals.arrive(next.root);
       panel.close();
       surface.reset();
@@ -162,36 +171,37 @@ function hosted(options: Options, post: (base64: string) => void) {
       page = { route };
       if (top) locations.remember(route, { top });
     }
-    if (first && drafts.current?.root === next.root)
-      page = { route: { kind: "file", path: drafts.current.path } };
     const initial = first;
     first = false;
     status = next;
     const target = reveals.requested;
-    if (target && (surface.editing || drafts.current || target.kind === "open")) {
+    if (target && (typed || target.kind === "open")) {
       if (target.kind === "open") reveals.shown(target);
       else reveals.hold(target);
     } else if (target && target.root === next.root) {
       await open(target, undefined, target);
       return;
     }
-    if (surface.editing) {
+    if (typed) {
+      // Keys typed while the connection was away. The file is read first: they
+      // are written only if the disk still holds what they were typed on.
       sidebar.update(next, page.route, page.revision, true);
       watch();
       report();
       await update({ file: true });
     } else await open(page.route, initial ? undefined : 0);
-    await flushSave();
+    await save();
   }
 
   // This is the only path from a filesystem notification to the screen.
-  // Never gate it on focus, a selection, an open dialog or an unsaved draft.
+  // Never gate it on focus, a selection, an open dialog or unsaved keys: the
+  // disk always wins.
   async function update(change: Changes) {
     if (!status || !pipe.ready) return;
     const token = generation;
     const current = () => {
       if (token !== generation) return false;
-      if (!writing && !attaching) return true;
+      if (!writing && !saving) return true;
       live.changed(change);
       return false;
     };
@@ -230,18 +240,24 @@ function hosted(options: Options, post: (base64: string) => void) {
         afterHook = undefined;
         page = next;
         generation++;
-        adopt();
+        forget();
         paint(anchor);
         point(target);
       }
     }
     if (change.tree && !workspace.classList.contains("collapsed"))
       await sidebar.refreshFolders(change.directories);
-    if (wasBusy) await flushSave();
+    if (wasBusy) await save();
   }
 
   async function open(next: Route, step?: number, target?: Target) {
     if (writing || !status || !pipe.ready) return;
+    // What was typed in the file being left is written first. Keys that could
+    // not be written keep their file open, and the page says why.
+    if (typed || saving) {
+      await save();
+      if (typed || writing || !status || !pipe.ready) return;
+    }
     stopJump();
     const token = ++generation;
     loading = true;
@@ -259,9 +275,8 @@ function hosted(options: Options, post: (base64: string) => void) {
       const loaded = await readPage(pipe, status, { kind, path, commit, staged });
       if (token !== generation) return;
       const old = page.route;
-      const anchor = beforeCompare ?? surface.capture();
+      const anchor = surface.capture();
       if (page.file || page.diff) locations.remember(old, anchor);
-      beforeCompare = undefined;
       page = loaded;
       if (narrow.matches && (path || kind !== "file")) workspace.classList.add("collapsed");
       if (target?.at) reveals.shown(target);
@@ -271,7 +286,6 @@ function hosted(options: Options, post: (base64: string) => void) {
       if (loaded.file?.committing || loaded.diff?.committing) temporary();
       const transient = !commit && committing();
       afterHook = transient ? target : undefined;
-      if (!transient) adopt();
       sidebar.update(status, page.route, page.revision);
       watch();
       paint(target ? undefined : position);
@@ -312,23 +326,12 @@ function hosted(options: Options, post: (base64: string) => void) {
       report("The file changed since the agent pointed here.");
     else if (target.from) surface.show(target);
   }
-  function adopt() {
-    if (!page.route.path || page.route.kind !== "file" || !status) return;
-    drafts.observe(status.root, page.route.path, page.file);
-    if (!draft() || !page.file) beforeCompare = undefined;
-  }
   function paint(anchor?: ScrollAnchor) {
-    // Outside explicit edit/compare mode the screen always shows the disk.
     stopJump();
-    showPage(surface, page, beforeCompare ? draft()?.text : undefined);
+    showPage(surface, page);
     if (anchor) surface.restore(anchor);
     header();
     progress();
-    if (draft()) draftActions();
-    else if (drafts.current && drafts.current.root !== status?.root) displaced();
-  }
-  function redraw() {
-    paint(surface.capture());
   }
 
   function header() {
@@ -344,18 +347,9 @@ function hosted(options: Options, post: (base64: string) => void) {
       },
       toggle,
     );
-    marked = !!draft();
-    if (marked) {
-      const mark = action("Draft", draftActions, "draft");
-      mark.title = say("Draft");
-      bar.append(mark);
-    }
-    if (beforeCompare) bar.append(action("Back", backFromCompare));
-    else if (surface.editing) bar.append(action("Done", redraw), tagged("Save", save));
-    else if (path && file) {
-      bar.append(icon("search", "Find", nav.find));
+    if (path && file) {
+      bar.append(icon("search", "Find", find));
       if (changed(path)) bar.append(changesKey(path, false));
-      if (file.editable && !stale() && !committing()) bar.append(tagged("Edit", edit));
     } else if (path && diff) {
       if (
         !route.commit &&
@@ -402,16 +396,6 @@ function hosted(options: Options, post: (base64: string) => void) {
     return key;
   }
 
-  function displaced() {
-    report(
-      "A draft from another folder is still open.",
-      action("Copy draft", copyDraft),
-      action("Discard draft", discard),
-    );
-  }
-  function copyDraft() {
-    if (drafts.current) copy(drafts.current.text);
-  }
   function copy(text: string) {
     if (options.copy) {
       options.copy(text);
@@ -422,116 +406,69 @@ function hosted(options: Options, post: (base64: string) => void) {
         report("Copied");
       })();
   }
-  function draftActions() {
-    if (!draft()) return;
-    const actions = [];
-    if (!stale() && !beforeCompare) actions.push(action("Save", attempt(save)));
-    if (page.file && !beforeCompare)
-      actions.push(
-        action("Compare", () => {
-          beforeCompare = surface.capture();
-          paint(beforeCompare);
-        }),
-      );
-    actions.push(action("Copy draft", copyDraft), action("Discard draft", discard));
-    report(
-      stale() ? "The file changed on disk. Your draft is safe." : "You have unsaved changes.",
-      ...actions,
-    );
+  // The editor has its own find, which reaches the rows that are not on the
+  // screen. A file that is only read uses the page's.
+  function find() {
+    if (surface.editing) surface.search();
+    else nav.find();
   }
-  function backFromCompare() {
-    const anchor = beforeCompare ?? surface.capture();
-    beforeCompare = undefined;
-    paint(anchor);
-  }
-  function discard() {
-    modal(
-      "Discard draft",
-      [el("p", "", say("The text you typed will be lost."))],
-      [
-        action("Cancel", () => panel.close()),
-        action(
-          "Discard draft",
-          () => {
-            panel.close();
-            const here = !!draft();
-            drafts.discard();
-            report();
-            if (here) backFromCompare();
-            else progress();
-          },
-          "primary",
-        ),
-      ],
-    );
-  }
-  const goDraft = attempt(async () => {
-    const file = drafts.current;
-    if (!file || file.root !== status?.root) return;
-    if (!draft()) await open({ kind: "file", path: file.path });
-    if (page.file && draft() && !beforeCompare) {
-      beforeCompare = surface.capture();
-      paint(beforeCompare);
-    } else draftActions();
-  });
 
-  async function edit() {
-    const path = page.route.path;
-    if (!status || !page.file?.editable || !path || writing || attaching || committing()) return;
-    if (drafts.current && !draft()) {
-      if (drafts.current.root !== status.root) displaced();
-      else
-        report(
-          "Save or discard this draft before editing another file.",
-          action("View draft", goDraft),
-        );
-      return;
-    }
-    if (stale()) {
-      draftActions();
-      return;
-    }
-    report();
-    const label = document.querySelector<HTMLButtonElement>("header .raised");
-    if (label) {
-      label.disabled = true;
-      label.textContent = say("Loading…");
-    }
-    try {
-      attaching = surface.edit(path, draft()?.text ?? page.file.text);
-      await attaching;
-    } finally {
-      attaching = undefined;
-      header();
-      void live.flush();
-    }
-  }
-  // A key only marks the draft. The editor's whole text is taken and handed to
-  // the app once typing pauses, or after three seconds of typing without a pause.
-  let pause: number | undefined,
-    typingSince = 0,
-    marked = false;
-  function settle() {
+  // What is typed goes to the file half a second after the last key, the pause
+  // T3 Code uses, and at once when the file or the page is left or the save
+  // shortcut is pressed. Nothing typed is kept anywhere else. One write runs at
+  // a time and carries the version its text was typed on, so the worker refuses
+  // it when the file has changed since. Then the disk is read again and wins.
+  function forget() {
+    typed = failed = false;
     clearTimeout(pause);
     pause = undefined;
-    const now = draft();
-    if (!!now !== marked) header();
-    if (now && tooLarge(now.text))
-      report("The draft is too large to save. Copy it before closing.");
   }
-  surface.onEdit = (read) => {
-    if (!status || !page.file || !page.route.path) return;
+  surface.onEdit = () => {
     stopJump();
     document.querySelector("header .saved")?.remove();
-    drafts.typing(status.root, page.route.path, page.file, read);
-    const now = performance.now();
-    if (pause === undefined) typingSince = now;
+    typed = true;
+    lastKey = performance.now();
     clearTimeout(pause);
-    pause = window.setTimeout(settle, now - typingSince > 3000 ? 0 : 400);
+    pause = window.setTimeout(() => void save(), PAUSE);
   };
-  // Leaving the page may end it. Hand over what was typed first.
-  window.addEventListener("blur", settle);
-  document.addEventListener("visibilitychange", settle);
+  async function save(shown = false) {
+    clearTimeout(pause);
+    pause = undefined;
+    while (saving) await saving;
+    const { file, route } = page;
+    const text = surface.content;
+    if (typed && status && file && route.path && text !== undefined && text !== file.text) {
+      // Without the connection, or during a commit, the keys wait in the editor.
+      if (pipe.ready && !committing()) {
+        saving = write(status.root, route.path, file, text).finally(() => {
+          saving = undefined;
+          progress();
+          void live.flush();
+        });
+        await saving;
+      }
+      progress();
+    } else typed = false;
+    if (shown && !typed && page.file && surface.editing) saved();
+  }
+  async function write(root: string, path: string, file: Source, text: string) {
+    typed = failed = false;
+    try {
+      const { version } = await pipe.call("save", { path, text, version: file.version });
+      if (page.file === file && status?.root === root) page.file = { ...file, text, version };
+    } catch (error) {
+      const code = error instanceof Error ? error.message : "";
+      if (code === "changed" || code === "missing") live.changed({ file: true });
+      else {
+        // Nothing was written. The keys go with the next write.
+        typed = true;
+        if (code === "committing") temporary();
+        else failed = code !== "offline";
+      }
+    }
+  }
+  // Someone who turns to the terminal builds the file as they see it here.
+  window.addEventListener("blur", () => void save());
 
   const operation = el("div", "operation row");
   operation.setAttribute("role", "status");
@@ -544,11 +481,13 @@ function hosted(options: Options, post: (base64: string) => void) {
       ? "The commit result is unknown. Check Git before trying again."
       : unknownWrite
         ? "The connection was lost. Check the result before trying again."
-        : drafts.queued && !writing
+        : typed && !saving && (!pipe.ready || committing())
           ? "Waiting to save. Keep Code open."
-          : committing()
-            ? "Committing changes…"
-            : undefined;
+          : typed && failed
+            ? "The file could not be saved."
+            : committing()
+              ? "Committing changes…"
+              : undefined;
     operation.hidden = !label;
     if (!label) return;
     operation.replaceChildren(el("span", "grow", say(label)));
@@ -559,21 +498,13 @@ function hosted(options: Options, post: (base64: string) => void) {
           progress();
         }),
       );
-    else if (drafts.queued && !writing) {
-      const cancel = action("Cancel", () => {
-        drafts.queued = undefined;
-        progress();
-      });
-      cancel.onmousedown = (e) => e.preventDefault();
-      operation.append(cancel);
-    }
   }
   function temporary() {
     if (status) status = { ...status, committing: true, index: "" };
     progress();
     header();
   }
-  async function write(job: () => Promise<void>) {
+  async function change(job: () => Promise<void>) {
     if (writing) return;
     writing = true;
     header();
@@ -586,66 +517,10 @@ function hosted(options: Options, post: (base64: string) => void) {
       void live.flush();
     }
   }
-  async function save() {
-    const current = page;
-    if (attaching) await attaching;
-    if (page !== current || beforeCompare || !status || !page.route.path) return;
-    if (!drafts.request(status.root, page.route.path, page.file)) {
-      draftActions();
-      return;
-    }
-    await flushSave();
-  }
-  async function flushSave() {
-    if (!drafts.queued || writing) return;
-    if (!pipe.ready || committing()) {
-      progress();
-      return;
-    }
-    await write(async () => {
-      while (drafts.queued && pipe.ready && !committing()) {
-        const file = drafts.queued;
-        if (!draft() || status?.root !== file.root || page.file?.version !== file.version) {
-          drafts.queued = undefined;
-          report("You have unsaved changes.", action("View draft", goDraft));
-          return;
-        }
-        try {
-          const result = await pipe.call("save", {
-            path: file.path,
-            text: file.text,
-            version: file.version,
-          });
-          if (page.route.path !== file.path || status.root !== file.root) return;
-          const after = surface.content ?? draft()?.text ?? file.text;
-          page.file = { ...page.file, text: file.text, version: result.version };
-          drafts.acknowledge(file, result.version, after);
-          report();
-          if (!surface.editing) redraw();
-          if (!drafts.current)
-            setTimeout(() => {
-              if (!drafts.current && page.route.path === file.path) saved();
-            }, 0);
-        } catch (error) {
-          if (error instanceof Error && error.message === "offline" && !pipe.ready) return;
-          if (error instanceof Error && error.message === "committing") {
-            temporary();
-            return;
-          }
-          drafts.queued = undefined;
-          if (error instanceof Error && ["changed", "missing"].includes(error.message)) {
-            live.changed({ file: true });
-            return;
-          }
-          throw error;
-        }
-      }
-    });
-  }
   async function stage() {
     const { route, diff, index } = page;
     if (!diff || !index || index !== status?.index || committing()) return;
-    await write(async () => {
+    await change(async () => {
       try {
         status = await pipe.call(route.staged ? "unstage" : "stage", {
           path: route.path,
@@ -676,7 +551,7 @@ function hosted(options: Options, post: (base64: string) => void) {
         progress();
         if (result && result.root === status?.root) {
           status = result;
-          if (here && token === generation && !surface.editing && !drafts.current) {
+          if (here && token === generation && !atWork()) {
             await open({ kind: "commit", commit: result.head });
             return;
           }
@@ -684,7 +559,7 @@ function hosted(options: Options, post: (base64: string) => void) {
         }
         live.changed();
         header();
-        await flushSave();
+        await save();
       },
     );
   }
@@ -695,29 +570,28 @@ function hosted(options: Options, post: (base64: string) => void) {
         action("Go to definition", () => surface.jump(false)),
         action("Go to implementation", () => surface.jump(true)),
       );
-    if (drafts.current) {
-      if (drafts.current.root === status?.root && !surface.editing)
-        entries.push(action("View draft", goDraft));
-      entries.push(action("Copy draft", copyDraft), action("Discard draft", discard));
+    if (surface.wraps) {
+      const wrap = action("Wrap lines", () => {
+        surface.wrap = !surface.wrap;
+        paint(surface.capture());
+      });
+      wrap.setAttribute("aria-pressed", String(surface.wrap));
+      entries.push(wrap);
     }
-    if (!surface.editing && !beforeCompare) {
-      if (surface.wraps) {
-        const wrap = action("Wrap lines", () => {
-          surface.wrap = !surface.wrap;
-          redraw();
-        });
-        wrap.setAttribute("aria-pressed", String(surface.wrap));
-        entries.push(wrap);
-      }
-      if (page.file && page.route.path)
-        entries.push(
-          action("Open in plain text", () => {
+    if (page.file && page.route.path)
+      entries.push(
+        action(
+          "Open in plain text",
+          attempt(async () => {
+            await save();
+            const { file, route } = page;
+            if (!file || !route.path) return;
             const anchor = surface.capture();
-            surface.fileView(page.route.path!, page.file!.text, true);
+            surface.fileView(route.path, file.text, true);
             surface.restore(anchor);
           }),
-        );
-    }
+        ),
+      );
     if (page.route.path)
       entries.push(action(page.file ? "Copy file" : "Copy", () => copy(plain())));
     if (!committing() && status?.files.some((f) => f.staged) && !document.getElementById("staged"))
@@ -727,10 +601,10 @@ function hosted(options: Options, post: (base64: string) => void) {
     modal("More", entries);
   }
   shortcuts(surface, {
-    save,
+    save: () => save(true),
     quick: nav.quick,
     find: () => {
-      if (page.route.path) nav.find();
+      if (page.route.path) find();
     },
     toggle,
     dismiss,
@@ -746,14 +620,14 @@ function hosted(options: Options, post: (base64: string) => void) {
   return {
     attach: attempt(connect),
     detach() {
-      settle();
       stopJump();
       pipe.detach();
       live.disconnect();
       generation++;
       loading = false;
       workspace.removeAttribute("aria-busy");
-      if (!commits.running && !drafts.queued)
+      progress();
+      if (!commits.running && !typed)
         report("The connection was lost. Check the result before trying again.");
     },
     deliver: (frame: string) => pipe.deliver(frame),
@@ -763,6 +637,9 @@ function hosted(options: Options, post: (base64: string) => void) {
       servers = on;
     },
     show,
+    // The app waits for this before it closes the page: what was typed is in
+    // the file once it is over.
+    leave: () => save(),
     ping: () => true,
   };
 }

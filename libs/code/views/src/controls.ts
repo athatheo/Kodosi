@@ -1,16 +1,16 @@
 import type { Options, Route, Target } from "./bridge";
 import { type Surface, small } from "./editor/surface";
 import type { Locations, Page } from "./repository/files";
-import { action, attempt, el, glyph, icon, line, nameOf, panel, report, sheet } from "./ui";
+import { action, attempt, el, icon, line, mac, nameOf, panel, report, sheet } from "./ui";
 import { say } from "./words";
 
 export const workspace = document.querySelector("main")!;
 // Up to this width the code has the whole page and the list opens over it.
 export const narrow = matchMedia("(max-width: 620px)");
-const mac = navigator.platform.startsWith("Mac");
 const header = document.querySelector("header")!;
 const review = document.getElementById("review")!;
 const waiting = document.getElementById("waiting")!;
+const notice = document.getElementById("notice")!;
 
 export function title(
   route: Route,
@@ -32,29 +32,20 @@ export function title(
   return header;
 }
 
-export function tagged(label: "Save" | "Edit", fn: () => Promise<void>) {
-  const saving = label === "Save";
-  const key = action(label, attempt(fn), saving ? "primary" : "raised");
-  key.prepend(glyph(saving ? "save" : "edit"));
-  return key;
-}
-
+// The answer to the save shortcut. What is typed is written without it.
 export function saved() {
+  header.querySelector(".saved")?.remove();
   const done = el("small", "saved", say("Saved"));
   header.querySelector("strong")?.after(done);
   setTimeout(() => done.remove(), 1800);
 }
 
-export function showPage(surface: Surface, page: Page, draft?: string) {
+export function showPage(surface: Surface, page: Page) {
   const { route, file, diff, revision, error } = page;
   const path = route.path;
   review.replaceChildren();
-  if (file && path) {
-    if (draft !== undefined) {
-      review.append(el("small", "cut", say("Draft") + " → " + say("Working tree")));
-      surface.compare(path, draft, file.text);
-    } else surface.fileView(path, file.text);
-  } else if (diff) {
+  if (file && path) surface.source(path, file.text, file.editable);
+  else if (diff) {
     review.append(
       el("strong", "cut grow", revision?.subject ?? say(route.staged ? "Staged" : "Working tree")),
     );
@@ -120,15 +111,21 @@ export function shortcuts(
     true,
   );
   window.addEventListener("keydown", (e) => {
-    if (panel.open || e.defaultPrevented) return;
+    if (panel.open) return;
+    // The editor takes Escape for itself and marks it handled. It still closes
+    // what the page has open, and with nothing open it leaves the code.
     if (e.key === "Escape") {
+      const bar = document.getElementById("find");
       if (narrow.matches && !workspace.classList.contains("collapsed")) actions.toggle();
-      else {
-        document.getElementById("find")?.remove();
+      else if (bar || !notice.hidden || surface.pointing) {
+        bar?.remove();
         surface.clear();
         report();
-      }
-    } else if (e.key === "F12" && surface.editing) {
+      } else surface.leave();
+      return;
+    }
+    if (e.defaultPrevented) return;
+    if (e.key === "F12" && surface.editing) {
       e.preventDefault();
       surface.jump(e.altKey);
     } else if (modified(e)) {

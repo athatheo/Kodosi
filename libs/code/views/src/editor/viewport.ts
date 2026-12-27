@@ -130,6 +130,18 @@ export class Viewport {
     this.marker?.remove();
     this.marker = undefined;
   }
+  get pointing() {
+    return !!this.marker;
+  }
+  // The line that a waiting scroll or pointer still has to find on the screen.
+  protected get wanted() {
+    return this.pendingScroll?.line ?? (this.center ? this.location?.from : undefined);
+  }
+  // Whatever was looked for has been looked for once.
+  protected settle() {
+    this.pendingScroll = undefined;
+    this.center = false;
+  }
   protected plainToken(event: MouseEvent) {
     const text = this.shown?.text;
     const pre = this.root.querySelector("pre.plain");

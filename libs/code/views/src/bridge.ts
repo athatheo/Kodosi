@@ -24,12 +24,6 @@ export interface Target {
 
 export type Route = Pick<Target, "kind" | "path" | "staged" | "commit">;
 export type Theme = Record<string, string>;
-export interface Draft {
-  root: string;
-  path: string;
-  version: string;
-  text: string;
-}
 export interface Options {
   theme: Theme;
   scale?: number;
@@ -38,11 +32,9 @@ export interface Options {
   servers: boolean;
   ready(): void;
   target?: Target;
-  lastDraft?: Draft;
   lastRoute?: Route & { root: string; top?: number };
   visited?(route: NonNullable<Options["lastRoute"]>): void;
   pending?(target: Target | null): void;
-  draft(draft: Draft | null): void;
   copy?(text: string): void;
 }
 
@@ -149,7 +141,7 @@ export class Bridge {
   }
   constructor(private send: (frame: string) => void) {}
   private dispatch(job: Job) {
-    // A reply is matched by ID. The encoded file or draft is never replayed.
+    // A reply is matched by ID. The encoded file is never replayed.
     const frame = job.frame;
     job.frame = "";
     this.send(frame);
