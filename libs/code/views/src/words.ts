@@ -359,6 +359,16 @@ const words = {
     "코드 탐색",
     "代码导航",
   ],
+  "The location is outside this folder.": [
+    "Das Ziel liegt außerhalb dieses Ordners.",
+    "Η τοποθεσία βρίσκεται έξω από αυτόν τον φάκελο.",
+    "La ubicación está fuera de esta carpeta.",
+    "L’emplacement se trouve en dehors de ce dossier.",
+    "La posizione si trova fuori da questa cartella.",
+    "移動先はこのフォルダの外にあります。",
+    "이 폴더 밖에 있는 위치예요.",
+    "该位置不在此文件夹中。",
+  ],
   "No location found in this folder.": [
     "Keine Stelle in diesem Ordner gefunden.",
     "Δεν βρέθηκε θέση σε αυτόν τον φάκελο.",

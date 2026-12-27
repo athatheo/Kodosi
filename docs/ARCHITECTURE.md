@@ -480,7 +480,9 @@ closes both. On Unix a private pipe closes a server’s process group if its wor
 An exact answer can finish before any search starts. Otherwise the worker can send a
 single list of [possible matches](../runtime/src/code/language/matches.rs) using the
 current buffer and one bounded Git search. This list carries the request ID and cannot
-complete a request or navigate by itself. A cancelled request drains its final reply
+complete a request or navigate by itself. A server answer replaces the list, even when it
+finds nothing. A location outside the checkout is reported without its path or contents.
+A cancelled request drains its final reply
 before the next one uses the pipe. A late reply cannot replace another viewer’s result
 or move the reader after a file change.
 
@@ -491,7 +493,9 @@ The page batches folder and Git reads, and a matching version returns no file te
 agent turn also refreshes the checkout, including changes in folders outside the watch set.
 Focus and explicit Refresh recheck the view on filesystems that miss native events.
 
-Only `kodosi ide` asks the viewer to navigate. External writes update the open file in place.
+Only `kodosi ide` asks the viewer to navigate. Before accepting a reveal, the host rechecks
+the terminal’s folder to account for a command run immediately after `cd`. The caller cannot
+select a different checkout by supplying a path. External writes update the open file in place.
 A draft keeps its original version. If the file changes or disappears, the page stops editing,
 cancels any queued save and keeps the draft for comparison or copying. A save that waits for
 a connection or commit still uses its original version. Git writes are never replayed.

@@ -128,10 +128,11 @@ draft for comparison, copying or discard. An older draft cannot overwrite or rec
 The draft survives a restart of the same session and is removed when the session ends.
 
 Jumping to a definition or implementation uses an optional language tool on the session
-computer. Only a single result from that tool opens automatically. While it starts, or if it
-is missing, Code can suggest declarations with the same name. The person chooses whether to
-open one. Choosing, dismissing or moving on cancels the lookup. Reading a file starts no
-language tools and installs nothing.
+computer. While it starts, or if it is missing, Code can suggest declarations with the same
+name. Only a single confirmed result opens automatically. If the person scrolls or switches
+focus, even a single result waits for a choice. An answer outside the checkout or without
+a location clears the suggestions. Escape, a new jump, changing files or changing the text
+cancels the lookup. Reading a file starts no language tools and installs nothing.
 
 ### Native apps
 

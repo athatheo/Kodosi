@@ -26,6 +26,7 @@ enum Kind {
 
 struct Symbol<'a> {
     name: &'a str,
+    origin: Option<&'a str>,
     member: bool,
     call: bool,
     qualified: bool,
@@ -54,6 +55,7 @@ impl<'a> Symbol<'a> {
         let tail = tail.trim_start();
         Some(Self {
             name,
+            origin: None,
             member: head.ends_with('.') && !head.ends_with(".."),
             call: tail.starts_with(['(', '!']) || tail.starts_with("::<"),
             qualified: head.ends_with("::"),
@@ -145,7 +147,32 @@ impl<'a> Symbol<'a> {
     }
 }
 
+// A simple import is useful evidence when several files export the same
+// name. Use only a module name for ranking. Never open a path from source.
+fn imported_from<'a>(line: &'a str, name: &str) -> Option<&'a str> {
+    let line = line.trim_start();
+    let (names, module) = if let Some(import) = line.strip_prefix("import ") {
+        let (names, path) = import.split_once(" from ")?;
+        let path = path.split(['\'', '"']).nth(1)?.rsplit('/').next()?;
+        (names, path.split('.').next()?)
+    } else if let Some(import) = line.strip_prefix("from ") {
+        let (module, names) = import.split_once(" import ")?;
+        (names, module.rsplit('.').next()?)
+    } else {
+        let import = line.strip_prefix("use ")?;
+        let (path, names) = import
+            .split_once("::{")
+            .or_else(|| import.rsplit_once("::"))?;
+        (names, path.rsplit("::").next()?)
+    };
+    (!module.is_empty() && names.split(|c| !identifier(c)).any(|word| word == name))
+        .then_some(module)
+}
+
 fn binding(head: &str, tail: &str) -> bool {
+    if tail.starts_with("::") {
+        return false;
+    }
     let head = head.trim_end();
     let pattern =
         head.starts_with("let ") || head.starts_with("for ") || head.starts_with("const ");
@@ -174,6 +201,7 @@ fn method(head: &str, tail: &str) -> bool {
 
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
 struct Rank {
+    not_imported: bool,
     kind: u8,
     other_file: bool,
     shared: Reverse<usize>,
@@ -217,6 +245,11 @@ fn consider<'a>(
         return;
     };
     let rank = Rank {
+        not_imported: !symbol.origin.is_some_and(|module| {
+            Path::new(path)
+                .file_stem()
+                .is_some_and(|stem| stem == module)
+        }),
         kind: symbol.rank(kind),
         other_file: !local,
         shared: Reverse(
@@ -246,16 +279,22 @@ fn consider<'a>(
 
 pub(super) async fn find(folder: &Folder, query: &Query<'_>, line: &str) -> Vec<Place> {
     let jump = &query.jump;
-    let Some(symbol) = Symbol::at(line, jump.column, jump.implementation) else {
+    let Some(mut symbol) = Symbol::at(line, jump.column, jump.implementation) else {
         return Vec::new();
     };
+    if !symbol.member && !symbol.implementation {
+        symbol.origin = query
+            .text
+            .lines()
+            .find_map(|line| imported_from(line, symbol.name));
+    }
     let mut hits = Vec::new();
     for (i, text) in query.text.lines().enumerate() {
         consider(&mut hits, query, &symbol, jump.path, i as u32 + 1, text);
     }
-    let nearby = hits
-        .first()
-        .is_some_and(|h| h.rank.kind == 0 && !symbol.implementation && !symbol.member);
+    let nearby = hits.first().is_some_and(|h| {
+        h.rank.kind == 0 && symbol.origin.is_none() && !symbol.implementation && !symbol.member
+    });
     let bytes = if nearby || symbol.name.len() == 1 {
         Vec::new()
     } else {

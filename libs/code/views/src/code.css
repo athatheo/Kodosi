@@ -559,22 +559,52 @@ dialog,
 .jump > .row {
   padding-left: 8px;
 }
+.jump-menu {
+  width: min(250px, calc(100% - 16px));
+}
+.jump-menu .path {
+  white-space: normal;
+}
 .jump .path {
+  position: relative;
   gap: 9px;
 }
-.jump .path span,
-.jump .path small {
+.jump .path > span > .cut,
+.jump-path,
+.jump-foot code {
   display: block;
   font-family: var(--mono);
   font-size: 0.923rem;
 }
-.jump .path small {
-  margin-top: 2px;
+.jump-path {
+  display: flex;
+  align-items: baseline;
   color: var(--ink-soft);
   font-size: 0.85rem;
 }
-.jump .path.confirmed {
-  box-shadow: inset 3px 0 var(--ready);
+.jump-path:not(:first-child) {
+  margin-top: 2px;
+}
+.jump-path > :nth-child(2) {
+  flex-shrink: 0;
+  max-width: 80%;
+  color: var(--ink);
+}
+.jump-path > :last-child {
+  flex: none;
+}
+.jump .confirmed::before {
+  content: "";
+  position: absolute;
+  inset: 6px auto 6px 3px;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--ready);
+}
+.jump-foot code {
+  margin-top: 4px;
+  color: var(--ink);
+  user-select: all;
 }
 .jump-foot:not(:empty) {
   display: flex;

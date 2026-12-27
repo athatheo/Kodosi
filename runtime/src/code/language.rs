@@ -35,8 +35,7 @@ struct Active {
     until: Instant,
 }
 
-/// All positions on the canvas are one-based UTF-16. A suggestion can
-/// carry a short excerpt. Only the worker decides which packet to send.
+/// Jump addresses use one-based lines and UTF-16 columns.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Place {
@@ -47,6 +46,12 @@ pub(super) struct Place {
     end_column: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     text: Option<String>,
+}
+
+#[derive(Serialize, Default)]
+pub(super) struct Resolution {
+    locations: Vec<Place>,
+    outside: bool,
 }
 
 #[derive(Deserialize)]
@@ -92,7 +97,7 @@ impl Languages {
         jump: Jump<'_>,
         stop: watch::Receiver<()>,
         preview: impl FnOnce(Vec<Place>),
-    ) -> Answer<Vec<Place>> {
+    ) -> Answer<Resolution> {
         let (tool, language) = tools::for_file(jump.path)?;
         let saved = folder.document(jump.path, jump.version)?;
         let text = jump.text.unwrap_or(&saved);
@@ -134,7 +139,9 @@ impl Languages {
         tokio::select! {
             biased;
             answer = &mut precise => {
-                if lookup.pending() && !answer.as_ref().is_ok_and(|places| !places.is_empty()) {
+                // A server that found nothing, or only library code, has
+                // still answered. Never substitute a local namesake.
+                if answer.is_err() && lookup.pending() {
                     suggestions.await;
                 }
                 answer
@@ -143,7 +150,7 @@ impl Languages {
         }
     }
 
-    async fn resolve(&mut self, folder: &Folder, query: &Query<'_>) -> Answer<Vec<Place>> {
+    async fn resolve(&mut self, folder: &Folder, query: &Query<'_>) -> Answer<Resolution> {
         let tool = query.tool;
         let deadline = Instant::now() + LOOKUP;
         let package = tools::project(&folder.root, query.jump.path, tool);

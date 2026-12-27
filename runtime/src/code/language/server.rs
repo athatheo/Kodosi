@@ -11,7 +11,7 @@ use tokio::{
 };
 use url::Url;
 
-use super::{Folder, Place, Query, tools};
+use super::{Folder, Place, Query, Resolution, tools};
 use crate::{
     agents::server::{encode_frame, read_frame},
     code::worker::Reply,
@@ -209,7 +209,7 @@ impl Server {
         folder: &Folder,
         query: &Query<'_>,
         deadline: Instant,
-    ) -> Reply<Vec<Place>> {
+    ) -> Reply<Resolution> {
         if !self.initialized {
             self.initialize(query, deadline).await?;
         }
@@ -245,17 +245,55 @@ impl Server {
             .as_array()
             .map(Vec::as_slice)
             .unwrap_or_else(|| std::slice::from_ref(&result));
-        let locations: Vec<_> = items
-            .iter()
-            .take(2 * MAX_LOCATIONS)
-            .filter_map(|v| location(folder, v))
-            .take(MAX_LOCATIONS)
-            .collect();
-        Ok(locations)
+        let mut result = resolve(folder, items);
+        if result.locations.len() > 1 {
+            excerpts(folder, query, &mut result.locations);
+        }
+        Ok(result)
     }
 }
 
-fn location(folder: &Folder, item: &Value) -> Option<Place> {
+fn resolve(folder: &Folder, items: &[Value]) -> Resolution {
+    let mut result = Resolution::default();
+    for item in items.iter().take(2 * MAX_LOCATIONS) {
+        if let Some(place) = location(folder, item, &mut result.outside) {
+            result.locations.push(place);
+            if result.locations.len() == MAX_LOCATIONS {
+                break;
+            }
+        }
+    }
+    let places = &mut result.locations;
+    result.outside &= places.is_empty();
+    places.sort_unstable_by(|a, b| (&a.path, a.line, a.column).cmp(&(&b.path, b.line, b.column)));
+    places.dedup_by(|a, b| a.path == b.path && a.line == b.line && a.column == b.column);
+    result
+}
+
+fn excerpts(folder: &Folder, query: &Query<'_>, places: &mut [Place]) {
+    for group in places.chunk_by_mut(|a, b| a.path == b.path).take(16) {
+        let path = &group[0].path;
+        let saved;
+        let text = if path == query.jump.path {
+            query.text
+        } else {
+            let Ok(source) = folder.prefix(path) else {
+                continue;
+            };
+            saved = source;
+            &saved
+        };
+        let mut lines = text.lines().enumerate().peekable();
+        for place in group {
+            let at = place.line as usize - 1;
+            while lines.next_if(|(i, _)| *i < at).is_some() {}
+            let Some((_, line)) = lines.peek() else { break };
+            place.text = Some(line.trim().chars().take(180).collect());
+        }
+    }
+}
+
+fn location(folder: &Folder, item: &Value, outside: &mut bool) -> Option<Place> {
     let uri = Url::parse(
         item.get("uri")
             .or_else(|| item.get("targetUri"))?
@@ -270,11 +308,12 @@ fn location(folder: &Folder, item: &Value) -> Option<Place> {
         return None;
     }
     let file = uri.to_file_path().ok()?;
-    let path = file
-        .strip_prefix(&folder.root)
-        .ok()?
-        .to_str()?
-        .replace(std::path::MAIN_SEPARATOR, "/");
+    let Ok(relative) = file.strip_prefix(&folder.root) else {
+        // Never open or send a path outside the checkout.
+        *outside = true;
+        return None;
+    };
+    let path = relative.to_str()?.replace(std::path::MAIN_SEPARATOR, "/");
     folder.open(&path).ok()?;
     let range = item
         .get("targetSelectionRange")
@@ -319,8 +358,8 @@ mod tests {
         let url = Url::from_file_path(target).unwrap();
         let link = json!({"targetUri":url.as_str(),"targetSelectionRange":start});
         assert_eq!(
-            json!(location(&folder, &link)),
-            json!({"path":"main file.ts","line":1,"column":3})
+            json!(resolve(&folder, std::slice::from_ref(&link))),
+            json!({"locations":[{"path":"main file.ts","line":1,"column":3}],"outside":false})
         );
         let outside = Url::from_file_path(sibling).unwrap();
         for uri in [
@@ -328,7 +367,15 @@ mod tests {
             "https://example.invalid/",
             "file://elsewhere/file",
         ] {
-            assert!(location(&folder, &json!({"uri":uri,"range":start})).is_none());
+            let item = json!({"uri":uri,"range":start});
+            let only = resolve(&folder, std::slice::from_ref(&item));
+            assert_eq!(
+                json!(only),
+                json!({"locations":[],"outside":uri==outside.as_str()})
+            );
+            let mixed = resolve(&folder, &[item, link.clone(), link.clone()]);
+            assert_eq!(mixed.locations.len(), 1);
+            assert!(!mixed.outside);
         }
     }
 }

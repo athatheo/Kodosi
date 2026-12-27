@@ -191,6 +191,22 @@ impl Folder {
         Ok(source(&snapshot.bytes)?.replace("\r\n", "\n"))
     }
 
+    /// Multi-location answers can show excerpts from up to sixteen files.
+    /// Limit each read to the first 128 KiB and omit a partial last line.
+    pub(in crate::code) fn prefix(&self, path: &str) -> Reply<String> {
+        const LIMIT: usize = 128 * 1024;
+        let mut bytes = Vec::new();
+        self.open(path)?
+            .as_file()
+            .take(LIMIT as u64)
+            .read_to_end(&mut bytes)
+            .map_err(file_error)?;
+        if bytes.len() == LIMIT {
+            bytes.truncate(bytes.iter().rposition(|b| *b == b'\n').unwrap_or(0));
+        }
+        Ok(source(&bytes)?.to_owned())
+    }
+
     pub(super) fn read(&self, path: &str, known: Option<&str>) -> Reply {
         let snapshot = self.snapshot(path)?;
         let version = self.version(path, &snapshot.bytes);

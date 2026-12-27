@@ -1,12 +1,66 @@
 import type { Bridge, Place, Source } from "../bridge";
-import { action, attempt, button, el, explain, icon, modal, nameOf, panel, sheet } from "../ui";
+import { action, attempt, button, el, explain, icon, nameOf, panel, sheet } from "../ui";
 import { say } from "../words";
 import type { Surface } from "./surface";
 
 type Current = { path?: string; file?: Source; generation: number };
 
-// The palette belongs to one gesture and one revision. It never grabs the
-// keyboard while waiting or displaces the source, draft warning or Find bar.
+// Use the side with room for results. Leave the line that prompted the
+// lookup visible, including when a short source fits entirely in the pane.
+function anchor(card: HTMLElement, surface: Surface, line: number) {
+  const row = surface.lineBounds(line);
+  const frame = surface.root.getBoundingClientRect();
+  if (!row || row.bottom <= frame.top || row.top >= frame.bottom) return;
+  const below = frame.bottom - row.bottom;
+  const above = row.top - frame.top;
+  if (below >= above) card.style.top = `${row.bottom + 5}px`;
+  else {
+    card.style.top = "auto";
+    card.style.bottom = `${frame.bottom - row.top + 5}px`;
+  }
+  card.style.maxHeight = `${Math.max(108, Math.max(above, below) - 12)}px`;
+}
+
+function entry(place: Place, open: () => void, confirmed: boolean) {
+  const row = button("", open, confirmed ? "path row confirmed" : "path row");
+  const name = nameOf(place.path);
+  row.title = place.path + ":" + place.line;
+  const body = el("span", "grow");
+  if (place.text) body.append(el("span", "cut", place.text));
+  // The directory yields space before the file name. Keep the line number.
+  const path = el("small", "jump-path");
+  path.append(
+    el("span", "cut", place.path.slice(0, -name.length)),
+    el("span", "cut", name),
+    el("span", "", ":" + place.line),
+  );
+  body.append(path);
+  row.append(sheet(place.path), body);
+  return row;
+}
+
+function failure(foot: HTMLElement, error: unknown, retry: () => void) {
+  if (
+    !(error instanceof Error) ||
+    typeof error.cause !== "string" ||
+    (error.message !== "noServer" && error.message !== "serverStart")
+  ) {
+    foot.textContent = say(explain(error));
+    return;
+  }
+  const message = say(
+    error.message === "serverStart"
+      ? "{tool} could not start on the session computer. Check its setup and try again."
+      : "For exact jumps, install {tool} on the session computer.",
+  );
+  const help = el("span", "grow", message.replace("{tool}", error.cause));
+  if (error.message === "noServer" && error.cause === "TypeScript 7")
+    help.append(el("code", "", "npm install -g typescript@7"));
+  foot.append(help, action("Retry", retry, "raised"));
+}
+
+// A request owns its UI and listeners. Changing the buffer, opening another
+// file, choosing a result or pressing Escape also cancels the worker request.
 export function jumps(
   pipe: Bridge,
   surface: Surface,
@@ -18,187 +72,172 @@ export function jumps(
   surface.onToken = (line, column, choice) => {
     cancel();
     const { path, file, generation } = state();
-    if (!path || !file) return;
-    async function jump(implementation: boolean, retry = false) {
-      if (!file || !path || generation !== state().generation || !pipe.ready) return;
-      panel.close();
-      cancel();
-      const text = surface.content;
-      const title = implementation ? "Go to implementation" : "Go to definition";
-      const controller = new AbortController();
-      active = controller;
-      const { signal } = controller;
-      const card = el("div", "jump");
-      const head = el("div", "row"),
-        label = el("strong", "grow cut", say(title)),
-        status = el("small", "cut", say("Searching…"));
-      head.append(label, status, icon("close", "Close", cancel));
-      const list = el("div", "results");
-      const foot = el("div", "jump-foot");
-      card.setAttribute("role", "dialog");
-      card.setAttribute("aria-label", say(title));
-      list.setAttribute("aria-live", "polite");
-      card.append(head, list, foot);
-      const show = () => {
-        if (card.isConnected) return;
-        const row = surface.lineBounds(line);
-        const frame = surface.root.getBoundingClientRect();
-        if (row && row.bottom > frame.top && row.top < frame.bottom) {
-          const below = frame.bottom - row.bottom;
-          const above = row.top - frame.top;
-          if (below >= above) card.style.top = `${row.bottom + 5}px`;
-          else {
-            card.style.top = "auto";
-            card.style.bottom = `${frame.bottom - row.top + 5}px`;
-          }
-          card.style.maxHeight = `${Math.max(108, Math.max(above, below) - 12)}px`;
-        }
-        surface.root.after(card);
-      };
-      // Do not flash a picker if a precise result is already on its way.
-      const timer = setTimeout(show, 90);
-      signal.onabort = () => {
-        clearTimeout(timer);
-        card.remove();
-        active = undefined;
-      };
-      const current = () => {
-        if (signal.aborted) return false;
-        if (generation === state().generation && surface.content === text) return true;
-        cancel();
-        return false;
-      };
-      const select = (place: Place) =>
-        attempt(async () => {
-          if (!current()) return;
-          cancel();
-          if (place.path === path && surface.editing) surface.goTo(place);
-          else await open(place);
-        });
-      const entries = (places: Place[]) =>
-        places.map((place) => {
-          const row = button("", select(place), "path row");
-          row.title = place.path + ":" + place.line;
-          const body = el("span", "grow");
-          const file = nameOf(place.path) + ":" + place.line;
-          body.append(el("span", "cut", place.text || file));
-          body.append(el("small", "cut", place.text ? row.title : place.path));
-          row.append(sheet(place.path), body);
-          return row;
-        });
-      let choosing = false;
-      const outside = (e: Event) => {
-        if (!e.composedPath().includes(card)) cancel();
-        else choosing = true;
-      };
-      for (const event of ["pointerdown", "wheel"])
-        window.addEventListener(event, outside, { signal, capture: true, passive: true });
-      document.addEventListener("visibilitychange", cancel, { signal });
-      window.addEventListener("blur", cancel, { signal });
-      window.addEventListener("resize", cancel, { signal });
-      window.addEventListener(
-        "keydown",
-        (e) => {
-          if (e.key === "Escape") {
-            e.preventDefault();
-            cancel();
-            return;
-          }
-          if (
-            e.isComposing ||
-            e.metaKey ||
-            e.ctrlKey ||
-            e.altKey ||
-            !list.childElementCount ||
-            !card.isConnected
-          )
-            return;
-          const buttons = Array.from(list.querySelectorAll("button"));
-          const at = buttons.findIndex((b) => b === document.activeElement);
-          if (e.key === "Enter" && !card.contains(document.activeElement)) buttons[0]?.click();
-          else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-            choosing = true;
-            const i =
-              at < 0 ? (e.key === "ArrowDown" ? 0 : -1) : at + (e.key === "ArrowDown" ? 1 : -1);
-            buttons[(i + buttons.length) % buttons.length]?.focus();
-          } else return;
-          e.preventDefault();
-          e.stopPropagation();
-        },
-        { signal, capture: true },
-      );
-      const preview = (places: Place[]) => {
-        if (!current()) return;
-        label.textContent = say("Possible matches");
-        list.replaceChildren(...entries(places));
-      };
-      try {
-        const { locations } = await pipe.call(
-          "jump",
-          {
-            path,
-            line,
-            column,
-            implementation,
-            version: file.version,
-            text: text === file.text ? undefined : text,
-            retry,
-          },
-          { signal, preview },
-        );
-        if (!current()) return;
-        status.remove();
-        if (!locations.length) {
-          if (!list.childElementCount) foot.textContent = say("No location found in this folder.");
-        } else if (choosing && list.childElementCount) {
-          // A result must not move out from under a pointer or keyboard selection.
-          for (const item of entries(locations)) {
-            const seen = Array.from(list.children).find(
-              (row) => row.getAttribute("title") === item.title,
-            );
-            if (!seen) list.append(item);
-            (seen ?? item).classList.add("confirmed");
-          }
-        } else if (locations.length === 1) {
-          select(locations[0]!)();
-          return;
-        } else {
-          label.textContent = say(title);
-          list.replaceChildren(...entries(locations));
-        }
-      } catch (error) {
-        if (!current()) return;
-        status.remove();
-        if (
-          error instanceof Error &&
-          (error.message === "noServer" || error.message === "serverStart") &&
-          typeof error.cause === "string"
-        ) {
-          const message = say(
-            error.message === "serverStart"
-              ? "{tool} could not start on the session computer. Check its setup and try again."
-              : "For exact jumps, install {tool} on the session computer.",
-          ).replace("{tool}", error.cause);
-          foot.append(
-            el("span", "grow", message),
-            action(
-              "Retry",
-              attempt(() => jump(implementation, true)),
-              "raised",
-            ),
-          );
-        } else foot.textContent = say(explain(error));
-      }
-      show();
+    if (!path || !file || !pipe.ready) return;
+    panel.close();
+    const text = surface.content;
+    const controller = new AbortController();
+    active = controller;
+    const { signal } = controller;
+    const card = el("div", "jump");
+    const list = el("div", "results");
+    const title = el("strong", "grow cut");
+    const status = el("small", "cut", say("Searching…"));
+    const head = el("div", "row");
+    const foot = el("div", "jump-foot");
+    card.setAttribute("role", "dialog");
+    card.setAttribute("aria-label", say("Code navigation"));
+    list.setAttribute("aria-live", "polite");
+    head.append(title, status, icon("close", "Close", cancel));
+    let waiting = false,
+      reading = false;
+    let timer: number | undefined;
+    function show() {
+      if (card.isConnected || signal.aborted) return;
+      if (!reading) anchor(card, surface, line);
+      surface.root.after(card);
     }
-    const start = (implementation: boolean) => attempt(() => jump(implementation));
+    signal.onabort = () => {
+      clearTimeout(timer);
+      card.remove();
+      active = undefined;
+    };
+    const current = () => {
+      if (signal.aborted) return false;
+      if (generation === state().generation && surface.content === text) return true;
+      cancel();
+      return false;
+    };
+    const select = (where: Place) =>
+      attempt(async () => {
+        if (!current()) return;
+        cancel();
+        if (where.path === path && surface.editing) surface.goTo(where);
+        else await open(where);
+      });
+    function display(places: Place[], confirmed: boolean) {
+      const focused = list.querySelector<HTMLButtonElement>(":focus")?.title;
+      const entries = places.map((p) => entry(p, select(p), confirmed));
+      list.replaceChildren(...entries);
+      if (focused) (entries.find((row) => row.title === focused) ?? entries[0])?.focus();
+    }
+    // Reading on or switching keyboard focus must not lose the answer or
+    // cause an unexpected jump seconds later. Leave a result to choose.
+    const keep = () => {
+      reading = true;
+    };
+    const park = () => {
+      keep();
+      card.removeAttribute("style");
+    };
+    document.addEventListener("visibilitychange", cancel, { signal });
+    window.addEventListener("blur", keep, { signal });
+    window.addEventListener("resize", park, { signal });
+    surface.root.addEventListener("scroll", park, { signal, passive: true });
+    window.addEventListener(
+      "pointerdown",
+      (e) => {
+        if (e.composedPath().includes(card)) keep();
+        else cancel();
+      },
+      { signal, capture: true },
+    );
+    window.addEventListener("wheel", keep, { signal, passive: true });
+    window.addEventListener(
+      "keydown",
+      (e) => {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          cancel();
+          return;
+        }
+        if (
+          e.isComposing ||
+          e.metaKey ||
+          e.ctrlKey ||
+          e.altKey ||
+          !list.childElementCount ||
+          !card.isConnected
+        )
+          return;
+        const buttons = Array.from(list.querySelectorAll("button"));
+        const at = buttons.findIndex((b) => b === document.activeElement);
+        if (e.key === "Enter" && !card.contains(document.activeElement)) buttons[0]?.click();
+        else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          keep();
+          const i =
+            at < 0 ? (e.key === "ArrowDown" ? 0 : -1) : at + (e.key === "ArrowDown" ? 1 : -1);
+          buttons[(i + buttons.length) % buttons.length]?.focus();
+        } else return;
+        e.preventDefault();
+        e.stopPropagation();
+      },
+      { signal, capture: true },
+    );
+
+    const start = (implementation: boolean, retry = false) =>
+      attempt(async () => {
+        if (!current() || !pipe.ready || waiting) return;
+        waiting = true;
+        reading = false;
+        const actionName = say(implementation ? "Go to implementation" : "Go to definition");
+        title.textContent = actionName;
+        list.replaceChildren();
+        foot.replaceChildren();
+        card.classList.remove("jump-menu");
+        head.insertBefore(status, head.lastChild);
+        card.replaceChildren(head, list, foot);
+        // Avoid flashing a picker when the precise answer is already on its way.
+        if (!card.isConnected) timer = window.setTimeout(show, 90);
+        const preview = (places: Place[]) => {
+          if (!current()) return;
+          title.textContent = say("Possible matches");
+          display(places, false);
+        };
+        try {
+          const { locations, outside } = await pipe.call(
+            "jump",
+            {
+              path,
+              line,
+              column,
+              implementation,
+              version: file.version,
+              text: text === file.text ? undefined : text,
+              retry,
+            },
+            { signal, preview },
+          );
+          if (!current()) return;
+          title.textContent = actionName;
+          if (!locations.length) {
+            list.replaceChildren();
+            foot.textContent = say(
+              outside
+                ? "The location is outside this folder."
+                : "No location found in this folder.",
+            );
+          } else if (locations.length === 1 && !reading) {
+            select(locations[0]!)();
+            return;
+          } else display(locations, true);
+        } catch (error) {
+          if (!current()) return;
+          failure(foot, error, start(implementation, true));
+        } finally {
+          waiting = false;
+          status.remove();
+        }
+        show();
+      });
     if (choice !== undefined) start(choice)();
-    else
-      modal(
-        "Code navigation",
-        [],
-        [action("Go to definition", start(false)), action("Go to implementation", start(true))],
-      );
+    else {
+      const definition = action("Go to definition", start(false), "path");
+      card.classList.add("jump-menu");
+      list.append(definition, action("Go to implementation", start(true), "path"));
+      card.append(list);
+      show();
+      definition.focus({ preventScroll: true });
+    }
   };
   return cancel;
 }

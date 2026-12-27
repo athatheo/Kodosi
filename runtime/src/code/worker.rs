@@ -258,8 +258,8 @@ pub(super) async fn serve(root: PathBuf) -> crate::Result<()> {
                             &json!({"event":"matches","id":id,"locations":locations}),
                         ));
                     };
-                    let locations = languages.request(&folder, jump, stop, preview).await?;
-                    Ok(json!({"locations":locations}))
+                    let result = languages.request(&folder, jump, stop, preview).await?;
+                    Ok(json!(result))
                 } else {
                     folder.request(&request).await
                 }

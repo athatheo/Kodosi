@@ -101,7 +101,7 @@ type Methods = {
   unstage: Status;
   commitStaged: Status;
   search: { paths: string[]; truncated: boolean };
-  jump: { locations: Place[] };
+  jump: { locations: Place[]; outside?: boolean };
 };
 
 interface Job {
