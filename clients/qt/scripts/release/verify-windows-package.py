@@ -47,6 +47,7 @@ REQUIRED_FILES = (
     "conpty.dll",
     "OpenConsole.exe",
     "qt.conf",
+    "plugins/networkinformation/qnetworklistmanager.dll",
     "plugins/platforms/qwindows.dll",
     "resources.pri",
     "QtWebEngineProcess.exe",

@@ -76,6 +76,7 @@ function(kodosi_install app)
         OUTPUT_SCRIPT deploy_script
         NO_TRANSLATIONS
         NO_COMPILER_RUNTIME
+        INCLUDE_PLUGINS qnetworklistmanager
         EXCLUDE_PLUGIN_TYPES position
         DEPLOY_TOOL_OPTIONS --no-opengl-sw --no-system-d3d-compiler --no-system-dxc-compiler
     )

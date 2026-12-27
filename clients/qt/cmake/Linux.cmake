@@ -46,6 +46,7 @@ function(kodosi_install app)
         OUTPUT_SCRIPT deploy_script
         NO_TRANSLATIONS
         NO_UNSUPPORTED_PLATFORM_ERROR
+        INCLUDE_PLUGINS qnetworkmanager
         EXCLUDE_PLUGIN_TYPES position multimedia
     )
     set(private_deploy_script "${CMAKE_CURRENT_BINARY_DIR}/deploy-kodosi-private-runtime.cmake")

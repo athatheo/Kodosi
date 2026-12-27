@@ -24,6 +24,7 @@ WEB_ENGINE_PROCESS = f"{PRIVATE}/libexec/QtWebEngineProcess"
 DESKTOP = "usr/share/applications/com.kodosi.Kodosi.desktop"
 METAINFO = "usr/share/metainfo/com.kodosi.Kodosi.metainfo.xml"
 PLUGINS = (
+    "plugins/networkinformation/libqnetworkmanager.so",
     "plugins/platforms/libqxcb.so",
     "plugins/platforms/libqwayland.so",
     "plugins/platforms/libqoffscreen.so",
