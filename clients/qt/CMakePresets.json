@@ -87,6 +87,14 @@
         "CMAKE_BUILD_TYPE": "Release",
         "BUILD_TESTING": true
       }
+    },
+    {
+      "name": "windows-store",
+      "inherits": "windows-release",
+      "displayName": "Microsoft Store",
+      "cacheVariables": {
+        "KODOSI_WINDOWS_STORE": true
+      }
     }
   ],
   "buildPresets": [
@@ -105,6 +113,11 @@
     {
       "name": "windows-release",
       "configurePreset": "windows-release"
+    },
+    {
+      "name": "windows-store",
+      "inherits": "windows-release",
+      "configurePreset": "windows-store"
     }
   ],
   "testPresets": [
@@ -147,6 +160,11 @@
       "execution": {
         "noTestsAction": "error"
       }
+    },
+    {
+      "name": "windows-store",
+      "inherits": "windows-release",
+      "configurePreset": "windows-store"
     }
   ]
 }

@@ -10,18 +10,15 @@
     xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
     IgnorableNamespaces="uap uap3 uap13 uap17 desktop desktop2 rescap">
   <Identity
-      Name="com.kodosi.Kodosi"
+      Name="@KODOSI_MSIX_NAME_XML@"
       Publisher="@KODOSI_MSIX_PUBLISHER_XML@"
       Version="@KODOSI_MSIX_VERSION@"
       ProcessorArchitecture="@KODOSI_WINDOWS_ARCH@" />
   <Properties>
     <DisplayName>Kodosi</DisplayName>
-    <PublisherDisplayName>Kodosi</PublisherDisplayName>
+    <PublisherDisplayName>@KODOSI_MSIX_PUBLISHER_DISPLAY_NAME_XML@</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
-    <uap13:AutoUpdate>
-      <uap13:AppInstaller File="Kodosi.appinstaller" />
-    </uap13:AutoUpdate>
-    <uap17:UpdateWhileInUse>defer</uap17:UpdateWhileInUse>
+@KODOSI_MSIX_AUTO_UPDATE@    <uap17:UpdateWhileInUse>defer</uap17:UpdateWhileInUse>
   </Properties>
   <Dependencies>
     <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.26100.0" MaxVersionTested="10.0.26100.0" />

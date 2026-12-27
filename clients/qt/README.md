@@ -55,6 +55,16 @@ would be lost, or when you choose to restart. The repo
 currently ships prebuilt Ghostty binaries for x64 only (built via the Windows Ghostty library
 workflow), so Windows builds target x64 only.
 
+### Microsoft Store
+
+Set the Partner Center identity in `KODOSI_STORE_NAME`, `KODOSI_STORE_PUBLISHER` and
+`KODOSI_STORE_PUBLISHER_DISPLAY_NAME`. Use a new increasing `KODOSI_STORE_VERSION` of
+the form `Major.Minor.Build.0` with a nonzero major number. Run
+`clients/qt/scripts/release/package-windows-release.sh --store` from Git Bash.
+The resulting x64 MSIX goes to `clients/qt/build/store/` for Partner Center to sign.
+The Store handles its updates. Direct downloads keep the original identity and App Installer feed.
+Test each channel with a disposable profile before moving an existing installation.
+
 ## CLI
 
 Release packages install `kodosi` alongside `kodosi-qt`. In a development checkout, run

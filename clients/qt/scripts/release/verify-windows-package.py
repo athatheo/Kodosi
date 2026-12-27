@@ -141,7 +141,7 @@ def package_files(package: zipfile.ZipFile) -> dict[str, zipfile.ZipInfo]:
     return files
 
 
-def verify_manifest(manifest: bytes, configured: bytes, arch: str) -> list[str]:
+def verify_manifest(manifest: bytes, configured: bytes, arch: str, *, store: bool = False) -> list[str]:
     if manifest != configured:
         fail("AppxManifest.xml differs from the configured manifest")
     root = ElementTree.fromstring(manifest)
@@ -152,7 +152,15 @@ def verify_manifest(manifest: bytes, configured: bytes, arch: str) -> list[str]:
     if family is None or family.get("Name") != "Windows.Desktop" or family.get("MinVersion") != "10.0.26100.0":
         fail("the package must target Windows 11 24H2 desktops")
     update = root.find("m:Properties/uap13:AutoUpdate/uap13:AppInstaller", NAMESPACES)
-    if update is None or update.get("File") != "Kodosi.appinstaller":
+    if store:
+        if root.find("m:Properties/uap13:AutoUpdate", NAMESPACES) is not None:
+            fail("the Microsoft Store package must not register an App Installer feed")
+        for field in ("Name", "Publisher", "Version"):
+            if identity.get(field) != os.environ[f"KODOSI_STORE_{field.upper()}"]:
+                fail(f"Store package {field} differs from the requested value")
+        if root.findtext("m:Properties/m:PublisherDisplayName", namespaces=NAMESPACES) != os.environ["KODOSI_STORE_PUBLISHER_DISPLAY_NAME"]:
+            fail("Store publisher display name differs from the requested value")
+    elif update is None or update.get("File") != "Kodosi.appinstaller":
         fail("the package must name Kodosi.appinstaller as its update source")
     if root.findtext("m:Properties/uap17:UpdateWhileInUse", namespaces=NAMESPACES) != "defer":
         fail("an update must wait until Kodosi is not in use")
@@ -290,6 +298,7 @@ def verify_evidence(files: dict[str, zipfile.ZipInfo], read: Reader, build_dir: 
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("package", type=Path)
+    parser.add_argument("--store", action="store_true")
     parser.add_argument("--target", required=True, choices=sorted(MACHINES))
     parser.add_argument("--build-dir", required=True, type=Path)
     parser.add_argument("--qt-root", required=True, type=Path)
@@ -303,8 +312,11 @@ def main() -> None:
 
         if "AppxManifest.xml" not in files:
             fail("missing AppxManifest.xml")
-        logos = verify_manifest(read("AppxManifest.xml"), (arguments.build_dir / "AppxManifest.xml").read_bytes(), arch)
-        if "Kodosi.appinstaller" not in files or read("Kodosi.appinstaller") != (
+        logos = verify_manifest(read("AppxManifest.xml"), (arguments.build_dir / "AppxManifest.xml").read_bytes(), arch, store=arguments.store)
+        if arguments.store:
+            if any(name.lower().endswith(".appinstaller") for name in files):
+                fail("the Microsoft Store package includes an App Installer file")
+        elif "Kodosi.appinstaller" not in files or read("Kodosi.appinstaller") != (
             arguments.build_dir / "Kodosi.appinstaller"
         ).read_bytes():
             fail("Kodosi.appinstaller is missing or differs from the configured file")

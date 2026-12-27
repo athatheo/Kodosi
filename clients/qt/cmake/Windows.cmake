@@ -95,21 +95,12 @@ file(INSTALL ${chromium_locales} DESTINATION \"\${CMAKE_INSTALL_PREFIX}/\${QT_DE
     )
     install(SCRIPT "${languages_deploy_script}")
 
-    set(KODOSI_MSIX_VERSION "${PROJECT_VERSION}.0")
-    string(REPLACE "&" "&amp;" KODOSI_MSIX_PUBLISHER_XML "${KODOSI_MSIX_PUBLISHER}")
-    string(REPLACE "\"" "&quot;" KODOSI_MSIX_PUBLISHER_XML "${KODOSI_MSIX_PUBLISHER_XML}")
-    string(REPLACE "<" "&lt;" KODOSI_MSIX_PUBLISHER_XML "${KODOSI_MSIX_PUBLISHER_XML}")
-    configure_file(
-        "${PROJECT_SOURCE_DIR}/packaging/windows/AppxManifest.xml.in"
-        "${PROJECT_BINARY_DIR}/AppxManifest.xml"
-        @ONLY
-    )
-    configure_file(
-        "${PROJECT_SOURCE_DIR}/packaging/windows/Kodosi.appinstaller.in"
-        "${PROJECT_BINARY_DIR}/Kodosi.appinstaller"
-        @ONLY
-    )
-    install(FILES "${PROJECT_BINARY_DIR}/AppxManifest.xml" "${PROJECT_BINARY_DIR}/Kodosi.appinstaller" DESTINATION .)
+    include("${PROJECT_SOURCE_DIR}/cmake/WindowsPackage.cmake")
+    kodosi_windows_manifest("${PROJECT_SOURCE_DIR}/packaging/windows" "${PROJECT_BINARY_DIR}")
+    install(FILES "${PROJECT_BINARY_DIR}/AppxManifest.xml" DESTINATION .)
+    if(NOT KODOSI_WINDOWS_STORE)
+        install(FILES "${PROJECT_BINARY_DIR}/Kodosi.appinstaller" DESTINATION .)
+    endif()
     install(DIRECTORY "${PROJECT_SOURCE_DIR}/packaging/windows/Assets" DESTINATION .)
 
     kodosi_install_evidence(doc)
