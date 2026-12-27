@@ -329,14 +329,15 @@ L’agente apre Codice solo quando glielo chiedi. Può evidenziare le righe con
 `kodosi ide file src/retry.ts --lines 16-18`, mostrare le modifiche con `kodosi ide diff` o aprire
 l’ultimo commit con `kodosi ide commit HEAD`.
 
-Quando leggi codice con la sintassi evidenziata, fai clic con il tasto destro su un nome per
-passare alla definizione o all’implementazione in questa cartella. Durante la modifica, usa F12
-per la definizione o Alt+F12 per l’implementazione. Ogni sessione conserva una bozza nella
-memoria del dispositivo. Salvala prima di chiudere la sessione o uscire da Kodosi.
+Premi Cmd+S su Mac o Ctrl+S su Linux e Windows per salvare il file. Kodosi conserva su questo
+dispositivo una copia privata di ripristino di una bozza per sessione. La copia viene eliminata
+quando salvi o scarti la bozza.
 
-Per passare a una definizione o a un’implementazione, Kodosi usa gli strumenti del linguaggio
-sul computer della sessione. Se mancano gli strumenti TypeScript, Kodosi ti propone di scaricarli
-su quel computer.
+Fai clic con il tasto destro su un nome nel codice con la sintassi evidenziata per passare alla
+definizione o all’implementazione in questa cartella. Durante la modifica, usa F12 per la
+definizione o Alt+F12 per l’implementazione. Tutti i linguaggi utilizzano gli strumenti
+installati sul computer della sessione. Se ne manca uno, Codice ne indica il nome al primo
+tentativo di navigazione.
 
 ### Documenti dal vivo e pagine
 

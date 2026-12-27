@@ -34,7 +34,7 @@ Question {
             ? qsTr("%n running programs stop.", "", root.terminals)
             : qsTr("%n sessions on this computer stop. They start again when Kodosi opens.", "", root.terminals);
         const dosi = root.dosiWorking ? qsTr("Dosi's work on this computer stops.") : "";
-        const code = root.drafts ? qsTr("Unsaved changes in Code will be lost.") : "";
+        const code = root.drafts ? qsTr("Save your changes in Code first.") : "";
         return [sessions, dosi, code].filter(line => line.length > 0).join(" ");
     }
 

@@ -138,10 +138,19 @@ LocalWebView {
         function boot(): void {
             if (!root.live || root.started)
                 return;
-            const saved = Models.Canvas.codeState(root.sessionId);
-            const seen = saved.acceptedAt ?? 0;
-            root.delivered = Math.max(seen, root.stamp);
-            launch(root.theme, root.textScale, Models.DesktopSettings.currentLanguage, saved, root.stamp > seen ? root.target : null);
+            const run = root.run;
+            Models.Canvas.restoreCode(root.sessionId, run, ok => {
+                if (!root || !root.live || root.started)
+                    return;
+                if (!ok || run !== root.run) {
+                    root.fail();
+                    return;
+                }
+                const saved = Models.Canvas.codeState(root.sessionId);
+                const seen = saved.acceptedAt ?? 0;
+                root.delivered = Math.max(seen, root.stamp);
+                bridge.launch(root.theme, root.textScale, Models.DesktopSettings.currentLanguage, saved, root.stamp > seen ? root.target : null);
+            });
         }
         function started(): void {
             if (!root.live || root.started)

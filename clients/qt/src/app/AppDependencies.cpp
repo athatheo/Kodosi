@@ -76,7 +76,8 @@ void AppDependencies::followSettings()
 {
     follow(m_appearance, &AppearanceModel::changed, m_workspace, [this] { m_workspace.setTerminalLook(m_appearance.terminalLook()); });
     follow(m_shortcuts, &ShortcutsModel::keysChanged, *this, [this] { TerminalView::setAppKeys(m_shortcuts.taken()); });
-    // Code drafts live only in this app. An unattended update cannot recover them.
+    connect(&m_lifecycle, &ApplicationLifecycleModel::finishing, &m_canvas, &CanvasModel::flushCodeDrafts);
+    // Keep an unattended update from interrupting an edit.
     const auto updates = [this] {
         m_lifecycle.setUpdatesAutomatically(m_settings.updatesAutomatically() && m_canvas.codeDrafts().isEmpty());
     };

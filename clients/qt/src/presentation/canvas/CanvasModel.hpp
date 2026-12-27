@@ -6,6 +6,7 @@
 #include <QObject>
 #include <QString>
 #include <QStringList>
+#include <QTimer>
 #include <QUrl>
 #include <QVariantMap>
 
@@ -36,9 +37,11 @@ public:
         quint64 started = static_cast<quint64>(QDateTime::currentMSecsSinceEpoch()), QObject* parent = nullptr);
 
     void setCodeEnabled(bool enabled);
-    /// Sessions with changes that quitting would discard, even if Code is now hidden.
+    /// Sessions with unsaved changes, even if Code is now hidden.
     [[nodiscard]] QStringList codeDrafts() const;
     /// Navigation and the latest draft survive closing the page, outside its renderer.
+    void flushCodeDrafts();
+    Q_INVOKABLE void restoreCode(const QString& sessionId, const QString& run, const QJSValue& done);
     Q_INVOKABLE [[nodiscard]] QVariantMap codeState(const QString& sessionId) const;
     Q_INVOKABLE void visitedCode(const QString& sessionId, const QString& run, const QVariantMap& route, double acceptedAt);
     Q_INVOKABLE bool keepCodeDraft(const QString& sessionId, const QString& run, const QVariantMap& draft);
@@ -118,6 +121,7 @@ private:
         QString chosen;
         QVariantMap code;
         QStringList codeIdentity;
+        bool codeDirty = false;
         bool fresh = false;
         bool woken = false;
     };
@@ -127,6 +131,7 @@ private:
     Links& m_links;
     quint64 m_started = 0;
     bool m_codeEnabled = false;
+    QTimer m_codeTimer;
     QHash<QString, Canvas> m_canvases;
     QVariantMap m_views;
     /// The windows that sessions use, as the engine tells the owner of each.

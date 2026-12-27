@@ -80,33 +80,6 @@ export function navigation(
     modal("Go to file", [field, results]);
     field.focus();
   }
-  function download(then?: () => Promise<void>) {
-    const get = action(
-      "Download",
-      attempt(async () => {
-        panel.close();
-        report("Downloading…");
-        await pipe.call("installTypescript");
-        report("Installed");
-        await then?.();
-      }),
-      "primary",
-    );
-    modal(
-      "Download TypeScript tools?",
-      [
-        el(
-          "p",
-          "",
-          say(
-            "Install the TypeScript language server on the session computer to jump between files. This requires Node.js and npm.",
-          ),
-        ),
-        el("small", "", "TypeScript 5.9.3 · typescript-language-server 5.1.3 · npm"),
-      ],
-      [action("Not now", () => panel.close()), get],
-    );
-  }
   surface.onToken = (line, column, choice) => {
     const { path, generation: token } = state();
     async function jump(implementation: boolean) {
@@ -141,9 +114,31 @@ export function navigation(
       } catch (error) {
         if (token !== state().generation) return;
         report();
-        if (error instanceof Error && error.message === "noServer" && /\.[cm]?[jt]sx?$/.test(path))
-          download(() => jump(implementation));
-        else throw error;
+        if (
+          error instanceof Error &&
+          error.message === "noServer" &&
+          typeof error.cause === "string"
+        ) {
+          modal(
+            "Code navigation",
+            [
+              el(
+                "p",
+                "",
+                say(
+                  "To jump to code, install {tool} on the session computer and make it available in the shell.",
+                ).replace("{tool}", error.cause),
+              ),
+            ],
+            [
+              action(
+                "Retry",
+                attempt(() => jump(implementation)),
+                "raised",
+              ),
+            ],
+          );
+        } else throw error;
       }
     }
     if (choice !== undefined) {
@@ -165,5 +160,5 @@ export function navigation(
       ],
     );
   };
-  return { find, quick, download };
+  return { find, quick };
 }

@@ -123,6 +123,24 @@ function patchRows(lines: string[], old: boolean, from: number, to: number) {
   }
 }
 
+// A sentence may span several syntax tokens. Measure its text ranges without
+// touching the person's selection or copying the phrase to another viewer.
+function phrase(node: Node, start: number, end: number) {
+  const walk = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
+  let offset = 0;
+  for (let part = walk.nextNode(); part; part = walk.nextNode()) {
+    const next = offset + (part.textContent?.length ?? 0);
+    if (offset <= start && start < next) range.setStart(part, start - offset);
+    if (end <= next) {
+      range.setEnd(part, end - offset);
+      return Array.from(range.getClientRects()).filter((rect) => rect.width > 0);
+    }
+    offset = next;
+  }
+  return [];
+}
+
 export class Surface {
   private file?: CodeFile;
   private diff?: FileDiff;
@@ -403,6 +421,8 @@ export class Surface {
     if (!target?.from) return;
     const host = this.root.getBoundingClientRect();
     const matches: DOMRect[] = [];
+    let words: DOMRect[] = [];
+    const { startColumn, endColumn } = target;
     const side = target.side === "old";
     const pre = this.root.querySelector("pre");
     if (pre) {
@@ -425,6 +445,8 @@ export class Surface {
       range.setStart(body, before);
       range.setEnd(body, before + lines.slice(first, last + 1).join("\n").length);
       matches.push(range.getBoundingClientRect());
+      if (startColumn != null && endColumn != null)
+        words = phrase(pre, before + startColumn, before + endColumn);
     } else {
       for (const node of this.shadow?.querySelectorAll<HTMLElement>("[data-content] [data-line]") ??
         []) {
@@ -435,8 +457,11 @@ export class Surface {
             ? (node.dataset.altLine ?? node.dataset.line)
             : node.dataset.line,
         );
-        if (line >= target.from && line <= (target.to ?? target.from))
+        if (line >= target.from && line <= (target.to ?? target.from)) {
           matches.push(node.getBoundingClientRect());
+          if (startColumn != null && endColumn != null)
+            words = phrase(node, startColumn, endColumn);
+        }
       }
     }
     if (!matches.length) {
@@ -446,18 +471,30 @@ export class Surface {
       }
       return;
     }
-    const y = Math.min(...matches.map((r) => r.top)) - host.top + this.root.scrollTop;
-    const height =
-      Math.max(...matches.map((r) => r.bottom)) - Math.min(...matches.map((r) => r.top));
+    const bounds = words.length ? words : matches;
+    const y = Math.min(...bounds.map((r) => r.top)) - host.top + this.root.scrollTop;
+    const height = Math.max(...bounds.map((r) => r.bottom)) - Math.min(...bounds.map((r) => r.top));
     const marker = (this.marker ??= el("div", "pointer"));
     marker.title = target.agent || say("An agent pointed here.");
     marker.setAttribute("aria-label", marker.title);
     if (target.agent) marker.dataset.agent = target.agent.slice(0, 32);
     marker.style.top = y - 2 + "px";
     marker.style.height = height + 4 + "px";
+    marker.replaceChildren(
+      ...words.map((rect) => {
+        const spot = el("span", "phrase");
+        spot.style.left = rect.left - host.left + this.root.scrollLeft - 5 + "px";
+        spot.style.top = rect.top - host.top + this.root.scrollTop - y + 2 + "px";
+        spot.style.width = rect.width + "px";
+        spot.style.height = rect.height + "px";
+        return spot;
+      }),
+    );
     if (!marker.parentNode) this.root.append(marker);
     if (this.center && height > 0 && this.root.clientHeight > 0) {
       this.root.scrollTop = y - this.root.clientHeight * 0.35;
+      if (words[0] && (words[0].left < host.left || words[0].right > host.right))
+        this.root.scrollLeft += words[0].left - host.left - 48;
       this.center = false;
     }
   }

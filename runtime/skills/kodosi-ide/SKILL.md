@@ -1,31 +1,29 @@
 ---
 name: kodosi-ide
-description: "Show a source file, line range, Git diff or commit in the session’s desktop Code pane only when the user explicitly asks to see it. Never open Code for routine investigation, edits, tests or progress updates."
+description: "Display only. Use only when the user explicitly asks to see Code, a file, specific lines or text, a diff or a commit in Kodosi. Never use this skill to inspect, write, edit, save, stage or commit code."
 ---
 
-# Show code on request
+# Show the user a place in Code
 
-Run `kodosi ide` as a shell command. The provider’s `/ide` command does something else.
-Use `kodosi ide` inside the session where the user wants to see code. Code is optional
-on desktops. Everyone in the session with Code enabled can see the location you show.
-The commands only point to existing work. They do not edit files or change Git.
+Use `kodosi ide` in the requested session only when the person asks to see something.
+A request to fix, explain, investigate or review code on its own does not ask you to open
+the editor. Do not follow routine work with a reveal. Leave editing and Git actions to
+the person using Code.
 
-- `kodosi ide file src/network/retry.ts` opens a file from this checkout.
-- `kodosi ide file src/network/retry.ts --lines 16-18` points to those lines. Use
-  `--lines 16` for one line. Count from one and include both ends.
-- `kodosi ide diff` opens the working changes. Pass a path to choose a file.
-- `kodosi ide diff src/network/retry.ts --staged --side old --lines 15` shows
-  a removed line in the staged diff. Use `--side new` for the resulting file.
-- `kodosi ide commit HEAD` shows a local commit. Add `--path src/network/retry.ts`
-  and optionally `--lines 16-18` to point inside its diff.
+Choose the smallest view that answers the request.
 
-Check the revision and line numbers before pointing. Choose the smallest useful target.
-Opening a file to inspect it yourself, changing it or mentioning it in an answer does
-not mean the user asked to see it. Do not follow every edit with another reveal.
-For diffs and commits, choose lines within a single visible hunk on the requested side.
-Use the file command for lines outside the diff. If the command reports no changes,
-check whether the change is staged before choosing another view.
+- `kodosi ide open` brings Code into view and keeps the person's place.
+- `kodosi ide file src/retry.ts` displays the file.
+- `kodosi ide file src/retry.ts --lines 16` points to one line. Use `--lines 16-18`
+  for a range. Line numbers start at one and include both ends.
+- `kodosi ide file src/retry.ts --text 'Please try again.'` points to exact text
+  on one line. Add `--lines 16` to distinguish repeated text.
+- `kodosi ide diff` displays working changes. Add a path to show a single file.
+  `kodosi ide diff src/retry.ts --staged --side old --lines 15` shows the removed line.
+- `kodosi ide commit HEAD` displays an existing commit. Add `--path src/retry.ts`
+  to focus its diff. A line range must fit one visible hunk on the chosen side.
 
-Always include the path and requested line numbers in your reply, plus the revision
-or side when relevant. “Sent” confirms that Kodosi received the request. The viewer
-may have Code disabled or be busy, so never claim that the person saw it.
+This is a display request for desktop viewers with Code enabled. It cannot change a
+file or Git history. A busy viewer can defer it. Include the requested path, lines or
+revision in your reply so the person can find it even if the pane stays closed.
+The provider's `/ide` command is separate.

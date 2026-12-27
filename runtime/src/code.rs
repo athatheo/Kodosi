@@ -23,7 +23,6 @@ use tokio_util::sync::CancellationToken;
 use crate::{pipe::PipeEnds, text::Text};
 
 mod language;
-mod tools;
 mod worker;
 pub(crate) use worker::prepare_reveal;
 
@@ -61,7 +60,7 @@ struct Worker {
 }
 
 impl Worker {
-    fn start(folder: &Path, tools: &Path, search_path: Option<&OsStr>) -> io::Result<Self> {
+    fn start(folder: &Path, search_path: Option<&OsStr>) -> io::Result<Self> {
         let mut command = Command::new(std::env::current_exe()?);
         if let Some(path) = search_path {
             command.env("PATH", path);
@@ -71,7 +70,6 @@ impl Worker {
                 .arg("internal-code")
                 .current_dir(folder)
                 .env("TOKIO_WORKER_THREADS", "2")
-                .env("KODOSI_CODE_TOOLS", tools)
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped())
                 .stderr(Stdio::null()),
@@ -156,7 +154,6 @@ impl Checkout {
     async fn run(
         mut self,
         slot: Arc<Slot>,
-        tools: PathBuf,
         mut inbox: mpsc::Receiver<Vec<u8>>,
         answers: mpsc::Sender<Vec<u8>>,
     ) {
@@ -190,7 +187,7 @@ impl Checkout {
             let mut worker = match held
                 .take()
                 .map(Ok)
-                .unwrap_or_else(|| Worker::start(&self.path, &tools, search_path.as_deref()))
+                .unwrap_or_else(|| Worker::start(&self.path, search_path.as_deref()))
             {
                 Ok(worker) => worker,
                 Err(error) => {
@@ -215,10 +212,7 @@ impl Checkout {
     }
 }
 
-pub(crate) async fn open(
-    folder: watch::Receiver<PathBuf>,
-    tools: PathBuf,
-) -> Result<PipeEnds, Text> {
+pub(crate) async fn open(folder: watch::Receiver<PathBuf>) -> Result<PipeEnds, Text> {
     let checkout = Checkout::new(folder)
         .await
         .ok_or_else(|| text!("The session of this canvas closed."))?;
@@ -240,7 +234,7 @@ pub(crate) async fn open(
     // or hold another viewer's checkout while waiting for its own queue.
     let (sender, inbox) = mpsc::channel(1);
     let (answers, receiver) = mpsc::channel(1);
-    tokio::spawn(checkout.run(slot, tools, inbox, answers));
+    tokio::spawn(checkout.run(slot, inbox, answers));
     Ok(PipeEnds { sender, receiver })
 }
 
@@ -279,7 +273,7 @@ mod tests {
             let checkout = Checkout::new(folder.clone()).await.unwrap();
             let (tx, rx) = mpsc::channel(1);
             let (answers, receiver) = mpsc::channel(1);
-            let task = tokio::spawn(checkout.run(slot.clone(), dir.path().to_owned(), rx, answers));
+            let task = tokio::spawn(checkout.run(slot.clone(), rx, answers));
             tx.send(br#"{"id":2,"op":"commitStaged","index":"old","message":"old"}"#.to_vec())
                 .await
                 .unwrap();

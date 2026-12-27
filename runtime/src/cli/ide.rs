@@ -10,9 +10,14 @@ use crate::{Error, Result, canvas::CodeTarget};
 
 #[derive(Subcommand)]
 pub(super) enum Action {
-    /// Open a source file, optionally pointing to one line or an inclusive range.
+    /// Show Code on the canvas, keeping the viewer's place.
+    Open,
+    /// Show a source file, optionally pointing to lines or exact text.
     File {
         path: PathBuf,
+        /// Highlight exact text on one line. Use --lines to narrow the search.
+        #[arg(long)]
+        text: Option<String>,
         #[command(flatten)]
         location: Location,
     },
@@ -72,14 +77,19 @@ fn relative(root: &Path, path: PathBuf) -> Result<String> {
 
 pub(super) async fn run(action: Action, cli: &mut Cli) -> Result<u8> {
     let root = crate::code::root(&std::env::current_dir()?)?;
-    let (kind, path, location, staged, side, commit) = match action {
-        Action::File { path, location } => ("file", Some(path), location, false, None, None),
+    let (kind, path, location, staged, side, commit, text) = match action {
+        Action::Open => ("open", None, Location::default(), false, None, None, None),
+        Action::File {
+            path,
+            location,
+            text,
+        } => ("file", Some(path), location, false, None, None, text),
         Action::Diff {
             path,
             staged,
             location,
             side,
-        } => ("diff", path, location, staged, side, None),
+        } => ("diff", path, location, staged, side, None, None),
         Action::Commit {
             revision,
             path,
@@ -106,7 +116,7 @@ pub(super) async fn run(action: Action, cli: &mut Cli) -> Result<u8> {
                 )),
                 other => other,
             })?;
-            ("commit", path, location, false, side, Some(commit))
+            ("commit", path, location, false, side, Some(commit), None)
         }
     };
     let (from, to) = location.lines.unzip();
@@ -117,6 +127,8 @@ pub(super) async fn run(action: Action, cli: &mut Cli) -> Result<u8> {
         root: root.to_string_lossy().into_owned(),
         from,
         to,
+        start_column: None,
+        end_column: None,
         staged,
         commit,
         side: side.map(|side| {
@@ -144,6 +156,6 @@ pub(super) async fn run(action: Action, cli: &mut Cli) -> Result<u8> {
             "Choose a path in this checkout and valid line numbers.".to_owned(),
         ));
     }
-    crate::code::prepare_reveal(&mut target).await?;
+    crate::code::prepare_reveal(&mut target, text.as_deref()).await?;
     canvas::use_here(json!({"type":"canvas.show","code":target}), cli).await
 }

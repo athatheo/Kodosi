@@ -7,7 +7,9 @@ use std::{
     time::Duration,
 };
 
-use kodosi_os::process::{Helper, find_executable, spawn_helper};
+use kodosi_os::process::find_executable;
+#[cfg(windows)]
+use kodosi_os::process::{Helper as ServerProcess, spawn_helper as spawn_server};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::{
@@ -17,7 +19,7 @@ use tokio::{
 };
 use url::Url;
 
-use super::worker::{Folder, Reply};
+use super::worker::{Answer, Failure, Folder, Reply};
 use crate::agents::server::{encode_frame, read_frame};
 
 const IDLE: Duration = Duration::from_secs(60);
@@ -78,22 +80,30 @@ fn project(root: &Path, path: &str, tool: &str) -> PathBuf {
 }
 
 impl Languages {
-    pub(super) async fn idle(&mut self) {
-        if let Some(server) = &self.active {
-            sleep_until(server.until).await;
-            self.active = None;
-        } else {
-            std::future::pending::<()>().await;
+    /// A slow repository operation (including a hook) must not keep an idle
+    /// server alive. Only the server is retired, never the operation.
+    pub(super) async fn while_idle<T>(&mut self, work: impl Future<Output = T>) -> T {
+        let Some(server) = &self.active else {
+            return work.await;
+        };
+        tokio::pin!(work);
+        tokio::select! {
+            biased;
+            () = sleep_until(server.until) => {
+                self.active = None;
+                work.await
+            }
+            result = &mut work => result,
         }
     }
 
-    pub(super) async fn request(&mut self, folder: &Folder, jump: Jump<'_>) -> Reply {
+    pub(super) async fn request(&mut self, folder: &Folder, jump: Jump<'_>) -> Answer {
         if jump.line == 0
             || jump.column == 0
             || jump.text.len() > 2 * 1024 * 1024
             || jump.text.contains('\0')
         {
-            return Err("invalid");
+            return Err("invalid".into());
         }
         let line = jump
             .text
@@ -101,29 +111,24 @@ impl Languages {
             .nth((jump.line - 1) as usize)
             .ok_or("invalid")?;
         if (jump.column - 1) as usize > line.trim_end_matches('\r').encode_utf16().count() {
-            return Err("invalid");
+            return Err("invalid".into());
         }
         let (tool, language) = tool(jump.path)?;
         let saved = folder.saved(jump.path, jump.text)?;
         let workspace = project(&folder.root, jump.path, tool);
-        let tsserver = if tool == "typescript-language-server" {
-            super::tools::tsserver()
-        } else {
-            None
-        };
         // Keep ownership outside the cache throughout the transaction. Dropping
         // a cancelled, timed-out or malformed exchange also stops its children.
-        let running = self.active.take().filter(|s| {
-            s.tool == tool
-                && s.workspace == workspace
-                && s.tsserver == tsserver
-                && Instant::now() < s.until
-        });
+        let running = self
+            .active
+            .take()
+            .filter(|s| s.tool == tool && s.workspace == workspace && Instant::now() < s.until);
+        let mut initializing = running.is_none();
         let work = async {
             let mut server = match running {
                 Some(server) => server,
-                None => Server::start(&workspace, tool, tsserver).await?,
+                None => Server::start(&workspace, tool).await?,
             };
+            initializing = false;
             let result = server.jump(folder, language, &jump).await;
             if saved && matches!(&result, Ok(_) | Err("busy" | "unsupported")) {
                 server.until = Instant::now() + IDLE;
@@ -131,16 +136,55 @@ impl Languages {
             }
             result
         };
-        timeout(LOOKUP, work).await.unwrap_or(Err("busy"))
+        match timeout(LOOKUP, work).await {
+            Ok(Err("noServer")) => Err(Failure::no_server(tool)),
+            Ok(answer) => answer.map_err(Failure::from),
+            Err(_) if initializing => Err(Failure::no_server(tool)),
+            Err(_) => Err("busy".into()),
+        }
     }
+}
+
+// Windows uses a kill-on-close job. On Unix a worker can die before its
+// destructors run, leaving a server and its descendants in a separate session.
+// Give only the language tools a group whose leader watches a private pipe.
+// No file names, programs or environment from the checkout reach the shell.
+#[cfg(unix)]
+struct ServerProcess {
+    child: tokio::process::Child,
+    _leader: tokio::process::Child,
+}
+
+#[cfg(unix)]
+fn spawn_server(command: &mut Command) -> std::io::Result<ServerProcess> {
+    let leader = Command::new("/bin/sh")
+        .env_clear()
+        .current_dir("/")
+        .process_group(0)
+        // The worker never writes to this pipe. EOF on drop or worker exit
+        // tells the leader to stop precisely its own group (signal target 0).
+        .args(["-c", "read -r unused; kill -KILL 0"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()?;
+    let group = leader
+        .id()
+        .and_then(|id| i32::try_from(id).ok())
+        .ok_or_else(|| std::io::Error::other("missing language process group"))?;
+    kodosi_os::process::prepare_child(command.as_std_mut());
+    let child = command.process_group(group).kill_on_drop(true).spawn()?;
+    Ok(ServerProcess {
+        child,
+        _leader: leader,
+    })
 }
 
 struct Server {
     tool: &'static str,
     workspace: PathBuf,
-    tsserver: Option<PathBuf>,
     quiescent: Option<bool>,
-    _helper: Helper,
+    _helper: ServerProcess,
     input: ChildStdin,
     output: BufReader<ChildStdout>,
     id: u64,
@@ -148,19 +192,14 @@ struct Server {
 }
 
 impl Server {
-    async fn start(root: &Path, tool: &'static str, tsserver: Option<PathBuf>) -> Reply<Self> {
-        let (program, args) = if tool == "typescript-language-server" {
-            super::tools::typescript().ok_or("noServer")?
-        } else {
-            let program = find_executable(tool)
-                .filter(|path| path.is_absolute())
-                .ok_or("noServer")?;
-            let args = match tool {
-                "pyright-langserver" => vec!["--stdio".into()],
-                "clangd" => vec!["--background-index=false".into(), "-j=2".into()],
-                _ => Vec::new(),
-            };
-            (program, args)
+    async fn start(root: &Path, tool: &'static str) -> Reply<Self> {
+        let program = find_executable(tool)
+            .filter(|path| path.is_absolute())
+            .ok_or("noServer")?;
+        let args: &[&str] = match tool {
+            "typescript-language-server" | "pyright-langserver" => &["--stdio"],
+            "clangd" => &["--background-index=false", "-j=2"],
+            _ => &[],
         };
         let mut command = Command::new(program);
         #[cfg(unix)]
@@ -170,7 +209,7 @@ impl Server {
             use std::os::unix::process::CommandExt as _;
             command.as_std_mut().arg0(tool);
         }
-        let mut helper = spawn_helper(
+        let mut helper = spawn_server(
             command
                 .args(args)
                 .current_dir(root)
@@ -186,10 +225,9 @@ impl Server {
         let mut server = Self {
             tool,
             workspace: root.to_owned(),
-            tsserver,
             quiescent: None,
-            input: helper.child.stdin.take().ok_or("failed")?,
-            output: BufReader::new(helper.child.stdout.take().ok_or("failed")?),
+            input: helper.child.stdin.take().ok_or("noServer")?,
+            output: BufReader::new(helper.child.stdout.take().ok_or("noServer")?),
             _helper: helper,
             id: 0,
             until: Instant::now() + IDLE,
@@ -206,7 +244,7 @@ impl Server {
             }
             "typescript-language-server" => {
                 json!({
-                    "tsserver": {"useSyntaxServer": "never", "path": server.tsserver},
+                    "tsserver": {"useSyntaxServer": "never"},
                     "disableAutomaticTypingAcquisition": true
                 })
             }
@@ -232,6 +270,9 @@ impl Server {
             .call("initialize", init)
             .await
             .map_err(|_| "noServer")?;
+        if !response["capabilities"].is_object() {
+            return Err("noServer");
+        }
         if response["capabilities"]["positionEncoding"]
             .as_str()
             .is_some_and(|s| s != "utf-16")
@@ -246,7 +287,7 @@ impl Server {
         self.input
             .write_all(encode_frame(&packet.to_string()).as_bytes())
             .await
-            .map_err(|_| "failed")
+            .map_err(|_| "noServer")
     }
 
     async fn notify(&mut self, method: &str, params: Value) -> Reply<()> {
@@ -261,9 +302,9 @@ impl Server {
         for _ in 0..256 {
             let frame = read_frame(&mut self.output, MAX_MESSAGE)
                 .await
-                .map_err(|_| "failed")?
-                .ok_or("failed")?;
-            let mut message: Value = serde_json::from_str(&frame).map_err(|_| "failed")?;
+                .map_err(|_| "noServer")?
+                .ok_or("noServer")?;
+            let mut message: Value = serde_json::from_str(&frame).map_err(|_| "noServer")?;
             if message["method"] == "experimental/serverStatus" && self.tool == "rust-analyzer" {
                 self.quiescent = message["params"]["quiescent"].as_bool();
             } else if message.get("method").is_some() {

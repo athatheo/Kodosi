@@ -464,14 +464,17 @@ At most eight active checkouts have a worker each. Each worker is a separate inv
 host executable and serializes that checkout’s operations. A different checkout retires the
 pipe and stale versions cannot authorize writes there. Git and language servers are child
 processes. Only an explicit lookup starts a language server. A single idle server expires
-after a minute. TypeScript tools can be installed from the pinned npm lock in app data.
+after a minute. Each language uses the executable on the session computer’s shell path.
+The app names a missing tool on the first jump. Language tools share a lifetime with their
+worker. On Unix a private pipe closes their process group even if the worker crashes.
 
 Only an explicit `kodosi ide` command sends a location through the canvas. It leaves the
-file shelf and chat untouched. Each viewer keeps their own path and one unsaved draft in
-memory, scoped to the current account and session. The surrounding native app keeps the
-draft independently of the page, watches the visible renderer and attempts one automatic
-restart. A repeated failure offers a read-only fallback. Reattaching reads again and never
-resends an uncertain save or commit.
+file shelf and chat untouched. Each viewer keeps their own location and one unsaved draft per
+session. The app writes a private recovery copy on the viewing device, scoped to that
+account, session and host. Only the local app can read it. Save and Discard remove it.
+The app watches the visible renderer and attempts one automatic restart. A repeated
+failure offers a read-only fallback. Reattaching reads again and never resends an
+uncertain save or commit.
 
 ### Live documents
 

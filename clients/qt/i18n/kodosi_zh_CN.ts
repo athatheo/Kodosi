@@ -4136,8 +4136,8 @@
         <translation>Dosi 在这台电脑上的工作将停止。</translation>
     </message>
     <message>
-        <source>Unsaved changes in Code will be lost.</source>
-        <translation>“代码”中未保存的更改将会丢失。</translation>
+        <source>Save your changes in Code first.</source>
+        <translation>请先保存“代码”中的更改。</translation>
     </message>
 </context>
 <context>

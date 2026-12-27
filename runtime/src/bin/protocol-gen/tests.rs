@@ -181,6 +181,9 @@ fn every_command_generated_input_shape_decodes_and_round_trips() {
         if object["type"] == "chat.picture" {
             object["name"] = json!("picture-0123456789abcdef.png");
         }
+        if object["type"] == "codeDraft.save" {
+            object["draft"]["root"] = json!(DIRECTORY);
+        }
         if object["type"] == "canvas.show" {
             // Code opens independently of files, browser and screen.
             let mut target = object.clone();

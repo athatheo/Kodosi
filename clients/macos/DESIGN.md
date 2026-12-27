@@ -212,7 +212,9 @@ not a key, because people rarely change it; a double click on the seam and a cli
 session do the same. Dosi's canvas has the same header without a session's keys.
 
 When enabled, Code follows Screen in the switch. Show the folder tree and Git review in
-one collapsible sidebar with two tabs. Group changes by folder and fold the commit list.
+one collapsible sidebar with two tabs. Folders and tinted document icons carry across
+both tabs. Nest changed files under their folders and show the parent connections beside
+the commits. Open a commit in place to see its files without losing the graph.
 Use one row for the current file, navigation, Find and Edit. The code has the rest of the
 height. Use copper corners to point out a requested range without replacing a selection.
 A new location offered during an edit leaves a dot on Code.

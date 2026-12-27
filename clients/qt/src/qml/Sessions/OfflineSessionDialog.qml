@@ -21,7 +21,7 @@ KDialog {
         sourceComponent: PlainLabel {
             width: 340
             wraps: true
-            text: qsTranslate("QuitDialog", "Unsaved changes in Code will be lost.")
+            text: qsTranslate("QuitDialog", "Save your changes in Code first.")
             color: KodosiTheme.inkMuted
         }
     }

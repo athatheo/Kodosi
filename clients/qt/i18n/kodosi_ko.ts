@@ -4136,8 +4136,8 @@
         <translation>이 컴퓨터에서 진행 중인 Dosi의 작업이 멈춰요.</translation>
     </message>
     <message>
-        <source>Unsaved changes in Code will be lost.</source>
-        <translation>코드에서 저장하지 않은 변경 사항이 사라집니다.</translation>
+        <source>Save your changes in Code first.</source>
+        <translation>먼저 코드에서 변경 사항을 저장하세요.</translation>
     </message>
 </context>
 <context>

@@ -56,6 +56,8 @@ pub enum Reply {
     Closes { text: String },
     #[serde(rename = "session.read")]
     Read { text: String },
+    #[serde(rename = "codeDraft.read")]
+    CodeDraft { draft: Option<super::CodeDraft> },
     #[serde(rename = "draft.read")]
     Draft { draft: ChatDraft },
     #[serde(rename = "session.suggestBranch")]

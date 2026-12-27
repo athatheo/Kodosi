@@ -199,7 +199,7 @@ private struct SignOutQuestion: ViewModifier {
         } message: {
             #if os(macOS)
                 let sharing = String(localized: "Sharing ends. Sessions on this Mac keep running.")
-                Text(verbatim: sessions.canvas.hasCodeDrafts ? sharing + " " + String(localized: "Unsaved changes in Code will be lost.") : sharing)
+                Text(verbatim: sessions.canvas.hasCodeDrafts ? sharing + " " + String(localized: "Save your changes in Code first.") : sharing)
             #else
                 Text("Sessions on your computers keep running. Sign in again to use them here.")
             #endif

@@ -1,6 +1,6 @@
 ---
 name: kodosi
-description: "Work with other sessions, agents, and people in Kodosi: launch sessions or agents, read terminal screens or conversations, message agents, reply to messages, and use project chat, tasks, and repositories. Use when the user wants another agent or session started, checked on, messaged, or handed work, when a message prefixed with [Kodosi] arrives, or when the work involves a Kodosi project. Only when the user explicitly asks to see code, a diff or a commit, use kodosi skill ide and kodosi ide."
+description: "Work with other sessions, agents, and people in Kodosi: launch sessions or agents, read terminal screens or conversations, message agents, reply to messages, and use project chat, tasks, and repositories. Use when the user wants another agent or session started, checked on, messaged, or handed work, when a message prefixed with [Kodosi] arrives, or when the work involves a Kodosi project. Use the display-only kodosi-ide skill only when the user explicitly asks to see something in Code. Never use it for code editing or investigation."
 ---
 
 # Kodosi
@@ -15,7 +15,7 @@ detects your current session and project automatically.
 
 ## Showing code
 
-Only when the user asks to see a source file, lines, a diff or a commit, run `kodosi skill ide` for the `kodosi ide` commands. Routine work stays in the session.
+Only when the user explicitly asks to see Code, a file, lines, exact text, a diff or a commit, run `kodosi skill ide`. The `kodosi ide` commands only show the user existing work. Never use this skill to write code, investigate a problem or change Git.
 
 ## Sessions and agents
 

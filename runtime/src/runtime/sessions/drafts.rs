@@ -22,6 +22,8 @@ use crate::{
     text::Text,
 };
 
+mod code;
+
 const MOST_DRAFTS: usize = 32;
 /// The letters that one box keeps, as many as a question from a note has.
 const MOST_LETTERS: usize = notes::MOST_QUESTION_CHARS;
@@ -149,6 +151,10 @@ impl Runtime {
             .find(writes)
             .or_else(|| self.dosi_canvases().into_iter().find(writes))
             .ok_or(Error::NotFound)?;
+        Self::draft_session(entry)
+    }
+
+    fn draft_session(entry: SessionEntry) -> Result<Session> {
         let remote = entry.kind == SessionKind::Remote;
         if remote && (entry.owner_user_id.is_none() || entry.host_device_id.is_none()) {
             return Err(Error::Stale);
@@ -240,6 +246,7 @@ fn size(draft: &ChatDraft) -> usize {
 
 pub(in crate::runtime) struct Drafts {
     entries: Vec<Saved>,
+    code: code::Copies,
     /// The messages that left their box at once and are on their way, by their request. They stay unsent
     /// until they arrived, above what the box has now.
     leaving: BTreeMap<String, (Key, ChatDraft)>,
@@ -254,6 +261,7 @@ impl Drafts {
         let (entries, saver) = Saver::load(root.join("chat-drafts.json"), "unsent words");
         Self {
             entries,
+            code: code::Copies::load(root),
             leaving: BTreeMap::new(),
             full: None,
             saver,
@@ -365,6 +373,7 @@ impl Drafts {
     }
 
     pub(in crate::runtime) fn follow(&mut self, user: Option<&str>, entries: &[SessionEntry]) {
+        self.code.follow(user, entries);
         let before = self.entries.len();
         self.entries
             .retain(|saved| !entries.iter().any(|entry| saved.key.lacks_its_thing(entry)));
@@ -401,6 +410,7 @@ impl Drafts {
     }
 
     pub(in crate::runtime) fn forget(&mut self, session: &str) {
+        self.code.forget(session);
         let before = self.entries.len();
         let of_it = |of: &Session| of.id == session;
         self.entries
@@ -429,6 +439,7 @@ impl Drafts {
     pub(in crate::runtime) async fn saved(&mut self) {
         self.flush();
         self.saver.saved().await;
+        self.code.saved().await;
     }
 }
 
@@ -454,6 +465,49 @@ mod tests {
         let entry = runtime.remote_entry(&remote);
         runtime.remotes.know(remote);
         entry
+    }
+
+    #[tokio::test]
+    async fn code_recovery_keeps_the_checkout_token_and_rejects_a_different_viewer_or_run() {
+        let (mut runtime, root) = registry_fixture();
+        let data = root.path().join("core");
+        let before = Uuid::now_v7();
+        let old = list(&mut runtime, before, None);
+        let draft = crate::protocol::CodeDraft {
+            root: "/repo".into(),
+            path: "src/lib.rs".into(),
+            version: "original".into(),
+            text: "new text\n".repeat(25_000),
+        };
+        runtime
+            .keep_code_draft(&old.id, &old.incarnation_id, Some(&draft))
+            .unwrap();
+        runtime.drafts.saved().await;
+        runtime.drafts = Drafts::load(&data);
+        assert!(runtime.code_draft(&old.id, "different run").is_err());
+        let next = list(&mut runtime, Uuid::now_v7(), Some(before));
+        runtime
+            .drafts
+            .follow(Some("other"), std::slice::from_ref(&next));
+        let read = |runtime: &Runtime| runtime.code_draft(&next.id, &next.incarnation_id).unwrap();
+        assert_eq!(read(&runtime), None);
+        let mut other = next.clone();
+        other.host_device_id = Some("other".into());
+        runtime.drafts.follow(None, &[other]);
+        assert_eq!(read(&runtime), None);
+        runtime.drafts.follow(None, std::slice::from_ref(&next));
+        assert_eq!(read(&runtime), Some(draft));
+        assert!(
+            runtime
+                .keep_code_draft(&next.id, &old.incarnation_id, None)
+                .is_err()
+        );
+        runtime
+            .keep_code_draft(&next.id, &next.incarnation_id, None)
+            .unwrap();
+        runtime.drafts.saved().await;
+        runtime.drafts = Drafts::load(&data);
+        assert_eq!(read(&runtime), None);
     }
 
     #[tokio::test]

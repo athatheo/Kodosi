@@ -618,6 +618,22 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         small: bool,
     },
+    #[serde(rename = "codeDraft.read")]
+    ReadCodeDraft {
+        request_id: String,
+        session_id: String,
+        #[check(id)]
+        incarnation_id: String,
+    },
+    #[serde(rename = "codeDraft.save")]
+    SaveCodeDraft {
+        request_id: String,
+        session_id: String,
+        #[check(id)]
+        incarnation_id: String,
+        #[check]
+        draft: Option<super::CodeDraft>,
+    },
     #[serde(rename = "draft.read")]
     ReadDraft {
         request_id: String,
@@ -1091,9 +1107,11 @@ impl Command {
     /// Why neither the `kodosi` command nor another device may send this, if so.
     pub(crate) fn only_from_the_app(&self) -> Option<&'static str> {
         Some(match self {
-            Self::ReadDraft { .. } | Self::SaveDraft { .. } | Self::AppendDraft { .. } => {
-                "Only the app can access unsent words."
-            }
+            Self::ReadCodeDraft { .. }
+            | Self::SaveCodeDraft { .. }
+            | Self::ReadDraft { .. }
+            | Self::SaveDraft { .. }
+            | Self::AppendDraft { .. } => "Only the app can access unsent words.",
             Self::SpeechSave { .. }
             | Self::SpeechOpen { .. }
             | Self::SpeechFeed { .. }

@@ -4159,8 +4159,8 @@
         <translation>Η εργασία του Dosi σε αυτόν τον υπολογιστή σταματά.</translation>
     </message>
     <message>
-        <source>Unsaved changes in Code will be lost.</source>
-        <translation>Οι μη αποθηκευμένες αλλαγές στον Κώδικα θα χαθούν.</translation>
+        <source>Save your changes in Code first.</source>
+        <translation>Αποθηκεύστε πρώτα τις αλλαγές σας στον Κώδικα.</translation>
     </message>
 </context>
 <context>

@@ -217,7 +217,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     ) -> QuitWarning? {
         var parts: [String] = []
         if codeDrafts {
-            parts.append(String(localized: "Unsaved changes in Code will be lost."))
+            parts.append(String(localized: "Save your changes in Code first."))
         }
         if restarting {
             if stopsHost, restartStops > 0 {

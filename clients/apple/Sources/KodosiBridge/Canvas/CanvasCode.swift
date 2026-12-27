@@ -11,6 +11,8 @@
         public let commit: String?
         public let from: UInt32?
         public let to: UInt32?
+        public let startColumn: UInt32?
+        public let endColumn: UInt32?
         public let side: String?
         public let staged: Bool
         public let agent: String?
@@ -25,17 +27,19 @@
     @MainActor
     @Observable
     public final class CanvasCodeSession {
-        private let sessionID: String
+        fileprivate let sessionID: String
         private let remote: Bool
         private let owner: String?
         private let host: String?
-        private let incarnation: String
-        private let viewer: CommandSink.Account
+        fileprivate let incarnation: String
+        fileprivate let viewer: CommandSink.Account
 
         @ObservationIgnored private var handled: UInt64?
         public private(set) var pending = false
         public private(set) var requests = 0
         @ObservationIgnored public var draft: [String: String]?
+        @ObservationIgnored fileprivate var checked = false
+        @ObservationIgnored fileprivate var pendingSave: Task<Void, Never>?
         /// Only the last worktree and navigation target. Private to this viewer like the draft.
         @ObservationIgnored public var routeJSON: String?
 
@@ -57,6 +61,7 @@
             guard remote, host?.isEmpty == false, owner?.isEmpty == false else { return nil }
             let next = CanvasCodeSession(session: session, account: account)
             next.draft = draft
+            next.checked = checked
             next.routeJSON = routeJSON
             next.handled = handled
             next.pending = pending
@@ -110,6 +115,55 @@
                 ?? CanvasCodeSession(session: session, account: commands.account)
             codeSessions[session.id] = code
             return code
+        }
+
+        /// Finish the private read before mounting the editor. A late reply cannot
+        /// replace an edit, a discard, or a draft on a different account.
+        func restoreCode(_ code: CanvasCodeSession) async throws {
+            guard !code.checked else { return }
+            let answer = try await commands.request("codeDraft.read", [
+                "sessionId": .string(code.sessionID), "incarnationId": .string(code.incarnation),
+            ])
+            guard codeSessions[code.sessionID] === code, commands.account == code.viewer,
+                  !code.checked, !Task.isCancelled else { return }
+            code.draft = try answer.value("draft", as: [String: String]?.self)
+            code.checked = true
+        }
+
+        func keepCode(_ draft: [String: String]?, in code: CanvasCodeSession) {
+            guard codeSessions[code.sessionID] === code, commands.account == code.viewer else { return }
+            let first = code.draft == nil
+            code.checked = true
+            code.draft = draft
+            // Retain every keystroke in memory, but serialize at most one copy
+            // each quarter second. Send first edits and removals immediately.
+            if first || draft == nil {
+                persist(code)
+            } else if code.pendingSave == nil {
+                code.pendingSave = Task { [weak self, weak code] in
+                    try? await Task.sleep(for: .milliseconds(250))
+                    guard let code, !Task.isCancelled else { return }
+                    self?.persist(code)
+                }
+            }
+        }
+
+        func flushCodeDrafts() {
+            for code in codeSessions.values where code.pendingSave != nil {
+                persist(code)
+            }
+        }
+
+        private func persist(_ code: CanvasCodeSession) {
+            code.pendingSave?.cancel()
+            code.pendingSave = nil
+            guard codeSessions[code.sessionID] === code, commands.account == code.viewer else { return }
+            commands.request("codeDraft.save", [
+                "sessionId": .string(code.sessionID), "incarnationId": .string(code.incarnation),
+                "draft": code.draft.map { .object($0.mapValues(JSONValue.string)) } ?? .null,
+            ]) { [weak self] result in
+                if case let .failure(error) = result { self?.commands.report(error) }
+            }
         }
 
         func codeLink(_ session: String) -> PipeLink {

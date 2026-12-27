@@ -1,13 +1,15 @@
 export interface Target {
   at: number;
   root: string;
-  kind: "file" | "diff" | "commit";
+  kind: "open" | "file" | "diff" | "commit";
   path?: string;
   commit?: string;
   staged?: boolean;
   side?: "old" | "new";
   from?: number;
   to?: number;
+  startColumn?: number;
+  endColumn?: number;
   version?: string;
   agent?: string;
 }
@@ -46,6 +48,7 @@ export interface Status {
 }
 export interface Commit {
   oid: string;
+  parents: string[];
   subject: string;
   time: number;
   author: string;
@@ -85,8 +88,6 @@ type Methods = {
   commitStaged: Status;
   search: { paths: string[]; truncated: boolean };
   jump: { locations: Place[] };
-  tools: { typescript: boolean };
-  installTypescript: { typescript: boolean };
 };
 
 interface Job {

@@ -16,6 +16,12 @@
   --ready: #7dbb99;
   --danger: #e77a75;
   --shadow: #0007;
+  --source-blue: #79aada;
+  --script: #d98b71;
+  --config: #c89a56;
+  --document: #9c92cc;
+  --folder: color-mix(in srgb, var(--accent) 54%, var(--ink-soft));
+  --indent: 12px;
   --mono: ui-monospace, "JetBrains Mono", "Cascadia Mono", Menlo, Consolas, monospace;
   --rim: inset 1px 1px #ffffff0b, 0 1px 3px var(--shadow);
   color: var(--ink);
@@ -31,6 +37,10 @@
   --danger: #b23a32;
   --on: #fffaf3;
   --shadow: #40200526;
+  --source-blue: #3876ac;
+  --script: #ae4c35;
+  --config: #9d7028;
+  --document: #7763a9;
 }
 :root[data-typeface="app"] {
   font-family: "App UI", system-ui, sans-serif;
@@ -75,7 +85,7 @@ section {
 }
 aside {
   flex: none;
-  width: clamp(156px, 29vw, 228px);
+  width: clamp(184px, 30vw, 252px);
   border-right: 1px solid var(--line);
   overflow: hidden;
   background: var(--surface);
@@ -183,7 +193,33 @@ nav button {
   min-height: 24px;
 }
 #repository {
-  padding: 9px 13px 6px;
+  padding: 10px 6px;
+  margin: 0 9px 5px;
+  border-bottom: 1px solid var(--line);
+}
+#repository small {
+  max-width: 45%;
+}
+#repository .symbol {
+  color: var(--ink-soft);
+}
+#repository .symbol:last-of-type {
+  width: 14px;
+}
+nav button,
+header button:not(.icon) {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  justify-content: center;
+}
+nav button.chosen .symbol {
+  color: var(--accent);
+}
+nav .symbol,
+header button:not(.icon) .symbol {
+  width: 14px;
+  height: 14px;
 }
 #list {
   min-height: 0;
@@ -210,45 +246,97 @@ nav button {
   --trees-item-margin-x-override: 1px;
   --trees-padding-inline-override: 5px;
   --trees-item-row-gap-override: 4px;
-  --trees-icon-width-override: 12px;
-  --trees-indent-guide-bg-override: transparent;
+  --trees-icon-width-override: 16px;
+  --trees-indent-guide-bg-override: var(--line);
   --trees-font-family-override: inherit;
   --trees-font-size-override: 1rem;
   --trees-border-radius-override: 8px;
 }
-details + details {
-  margin-top: 7px;
-}
 summary {
+  list-style: none;
+  padding: 0 6px;
+  line-height: 1.4;
+  min-height: 28px;
   font-weight: 500;
-  line-height: 21px;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+summary .symbol:first-child {
+  color: var(--ink-faint);
+  width: 11px;
+}
+details[open] > summary .symbol:first-child {
+  transform: rotate(90deg);
+}
+.group > summary {
+  font-weight: 600;
+  min-height: 31px;
+}
+.group > summary .symbol:nth-child(2) {
   color: var(--ink-soft);
-  list-style: inside disclosure-closed;
 }
-details[open] > summary {
-  list-style-type: disclosure-open;
+.group + .group {
+  border-top: 1px solid var(--line);
+  padding-top: 5px;
+  margin-top: 10px;
 }
-summary::marker {
-  font-size: 10px;
-  color: var(--ink-faint);
+.count {
+  padding: 1px 6px;
+  background: var(--lifted);
+  border-radius: 20px;
+  font-weight: 400;
+  color: var(--ink-soft);
 }
-details details summary {
-  padding-left: 12px;
-  color: var(--ink-faint);
+.folder > summary .symbol:not(:first-child) {
+  color: var(--folder);
+}
+.folder[open] > summary .symbol:nth-child(2),
+.folder:not([open]) > summary .symbol:nth-child(3) {
+  display: none;
+}
+.children {
+  margin-left: var(--indent);
+  border-left: 1px solid var(--line);
 }
 .filename,
 .path,
 .revision {
-  display: block;
   width: 100%;
   text-align: left;
   overflow-wrap: anywhere;
 }
 .path {
-  padding: 5px 9px 5px 19px;
+  padding: 5px 7px;
 }
-.git .directory > .path {
-  padding-left: 24px;
+summary,
+.git .path,
+.revision {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.git .path {
+  padding: 0 6px 0 22px;
+  min-height: 28px;
+}
+.badge {
+  flex: none;
+  font: 500 0.78rem / 1 var(--mono);
+  color: var(--source-blue);
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  min-width: 16px;
+  border-radius: 5px;
+  padding: 3px;
+  text-align: center;
+}
+.badge.added,
+.badge.untracked {
+  color: var(--ready);
+}
+.badge.deleted {
+  color: var(--danger);
 }
 .current {
   box-shadow:
@@ -256,10 +344,23 @@ details details summary {
     var(--rim);
 }
 .revision {
-  display: flex;
-  gap: 5px;
-  align-items: center;
-  padding: 6px 8px;
+  height: max(32px, 2.25rem);
+  padding: 0 6px;
+}
+.revision small {
+  font-size: 0.84rem;
+  flex-shrink: 0;
+}
+.revision[aria-expanded="true"] {
+  font-weight: 600;
+}
+.revision-files {
+  position: relative;
+}
+.revision-files > svg {
+  position: absolute;
+  left: 6px;
+  top: 0;
 }
 header {
   height: 38px;
@@ -288,7 +389,8 @@ header button {
   padding: 0;
   color: var(--ink-soft);
 }
-.icon svg {
+.symbol {
+  flex: none;
   display: block;
   width: 16px;
   height: 16px;
@@ -332,6 +434,11 @@ header button {
 }
 main[aria-busy="true"] #source {
   cursor: progress;
+}
+.phrase {
+  position: absolute;
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
+  border-bottom: 1px solid var(--accent);
 }
 .pointer {
   position: absolute;
@@ -444,13 +551,35 @@ dialog p {
     padding-inline: 6px;
     gap: 2px;
   }
+  :root {
+    --indent: 9px;
+  }
   .git .path {
-    padding-inline: 16px 3px;
+    padding-inline: 17px 4px;
+  }
+  summary {
+    padding-inline: 2px;
+  }
+  .git .path,
+  summary {
+    gap: 4px;
+  }
+  nav button {
+    padding-inline: 3px;
+  }
+  header button:not(.icon) {
+    gap: 3px;
+  }
+  aside {
+    width: clamp(166px, 34vw, 196px);
+  }
+  .revision-files .children .children {
+    margin-left: 4px;
   }
 }
 @media (max-width: 409px) {
   aside {
-    width: 205px;
+    width: min(230px, 80vw);
     position: absolute;
     top: 0;
     bottom: 0;

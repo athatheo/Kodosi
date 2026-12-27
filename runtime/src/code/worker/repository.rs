@@ -115,6 +115,7 @@ impl Status {
 #[derive(Serialize)]
 struct Commit<'a> {
     oid: &'a str,
+    parents: Vec<&'a str>,
     subject: &'a str,
     author: &'a str,
     time: i64,
@@ -128,11 +129,17 @@ fn commits(output: &[u8]) -> Reply<Vec<Commit<'_>>> {
     let mut fields = text.split_terminator('\0');
     let mut result = Vec::new();
     while let Some(oid) = fields.next() {
+        let parents = fields
+            .next()
+            .ok_or("git")?
+            .split_ascii_whitespace()
+            .collect();
         let author = fields.next().ok_or("git")?;
         let time = fields.next().and_then(|n| n.parse().ok()).ok_or("git")?;
         let subject = fields.next().ok_or("git")?;
         result.push(Commit {
             oid,
+            parents,
             author,
             time,
             subject,
@@ -268,7 +275,8 @@ impl Folder {
         let args = [
             "log",
             "-z",
-            "--format=%H%x00%an%x00%at%x00%s",
+            "--topo-order",
+            "--format=%H%x00%P%x00%an%x00%at%x00%s",
             "--no-show-signature",
             &take,
             &offset,

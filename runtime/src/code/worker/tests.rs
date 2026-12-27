@@ -75,6 +75,46 @@ async fn repository(dir: &tempfile::TempDir) -> Folder {
 }
 
 #[tokio::test]
+async fn code_pointers_send_only_versioned_utf16_offsets_for_one_exact_match() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = Folder::new(dir.path().to_owned()).unwrap();
+    let file = folder.root.join("message.txt");
+    let contents = "\u{feff}try again 🚩\r\n📌 try again 🚩\r\naaa\r\n";
+    fs::write(&file, contents).unwrap();
+    let mut target: CodeTarget = serde_json::from_value(json!({
+        "root":folder.root,"kind":"open"
+    }))
+    .unwrap();
+    assert!(target.valid());
+    prepare_reveal(&mut target, None).await.unwrap();
+    target.path = Some("message.txt".into());
+    assert!(!target.valid());
+    target.kind = "file".into();
+    for query in ["", "not present", "aa", "try again 🚩", "🚩\r\n📌"] {
+        assert!(prepare_reveal(&mut target, Some(query)).await.is_err());
+    }
+    target.from = Some(2);
+    target.to = Some(3);
+    prepare_reveal(&mut target, Some("try again 🚩"))
+        .await
+        .unwrap();
+    assert!(target.valid());
+    let wire = json!(target);
+    assert!(!wire.to_string().contains("try again"));
+    assert_eq!(wire["from"], 2);
+    assert_eq!(wire["to"], 2);
+    assert_eq!(wire["startColumn"], 3);
+    assert_eq!(wire["endColumn"], 15);
+    assert_eq!(
+        wire["version"],
+        folder.read("message.txt").unwrap()["version"]
+    );
+    assert_eq!(fs::read_to_string(file).unwrap(), contents);
+    target.end_column = None;
+    assert!(!target.valid());
+}
+
+#[tokio::test]
 async fn a_code_reveal_pins_the_requested_side_and_only_points_inside_the_snapshot() {
     let dir = tempfile::tempdir().unwrap();
     let folder = repository(&dir).await;
@@ -85,43 +125,43 @@ async fn a_code_reveal_pins_the_requested_side_and_only_points_inside_the_snapsh
         "root":folder.root,"kind":"file","path":path,"from":1,"to":2
     }))
     .unwrap();
-    prepare_reveal(&mut target).await.unwrap();
+    prepare_reveal(&mut target, None).await.unwrap();
     let original = folder.snapshot(path).unwrap().version;
     assert_eq!(target.version.as_ref(), Some(&original));
     target.to = Some(5000);
-    assert!(prepare_reveal(&mut target).await.is_err());
+    assert!(prepare_reveal(&mut target, None).await.is_err());
 
     target.kind = "diff".to_owned();
     target.to = Some(2);
-    prepare_reveal(&mut target).await.unwrap();
+    prepare_reveal(&mut target, None).await.unwrap();
     assert_eq!(target.version.as_ref(), Some(&original));
     target.side = Some("old".to_owned());
-    assert!(prepare_reveal(&mut target).await.is_err());
+    assert!(prepare_reveal(&mut target, None).await.is_err());
 
     let git = |args| crate::git::run(&folder.root, args);
     git(&["add", "--all"]).await.unwrap();
     target.side = Some("new".to_owned());
     target.from = None;
     target.to = None;
-    assert!(prepare_reveal(&mut target).await.is_err());
+    assert!(prepare_reveal(&mut target, None).await.is_err());
     target.staged = true;
-    prepare_reveal(&mut target).await.unwrap();
+    prepare_reveal(&mut target, None).await.unwrap();
     assert_eq!(
         target.version,
         Some(folder.file_token(path, true).await.unwrap())
     );
     git(&["commit", "-m", "first"]).await.unwrap();
-    assert!(prepare_reveal(&mut target).await.is_err());
+    assert!(prepare_reveal(&mut target, None).await.is_err());
 
     target.kind = "commit".to_owned();
     target.commit = Some(git(&["rev-parse", "HEAD"]).await.unwrap());
     target.staged = false;
     target.from = Some(2);
     target.to = Some(2);
-    prepare_reveal(&mut target).await.unwrap();
+    prepare_reveal(&mut target, None).await.unwrap();
     assert!(target.version.is_none());
     target.side = Some("old".to_owned());
-    assert!(prepare_reveal(&mut target).await.is_err());
+    assert!(prepare_reveal(&mut target, None).await.is_err());
 }
 
 #[tokio::test]

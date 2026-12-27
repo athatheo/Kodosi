@@ -329,13 +329,14 @@ El agente solo abre Código cuando se lo pides. Puede resaltar líneas con
 `kodosi ide file src/retry.ts --lines 16-18`, mostrar cambios con `kodosi ide diff` o abrir el
 último commit con `kodosi ide commit HEAD`.
 
-Al leer código con resaltado de sintaxis, haz clic con el botón derecho en un nombre para ir a
-su definición o implementación en esta carpeta. Al editar, usa F12 para la definición o Alt+F12
-para la implementación. Cada sesión conserva un borrador en la memoria de este dispositivo.
-Guárdalo antes de cerrar la sesión o salir de Kodosi.
+Pulsa Cmd+S en Mac o Ctrl+S en Linux y Windows para guardar el archivo. Kodosi conserva en este
+dispositivo una copia privada de recuperación de un borrador por sesión. La copia se elimina al
+guardar o descartar el borrador.
 
-Para ir a una definición o implementación, Kodosi usa las herramientas del lenguaje en el
-ordenador de la sesión. Si faltan las de TypeScript, Kodosi te ofrece descargarlas allí.
+Haz clic con el botón derecho en un nombre en el código con resaltado de sintaxis para ir a su
+definición o implementación en esta carpeta. Al editar, usa F12 para la definición o Alt+F12
+para la implementación. Todos los lenguajes usan herramientas instaladas en el ordenador de la
+sesión. Si falta alguna, Código indica su nombre la primera vez que intentas saltar.
 
 ### Documentos en directo y páginas
 

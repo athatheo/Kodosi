@@ -117,12 +117,13 @@ person at the computer can allow control.
 
 On a computer, **Show Code in Canvas** in Settings adds **Code** to a terminal session’s canvas.
 It starts turned off on each device. A person can browse a folder, inspect changes and commits,
-edit a file and stage or commit changes on the session computer. An agent points to a file, lines,
-a diff or a commit only when the person asks to see it. An offered location waits while the
-person writes. Looking around, selecting text or closing the pane changes nobody else’s view.
+edit a file and stage or commit changes on the session computer. When the person asks
+to see something, the agent can open Code or point to a file, lines, a phrase, a diff or
+a commit. The display commands cannot edit files or change Git. An offered location waits
+while the person writes. Each viewer browses and selects text independently.
 
-Each person has a separate draft. Save checks that the original file is still there and has the
-same contents. If another program changed it, compare the two before choosing what to save.
+Each person has a separate draft with a local recovery copy. Save checks that the original
+file is still there and has the same contents. If another program changed it, compare the two before choosing what to save.
 Jumping to a definition or implementation uses language tools on the session computer. They
 are optional and reading a file never installs them.
 

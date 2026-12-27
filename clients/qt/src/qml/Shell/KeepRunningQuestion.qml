@@ -37,7 +37,7 @@ KDialog {
             color: KodosiTheme.inkMuted
             text: qsTr("If Kodosi quits, your sessions stop, and start again when it opens.")
                 + (Models.Dosi.worksHere ? " " + qsTr("Dosi's work on this computer stops.") : "")
-                + (Models.Canvas.codeDrafts.length > 0 ? " " + qsTranslate("QuitDialog", "Unsaved changes in Code will be lost.") : "")
+                + (Models.Canvas.codeDrafts.length > 0 ? " " + qsTranslate("QuitDialog", "Save your changes in Code first.") : "")
             width: parent.width
             wraps: true
         }

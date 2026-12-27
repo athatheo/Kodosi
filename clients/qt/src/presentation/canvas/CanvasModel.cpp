@@ -28,12 +28,13 @@ const auto browserItem = u"browser"_s;
 const auto screenItem = u"screen"_s;
 const auto codeItem = u"code"_s;
 
-QStringList identityOf(const Session& session)
+QStringList identityOf(const Session& session, const CommandSink::Account& account)
 {
     // A reconnect may replace the remote incarnation. writableCode still checks every page's run.
-    if (!session.local() && !session.ownerUserId.isEmpty() && !session.hostDeviceId.isEmpty())
-        return { session.hostDeviceId, session.ownerUserId };
-    return { session.hostDeviceId, session.ownerUserId, session.incarnationId };
+    QStringList identity { account.userId, QString::number(static_cast<qulonglong>(account.epoch)), session.hostDeviceId, session.ownerUserId };
+    if (session.local() || session.ownerUserId.isEmpty() || session.hostDeviceId.isEmpty())
+        identity.append(session.incarnationId);
+    return identity;
 }
 
 /// What the runtime's canvas view reads of a canvas.
@@ -67,6 +68,8 @@ CanvasModel::CanvasModel(CommandSink& commands, SessionCatalogModel& sessions, L
     , m_links(links)
     , m_started(started)
 {
+    m_codeTimer.setSingleShot(true);
+    connect(&m_codeTimer, &QTimer::timeout, this, &CanvasModel::flushCodeDrafts);
     connect(&sessions, &SessionCatalogModel::received, this, &CanvasModel::observe);
     connect(&sessions, &SessionCatalogModel::dosiCanvasesChanged, this, &CanvasModel::observe);
 }
@@ -87,12 +90,53 @@ QStringList CanvasModel::codeDrafts() const
     return drafts;
 }
 
+// Read on first use, before the page receives its buffer. Ignore a late reply if
+// a newer page already loaded, edited or discarded the draft.
+void CanvasModel::restoreCode(const QString& sessionId, const QString& run, const QJSValue& done)
+{
+    const auto* state = writableCode(sessionId, run);
+    if (!state || state->contains(u"checked"_s)) {
+        done.call({ state != nullptr });
+        return;
+    }
+    const QJsonObject ask { { u"sessionId"_s, sessionId }, { u"incarnationId"_s, run } };
+    m_commands.ask("codeDraft.read"_L1, ask, this,
+        [this, sessionId, run, done, account = m_commands.account()](const CommandSink::Answer& answer) {
+            auto* next = account == m_commands.account() ? writableCode(sessionId, run) : nullptr;
+            if (next && answer && !next->contains(u"checked"_s)) {
+                next->insert(u"checked"_s, true);
+                const auto draft = answer->value("draft"_L1).toObject();
+                if (!draft.isEmpty()) {
+                    next->insert(u"draft"_s, draft.toVariantMap());
+                    emit codeDraftsChanged();
+                }
+            }
+            done.call({ next != nullptr && answer.has_value() });
+        });
+}
+
+void CanvasModel::flushCodeDrafts()
+{
+    m_codeTimer.stop();
+    for (auto [id, canvas] : m_canvases.asKeyValueRange()) {
+        if (!std::exchange(canvas.codeDirty, false))
+            continue;
+        const auto* session = m_sessions.session(id);
+        if (!session || session->blocked() || canvas.codeIdentity != identityOf(*session, m_commands.account()))
+            continue;
+        const auto draft = canvas.code.value(u"draft"_s).toMap();
+        const QJsonValue value = draft.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(QJsonObject::fromVariantMap(draft));
+        m_commands.perform("codeDraft.save"_L1,
+            { { u"sessionId"_s, id }, { u"incarnationId"_s, session->incarnationId }, { u"draft"_s, value } });
+    }
+}
+
 QVariantMap CanvasModel::codeState(const QString& sessionId) const
 {
     const auto* session = m_sessions.session(sessionId);
     const auto canvas = m_canvases.constFind(sessionId);
     if (!m_codeEnabled || !session || session->dosi || session->blocked() || canvas == m_canvases.cend()
-        || canvas->codeIdentity != identityOf(*session))
+        || canvas->codeIdentity != identityOf(*session, m_commands.account()))
         return {};
     return canvas->code;
 }
@@ -103,7 +147,7 @@ QVariantMap* CanvasModel::writableCode(const QString& sessionId, const QString& 
     auto canvas = m_canvases.find(sessionId);
     if (!m_codeEnabled || !session || session->dosi || session->blocked() || session->incarnationId != run || canvas == m_canvases.end())
         return nullptr;
-    canvas->codeIdentity = identityOf(*session);
+    canvas->codeIdentity = identityOf(*session, m_commands.account());
     return &canvas->code;
 }
 
@@ -147,7 +191,13 @@ bool CanvasModel::keepCodeDraft(const QString& sessionId, const QString& run, co
     } else {
         state->remove(u"draft"_s);
     }
-    if (hadDraft != state->contains(u"draft"_s))
+    state->insert(u"checked"_s, true);
+    m_canvases[sessionId].codeDirty = true;
+    if (draft.isEmpty() || !hadDraft)
+        flushCodeDrafts();
+    else if (!m_codeTimer.isActive())
+        m_codeTimer.start(250);
+    if (hadDraft != !draft.isEmpty())
         emit codeDraftsChanged();
     return true;
 }
@@ -162,8 +212,9 @@ void CanvasModel::observe()
         if (const auto window = session->entry["window"_L1].toObject(); !window.isEmpty())
             windows.insert(session->id, window.toVariantMap());
         auto& canvas = m_canvases[session->id];
-        if (!canvas.code.isEmpty() && (session->blocked() || canvas.codeIdentity != identityOf(*session))) {
+        if (!canvas.code.isEmpty() && (session->blocked() || canvas.codeIdentity != identityOf(*session, m_commands.account()))) {
             lostDraft |= canvas.code.contains(u"draft"_s);
+            canvas.codeDirty = false;
             canvas.code.clear();
             canvas.codeIdentity.clear();
         }

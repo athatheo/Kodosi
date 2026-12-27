@@ -338,15 +338,14 @@ Dein Agent öffnet Code nur auf deine Bitte. Mit `kodosi ide file src/retry.ts -
 kann er Zeilen hervorheben, mit `kodosi ide diff` Änderungen anzeigen und mit
 `kodosi ide commit HEAD` den letzten Commit öffnen.
 
-Klicke beim Lesen von farbig hervorgehobenem Code mit der rechten Maustaste auf einen Namen, um
-zu seiner Definition oder Implementierung in diesem Ordner zu springen. Beim Bearbeiten führt
-F12 zur Definition und Alt+F12 zur Implementierung. Pro Session bleibt ein Entwurf im
-Arbeitsspeicher dieses Geräts. Speichere ihn, bevor du die Session schließt oder Kodosi
-beendest.
+Mit Cmd+S auf dem Mac oder Strg+S unter Linux und Windows speicherst du die Datei. Kodosi legt
+pro Session eine private Wiederherstellungskopie eines Entwurfs auf diesem Gerät ab. Beim
+Speichern oder Verwerfen des Entwurfs wird sie gelöscht.
 
-Für den Sprung zu einer Definition oder Implementierung nutzt Kodosi die Sprachwerkzeuge auf
-dem Computer der Session. Fehlen die TypeScript-Werkzeuge, bietet Kodosi an, sie dort
-herunterzuladen.
+Klicke in farbig hervorgehobenem Code mit der rechten Maustaste auf einen Namen, um zu seiner
+Definition oder Implementierung in diesem Ordner zu springen. Beim Bearbeiten führt F12 zur
+Definition und Alt+F12 zur Implementierung. Für alle Sprachen nutzt Kodosi die Werkzeuge auf dem
+Computer der Session. Fehlt ein Werkzeug, zeigt Code beim ersten Sprung dessen Namen an.
 
 ### Live-Dokumente und Seiten
 

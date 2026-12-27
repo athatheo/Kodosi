@@ -4159,8 +4159,8 @@
         <translation>Il lavoro di Dosi su questo computer si ferma.</translation>
     </message>
     <message>
-        <source>Unsaved changes in Code will be lost.</source>
-        <translation>Le modifiche non salvate in Codice andranno perse.</translation>
+        <source>Save your changes in Code first.</source>
+        <translation>Salva prima le modifiche in Codice.</translation>
     </message>
 </context>
 <context>

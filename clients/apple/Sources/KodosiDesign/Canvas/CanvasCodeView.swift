@@ -29,6 +29,7 @@
         @State private var page: CodePage?
         @State private var restarted = false
         @State private var plain = false
+        @State private var restoreFailed = false
 
         let session: RuntimeSession
         let store: CanvasStore
@@ -61,12 +62,27 @@
                                 if onScreen { await page.monitor() }
                             }
                     }
+                } else if restoreFailed {
+                    Button { restoreFailed = false } label: { Text("Reopen Code", bundle: .module) }
+                        .buttonStyle(.kodosi(.secondary, size: .small))
                 } else {
                     Spinner(size: 20)
+                        .task {
+                            do {
+                                try await store.restoreCode(code)
+                                if !Task.isCancelled { open() }
+                            } catch {
+                                if !Task.isCancelled { restoreFailed = true }
+                            }
+                        }
+                        .task {
+                            try? await Task.sleep(for: .seconds(10), clock: .suspending)
+                            if !Task.isCancelled, page == nil { restoreFailed = true }
+                        }
                 }
             }
-            .onAppear { if page == nil { open() } }
             .onDisappear {
+                store.flushCodeDrafts()
                 page?.close()
                 page = nil
             }
@@ -85,7 +101,7 @@
             let preview = page?.preview
             page?.close()
             plain = false
-            page = CodePage(link: store.codeLink(session.id), code: code, target: session.canvas?.code,
+            page = CodePage(link: store.codeLink(session.id), store: store, code: code, target: session.canvas?.code,
                             look: dress.look, scale: dress.scale, preview: preview)
         }
 
@@ -138,6 +154,7 @@
         private static let mostBytes = 8 * 1024 * 1024
         private let link: PipeLink
         private let code: CanvasCodeSession
+        private let store: CanvasStore
         @ObservationIgnored private var target: CanvasCodeTarget?
         @ObservationIgnored private var initialTarget: CanvasCodeTarget?
         @ObservationIgnored private var closed = false
@@ -147,9 +164,10 @@
         @ObservationIgnored private(set) var preview: String?
         private(set) var failed = false
 
-        init(link: PipeLink, code: CanvasCodeSession, target: CanvasCodeTarget?, look: [String: String], scale: Double, preview: String?) {
+        init(link: PipeLink, store: CanvasStore, code: CanvasCodeSession, target: CanvasCodeTarget?, look: [String: String], scale: Double, preview: String?) {
             self.link = link
             self.code = code
+            self.store = store
             self.target = target
             self.preview = preview
             super.init(.code, look: look, scale: scale)
@@ -234,9 +252,9 @@
                       link.send(frame) else { return fail() }
             case "draft":
                 if data is NSNull {
-                    code.draft = nil
+                    store.keepCode(nil, in: code)
                 } else if let value = data as? [String: String], let text = value["text"], text.utf8.count <= Self.mostBytes {
-                    code.draft = value
+                    store.keepCode(value, in: code)
                 }
             case "visited":
                 if let route = data as? String, route.utf8.count <= 64 * 1024 { code.routeJSON = route }

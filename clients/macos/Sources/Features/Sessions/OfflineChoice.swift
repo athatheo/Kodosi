@@ -10,7 +10,7 @@ extension View {
         } message: {
             let stop = String(localized: "Its programs stop.")
             let draft = canvas.hasCodeDraft(in: session.id)
-            Text(verbatim: draft ? stop + " " + String(localized: "Unsaved changes in Code will be lost.") : stop)
+            Text(verbatim: draft ? stop + " " + String(localized: "Save your changes in Code first.") : stop)
         }
         .offlineChoice(asking.when(session.hostOffline), for: [session.id])
     }
@@ -34,7 +34,7 @@ private struct OfflineChoice: ViewModifier {
             Button("Cancel", role: .cancel) {}
         } message: {
             if sessions.contains(where: { deps.canvas.hasCodeDraft(in: $0.id) }) {
-                Text("Unsaved changes in Code will be lost.")
+                Text("Save your changes in Code first.")
             }
         }
     }

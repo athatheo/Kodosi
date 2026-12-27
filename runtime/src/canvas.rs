@@ -76,6 +76,9 @@ pub struct CodeTarget {
     pub commit: Option<String>,
     pub from: Option<u32>,
     pub to: Option<u32>,
+    /// Optional zero-based UTF-16 offsets within one line. The end is exclusive.
+    pub start_column: Option<u32>,
+    pub end_column: Option<u32>,
     #[check(bounded(3))]
     pub side: Option<String>,
     #[serde(default)]
@@ -90,6 +93,13 @@ impl CodeTarget {
     pub(crate) fn valid(&self) -> bool {
         let path = self.path.as_deref();
         let kind = match self.kind.as_str() {
+            "open" => {
+                path.is_none()
+                    && self.commit.is_none()
+                    && !self.staged
+                    && self.side.is_none()
+                    && self.version.is_none()
+            }
             "file" => {
                 path.is_some() && self.commit.is_none() && !self.staged && self.side.is_none()
             }
@@ -109,6 +119,17 @@ impl CodeTarget {
         }) && matches!(self.side.as_deref(), None | Some("old" | "new"))
             && match (self.from, self.to) {
                 (Some(a), Some(b)) => path.is_some() && a > 0 && a <= b,
+                (None, None) => true,
+                _ => false,
+            }
+            && match (self.start_column, self.end_column) {
+                (Some(start), Some(end)) => {
+                    self.kind == "file"
+                        && self.from.is_some()
+                        && self.from == self.to
+                        && start < end
+                        && self.version.as_ref().is_some_and(|v| !v.is_empty())
+                }
                 (None, None) => true,
                 _ => false,
             }

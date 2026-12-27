@@ -327,11 +327,7 @@ impl CanvasHandle {
                 if !self.terminal {
                     return Err(Text::plain("Code needs a terminal session."));
                 }
-                crate::code::open(
-                    self.folder.subscribe(),
-                    self.services.data_root.join("code-tools"),
-                )
-                .await
+                crate::code::open(self.folder.subscribe()).await
             }
             crate::pipe::WINDOW_PIPE => {
                 let owner = owner.ok_or_else(not_the_owner)?;

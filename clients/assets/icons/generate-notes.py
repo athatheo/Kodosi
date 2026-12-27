@@ -62,7 +62,10 @@ if __name__ == "__main__":
     )
     code = {name: icons.outline(symbol) for name, symbol in {
         "sidebar": "sidebar", "back": "chevron-left", "forward": "chevron-right",
-        "search": "search", "close": "close", "more": "more", "focus": "focus",
+        "search": "search", "close": "close", "more": "more",
+        "folder": "folder", "folderOpen": "folder.fill", "file": "doc.fill",
+        "branch": "branch", "repo": "repository", "diff": "diff", "history": "history",
+        "down": "chevron-down", "edit": "edit", "save": "save", "doc": "doc",
     }.items()}
     output = icons.ROOT / "libs/code/views/src/generated/icons.ts"
     code_source = (

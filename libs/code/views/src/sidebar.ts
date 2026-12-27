@@ -1,7 +1,8 @@
-import type { FileTree } from "@pierre/trees";
+import type { FileTree, GitStatus, GitStatusEntry } from "@pierre/trees";
 import type { Bridge, Commit, Listing, Revision, Status, Target } from "./bridge";
-import { action, attempt, button, el, nameOf, report } from "./ui";
-import { say, treeLabels, type Word } from "./words";
+import { commitGraph } from "./graph";
+import { action, attempt, button, el, glyph, nameOf, report, sheet, treeAppearance } from "./ui";
+import { say, treeLabels } from "./words";
 
 export type Route = Pick<Target, "kind" | "path" | "staged" | "commit">;
 const list = document.getElementById("list")!;
@@ -14,11 +15,33 @@ function children(result: Listing) {
   return { paths, unloadedDirectories: paths.filter((p) => p.endsWith("/")) };
 }
 
-function section(label: Word, items: HTMLElement[], open = true) {
-  const holder = el("details");
-  holder.open = open;
-  holder.append(el("summary", "", say(label)), ...items);
-  return holder;
+function gitStatus(letter: string): GitStatus {
+  switch (letter) {
+    case "A":
+      return "added";
+    case "D":
+      return "deleted";
+    case "?":
+      return "untracked";
+    case "R":
+      return "renamed";
+    default:
+      return "modified";
+  }
+}
+function marks(status?: Status): GitStatusEntry[] {
+  return (
+    status?.files.map((f) => ({ path: f.path, status: gitStatus(f.unstaged || f.staged) })) ?? []
+  );
+}
+
+type Changed = { path: string; status: string };
+interface Directory {
+  dirs: Map<string, Directory>;
+  files: Changed[];
+}
+function directory(): Directory {
+  return { dirs: new Map(), files: [] };
 }
 
 export class Sidebar {
@@ -36,6 +59,9 @@ export class Sidebar {
   private status?: Status;
   private route?: Route;
   private revision?: Revision;
+  private folded = new Set<string>();
+  private expandedCommit?: string;
+  private commitOpen = true;
   constructor(bridge: Bridge, select: (route: Route) => void, commit: () => void) {
     this.commit = commit;
     this.bridge = bridge;
@@ -58,13 +84,15 @@ export class Sidebar {
           () => this.toggle(index === 1),
           this.git === (index === 1) ? "chosen" : "",
         );
+        tab.prepend(glyph(index ? "branch" : this.git ? "folder" : "folderOpen"));
         tab.setAttribute("aria-pressed", String(tab.className === "chosen"));
         return tab;
       }),
     );
-    repository.replaceChildren(el("strong", "cut grow", status.name));
+    repository.replaceChildren(glyph("repo"), el("strong", "cut grow", status.name));
     if (status.git)
       repository.append(
+        glyph("branch"),
         el(
           "small",
           "cut",
@@ -74,6 +102,8 @@ export class Sidebar {
   }
   reset() {
     this.historyHead = undefined;
+    this.folded.clear();
+    this.expandedCommit = undefined;
     this.expanded = [];
     this.commits = [];
     this.path = undefined;
@@ -86,11 +116,16 @@ export class Sidebar {
     const git = status.git && route.kind !== "file";
     const reuse = !force && this.status?.root === status.root && this.git === git && this.tree;
     this.route = route;
+    if (this.expandedCommit !== revision?.oid) {
+      this.expandedCommit = revision?.oid;
+      this.commitOpen = true;
+    }
     this.revision = revision;
     this.status = status;
     this.path = path;
     this.git = git;
     if (reuse && path && reuse.getItem(path)) {
+      reuse.setGitStatus(marks(status));
       reuse.restoreSelection([path], path);
       reuse.scrollToPath(path, { focus: false });
       return;
@@ -100,7 +135,10 @@ export class Sidebar {
   refresh(status: Status) {
     this.status = status;
     if (this.git) this.render();
-    else this.header(status);
+    else {
+      this.header(status);
+      this.tree?.setGitStatus(marks(status));
+    }
   }
   private render() {
     const status = this.status;
@@ -125,12 +163,17 @@ export class Sidebar {
       return;
     }
     if (status.truncated) list.append(el("small", "", say("The list is incomplete.")));
-    const unstaged = status.files.filter((f) => f.unstaged).map((f) => f.path);
-    const staged = status.files.filter((f) => f.staged).map((f) => f.path);
+    const unstaged = status.files
+      .filter((f) => f.unstaged)
+      .map((f) => ({ path: f.path, status: f.unstaged }));
+    const staged = status.files
+      .filter((f) => f.staged)
+      .map((f) => ({ path: f.path, status: f.staged }));
     const changes = this.groups(unstaged, false);
     if (!unstaged.length && !staged.length) changes.push(el("p", "quiet", say("No changes")));
-    if (staged.length) changes.push(section("Staged", this.groups(staged, true)));
-    list.append(section("Changes", changes));
+    if (staged.length)
+      changes.push(this.section("Staged", this.groups(staged, true), staged.length));
+    list.append(this.section("Changes", changes, status.files.length));
     if (this.historyHead === status.head) this.fillHistory();
     else attempt(() => this.history(0, generation))();
   }
@@ -165,12 +208,10 @@ export class Sidebar {
         ...new Set([...parents, ...this.expanded.filter((p) => state.paths.includes(p))]),
       ],
       labels: treeLabels(),
-      icons: { set: "none" },
+      ...treeAppearance,
+      gitStatus: marks(this.status),
       nameTruncationPriority: "start",
-      unsafeCSS: `
-        [data-item-type="file"] > [data-item-section="icon"] {display:none}
-        [data-item-selected="true"] {box-shadow:inset 3px 0 var(--trees-accent),0 1px 3px #0001}
-      `,
+      itemHeight: 28,
       search: false,
       renaming: false,
       dragAndDrop: false,
@@ -186,39 +227,94 @@ export class Sidebar {
     tree.render({ containerWrapper: list });
     if (selected[0]) tree.scrollToPath(selected[0], { focus: false });
   }
-  private groups(paths: string[], staged: boolean, commit?: string) {
-    const folders = new Map<string, HTMLElement[]>();
-    for (const path of paths) {
-      const dir = path.slice(0, Math.max(path.lastIndexOf("/"), 0));
-      const row = button(
-        nameOf(path),
-        () =>
-          this.select(commit ? { kind: "commit", path, commit } : { kind: "diff", path, staged }),
-        "path",
-      );
-      row.title = path;
-      if (
-        this.path === path &&
-        this.route?.kind !== "file" &&
-        (this.route?.commit ?? undefined) === commit &&
-        !!this.route?.staged === staged
-      )
-        row.classList.add("current");
-      if (!folders.has(dir)) folders.set(dir, []);
-      folders.get(dir)!.push(row);
-    }
-    const result: HTMLElement[] = [];
-    for (const [dir, rows] of folders) {
-      if (!dir) {
-        result.push(...rows);
-        continue;
+  private fold(key: string, summary: HTMLElement, children: HTMLElement[], cls: string) {
+    const holder = el("details", cls);
+    holder.open = !this.folded.has(key);
+    summary.prepend(glyph("forward"));
+    holder.append(summary, ...children);
+    holder.ontoggle = () => {
+      if (!holder.isConnected) return;
+      if (holder.open) this.folded.delete(key);
+      else this.folded.add(key);
+    };
+    return holder;
+  }
+  private section(label: "Changes" | "Commits" | "Staged", items: HTMLElement[], count?: number) {
+    const summary = el("summary");
+    summary.append(
+      glyph(label === "Commits" ? "history" : "diff"),
+      el("span", "grow cut", say(label)),
+    );
+    if (count) summary.append(el("small", "count", String(count)));
+    return this.fold(label, summary, items, "group");
+  }
+  private groups(paths: Changed[], staged: boolean, commit?: string) {
+    const root = directory();
+    for (const entry of paths) {
+      let dir = root;
+      for (const part of entry.path.split("/").slice(0, -1)) {
+        if (!dir.dirs.has(part)) dir.dirs.set(part, directory());
+        dir = dir.dirs.get(part)!;
       }
-      const parent = el("details", "directory");
-      parent.open = true;
-      parent.append(el("summary", "cut", dir), ...rows);
-      result.push(parent);
+      dir.files.push(entry);
     }
-    return result;
+    const render = (dir: Directory, parent: string): HTMLElement[] => {
+      const result: HTMLElement[] = [];
+      for (const [name, child] of dir.dirs) {
+        let path = parent + name,
+          current = child;
+        // Fold a long chain of otherwise empty directories into a single label.
+        let label = name;
+        while (
+          current.files.length === 0 &&
+          current.dirs.size === 1 &&
+          label.includes("/") === false &&
+          path.split("/").length > 2
+        ) {
+          const [next, sub] = current.dirs.entries().next().value!;
+          label += "/" + next;
+          path += "/" + next;
+          current = sub;
+        }
+        const summary = el("summary");
+        summary.append(glyph("folder"), glyph("folderOpen"), el("span", "grow cut", label));
+        summary.title = path;
+        const kids = el("div", "children");
+        kids.append(...render(current, path + "/"));
+        result.push(
+          this.fold(
+            (commit ?? (staged ? "index" : "work")) + ":" + path,
+            summary,
+            [kids],
+            "folder",
+          ),
+        );
+      }
+      for (const { path, status } of dir.files) {
+        const row = button(
+          "",
+          () =>
+            this.select(commit ? { kind: "commit", path, commit } : { kind: "diff", path, staged }),
+          "path",
+        );
+        row.title = path;
+        const badge = el("small", "badge " + gitStatus(status), status);
+        badge.title = treeLabels().gitStatusTitles?.[gitStatus(status)] ?? status;
+        row.append(sheet(path), el("span", "cut grow", nameOf(path)), badge);
+        if (
+          this.path === path &&
+          this.route?.kind !== "file" &&
+          (this.route?.commit ?? undefined) === commit &&
+          !!this.route?.staged === staged
+        ) {
+          row.classList.add("current");
+          row.setAttribute("aria-current", "true");
+        }
+        result.push(row);
+      }
+      return result;
+    };
+    return render(root, "");
   }
   private async history(skip: number, generation: number) {
     const head = this.status?.head;
@@ -236,8 +332,21 @@ export class Sidebar {
       current && !this.commits.some((c) => c.oid === current.oid)
         ? [current, ...this.commits]
         : this.commits;
+    const graph = commitGraph(this.commits);
     for (const c of history) {
-      const row = button("", () => this.select({ kind: "commit", commit: c.oid }), "revision");
+      const rail = graph.get(c.oid) ?? commitGraph([c]).get(c.oid)!;
+      const row = button(
+        "",
+        () => {
+          if (this.revision?.oid === c.oid) {
+            this.commitOpen = !this.commitOpen;
+            this.fillHistory();
+          } else this.select({ kind: "commit", commit: c.oid });
+        },
+        "revision",
+      );
+      row.setAttribute("aria-expanded", String(current?.oid === c.oid && this.commitOpen));
+      row.append(rail.node);
       row.title = c.subject + " · " + c.author + " · " + c.oid;
       row.append(
         el("span", "grow cut", c.subject),
@@ -251,14 +360,11 @@ export class Sidebar {
         ),
       );
       items.push(row);
-      if (c.oid === current?.oid) {
-        items.push(
-          ...this.groups(
-            current.files.map((f) => f.path),
-            false,
-            c.oid,
-          ),
-        );
+      if (c.oid === current?.oid && this.commitOpen) {
+        const expanded = el("div", "revision-files");
+        expanded.style.paddingLeft = Number(rail.node.getAttribute("width")) + 9 + "px";
+        expanded.append(rail.rails(), ...this.groups(current.files, false, c.oid));
+        items.push(expanded);
         if (current.truncated) items.push(el("small", "", say("The list is incomplete.")));
       }
     }
@@ -270,7 +376,7 @@ export class Sidebar {
         ),
       );
     if (!items.length) items.push(el("p", "quiet", say("No commits")));
-    const group = section("Commits", items);
+    const group = this.section("Commits", items);
     if (list.lastElementChild?.id === "history") list.lastElementChild.remove();
     group.id = "history";
     list.append(group);

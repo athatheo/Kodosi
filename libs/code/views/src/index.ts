@@ -13,7 +13,19 @@ import {
 import { navigation } from "./navigation";
 import { type Route, Sidebar } from "./sidebar";
 import { configure, Surface, small } from "./surface";
-import { action, attempt, el, explain, icon, modal, nameOf, panel, report } from "./ui";
+import {
+  action,
+  attempt,
+  el,
+  explain,
+  glyph,
+  icon,
+  modal,
+  nameOf,
+  panel,
+  report,
+  sheet,
+} from "./ui";
 import { say, useLanguage } from "./words";
 
 const workspace = document.querySelector("main")!;
@@ -93,6 +105,12 @@ function hosted(options: Options, post: (base64: string) => void) {
       report("The session is in another folder.");
       return;
     }
+    if (target.kind === "open") {
+      stamp = target.at;
+      requested = undefined;
+      hold();
+      return;
+    }
     const occupied =
       writing ||
       surface.editing ||
@@ -136,6 +154,7 @@ function hosted(options: Options, post: (base64: string) => void) {
       }
       first = false;
       status = next;
+      if (requested?.kind === "open") show(requested);
       const target = requested;
       requested = undefined;
       if (surface.editing) {
@@ -413,6 +432,7 @@ function hosted(options: Options, post: (base64: string) => void) {
     title.title = path ?? "";
     if (path && path.includes("/"))
       title.prepend(el("span", "directory", path.slice(0, path.lastIndexOf("/") + 1)));
+    if (path) toolbar.append(sheet(path));
     toolbar.append(title);
 
     if (path && hasDraft()) {
@@ -457,6 +477,8 @@ function hosted(options: Options, post: (base64: string) => void) {
       );
     }
     toolbar.append(icon("more", "More", more));
+    const key = toolbar.querySelector("button.raised, button.primary");
+    if (key && source) key.prepend(glyph(surface.editing ? "save" : "edit"));
     for (const node of toolbar.querySelectorAll("button")) node.disabled = writing;
   }
   function draftActions() {
@@ -699,7 +721,7 @@ function hosted(options: Options, post: (base64: string) => void) {
     );
     entry.focus();
   }
-  const { find, quick, download } = navigation(
+  const { find, quick } = navigation(
     pipe,
     surface,
     () => ({ path: route.path, text: activeText(), generation }),
@@ -755,20 +777,28 @@ function hosted(options: Options, post: (base64: string) => void) {
       );
     if (status?.git && status.files.some((f) => f.staged) && !document.getElementById("staged"))
       entries.push(action("Commit staged", commit));
-    entries.push(
-      action(
-        "Code navigation",
-        attempt(async () => {
-          const state = await pipe.call("tools");
-          if (state.typescript) report("Installed");
-          else download();
-        }),
-      ),
-    );
     for (const node of entries)
       node.addEventListener("click", () => panel.close(), { capture: true });
     modal("More", entries);
   }
+  // Reserve Save for the active document even if the embedded editor handles
+  // its own keys. Never fall through to a browser's Save Page command.
+  window.addEventListener(
+    "keydown",
+    (event) => {
+      if (
+        !(mac ? event.metaKey : event.ctrlKey) ||
+        event.key.toLowerCase() !== "s" ||
+        event.altKey ||
+        event.shiftKey ||
+        event.isComposing
+      )
+        return;
+      event.preventDefault();
+      if (!panel.open && !event.repeat && !writing) attempt(save)();
+    },
+    true,
+  );
   window.addEventListener("keydown", (event) => {
     if (panel.open || event.defaultPrevented) return;
     if (event.key === "Escape") {
@@ -790,7 +820,6 @@ function hosted(options: Options, post: (base64: string) => void) {
     const keys: Record<string, () => void> = {
       p: quick,
       b: () => workspace.classList.toggle("collapsed"),
-      s: attempt(save),
     };
     if (!surface.editing && route.path) keys.f = find;
     const fn = keys[event.key.toLowerCase()];
