@@ -48,7 +48,7 @@ function rowOf(ask: Asked, agent: Target | undefined, other: Target | undefined)
 
 /**
  * The one place to ask an agent, at the foot of the page. The page goes with the question, so a press on
- * Ask is enough. The questions that are open stand above, and all of it folds into the K.
+ * Ask is enough. The questions that are open stand above, and the folded bar still names the agent.
  */
 export class Dock {
   readonly root = make("section", "dock");
@@ -66,6 +66,7 @@ export class Dock {
   private readonly line: AskLine;
   private readonly sketchKey = button("dock-sketch");
   private readonly openKey = button("dock-k float");
+  private readonly openLabel = make("span", "clip");
   private readonly subject: Subject;
   private readonly hooks: Hooks;
   private folded = false;
@@ -115,9 +116,8 @@ export class Dock {
     });
     const foldKey = toolButton("tool dock-fold", "fold", say("Put away"));
     foldKey.addEventListener("click", () => this.chooseFolded(true));
-    this.openKey.append(mark());
+    this.openKey.append(mark(), this.openLabel);
     this.openKey.hidden = true;
-    label(this.openKey, say("Ask an agent"));
     this.openKey.addEventListener("click", () => this.chooseFolded(false));
 
     const bar = make("div", "dock-bar");
@@ -235,8 +235,17 @@ export class Dock {
     const { newSession } = this.hooks;
     this.root.hidden = !chosen && !newSession && !this.list.childElementCount;
     const name = chosen?.name ?? say("New session…");
-    this.agentName.textContent = name;
+    if (this.agentName.textContent !== name) this.agentName.textContent = name;
     label(this.agentKey, name);
+    const open = target
+      ? say("Ask {name}", { name })
+      : chosen
+        ? say("Choose another agent")
+        : say("Ask an agent");
+    if (this.openLabel.textContent !== open) {
+      this.openLabel.textContent = open;
+      label(this.openKey, open);
+    }
     this.agentKey.toggleAttribute("data-gone", !!chosen && !target);
     this.agentKey.disabled = targets.length <= (target ? 1 : 0) && !newSession;
     if (targets.length) this.agentKey.setAttribute("popovertarget", this.agents.id);

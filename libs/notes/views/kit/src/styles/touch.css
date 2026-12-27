@@ -89,7 +89,7 @@
     --top: 0.75rem;
   }
 
-  .paper:has(.scroll [contenteditable]:focus) .dock,
+  .paper:has(.scroll [contenteditable]:focus) .foot:not([data-selection]) .dock,
   .shell[data-narrow="true"] .paper:has(.scroll [contenteditable]:focus) :is(.topbar, .rail),
   .sidebar:has(.list-search-row:not([hidden])) .group-label {
     display: none;
@@ -106,7 +106,8 @@
   }
 
   .shell:has(.scroll [contenteditable]:focus) .sidebar,
-  .shell:has(.scroll [contenteditable]:focus, .search-input:focus) :is(.topbar, .foot, .rail),
+  .shell:has(.scroll [contenteditable]:focus, .search-input:focus) :is(.topbar, .rail),
+  .shell:has(.scroll [contenteditable]:focus, .search-input:focus) .foot:not([data-selection]),
   .shell:has(.dock-words:focus) :is(.topbar, .rail, .dock-asks),
   .sidebar:has(.search-input:focus) :is(.list-head, .list-action-row, .active-chips, .list-foot) {
     display: none;

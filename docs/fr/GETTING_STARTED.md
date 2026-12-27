@@ -164,8 +164,9 @@ elles restent sur l'appareil et se synchronisent à nouveau dès que vous êtes 
   l'une de vos sessions ou **Nouvelle session…**. Activez **Croquis** pour recevoir un dessin en
   réponse. Continuez à écrire pendant que l'agent travaille : la réponse s'ajoute sous votre texte,
   et **Annuler** la retire.
-- Choisissez **Masquer** pour ne garder que le **K**. Cliquez sur le **K** pour rouvrir la barre.
-  Cet appareil mémorise votre choix pour toutes les notes et tous les jours du calendrier.
+- Choisissez **Masquer** pour réduire la barre à un petit bouton avec le **K** et le nom de
+  l'agent. Cliquez dessus pour rouvrir la barre. Cet appareil mémorise votre choix pour toutes
+  les notes et tous les jours du calendrier.
 - Dans le menu **Plus** d'une note, **Ajouter depuis le canvas** place sur la page un croquis ou une
   image qu'un agent vous a montré. **Remplacer le croquis** conserve vos annotations manuscrites.
   Sur les images, la gomme n'efface que vos traits.

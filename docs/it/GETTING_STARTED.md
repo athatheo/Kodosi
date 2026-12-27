@@ -160,8 +160,9 @@ tornano a sincronizzarsi quando hai effettuato l'accesso.
   quella parte. Fai clic sul nome nella barra per scegliere Dosi, una delle tue sessioni o **Nuova
   sessione…**. Attiva **Schizzo** per avere un disegno come risposta. Continua a scrivere mentre
   l'agente lavora: la risposta arriva sotto ciò che hai scritto, e **Annulla** la toglie.
-- Scegli **Nascondi** per lasciare visibile solo la **K**. Fai clic sulla **K** per riaprire la
-  barra. Il dispositivo ricorda la tua scelta per tutte le note e tutti i giorni del calendario.
+- Scegli **Nascondi** per ridurre la barra a un pulsante con la **K** e il nome dell'agente.
+  Fai clic sul pulsante per riaprire la barra. Il dispositivo ricorda la tua scelta per tutte le
+  note e tutti i giorni del calendario.
 - Nel menu **Altro** di una nota, **Aggiungi dal canvas** mette sulla pagina uno schizzo o
   un'immagine che un agente ti ha mostrato. **Sostituisci schizzo** conserva le annotazioni a mano.
   Sulle immagini la gomma cancella solo i tuoi tratti.

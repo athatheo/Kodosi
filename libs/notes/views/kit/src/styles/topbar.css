@@ -145,11 +145,21 @@
   scrollbar-width: none;
 }
 
-.shell[data-narrow="true"] .paper:has(.scroll [contenteditable]:focus) .typing-row {
+/* On a phone, a selection brings Ask back in place of the typing keys. */
+.shell[data-narrow="true"]
+  .paper:has(.scroll [contenteditable]:focus)
+  .foot:is(:not([data-selection]), :has(.dock[hidden]))
+  .typing-row {
   display: flex;
 }
 
+.shell[data-narrow="true"]
+  .paper:has(.scroll [contenteditable]:focus)
+  .foot:not([data-selection])
+  .dock,
 .shell[data-narrow="true"] .paper:not(:has(.scroll [contenteditable]:focus)) .format-bar,
-.shell[data-overlay]:not([data-narrow="true"]) .foot:has(.format-bar:not([hidden])) .dock {
+.shell[data-overlay]:not([data-narrow="true"])
+  .foot:not([data-selection]):has(.format-bar:not([hidden]))
+  .dock {
   display: none;
 }

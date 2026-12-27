@@ -2,7 +2,7 @@ import type { Color, Ink, Stroke } from "@notes/contract";
 import { say } from "@notes/words";
 import { colorName, paint, swatches } from "../choices";
 import { button, label, make, painter, toolButton, trackPointer } from "../dom";
-import { type GlyphName, mark } from "../signs";
+import type { GlyphName } from "../signs";
 import { inkSheet, scaleOf } from "./ink";
 import { type Box, boundsOf } from "./shapes";
 
@@ -82,8 +82,7 @@ export class Chosen {
       this.keys.replaceChildren(swatches(tip, (one) => alike && one === color, hooks.paint));
       this.place(bounds);
     });
-    const ask = button("ask-key");
-    ask.append(mark(), make("span", "", say("Ask")));
+    const ask = button("ask-key", say("Ask"));
     label(ask, say("Ask about this part"));
     ask.addEventListener("click", hooks.ask);
     this.keys.replaceChildren(

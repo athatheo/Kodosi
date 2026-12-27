@@ -199,10 +199,6 @@ export class Sheet {
         this.bubble.hide();
         if (text) void this.outgoing.copy(text);
       },
-      () => {
-        this.bubble.hide();
-        this.dock.focus();
-      },
     );
 
     this.slash = new SlashMenu((action) => this.runBlockAction(action, true));
@@ -640,6 +636,7 @@ export class Sheet {
     this.formatBar.mark(this.editor.activeKind());
     const chosen = caret.selectedText().trim() !== "";
     const words = chosen ? caret.selectionRect() : undefined;
+    this.foot.toggleAttribute("data-selection", chosen);
     this.bubble.position(words, this.topbar.root, this.foot);
     if (!this.dock.hasKeyboard) this.subject.select();
     this.dock.refresh();

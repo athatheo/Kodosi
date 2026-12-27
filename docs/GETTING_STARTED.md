@@ -143,8 +143,8 @@ sync again once you're signed in.
   name in the bar to pick Dosi, one of your sessions, or **New session…**. Turn on **Sketch** to get
   a drawing for an answer. Keep writing while the agent works: the answer lands below your writing,
   and **Undo** takes it out again.
-- Choose **Put away** to fold the bar into the **K**. Click the **K** to reopen it. This device
-  remembers your choice for all notes and calendar days.
+- Choose **Put away** to fold the bar into a small button with the **K** and the agent's name.
+  Click it to reopen the bar. This device remembers your choice for all notes and calendar days.
 - In a note's **More** menu, **Add from the canvas** puts a sketch or picture that an agent showed
   you on the page. **Replace sketch** leaves your handwriting in place. On pictures, the eraser
   removes only your marks.

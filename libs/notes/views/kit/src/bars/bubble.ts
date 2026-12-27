@@ -1,7 +1,6 @@
 import { say } from "@notes/words";
-import { button, iconButton, label, make } from "../dom";
+import { iconButton, make } from "../dom";
 import { type InlineFormat, inlineKeys } from "../page/formats";
-import { mark } from "../signs";
 
 /** Between the keys and the words, and between the keys and the edge of the page. */
 const OFF = 6;
@@ -11,18 +10,14 @@ const EDGE = 12;
 export class SelectionBubble {
   readonly root = make("div", "bubble");
 
-  constructor(onInline: (fmt: InlineFormat) => void, onCopy: () => void, onAsk: () => void) {
+  constructor(onInline: (fmt: InlineFormat) => void, onCopy: () => void) {
     this.root.hidden = true;
     this.root.setAttribute("role", "toolbar");
     this.root.setAttribute("aria-label", say("Formatting"));
 
     const copy = iconButton("bubble-btn", "copy", say("Copy"));
     copy.addEventListener("click", onCopy);
-    const ask = button("bubble-btn");
-    ask.append(mark());
-    label(ask, say("Ask about this part"));
-    ask.addEventListener("click", onAsk);
-    this.root.append(...inlineKeys("bubble-btn", onInline), make("span", "bubble-sep"), copy, ask);
+    this.root.append(...inlineKeys("bubble-btn", onInline), make("span", "bubble-sep"), copy);
   }
 
   /** Over the words, or below them where the bar at the top is. From there the keys scroll with the page. */

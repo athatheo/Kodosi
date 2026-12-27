@@ -165,8 +165,9 @@ Sie bleiben auf dem Gerät und werden wieder synchronisiert, sobald du angemelde
   oder **Neue Session…** zu wählen. Mit **Skizze** bekommst du eine Zeichnung als Antwort. Schreib
   weiter, während der Agent arbeitet: Die Antwort landet unter deinem Text, und **Rückgängig** nimmt
   sie wieder heraus.
-- Mit **Ausblenden** klappst du die Leiste zum **K** zusammen. Klicke auf das **K**, um sie
-  wieder zu öffnen. Dieses Gerät merkt sich deine Wahl für alle Notizen und Kalendertage.
+- Mit **Ausblenden** wird die Leiste zu einer kleinen Taste mit dem **K** und dem Namen des
+  Agenten. Klicke darauf, um die Leiste wieder zu öffnen. Dieses Gerät merkt sich deine Wahl für
+  alle Notizen und Kalendertage.
 - Im Menü **Mehr** einer Notiz setzt **Aus dem Canvas hinzufügen** eine Skizze oder ein Bild, das
   dir ein Agent gezeigt hat, auf die Seite. **Skizze ersetzen** lässt deine Handschrift unverändert.
   Auf Bildern entfernt der Radierer nur deine Striche.
