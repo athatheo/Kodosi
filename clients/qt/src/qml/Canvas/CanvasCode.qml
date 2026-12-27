@@ -19,9 +19,7 @@ Rectangle {
     property bool restarting: false
     property bool failed: false
     property bool plain: false
-    property string preview: ""
     property var draft: null
-    readonly property string readable: draft?.text ?? preview
 
     signal closeRequested()
 
@@ -76,7 +74,6 @@ Rectangle {
             look: root.look
             target: root.target
             onPending: target => root.pending = target
-            onPreview: text => root.preview = text
             onStopped: root.stopped()
             onReadyChanged: {
                 if (ready && visible && keyHolder.activeFocus)
@@ -138,7 +135,7 @@ Rectangle {
                     compact: true
                     terminalLook: root.look
                     text: qsTr("Plain text")
-                    visible: !root.plain && root.readable.length > 0
+                    visible: !root.plain && !!root.draft?.text
                     onClicked: root.plain = true
                 }
                 KButton {
@@ -162,7 +159,7 @@ Rectangle {
                     readOnly: true
                     look: root.look
                     font.family: "monospace"
-                    text: root.plain ? root.readable : ""
+                    text: root.plain ? root.draft?.text ?? "" : ""
                     Accessible.name: qsTr("Plain text")
                 }
             }

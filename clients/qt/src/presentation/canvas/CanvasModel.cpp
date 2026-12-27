@@ -68,16 +68,23 @@ CanvasModel::CanvasModel(CommandSink& commands, SessionCatalogModel& sessions, L
     , m_links(links)
     , m_started(started)
 {
-    m_codeTimer.setSingleShot(true);
-    connect(&m_codeTimer, &QTimer::timeout, this, &CanvasModel::flushCodeDrafts);
     connect(&sessions, &SessionCatalogModel::received, this, &CanvasModel::observe);
     connect(&sessions, &SessionCatalogModel::dosiCanvasesChanged, this, &CanvasModel::observe);
 }
 
+// Off is off: no draft stays in this app, and the runtime removes its stored copies and the
+// agents' IDE manual. Nothing of Code then holds back an automatic update.
 void CanvasModel::setCodeEnabled(bool enabled)
 {
-    if (std::exchange(m_codeEnabled, enabled) != enabled)
-        observe();
+    if (std::exchange(m_codeEnabled, enabled) == enabled)
+        return;
+    if (!enabled) {
+        m_code.clear();
+        m_codeListed = false;
+        emit codeDraftsChanged();
+    }
+    m_codeTold = false;
+    observe();
 }
 
 QStringList CanvasModel::codeDrafts() const
@@ -119,22 +126,6 @@ void CanvasModel::restoreCode(const QString& sessionId, const QString& run, cons
             }
             done.call({ next != nullptr && answer.has_value() });
         });
-}
-
-void CanvasModel::flushCodeDrafts()
-{
-    m_codeTimer.stop();
-    for (auto [id, state] : m_code.asKeyValueRange()) {
-        if (!std::exchange(state.dirty, false))
-            continue;
-        const auto* session = m_sessions.session(id);
-        if (!session || session->blocked() || state.identity != identityOf(*session, m_commands.account()))
-            continue;
-        const auto draft = state.page.value(u"draft"_s).toMap();
-        const QJsonValue value = draft.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(QJsonObject::fromVariantMap(draft));
-        m_commands.perform("codeDraft.save"_L1,
-            { { u"sessionId"_s, id }, { u"incarnationId"_s, session->incarnationId }, { u"draft"_s, value } });
-    }
 }
 
 QVariantMap CanvasModel::codeState(const QString& sessionId) const
@@ -192,7 +183,8 @@ bool CanvasModel::keepCodeDraft(const QString& sessionId, const QString& run, co
             const auto part = draft.value(name);
             return part.metaType().id() == QMetaType::QString && part.toString().size() <= limit && (empty || !part.toString().isEmpty());
         };
-        if (draft.size() != 4 || !valid(u"text"_s, 8 * 1024 * 1024, true) || !valid(u"path"_s, 8192)
+        // The page hands over at most the 1 MiB of text that the runtime stores.
+        if (draft.size() != 4 || !valid(u"text"_s, 1024 * 1024, true) || !valid(u"path"_s, 8192)
             || !valid(u"version"_s, 128) || !valid(u"root"_s, 32768))
             return false;
         state->page.insert(u"draft"_s, draft);
@@ -200,11 +192,9 @@ bool CanvasModel::keepCodeDraft(const QString& sessionId, const QString& run, co
         state->page.remove(u"draft"_s);
     }
     state->recovery = CodeState::Recovery::Loaded;
-    state->dirty = true;
-    if (draft.isEmpty() || !hadDraft)
-        flushCodeDrafts();
-    else if (!m_codeTimer.isActive())
-        m_codeTimer.start(250);
+    // The page hands a draft over when typing pauses, so each one is stored at once.
+    const QJsonValue value = draft.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(QJsonObject::fromVariantMap(draft));
+    m_commands.perform("codeDraft.save"_L1, { { u"sessionId"_s, sessionId }, { u"incarnationId"_s, run }, { u"draft"_s, value } });
     if (hadDraft != !draft.isEmpty())
         emit codeDraftsChanged();
     return true;
@@ -212,6 +202,10 @@ bool CanvasModel::keepCodeDraft(const QString& sessionId, const QString& run, co
 
 void CanvasModel::observe()
 {
+    if (!m_codeTold && m_sessions.complete()) {
+        m_codeTold = true;
+        m_commands.perform("code.show"_L1, { { u"enabled"_s, m_codeEnabled } });
+    }
     if (m_codeEnabled && !m_codeListed && m_sessions.complete()) {
         m_codeListed = true;
         m_commands.ask("codeDraft.list"_L1, {}, this, [this, account = m_commands.account()](const CommandSink::Answer& answer) {
@@ -630,9 +624,9 @@ void CanvasModel::desktopIntent(const QString& sessionId, const QVariantMap& int
 void CanvasModel::reset()
 {
     const bool lostDraft = !codeDrafts().isEmpty();
-    m_codeTimer.stop();
     m_code.clear();
     m_codeListed = false;
+    m_codeTold = false;
     m_canvases.clear();
     m_views.clear();
     m_desktopWindows.clear();

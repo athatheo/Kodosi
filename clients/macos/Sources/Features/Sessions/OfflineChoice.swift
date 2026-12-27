@@ -5,10 +5,7 @@ extension View {
     /// Asks before a session ends. One whose computer is away can also hide until it is back.
     func asksToClose(_ session: RuntimeSession, _ asking: Binding<Bool>, canvas: CanvasStore, close: @escaping () -> Void) -> some View {
         confirmationDialog("Close \(session.name)?", isPresented: asking.when(!session.hostOffline), titleVisibility: .visible) {
-            Button("Close", role: .destructive) {
-                canvas.flushCodeDrafts()
-                close()
-            }
+            Button("Close", role: .destructive, action: close)
             Button("Cancel", role: .cancel) {}
         } message: {
             let stop = String(localized: "Its programs stop.")
@@ -35,7 +32,6 @@ private struct OfflineChoice: ViewModifier {
             Button("Hide until it's back") { sessions.forEach(deps.sessions.hide) }
                 .keyboardShortcut(.defaultAction)
             Button("Close forever", role: .destructive) {
-                deps.canvas.flushCodeDrafts()
                 deps.close(sessions)
             }
             Button("Cancel", role: .cancel) {}

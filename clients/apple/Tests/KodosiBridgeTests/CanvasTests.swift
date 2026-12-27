@@ -62,13 +62,11 @@ func canvasTerminal(canvas: JSONValue?, remote: Bool = false, overrides: [String
         #expect(rig.log.take("codeDraft.save")?["incarnationId"] as? String == first.incarnationId)
         draft["text"] = "unsaved"
         store.keepCode(draft, in: old)
+        #expect(rig.log.take("codeDraft.save")?["draft"] as? [String: String] == draft)
         let again = try remote("again")
         store.observe([again])
         store.keepCode(nil, in: old)
-        store.flushCodeDrafts()
-        let flushed = try #require(rig.log.take("codeDraft.save"))
-        #expect(flushed["incarnationId"] as? String == again.incarnationId)
-        #expect(flushed["draft"] as? [String: String] == draft)
+        #expect(rig.log.take("codeDraft.save") == nil)
         #expect(store.codeSession(again).draft == draft)
         let moved = try remote("again", host: "elsewhere")
         store.observe([moved])
@@ -76,6 +74,22 @@ func canvasTerminal(canvas: JSONValue?, remote: Bool = false, overrides: [String
         store.codeSession(moved).draft = ["text": "private"]
         try store.observe([remote("again", host: "elsewhere", owner: "another owner")])
         #expect(!store.hasCodeDrafts)
+    }
+
+    @MainActor
+    @Test func `turning Code off discards every draft and tells the runtime`() throws {
+        let rig = CanvasRig()
+        let store = rig.store
+        store.codeEnabled = true
+        let session = try canvasTerminal(canvas: nil)
+        store.observe([session])
+        store.keepCode(["root": "/repo", "path": "main.swift", "version": "original", "text": "typed"], in: store.codeSession(session))
+        #expect(store.hasCodeDrafts)
+        store.codeEnabled = false
+        store.tellCode()
+        #expect(rig.log.take("code.show")?["enabled"] as? Bool == false)
+        #expect(!store.hasCodeDrafts)
+        #expect(!store.hasCodeDraft(in: session.id))
     }
 
     @MainActor

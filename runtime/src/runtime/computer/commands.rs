@@ -39,6 +39,14 @@ impl Runtime {
     pub(in crate::runtime) fn on_host(&mut self, command: &Command) -> Option<Result<()>> {
         Some(match command {
             Command::CreateSession { .. } => self.create(command.clone()),
+            Command::ShowCode { enabled, .. } => {
+                if !enabled {
+                    self.drop_code_drafts();
+                }
+                self.here.launcher.tell_ide(*enabled);
+                self.result(command);
+                Ok(())
+            }
             Command::ChangeAgent {
                 session_id, change, ..
             } if self.here.runs_here(session_id) => self

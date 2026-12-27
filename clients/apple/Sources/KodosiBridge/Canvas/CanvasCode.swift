@@ -40,7 +40,6 @@
         @ObservationIgnored public var draft: [String: String]?
         fileprivate enum Recovery { case unknown, waiting, loaded }
         fileprivate var recovery = Recovery.unknown
-        @ObservationIgnored fileprivate var dirty = false
         /// Only the last worktree and navigation target. Private to this viewer like the draft.
         @ObservationIgnored public var routeJSON: String?
 
@@ -63,7 +62,6 @@
             let next = CanvasCodeSession(session: session, account: account)
             next.draft = draft
             next.recovery = recovery
-            next.dirty = dirty
             next.routeJSON = routeJSON
             next.handled = handled
             next.pending = pending
@@ -89,7 +87,18 @@
     }
 
     public extension CanvasStore {
-        /// Check even while the pane is hidden or the setting has since been turned off.
+        /// Off is off: no draft stays in this app, and the runtime removes its stored copies and
+        /// the agents' IDE manual. Nothing of Code then holds back a quiet restart.
+        func tellCode() {
+            if !codeEnabled, !codeSessions.isEmpty {
+                withMutation(keyPath: \.codeSessions) { codeSessions = [:] }
+            }
+            commands.request("code.show", ["enabled": .bool(codeEnabled)]) { [weak self] result in
+                if case let .failure(error) = result { self?.commands.report(error) }
+            }
+        }
+
+        /// Check even while the pane is hidden.
         var hasCodeDrafts: Bool {
             codeSessions.values.contains { $0.draft != nil }
         }
@@ -157,36 +166,11 @@
             code.recovery = .loaded
         }
 
+        /// The page hands a draft over when typing pauses, so each one is stored at once.
         func keepCode(_ draft: [String: String]?, in code: CanvasCodeSession) {
             guard owns(code) else { return }
-            let first = code.draft == nil
             if code.recovery != .loaded { code.recovery = .loaded }
             code.draft = draft
-            // Retain every keystroke in memory, but serialize at most one copy
-            // each quarter second. Send first edits and removals immediately.
-            if first || draft == nil {
-                persist(code)
-            } else {
-                code.dirty = true
-                guard pendingCodeSave == nil else { return }
-                pendingCodeSave = Task { [weak self] in
-                    try? await Task.sleep(for: .milliseconds(250))
-                    if !Task.isCancelled { self?.flushCodeDrafts() }
-                }
-            }
-        }
-
-        func flushCodeDrafts() {
-            pendingCodeSave?.cancel()
-            pendingCodeSave = nil
-            for code in codeSessions.values where code.dirty {
-                persist(code)
-            }
-        }
-
-        private func persist(_ code: CanvasCodeSession) {
-            guard owns(code) else { return }
-            code.dirty = false
             commands.request("codeDraft.save", [
                 "sessionId": .string(code.sessionID), "incarnationId": .string(code.incarnation),
                 "draft": code.draft.map { .object($0.mapValues(JSONValue.string)) } ?? .null,

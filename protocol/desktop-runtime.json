@@ -109,6 +109,7 @@
         "pipe": "string",
         "requestId": "string"
       },
+      "code.show": {"enabled":"boolean","requestId":"string"},
       "codeDraft.list": {"requestId":"string"},
       "codeDraft.read": {"incarnationId":"string","requestId":"string","sessionId":"string"},
       "codeDraft.save": {"draft?":"CodeDraft | null","incarnationId":"string","requestId":"string","sessionId":"string"},

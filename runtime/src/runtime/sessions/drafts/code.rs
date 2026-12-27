@@ -73,6 +73,21 @@ impl Runtime {
         Ok(store.active(&owner).map(|i| store.copies[i].draft.clone()))
     }
 
+    /// Code is off on this desktop: nothing of it stays, in memory or on disk.
+    #[cfg(feature = "host")]
+    pub(in crate::runtime) fn drop_code_drafts(&mut self) {
+        let store = &mut self.drafts.code;
+        // An unread file is emptied without loading up to 16 MiB of source first.
+        let unread =
+            !store.loaded && std::fs::metadata(&store.path).is_ok_and(|file| file.len() > 2);
+        let held = !store.copies.is_empty();
+        store.copies = Vec::new();
+        store.loaded = true;
+        if unread || held {
+            store.save();
+        }
+    }
+
     pub(in crate::runtime) fn keep_code_draft(
         &mut self,
         id: &str,

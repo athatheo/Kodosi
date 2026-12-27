@@ -618,6 +618,9 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         small: bool,
     },
+    /// The desktop's setting for Code. Off also removes its drafts and the agents' IDE manual.
+    #[serde(rename = "code.show")]
+    ShowCode { request_id: String, enabled: bool },
     #[serde(rename = "codeDraft.list")]
     ListCodeDrafts { request_id: String },
     #[serde(rename = "codeDraft.read")]
@@ -1109,6 +1112,7 @@ impl Command {
     /// Why neither the `kodosi` command nor another device may send this, if so.
     pub(crate) fn only_from_the_app(&self) -> Option<&'static str> {
         Some(match self {
+            Self::ShowCode { .. } => "Only the app can change its settings.",
             Self::ListCodeDrafts { .. }
             | Self::ReadCodeDraft { .. }
             | Self::SaveCodeDraft { .. }

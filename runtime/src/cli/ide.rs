@@ -1,4 +1,4 @@
-//! Reveal a specific place only on the user's request. These are display commands.
+//! Reveal a specific place in the IDE only on the user's request. These are display commands.
 
 use std::path::{Path, PathBuf};
 
@@ -10,7 +10,7 @@ use crate::{Error, Result, canvas::CodeTarget};
 
 #[derive(Subcommand)]
 pub(super) enum Action {
-    /// Show Code on the canvas, keeping the viewer's place.
+    /// Show the IDE on the canvas, keeping the viewer's place.
     Open,
     /// Show a source file, optionally pointing to lines or exact text.
     File {

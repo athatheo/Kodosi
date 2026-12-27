@@ -195,9 +195,6 @@ private struct SignOutQuestion: ViewModifier {
     func body(content: Content) -> some View {
         content.confirmationDialog("Sign out?", isPresented: $asking, titleVisibility: .visible) {
             Button("Sign out", role: .destructive) {
-                #if os(macOS)
-                    sessions.canvas.flushCodeDrafts()
-                #endif
                 account.signOut()
             }
             .accessibilityIdentifier("settings.account.confirmSignOut")

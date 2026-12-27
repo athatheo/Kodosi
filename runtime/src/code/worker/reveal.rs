@@ -132,7 +132,7 @@ pub(crate) async fn prepare_reveal(
 fn reveal_error(code: &str) -> Error {
     let message = match code {
         "busy" => return Error::Busy,
-        "tooLarge" => "This file is too large to open in Code.",
+        "tooLarge" => "This file is too large to open in the IDE.",
         "binary" => "Choose a UTF-8 text file.",
         "changed" => "The file changed. Check the lines and try again.",
         "git" => "Git could not read these changes. Check the checkout and path.",

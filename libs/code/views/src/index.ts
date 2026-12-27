@@ -11,7 +11,7 @@ import {
 import { narrow, Reveals, saved, shortcuts, showPage, tagged, title, workspace } from "./controls";
 import { jumps } from "./editor/jump";
 import { navigation } from "./editor/navigation";
-import { Drafts } from "./editor/save";
+import { Drafts, tooLarge } from "./editor/save";
 import { Surface } from "./editor/surface";
 import { configure, rescale } from "./editor/theme";
 import type { ScrollAnchor } from "./editor/viewport";
@@ -223,7 +223,6 @@ function hosted(options: Options, post: (base64: string) => void) {
         const target = afterHook;
         afterHook = undefined;
         page = next;
-        options.preview(page.file?.text ?? page.diff?.patch ?? "");
         generation++;
         adopt();
         paint(anchor);
@@ -258,7 +257,6 @@ function hosted(options: Options, post: (base64: string) => void) {
       if (page.file || page.diff) locations.remember(old, anchor);
       beforeCompare = undefined;
       page = loaded;
-      options.preview(page.file?.text ?? page.diff?.patch ?? "");
       if (narrow.matches && (path || kind !== "file")) workspace.classList.add("collapsed");
       if (target?.at) reveals.shown(target);
       locations.visit(page.route, step);
@@ -333,7 +331,8 @@ function hosted(options: Options, post: (base64: string) => void) {
       },
       toggle,
     );
-    if (draft()) {
+    marked = !!draft();
+    if (marked) {
       const mark = action("Draft", draftActions, "draft");
       mark.title = say("Draft");
       bar.append(mark);
@@ -471,19 +470,32 @@ function hosted(options: Options, post: (base64: string) => void) {
       void live.flush();
     }
   }
-  surface.onEdit = (text) => {
+  // A key only marks the draft. The editor's whole text is taken and handed to
+  // the app once typing pauses, or after three seconds of typing without a pause.
+  let pause: number | undefined,
+    typingSince = 0,
+    marked = false;
+  function settle() {
+    clearTimeout(pause);
+    pause = undefined;
+    const now = draft();
+    if (!!now !== marked) header();
+    if (now && tooLarge(now.text))
+      report("The draft is too large to save. Copy it before closing.");
+  }
+  surface.onEdit = (read) => {
     if (!status || !page.file || !page.route.path) return;
     stopJump();
-    const had = !!draft();
     document.querySelector("header .saved")?.remove();
-    drafts.change(status.root, page.route.path, page.file, text);
-    if (had !== !!draft()) header();
-    if (
-      text.length > 1024 * 1024 ||
-      (text.length > 262144 && new TextEncoder().encode(text).length > 1024 * 1024)
-    )
-      report("The draft is too large to save. Copy it before closing.");
+    drafts.typing(status.root, page.route.path, page.file, read);
+    const now = performance.now();
+    if (pause === undefined) typingSince = now;
+    clearTimeout(pause);
+    pause = window.setTimeout(settle, now - typingSince > 3000 ? 0 : 400);
   };
+  // Leaving the page may end it. Hand over what was typed first.
+  window.addEventListener("blur", settle);
+  document.addEventListener("visibilitychange", settle);
 
   const operation = el("div", "operation row");
   operation.setAttribute("role", "status");
@@ -572,7 +584,6 @@ function hosted(options: Options, post: (base64: string) => void) {
           const after = surface.content ?? draft()?.text ?? file.text;
           page.file = { ...page.file, text: file.text, version: result.version };
           drafts.acknowledge(file, result.version, after);
-          options.preview(file.text);
           report();
           if (!surface.editing) redraw();
           if (!drafts.current)
@@ -697,6 +708,7 @@ function hosted(options: Options, post: (base64: string) => void) {
   return {
     attach: attempt(connect),
     detach() {
+      settle();
       stopJump();
       pipe.detach();
       live.disconnect();

@@ -27,7 +27,6 @@ LocalWebView {
 
     signal stopped()
     signal pending(var target)
-    signal preview(string text)
 
     function fail(): void {
         if (!live)
@@ -92,20 +91,15 @@ LocalWebView {
         runJavaScript(`
             new QWebChannel(qt.webChannelTransport, ({ objects: { page } }) => {
               page.launch.connect((theme, scale, language, state, target) => {
-                const limit = 8 * 1024 * 1024;
                 let latest = target?.at ?? 0;
                 let pending = false;
                 const host = window.codeView.hosted({
                   theme, scale, language, target: target ?? undefined,
                   lastDraft: state.draft, lastRoute: state.route,
                   ready: () => page.ready(),
-                  draft: value => {
-                    // A very large paste can still be undone in the editor.
-                    if (value == null || value.text.length <= limit) page.keep(value ?? {});
-                  },
+                  draft: value => page.keep(value ?? {}),
                   pending: value => { pending = !!value; page.waiting(value ?? null); },
                   visited: route => page.visited(route, pending ? 0 : latest),
-                  preview: text => page.preview(text.slice(0, limit)),
                   copy: text => page.copy(text),
                 }, frame => page.sent(frame));
                 page.received.connect(frame => host.deliver(frame));
@@ -188,10 +182,6 @@ LocalWebView {
         function waiting(value: var): void {
             if (root.live)
                 root.pending(value);
-        }
-        function preview(text: string): void {
-            if (root.live)
-                root.preview(text.slice(0, 8 * 1024 * 1024));
         }
         function copy(text: string): void {
             if (root.live && text.length <= 8 * 1024 * 1024)

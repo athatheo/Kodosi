@@ -41,7 +41,6 @@ export interface Options {
   visited?(route: NonNullable<Options["lastRoute"]>): void;
   pending?(target: Target | null): void;
   draft(draft: Draft | null): void;
-  preview(text: string): void;
   copy?(text: string): void;
 }
 

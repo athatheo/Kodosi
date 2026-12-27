@@ -6,7 +6,6 @@
 #include <QObject>
 #include <QString>
 #include <QStringList>
-#include <QTimer>
 #include <QUrl>
 #include <QVariantMap>
 
@@ -40,7 +39,6 @@ public:
     /// Sessions with unsaved changes, even if Code is now hidden.
     [[nodiscard]] QStringList codeDrafts() const;
     /// Navigation and the latest draft survive closing the page, outside its renderer.
-    Q_INVOKABLE void flushCodeDrafts();
     [[nodiscard]] bool hasLoadedDrafts() const;
     Q_INVOKABLE void restoreCode(const QString& sessionId, const QString& run, const QJSValue& done);
     Q_INVOKABLE [[nodiscard]] QVariantMap codeState(const QString& sessionId) const;
@@ -129,7 +127,6 @@ private:
         Recovery recovery = Recovery::Unknown;
         QStringList identity;
         QVariantMap page;
-        bool dirty = false;
 
         [[nodiscard]] bool hasDraft() const { return recovery == Recovery::Waiting || page.contains(QStringLiteral("draft")); }
     };
@@ -140,7 +137,7 @@ private:
     quint64 m_started = 0;
     bool m_codeEnabled = false;
     bool m_codeListed = false;
-    QTimer m_codeTimer;
+    bool m_codeTold = false;
     QHash<QString, CodeState> m_code;
     QHash<QString, Canvas> m_canvases;
     QVariantMap m_views;

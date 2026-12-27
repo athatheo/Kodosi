@@ -6,9 +6,6 @@ Question {
     title: qsTr("Sign out?")
     message: qsTr("Sharing ends. Sessions on this computer keep running.")
 
-    onAccepted: {
-        Models.Canvas.flushCodeDrafts();
-        Models.Account.logout();
-    }
+    onAccepted: Models.Account.logout()
     action: qsTr("Sign out")
 }

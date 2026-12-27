@@ -566,6 +566,35 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "host")]
+    #[tokio::test]
+    async fn turning_code_off_removes_every_stored_draft_even_before_it_was_read() {
+        let (mut runtime, root) = registry_fixture();
+        let data = root.path().join("core");
+        let entry = list(&mut runtime, Uuid::now_v7(), None);
+        let draft = crate::protocol::CodeDraft {
+            root: "/checkout".into(),
+            path: "main".into(),
+            version: "original".into(),
+            text: "private".into(),
+        };
+        runtime
+            .keep_code_draft(&entry.id, &entry.incarnation_id, Some(&draft))
+            .unwrap();
+        runtime.drafts.saved().await;
+        runtime.drafts = Drafts::load(&data);
+        runtime.drop_code_drafts();
+        runtime.drafts.saved().await;
+        runtime.drafts = Drafts::load(&data);
+        assert!(runtime.sessions_with_code_drafts().is_empty());
+        assert_eq!(
+            runtime
+                .code_draft(&entry.id, &entry.incarnation_id)
+                .unwrap(),
+            None
+        );
+    }
+
     #[tokio::test]
     async fn only_the_same_conversation_on_a_verified_restart_recovers_unsent_text() {
         let (mut runtime, root) = registry_fixture();

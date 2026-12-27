@@ -150,6 +150,7 @@ public final class SessionStore {
         if complete, !listed {
             listed = true
             #if os(macOS)
+                canvas.tellCode()
                 canvas.findCodeDrafts { [weak self] in self?.session($0) }
             #endif
         }
@@ -171,6 +172,7 @@ public final class SessionStore {
         public func showCode(_ enabled: Bool) {
             guard canvas.codeEnabled != enabled else { return }
             canvas.codeEnabled = enabled
+            if listed { canvas.tellCode() }
             observe()
             if enabled, complete { canvas.findCodeDrafts { [weak self] in self?.session($0) } }
         }

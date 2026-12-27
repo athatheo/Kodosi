@@ -18,8 +18,5 @@ Question {
     message: qsTr("Its programs stop.") + (Models.Canvas.codeDrafts.includes(sessionId)
         ? " " + qsTr("Unsaved changes in Code will be lost.") : "")
     action: qsTr("Close")
-    onAccepted: {
-        Models.Canvas.flushCodeDrafts();
-        Models.SessionActions.close(sessionId);
-    }
+    onAccepted: Models.SessionActions.close(sessionId)
 }

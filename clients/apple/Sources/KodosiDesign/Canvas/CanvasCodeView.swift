@@ -40,7 +40,7 @@
                 if let page {
                     if page.failed {
                         if restarted {
-                            recovery(page)
+                            recovery
                                 .onAppear { page.keys?.cancel() }
                         } else {
                             Spinner(size: 20)
@@ -90,7 +90,6 @@
             }
             .onDisappear {
                 page?.keys?.cancel()
-                store.flushCodeDrafts()
                 page?.close()
                 page = nil
             }
@@ -107,16 +106,15 @@
         }
 
         private func open() {
-            let preview = page?.preview
             page?.close()
             plain = false
             page = CodePage(link: store.codeLink(session.id), store: store, code: code, target: session.canvas?.code,
-                            look: dress.look, scale: dress.scale, preview: preview)
+                            look: dress.look, scale: dress.scale)
         }
 
         @ContentBuilder
-        private func recovery(_ page: CodePage) -> some View {
-            let source = code.draft?["text"] ?? page.preview
+        private var recovery: some View {
+            let source = code.draft?["text"]
             if plain, let source {
                 VStack(spacing: 0) {
                     HStack {
@@ -161,6 +159,8 @@
     @MainActor
     private final class CodePage: HostedPage {
         private static let mostBytes = 8 * 1024 * 1024
+        /// What the runtime keeps of one draft. The page hands over nothing larger.
+        private static let mostDraftBytes = 1024 * 1024
         private let link: PipeLink
         private let code: CanvasCodeSession
         private let store: CanvasStore
@@ -171,15 +171,13 @@
         @ObservationIgnored private var outstanding = 0
         @ObservationIgnored private var frames = 0
         @ObservationIgnored private var missed = 0
-        @ObservationIgnored private(set) var preview: String?
         private(set) var failed = false
 
-        init(link: PipeLink, store: CanvasStore, code: CanvasCodeSession, target: CanvasCodeTarget?, look: [String: String], scale: Double, preview: String?) {
+        init(link: PipeLink, store: CanvasStore, code: CanvasCodeSession, target: CanvasCodeTarget?, look: [String: String], scale: Double) {
             self.link = link
             self.code = code
             self.store = store
             self.target = target
-            self.preview = preview
             super.init(.code, look: look, scale: scale)
             link.onFrame = { [weak self] frame in
                 MainActor.assumeIsolated { self?.deliver(frame) }
@@ -201,7 +199,7 @@
             target: JSON.parse(targetJSON), lastDraft: lastDraft ?? undefined,
             lastRoute: JSON.parse(routeJSON) ?? undefined,
             visited: ({root, kind, path, staged, commit, top}) => tell("visited", JSON.stringify({root, kind, path, staged, commit, top})),
-            draft: value => tell("draft", value), preview: value => tell("preview", value),
+            draft: value => tell("draft", value),
             pending: value => tell("pending", !!value), copy: text => tell("copy", text)
             """, ["targetJSON": targetJSON(code.opening(target)), "lastDraft": code.draft ?? NSNull(), "routeJSON": code.routeJSON ?? "null"])
         }
@@ -264,13 +262,11 @@
             case "draft":
                 if data is NSNull {
                     store.keepCode(nil, in: code)
-                } else if let value = data as? [String: String], let text = value["text"], text.utf8.count <= Self.mostBytes {
+                } else if let value = data as? [String: String], let text = value["text"], text.utf8.count <= Self.mostDraftBytes {
                     store.keepCode(value, in: code)
                 }
             case "visited":
                 if let route = data as? String, route.utf8.count <= 64 * 1024 { code.routeJSON = route }
-            case "preview":
-                if let source = data as? String, source.utf8.count <= Self.mostBytes { preview = source }
             case "copy":
                 if let text = data as? String, text.utf8.count <= Self.mostBytes { Pasteboard.copy(text) }
             case "pending": code.pointed(target, waiting: data as? Bool == true)

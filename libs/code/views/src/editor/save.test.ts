@@ -44,3 +44,16 @@ test("a lost acknowledgement never replays text already on disk", () => {
   expect(drafts.current).toBeUndefined();
   expect(drafts.queued).toBeUndefined();
 });
+test("a save right after a key includes that key", () => {
+  const drafts = new Drafts({ draft() {} });
+  drafts.typing("/work", "a.ts", base, () => "typed");
+  expect(drafts.request("/work", "a.ts", base)).toBe(true);
+  expect(drafts.queued?.text).toBe("typed");
+});
+test("a draft too large for the runtime stays in the page and is not handed over", () => {
+  const sent: unknown[] = [];
+  const drafts = new Drafts({ draft: (draft) => sent.push(draft) });
+  drafts.change("/work", "a.ts", base, "é".repeat(600_000));
+  expect(drafts.current?.text.length).toBe(600_000);
+  expect(sent).toEqual([]);
+});

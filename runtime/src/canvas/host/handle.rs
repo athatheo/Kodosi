@@ -264,7 +264,7 @@ impl CanvasHandle {
             task.open = Some(open);
             task.publish();
             Box::pin(ready(Ok(CanvasAnswer::Text {
-                text: "Sent a Code request. Only desktops with Code enabled can open it. Viewing is not confirmed.".to_owned(),
+                text: "Sent to the IDE. Only desktops with the IDE turned on can open it. Viewing is not confirmed.".to_owned(),
                 code: 0,
             })))
         })

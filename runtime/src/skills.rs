@@ -16,10 +16,9 @@ pub(crate) const PENCIL: &str = include_str!("../../libs/notes/views/kit/src/ink
 pub(crate) const MEETING: &str = include_str!("../skills/kodosi-call-notes/SKILL.md");
 
 /// What every agent gets.
-pub(crate) const FILES: [(&str, &str); 9] = [
+pub(crate) const FILES: [(&str, &str); 8] = [
     ("kodosi/SKILL.md", KODOSI),
     ("kodosi-canvas/SKILL.md", CANVAS),
-    ("kodosi-ide/SKILL.md", IDE),
     ("kodosi-canvas/assets/page.html", PAGE),
     ("kodosi-desktop/SKILL.md", DESKTOP),
     ("kodosi-documents/SKILL.md", DOCUMENTS),
@@ -27,6 +26,25 @@ pub(crate) const FILES: [(&str, &str); 9] = [
     ("kodosi-drawing/assets/pencil.ts", PENCIL),
     ("kodosi-call-notes/SKILL.md", MEETING),
 ];
+
+const IDE_FOLDER: &str = "kodosi-ide";
+
+/// Whether the agents that read this folder of manuals are told about the IDE. The manual is
+/// the only place that names it, and it is there only while this computer shows Code.
+pub(crate) fn tells_ide(manuals: &Path) -> bool {
+    manuals.join(IDE_FOLDER).join("SKILL.md").is_file()
+}
+
+/// Puts the IDE manual among these manuals, or takes it away.
+pub(crate) fn tell_ide(manuals: &Path, on: bool) -> io::Result<()> {
+    if on {
+        return put(&manuals.join(IDE_FOLDER), [("SKILL.md", IDE)]);
+    }
+    match std::fs::remove_dir_all(manuals.join(IDE_FOLDER)) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
+}
 
 /// Writes those of these files that are not there as they are.
 pub(crate) fn put<'a>(

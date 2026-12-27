@@ -41,7 +41,7 @@ export class Surface extends Viewport {
   split = false;
   wrap = true;
   onToken?: (line: number, column: number, implementation?: boolean) => void;
-  onEdit?: (text: string) => void;
+  onEdit?: (read: () => string) => void;
   get editing() {
     return this.editor != null;
   }
@@ -269,11 +269,12 @@ export class Surface extends Viewport {
           ready();
         };
       });
+      const read = () => editor.getText();
       const editor = new Editor("file", {
         onAttach: this.waitForMount,
         historyMaxEntries: 60,
         onChange: () => {
-          if (this.editor === editor) this.onEdit?.(editor.getText());
+          if (this.editor === editor) this.onEdit?.(read);
         },
       });
       this.finish = editor.edit(this.file);

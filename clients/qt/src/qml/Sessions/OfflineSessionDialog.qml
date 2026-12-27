@@ -32,7 +32,6 @@ KDialog {
     onAboutToShow: standardButton(Dialog.Discard).text = qsTr("Close forever")
     onAccepted: sessionIds.forEach(id => Models.SessionActions.hide(id))
     onDiscarded: {
-        Models.Canvas.flushCodeDrafts();
         sessionIds.forEach(id => Models.SessionActions.close(id));
         close();
     }

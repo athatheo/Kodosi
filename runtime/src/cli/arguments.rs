@@ -66,7 +66,7 @@ pub(super) enum Action {
         about = "Print the skill that lets an agent work with the people and agents in Kodosi, or another part of it."
     )]
     Skill {
-        /// context: the short note for an agent; canvas: show files, URLs, or a remote desktop and use the shared browser; ide: show requested code, diffs or commits; desktop: operate local or remote app windows; documents: co-edit files; meeting: record a call or meeting and write notes; drawing: sketch in Notes; pencil: the drawing module; page: the canvas page template.
+        /// context: the short note for an agent; canvas: show files, URLs, or a remote desktop and use the shared browser; desktop: operate local or remote app windows; documents: co-edit files; meeting: record a call or meeting and write notes; drawing: sketch in Notes; pencil: the drawing module; page: the canvas page template.
         #[arg(value_enum)]
         topic: Option<SkillTopic>,
     },
@@ -83,8 +83,9 @@ pub(super) enum Action {
         #[command(subcommand)]
         action: Option<canvas::CanvasAction>,
     },
-    /// Show code on the desktop Canvas only when the user asks to see it.
-    #[command(subcommand)]
+    /// Show a place in the IDE when the user asks to see it. Agents learn of it from the IDE
+    /// manual, which they have only while this computer shows Code, so the help leaves it out.
+    #[command(subcommand, hide = true)]
     Ide(ide::Action),
     /// Find and operate native apps on the session host or another computer.
     #[command(subcommand)]
@@ -151,6 +152,7 @@ const LIVE_FAST: &str =
 pub(super) enum SkillTopic {
     Context,
     Canvas,
+    #[value(hide = true)]
     Ide,
     Desktop,
     Documents,

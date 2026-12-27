@@ -63,7 +63,6 @@ public final class CanvasStore {
     #if os(macOS)
         public var codeEnabled = false
         @ObservationIgnored var codeSessions: [String: CanvasCodeSession] = [:]
-        @ObservationIgnored var pendingCodeSave: Task<Void, Never>?
     #endif
     private let started: UInt64
     @ObservationIgnored private var feeds: [String: BrowserFeed] = [:]

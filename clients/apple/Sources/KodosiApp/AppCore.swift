@@ -189,9 +189,6 @@ open class AppCore {
 
     /// What the person wrote last is kept once this is over.
     public func saveWriting() async {
-        #if os(macOS)
-            sessions.canvas.flushCodeDrafts()
-        #endif
         async let notes: Void = notes.save()
         async let documents: Void = documentPages.save()
         _ = await (notes, documents)
