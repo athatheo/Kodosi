@@ -335,9 +335,9 @@ Codice mostra il file sul computer della sessione. Se un agente o un’altra ses
 mentre scrivi, vedrai la versione più recente, e i tasti non ancora scritti vanno persi. Cmd+S
 su Mac o Ctrl+S su Linux e Windows scrive il file subito.
 
-Se Codice indica **Salvataggio in attesa**, per una connessione o un commit, tieni Codice aperto.
-Kodosi scrive ciò che hai digitato appena può. Se la connessione si interrompe durante un
-commit, controlla Git prima di riprovare.
+Tieni Codice aperto finché leggi **Salvataggio in attesa**. Kodosi riprova al ripristino
+della connessione o al termine del commit. Se chiudi Codice, perdi il testo non salvato.
+Se la connessione si interrompe durante un commit, controlla Git prima di riprovare.
 
 Fai clic con il tasto destro su un nome per trovarne la definizione o l’implementazione
 in questa cartella. Durante la modifica, usa F12 per la definizione o Alt+F12 per

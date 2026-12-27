@@ -89,10 +89,9 @@ session live in a small corner tile.
 
 **Settings › General › Code** adds an optional [Code section](../../docs/PRODUCT.md#code)
 to session canvases. Use the sidebar key to make room for a file. Command-click a symbol
-to jump to its definition or hold Option as well to find its implementation. Click into a file
-and type: Code writes it on the session’s computer half a second after the last key, and
-Command-S writes at once. External edits appear as they happen and replace keys that were not
-written yet.
+to jump to its definition or hold Option as well to find its implementation. Type directly in the file.
+Code saves to the session computer half a second after your last edit. Command-S requests
+an immediate save. Keep Code open while a save is pending. External edits replace unsaved text.
 
 **Mark up** in the canvas's header draws over [what the canvas shows](../../docs/PRODUCT.md#canvas).
 When you open it, the keyboard is in the box for a few words, so you can draw and type at once.

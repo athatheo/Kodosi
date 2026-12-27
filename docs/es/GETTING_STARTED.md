@@ -337,9 +337,9 @@ Código muestra el archivo del ordenador de la sesión. Si un agente u otra sesi
 mientras escribes, verás la versión más reciente, y las teclas que aún no se habían escrito se
 pierden. Cmd+S en Mac o Ctrl+S en Linux y Windows escribe el archivo al momento.
 
-Si Código indica **Guardado pendiente**, por una conexión o un commit, mantén Código abierto.
-Kodosi escribe lo que tecleaste en cuanto puede. Si se pierde la conexión durante un commit,
-comprueba Git antes de volver a intentarlo.
+Mantén Código abierto mientras aparezca **Guardado pendiente**. Kodosi vuelve a intentarlo
+cuando se restablece la conexión o termina el commit. Al cerrar Código se pierde el texto
+sin guardar. Si se pierde la conexión durante un commit, comprueba Git antes de volver a intentarlo.
 
 Haz clic con el botón derecho en un nombre para buscar su definición o implementación
 en esta carpeta. Al editar, usa F12 para la definición o Alt+F12 para la implementación.

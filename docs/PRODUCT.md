@@ -126,12 +126,10 @@ The display commands cannot edit files or change Git. An offered location waits
 while the person writes, and one line above the code says so. Each viewer browses and selects
 text independently.
 
-The session computer’s file is authoritative, and it is the only copy of the text. A person
-clicks into the code and types. The file is written half a second after the last key, at once
-with Save, and before the view goes away, so there is nothing to save or to recover. When an
-agent or another session changes the file, the open view takes that change, even while someone
-is typing. Keys that were not written yet are gone, and what was typed before can neither
-overwrite nor recreate the file.
+Code saves to the session computer half a second after the last edit. Save requests an
+immediate write. Closing Code also requests a save. If writing fails, only the open editor
+holds the unsaved text. Closing it discards that text. Changes from an agent or another
+session replace local edits. Undo cannot restore an older version over an external change.
 
 Jumping to a definition or implementation uses an optional language tool on the session
 computer. While it starts, or if it is missing, Code can suggest declarations with the same

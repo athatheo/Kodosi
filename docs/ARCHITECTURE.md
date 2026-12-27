@@ -469,14 +469,14 @@ cannot authorize staging. Replies carry request IDs. Leaving the checkout cancel
 requests. A Git write already in progress finishes on the original checkout while the host
 is alive.
 
-The [navigation worker](../runtime/src/code/language.rs) uses installed tools from the
-session computer’s shell path. A request names the file version and includes text only
-while typed keys are not written yet. The worker rechecks that version before opening a private buffer.
-It closes the buffer after each lookup, including cancellation. The current viewer can keep
-two language servers warm per checkout, so switching between a frontend and backend does
-not reload both projects. A third tool evicts the least recently used one. Each server
-expires independently after two minutes without a lookup. Switching viewers or leaving
-closes both. On Unix a private pipe closes a server’s process group if its worker crashes.
+The [navigation worker](../runtime/src/code/language.rs) finds installed tools on the
+session computer’s shell path. A lookup names the file version. Only unsaved edits require
+sending the file text. The worker checks the version before opening a private buffer.
+It closes the buffer at the end of the lookup or on cancellation. Each checkout retains
+up to two servers for the current viewer. The tool and workspace identify a server.
+The least recently used server gives way to a third. Each expires after two minutes of
+inactivity. Switching viewers or leaving Code releases the servers. On Unix a private pipe
+stops a server’s process group if its worker crashes.
 
 An exact answer can finish before any search starts. Otherwise the worker can send a
 single list of [possible matches](../runtime/src/code/language/matches.rs) using the
@@ -502,21 +502,19 @@ select a different checkout by supplying a path. The page tells the app which re
 person saw or sent away, and the next page of that session is not offered it again. External
 writes update the open file in place.
 
-The file is the only copy of the text. The page writes it half a second after the last key,
-one write at a time, and each write names the version that the page read. The worker refuses
-a write against another version, and the page then takes the file as it is, so what an agent
-or another session wrote wins over keys that were not written yet. A write that waits for
-a connection or a commit still names its version. A write whose answer the connection took is
-not sent again: the page reads the file first and goes on from it if the file holds that write.
-Git writes are never replayed. An app keeps
-a page that lost its place for the moment in which it writes what was typed last, two seconds
-at the most, and waits the same way before it quits. Keys of the last half second are lost
-only if the session or the connection ends first.
+The [editor](../libs/code/views/src/editor/autosave.ts) keeps unsaved text in memory.
+It writes one version at a time. The worker rejects writes based on an outdated version.
+The editor then loads the file from disk and clears undo history. If the connection fails
+during a save, the editor checks the file before sending more text. The host does not replay
+Git operations.
 
-Turning Code off on a device closes its pages, and the agents on that computer lose the IDE
-manual until it is on again, so an agent is never told about something the person switched
-off. The native app restarts a failed renderer once and returns the keyboard only if Code
-still owns it.
+Closing Code and quitting the app share a final save attempt. The app allows two seconds
+for it. A disconnection, a running commit or a failed write can leave unsaved text in
+the editor. Closing the page discards that text.
+
+Turning Code off closes its pages and removes the IDE manual from the device’s agent plugins.
+The native app retries a failed renderer once. It restores keyboard focus only if the editor
+had focus when it failed.
 
 ### Live documents
 

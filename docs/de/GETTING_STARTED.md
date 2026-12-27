@@ -346,9 +346,10 @@ eine andere Session die Datei während der Eingabe, siehst du die neue Version, 
 noch nicht geschrieben waren, sind weg. Mit Cmd+S auf dem Mac oder Strg+S unter Linux und
 Windows schreibst du sofort.
 
-Wenn Code **Speichern ausstehend** meldet, weil eine Verbindung oder ein Commit fehlt, lass Code
-geöffnet. Kodosi schreibt deine Eingaben, sobald es geht. Bricht die Verbindung bei einem Commit
-ab, prüfe Git vor einem neuen Versuch.
+Lass Code geöffnet, solange **Speichern ausstehend** angezeigt wird. Kodosi versucht es erneut,
+sobald die Verbindung wieder da oder der Commit abgeschlossen ist. Wenn du Code schließt,
+geht ungespeicherter Text verloren. Bricht die Verbindung bei einem Commit ab, prüfe Git
+vor einem neuen Versuch.
 
 Klicke mit der rechten Maustaste auf einen Namen, um in diesem Ordner seine Definition
 oder Implementierung zu finden. Beim Bearbeiten führt F12 zur Definition und Alt+F12 zur

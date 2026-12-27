@@ -293,7 +293,7 @@ copper dot whenever something is new:
 In **Settings › General › Code**, turn on **Show Code in Canvas**. Choose **Code** on the
 session’s canvas to browse files, review Git changes or inspect a commit. Click into a file
 and type. Kodosi writes the file on the computer running the session half a second after your
-last key, so there is nothing to save. In a file with changes, **Changes** shows its diff in
+last key. In a file with changes, **Changes** shows its diff in
 place. Press it again for the file.
 
 Your agent opens Code only when you ask. It can highlight lines with
@@ -305,9 +305,9 @@ Code follows the file on the session computer. If an agent or another session ch
 you type, the latest file takes its place, and keys that were not written yet are gone. Cmd+S
 on Mac or Ctrl+S on Linux and Windows writes at once.
 
-If Code says **Waiting to save**, for a connection or a commit, keep Code open. Kodosi writes
-what you typed as soon as it can. If a commit loses its connection, check Git before trying
-again.
+Keep Code open while it says **Waiting to save**. Kodosi retries when the connection returns
+or the commit finishes. Closing Code discards any unsaved text. If the connection fails
+during a commit, check Git before trying again.
 
 Right-click a name to find its definition or implementation in this folder. While editing,
 press F12 for the definition or Alt+F12 for the implementation. Code uses a language tool

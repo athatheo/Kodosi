@@ -348,9 +348,9 @@ Code suit le fichier sur l’ordinateur de la session. Si un agent ou une autre 
 pendant la saisie, la dernière version s’affiche, et les touches qui n’étaient pas encore écrites
 sont perdues. Cmd+S sur Mac ou Ctrl+S sous Linux et Windows écrit le fichier tout de suite.
 
-Si Code indique **Enregistrement en attente**, faute de connexion ou pendant un commit, laissez
-Code ouvert. Kodosi écrit votre saisie dès que possible. Si la connexion est perdue pendant un
-commit, vérifiez Git avant de réessayer.
+Laissez Code ouvert tant que le message **Enregistrement en attente** est affiché. Kodosi
+réessaie au retour de la connexion ou à la fin du commit. Si vous fermez Code, vous perdez
+le texte non enregistré. Si la connexion est perdue pendant un commit, vérifiez Git avant de réessayer.
 
 Faites un clic droit sur un nom pour trouver sa définition ou son implémentation dans ce
 dossier. Pendant la modification, utilisez F12 pour la définition ou Alt+F12 pour
