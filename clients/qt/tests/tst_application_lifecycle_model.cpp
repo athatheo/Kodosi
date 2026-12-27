@@ -97,6 +97,16 @@ private slots:
         QVERIFY(asked().empty() && f.model.property("writing") == 0 && !f.model.restartRequested());
         f.model.setUpdatesAutomatically(true);
         QVERIFY(asked().empty());
+        // The person turns automatic updates off, or comes back, while the pages write.
+        f.model.setUpdatesAutomatically(false);
+        f.model.setProperty("writing", 0);
+        QVERIFY(asked().empty());
+        f.model.setUpdatesAutomatically(true);
+        quiet = false;
+        f.model.setProperty("writing", 0);
+        QVERIFY(asked().empty());
+        quiet = true;
+        hear(true);
         f.model.setProperty("writing", 0);
         QVERIFY(asked() == std::vector { StopPolicy::QuietUpdate });
         f.runtime.answer(HostStop::Refused);
