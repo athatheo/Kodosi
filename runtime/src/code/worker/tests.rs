@@ -25,14 +25,14 @@ async fn saving_preserves_bom_and_crlf_and_rejects_changed_contents() {
         folder.request(Operation::Read, &unchanged).await.unwrap(),
         json!({"unchanged":true,"version":saved["version"],"editable":true})
     );
-    // The same bytes with another mode: the page hears that it cannot write them.
+    // The file mode can change without a new content version. Root can write 0444.
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         fs::set_permissions(&path, fs::Permissions::from_mode(0o444)).unwrap();
         assert_eq!(
             folder.request(Operation::Read, &unchanged).await.unwrap(),
-            json!({"unchanged":true,"version":saved["version"],"editable":false})
+            json!({"unchanged":true,"version":saved["version"],"editable":kodosi_os::fs::can_write(&path)})
         );
         fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
     }

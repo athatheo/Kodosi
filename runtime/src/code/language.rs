@@ -192,9 +192,6 @@ impl Languages {
             .iter()
             .position(|entry| entry.server.tool == tool && entry.workspace == workspace)
             .map(|index| self.recent.remove(index).server);
-        if self.recent.len() == MAX_SERVERS {
-            self.recent.remove(0);
-        }
         loop {
             let reused = server.is_some();
             let mut active = match server.take() {
@@ -203,6 +200,9 @@ impl Languages {
                     .await
                     .map_err(|code| tools::failure(tool, code))?,
             };
+            if self.recent.len() == MAX_SERVERS {
+                self.recent.remove(0);
+            }
             let result = self.while_idle(active.jump(folder, query, deadline)).await;
             if reused
                 && query.pending()

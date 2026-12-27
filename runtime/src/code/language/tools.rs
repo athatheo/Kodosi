@@ -223,12 +223,15 @@ pub(super) fn launch(
     let (mut command, options) = match tool {
         "typescript-language-server" => typescript_server(root).ok_or("noServer")?,
         "rust-analyzer" => {
-            let threads = std::thread::available_parallelism().map_or(2, |n| n.get().min(4));
+            // Code only requests locations. Background diagnostics and cache
+            // priming compete with interactive lookups in other workspaces.
             let options = json!({
                 "cargo": {"buildScripts": {"enable": false}},
                 "procMacro": {"enable": false},
                 "checkOnSave": false,
-                "cachePriming": {"enable": true, "numThreads": threads}
+                "diagnostics": {"enable": false},
+                "cachePriming": {"enable": false},
+                "numThreads": 2
             });
             let mut command = standard()?;
             // Hand freed memory back at once and keep two arenas. The index of
