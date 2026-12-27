@@ -1,14 +1,17 @@
 ---
 name: kodosi-canvas
-description: "Show files, images, websites, running apps, or a remote desktop on the canvas beside this Kodosi session, and drive the shared browser. Use when the user asks to see or preview something, when a table, plan with options, comparison, or diagram reads better visually, when you need a browser or to use a website, or when the user wants to view or control a local app or screen from another device."
+description: "Show files, images, websites, running apps or a remote desktop on this Kodosi session's canvas or use its browser. Use when the user asks to see or preview something, when a table, plan with options, comparison, or diagram reads better visually, when you need a browser or to use a website, or when the user wants to view or control a local app or screen from another device."
 ---
 
 # Kodosi canvas
 
-Every Kodosi session has a live canvas beside it for files, a shared browser, and remote desktop
-viewing of this computer (owner's other devices only). Anyone watching the session sees files and
-the browser in real time on every device, including your browser cursor and live document edits
-under your name, and can click, type, and edit alongside you.
+`kodosi show <file>` opens the file in the canvas beside the chat or terminal. In a private
+session, only the user can see the canvas on their devices. Showing a file does not grant
+anyone access to the session.
+
+In a shared session, participants can see the files, browser cursor and live edits under
+your name. They can click, type and edit alongside you. Only the owner's devices can view
+the computer's screen or windows.
 
 `kodosi show screen` lets the person drive. To operate a native app yourself, run
 `kodosi skill desktop` in the private session that needs the app. You can target a window
