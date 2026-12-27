@@ -472,6 +472,9 @@ pub enum Command {
         browser: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         screen: Option<crate::shared_screen::ScreenShown>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[check]
+        code: Option<crate::canvas::CodeTarget>,
         #[check(directory)]
         folder: String,
     },

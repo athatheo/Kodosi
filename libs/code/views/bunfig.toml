@@ -1,0 +1,7 @@
+[install]
+minimumReleaseAge = 172800
+exact = true
+auto = "disable"
+
+[run]
+bun = true

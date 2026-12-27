@@ -124,6 +124,19 @@ ColumnLayout {
     }
     ListGroup {
         Layout.fillWidth: true
+        visible: Models.CanvasWeb.available
+        title: qsTr("Code")
+
+        SwitchRow {
+            iconName: "code"
+            tint: KodosiTheme.tileOrange
+            title: qsTr("Show Code in Canvas")
+            on: Models.DesktopSettings.showsCode
+            onSwitched: wanted => Models.DesktopSettings.showsCode = wanted
+        }
+    }
+    ListGroup {
+        Layout.fillWidth: true
         title: qsTr("This computer")
 
         SwitchRow {

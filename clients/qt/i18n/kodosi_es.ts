@@ -742,6 +742,33 @@
     </message>
 </context>
 <context>
+    <name>CanvasCode</name>
+    <message>
+        <source>Code stopped responding</source>
+        <translation>Código dejó de responder</translation>
+    </message>
+    <message>
+        <source>The last draft of %1 is in memory. Recent typing may be missing.</source>
+        <translation>El último borrador de %1 está en la memoria. Es posible que falte lo último que escribiste.</translation>
+    </message>
+    <message>
+        <source>Recent typing may be missing.</source>
+        <translation>Es posible que falte lo último que escribiste.</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Cerrar</translation>
+    </message>
+    <message>
+        <source>Plain text</source>
+        <translation>Texto sin formato</translation>
+    </message>
+    <message>
+        <source>Reopen Code</source>
+        <translation>Volver a abrir Código</translation>
+    </message>
+</context>
+<context>
     <name>CanvasFile</name>
     <message>
         <source>This computer does not let Kodosi show pages in a sandbox.</source>
@@ -966,6 +993,10 @@
     <message>
         <source>Open Screen</source>
         <translation>Abrir pantalla</translation>
+    </message>
+    <message>
+        <source>Code</source>
+        <translation>Código</translation>
     </message>
 </context>
 <context>
@@ -2724,6 +2755,14 @@
     <message>
         <source>Support</source>
         <translation>Soporte</translation>
+    </message>
+    <message>
+        <source>Code</source>
+        <translation>Código</translation>
+    </message>
+    <message>
+        <source>Show Code in Canvas</source>
+        <translation>Mostrar Código en el lienzo</translation>
     </message>
 </context>
 <context>

@@ -211,6 +211,32 @@ impl CanvasHandle {
         saved.files.iter().any(|path| Path::new(path) == file)
     }
 
+    pub(crate) async fn show_code(
+        &self,
+        mut target: crate::canvas::CodeTarget,
+    ) -> Result<CanvasAnswer, Text> {
+        let folder = self.folder.borrow().clone();
+        let root = tokio::task::spawn_blocking(move || crate::code::root(&folder))
+            .await
+            .ok()
+            .and_then(Result::ok);
+        if root.as_deref() != Some(Path::new(&target.root)) {
+            return Err(Text::plain("The session is in another folder."));
+        }
+        self.ask(move |task| {
+            let open = task.mark(crate::pipe::CODE_PIPE.to_owned());
+            target.at = open.at;
+            task.code = Some(target);
+            task.open = Some(open);
+            task.publish();
+            Box::pin(ready(Ok(CanvasAnswer::Text {
+                text: "Sent to desktop viewers with Code enabled.".to_owned(),
+                code: 0,
+            })))
+        })
+        .await
+    }
+
     pub(crate) async fn show(&self, show: Show) -> Result<ShowResult, Text> {
         let (folder, session) = (show.folder.clone(), show.session.clone());
         let agent = show.agent.clone();
@@ -263,6 +289,10 @@ impl CanvasHandle {
             local,
         };
         match key {
+            crate::pipe::CODE_PIPE => {
+                let folder = self.folder.borrow().clone();
+                crate::code::open(folder, self.services.data_root.join("code-tools")).await
+            }
             crate::pipe::WINDOW_PIPE => {
                 let owner = owner.ok_or_else(not_the_owner)?;
                 self.desktop.watch(owner, person, name).await

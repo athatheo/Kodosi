@@ -319,6 +319,19 @@ En cuanto el lienzo tiene contenido, la cabecera de la sesión añade los botone
 - En el iPhone, el iPad y Android, el botón del lienzo está en la barra de la sesión, y un aviso
   nombra cada elemento nuevo o actualizado. Toca el aviso para abrir el elemento.
 
+### Código en el ordenador
+
+En **Ajustes › General › Código**, activa **Mostrar Código en el lienzo**. Elige **Código** en
+el lienzo de la sesión para explorar archivos, revisar cambios de Git o ver un commit. Cada persona
+edita por separado. Al guardar, se actualiza el archivo en el ordenador donde se ejecuta la sesión.
+
+El agente solo abre Código cuando se lo pides. Puede resaltar líneas con
+`kodosi ide file src/retry.ts --lines 16-18`, mostrar cambios con `kodosi ide diff` o abrir el
+último commit con `kodosi ide commit HEAD`.
+
+Para ir a una definición o implementación, Kodosi usa las herramientas del lenguaje en el
+ordenador de la sesión. Si faltan las de TypeScript, Kodosi te ofrece descargarlas allí.
+
 ### Documentos en directo y páginas
 
 - Los documentos (`.docx`), hojas de cálculo (`.xlsx`), presentaciones (`.pptx`), PDF y archivos de

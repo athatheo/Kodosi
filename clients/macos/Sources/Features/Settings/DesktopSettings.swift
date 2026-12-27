@@ -45,6 +45,7 @@ final class DesktopSettings {
         static let keepRunningChosen = "app.keepRunningChosen"
         static let shortcuts = "app.shortcuts"
         static let opensCanvas = "canvas.opensItself"
+        static let showsCode = "canvas.showsCode"
         static let notesKeepOnTop = "notes.keepOnTop"
     }
 
@@ -81,6 +82,10 @@ final class DesktopSettings {
         didSet { defaults.set(opensCanvas, forKey: Key.opensCanvas) }
     }
 
+    var showsCode: Bool {
+        didSet { defaults.set(showsCode, forKey: Key.showsCode) }
+    }
+
     var notesKeepOnTop: Bool {
         didSet { defaults.set(notesKeepOnTop, forKey: Key.notesKeepOnTop) }
     }
@@ -110,6 +115,7 @@ final class DesktopSettings {
         keepRunning = defaults.object(forKey: Key.keepRunning) == nil || defaults.bool(forKey: Key.keepRunning)
         keepRunningChosen = defaults.bool(forKey: Key.keepRunningChosen)
         opensCanvas = defaults.object(forKey: Key.opensCanvas) == nil || defaults.bool(forKey: Key.opensCanvas)
+        showsCode = defaults.bool(forKey: Key.showsCode)
         notesKeepOnTop = defaults.bool(forKey: Key.notesKeepOnTop)
         shortcuts = kept(Key.shortcuts) ?? ShortcutTable()
         language = AppLanguage.chosen(in: defaults)

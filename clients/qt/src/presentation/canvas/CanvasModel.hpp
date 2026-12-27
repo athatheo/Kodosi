@@ -33,6 +33,11 @@ public:
     CanvasModel(CommandSink& commands, SessionCatalogModel& sessions, Links& links,
         quint64 started = static_cast<quint64>(QDateTime::currentMSecsSinceEpoch()), QObject* parent = nullptr);
 
+    void setCodeEnabled(bool enabled);
+    /// The last unsaved text stays here if the Code renderer stops or the person leaves the page.
+    Q_INVOKABLE [[nodiscard]] QVariantMap codeDraft(const QString& sessionId) const;
+    Q_INVOKABLE bool keepCodeDraft(const QString& sessionId, const QString& run, const QVariantMap& draft);
+
     Q_INVOKABLE void pick(const QString& sessionId, const QString& key);
     [[nodiscard]] bool showsSomething(const QString& sessionId) const;
     /// Shows a kind. A browser or a screen that is not there yet is asked for first.
@@ -105,6 +110,8 @@ private:
         std::optional<QJsonObject> seen;
         /// The browser or the screen that the person chose, and whether it was not there yet.
         QString chosen;
+        QVariantMap codeDraft;
+        QString draftComputer;
         bool fresh = false;
         bool woken = false;
     };
@@ -113,6 +120,7 @@ private:
     SessionCatalogModel& m_sessions;
     Links& m_links;
     quint64 m_started = 0;
+    bool m_codeEnabled = false;
     QHash<QString, Canvas> m_canvases;
     QVariantMap m_views;
     /// The windows that sessions use, as the engine tells the owner of each.

@@ -330,6 +330,21 @@ Dès que le canvas contient un élément, l'en-tête de la session ajoute les bo
 - Sur iPhone, iPad et Android, le bouton du canvas se trouve dans la barre de la session, et un
   bandeau nomme chaque élément ajouté ou mis à jour. Touchez le bandeau pour ouvrir l'élément.
 
+### Le code sur ordinateur
+
+Dans **Réglages › Général › Code**, activez **Afficher Code dans le canvas**. Dans le canvas de la
+session, choisissez **Code** pour parcourir les fichiers, examiner les modifications Git ou consulter
+un commit. Chacun modifie le fichier de son côté. Quand vous enregistrez, le fichier est mis à jour
+sur l’ordinateur qui exécute la session.
+
+L’agent n’ouvre Code qu’à votre demande. Il peut surligner des lignes avec
+`kodosi ide file src/retry.ts --lines 16-18`, afficher les modifications avec `kodosi ide diff`
+ou ouvrir le dernier commit avec `kodosi ide commit HEAD`.
+
+Pour accéder à une définition ou à une implémentation, Kodosi utilise les outils du langage sur
+l’ordinateur de la session. Si les outils TypeScript manquent, Kodosi vous propose de les
+télécharger sur cet ordinateur.
+
 ### Documents en direct et pages
 
 - Les documents (`.docx`), feuilles de calcul (`.xlsx`), présentations (`.pptx`), PDF et fichiers

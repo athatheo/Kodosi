@@ -295,7 +295,8 @@ Rectangle {
                     readonly property var canvas: root.session.canvas
 
                     anchors.verticalCenter: parent.verticalCenter
-                    active: !root.compact && !!canvas && ((canvas.items || []).length > 0 || !!canvas.browser || !!canvas.screen)
+                    active: !root.compact && !!canvas && ((canvas.items || []).length > 0 || !!canvas.browser || !!canvas.screen
+                        || (!!canvas.code && Models.DesktopSettings.showsCode && Models.CanvasWeb.available && !root.session.noAccess))
                     visible: active
                     sourceComponent: CanvasSwitch {
                         session: root.session

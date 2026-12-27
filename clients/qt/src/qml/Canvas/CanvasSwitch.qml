@@ -4,8 +4,7 @@ import Kodosi 1.0
 import QtQuick
 import Kodosi.Models 1.0 as Models
 
-/// What a canvas holds and the way to each: Files with its count, Browser, and Screen where the session's
-/// computer can show one. A kind with nothing yet is fainter, and a press opens it. Each kind carries its
+/// What a canvas holds and the way to each section. A kind with nothing yet is fainter. Each kind carries its
 /// word while there is room; where there is not, only the chosen one does.
 Item {
     id: root
@@ -16,6 +15,11 @@ Item {
     /// The kinds carry their words, and the kinds with nothing yet are offered. Off for the short form
     /// beside a closed canvas, which lists only what the canvas holds.
     property bool named: false
+    property var pendingCode: null
+    readonly property bool codeEnabled: Models.DesktopSettings.showsCode && Models.CanvasWeb.available
+        && session.dosi !== true && session.noAccess !== true
+    readonly property var code: codeEnabled ? pendingCode ?? canvas?.code ?? null : null
+    readonly property double codeStamp: code?.at ?? 0
     /// The width the switch may take.
     property real room: Infinity
     property Look look: KodosiTheme.lookNamed(session.look)
@@ -48,18 +52,27 @@ Item {
     signal picked(string section)
 
     function title(section: string): string {
+        if (section === "code")
+            return qsTr("Code");
         return section === "browser" ? qsTr("Browser") : section === "screen" ? qsTr("Screen") : qsTr("Files");
     }
     function opening(section: string): string {
         return section === "browser" ? qsTr("Open Browser") : section === "screen" ? qsTr("Open Screen") : title(section);
     }
     function icon(section: string): string {
+        if (section === "code")
+            return "code";
         return section === "browser" ? "browser-a" : section === "screen" ? "display" : "stack";
     }
     function tell(section: string, words: string): void {
         toldSection = section;
         toldWords = words;
         telling.restart();
+    }
+
+    function tellCode(): void {
+        const name = code?.path?.split("/").pop() || code?.commit?.slice(0, 8);
+        tell("code", name || title("code"));
     }
 
     implicitWidth: row.implicitWidth + 4
@@ -74,13 +87,19 @@ Item {
             ++flashes;
         }
     }
+    onCodeStampChanged: {
+        if (ready && code)
+            tellCode();
+    }
     onBrowserChangeChanged: {
         if (ready && browserChange.length > 0)
             tell("browser", title("browser"));
     }
     Component.onCompleted: {
         ready = true;
-        if (newest && fresh.includes(newest.key))
+        if (code && fresh.includes("code"))
+            tellCode();
+        else if (newest && fresh.includes(newest.key))
             tell("files", newest.name);
     }
 
@@ -90,13 +109,15 @@ Item {
         required property string modelData
         readonly property string kind: modelData
         readonly property bool there: kind === "files" ? root.files.length > 0
-            : !!root.canvas && !!root.canvas[kind]
-        readonly property bool offered: kind === "files" || (kind === "screen" ? root.session.showsScreen === true : root.session.canControl === true)
+            : kind === "code" ? !!root.code : !!root.canvas && !!root.canvas[kind]
+        readonly property bool offered: kind === "files" || (kind === "code" ? root.codeEnabled
+            : kind === "screen" ? root.session.showsScreen === true : root.session.canControl === true)
         readonly property bool listed: there || root.named && offered
         readonly property bool selected: kind === root.chosen
-        readonly property bool news: !selected && (kind === "browser" ? root.fresh.includes("browser")
-            : kind === "files" && root.files.some(item => root.fresh.includes(item.key)))
-        readonly property string told: !selected && root.toldSection === kind ? root.toldWords : ""
+        readonly property bool news: kind === "code" ? !!root.pendingCode || (!selected && root.fresh.includes("code"))
+            : !selected && (kind === "browser" ? root.fresh.includes("browser")
+                : kind === "files" && root.files.some(item => root.fresh.includes(item.key)))
+        readonly property string told: (!selected || news) && root.toldSection === kind ? root.toldWords : ""
         readonly property string words: told.length > 0 ? told : root.named && (root.wordy || selected) ? root.title(kind) : ""
         readonly property int count: kind === "files" ? root.files.length : 0
         readonly property bool counted: count > 1 && told.length === 0
@@ -112,7 +133,7 @@ Item {
         opacity: there || selected ? 1 : 0.5
         tip: (!there || words.length === 0) ? Accessible.name : ""
         Accessible.name: there ? root.title(kind) : root.opening(kind)
-        Accessible.description: counted ? number.text : ""
+        Accessible.description: counted ? number.text : kind === "code" && news ? root.code?.path ?? root.code?.commit ?? "" : ""
         Accessible.role: Accessible.PageTab
         Accessible.selected: selected
 
@@ -213,7 +234,7 @@ Item {
         Repeater {
             id: kinds
 
-            model: ["files", "browser", "screen"]
+            model: root.codeEnabled ? ["files", "browser", "screen", "code"] : ["files", "browser", "screen"]
 
             Key {}
         }

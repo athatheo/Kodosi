@@ -197,7 +197,7 @@ struct SessionTileTrailingControls: View {
     }
 
     private var hasCanvas: Bool {
-        !(session.canvas?.sections.isEmpty ?? true)
+        !(session.canvas?.sections.isEmpty ?? true) || deps.canvas.hasCode(session)
     }
 
     var body: some View {

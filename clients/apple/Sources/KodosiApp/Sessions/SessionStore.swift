@@ -162,6 +162,14 @@ public final class SessionStore {
         observe()
     }
 
+    #if os(macOS)
+        public func showCode(_ enabled: Bool) {
+            guard canvas.codeEnabled != enabled else { return }
+            canvas.codeEnabled = enabled
+            observe()
+        }
+    #endif
+
     private func observe() {
         let all = entries + dosiCanvases
         let ids = Set(all.map(\.id))

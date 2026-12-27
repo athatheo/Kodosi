@@ -288,6 +288,19 @@ copper dot whenever something is new:
 - On iPhone, iPad and Android, the canvas button is in the session's bar, and a banner names each
   new or updated item. Tap the banner to open the item.
 
+### Code on a computer
+
+In **Settings › General › Code**, turn on **Show Code in Canvas**. Choose **Code** on the
+session’s canvas to browse files, review Git changes or inspect a commit. Each person edits
+separately. Saving writes to the file on the computer running the session.
+
+Your agent opens Code only when you ask. It can highlight lines with
+`kodosi ide file src/retry.ts --lines 16-18`, show changes with `kodosi ide diff` or open the
+latest commit with `kodosi ide commit HEAD`.
+
+Jumping to a definition or implementation uses language tools on the session computer. If the
+TypeScript tools are missing, Kodosi offers to download them there.
+
 ### Live documents and pages
 
 - Documents (`.docx`), spreadsheets (`.xlsx`), presentations (`.pptx`), PDFs, and text files are

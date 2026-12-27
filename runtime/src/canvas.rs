@@ -41,6 +41,9 @@ pub struct Canvas {
     pub screen: Option<CanvasScreen>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[check]
+    pub code: Option<CodeTarget>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[check]
     pub open: Option<CanvasOpen>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[check]
@@ -57,11 +60,67 @@ pub struct Canvas {
     pub home: String,
 }
 
+/// One explicit reveal. A viewer's navigation and draft remain device-local.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type, Checked)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CodeTarget {
+    #[serde(default)]
+    pub at: u64,
+    #[check(directory)]
+    pub root: String,
+    #[check(bounded(12))]
+    pub kind: String,
+    #[check(bounded(MOST_KEY))]
+    pub path: Option<String>,
+    #[check(bounded(64))]
+    pub commit: Option<String>,
+    pub from: Option<u32>,
+    pub to: Option<u32>,
+    #[check(bounded(3))]
+    pub side: Option<String>,
+    #[serde(default)]
+    pub staged: bool,
+    #[check(bounded(128))]
+    pub agent: Option<String>,
+    #[check(bounded(128))]
+    pub version: Option<String>,
+}
+
+impl CodeTarget {
+    pub(crate) fn valid(&self) -> bool {
+        let path = self.path.as_deref();
+        let kind = match self.kind.as_str() {
+            "file" => {
+                path.is_some() && self.commit.is_none() && !self.staged && self.side.is_none()
+            }
+            "diff" => self.commit.is_none(),
+            "commit" => {
+                !self.staged
+                    && self.commit.as_ref().is_some_and(|s| {
+                        matches!(s.len(), 40 | 64) && s.bytes().all(|b| b.is_ascii_hexdigit())
+                    })
+            }
+            _ => false,
+        };
+        kind && path.is_none_or(|s| {
+            !s.contains('\\')
+                && s.split('/')
+                    .all(|c| !matches!(c, "" | "." | "..") && !c.eq_ignore_ascii_case(".git"))
+        }) && matches!(self.side.as_deref(), None | Some("old" | "new"))
+            && match (self.from, self.to) {
+                (Some(a), Some(b)) => path.is_some() && a > 0 && a <= b,
+                (None, None) => true,
+                _ => false,
+            }
+    }
+}
+
 impl Canvas {
     pub(crate) fn holds(&self, key: &str) -> bool {
         match key {
             BROWSER_PIPE => self.browser.is_some(),
             SCREEN_PIPE => self.screen.is_some(),
+            crate::pipe::CODE_PIPE => self.code.is_some(),
             key => self.items.iter().any(|item| item.key == key),
         }
     }

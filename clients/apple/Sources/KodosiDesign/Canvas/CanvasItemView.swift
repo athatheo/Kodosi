@@ -49,6 +49,13 @@ public struct CanvasItemView: View {
             let feed = store.screenFeed(session.id)
             CanvasScreenView(session: session, feed: feed, typing: typing)
                 .id(ObjectIdentifier(feed))
+        #if os(macOS)
+            case .code:
+                let code = store.codeSession(session)
+                CanvasCodeView(session: session, store: store, code: code)
+                    .terminalScope(session.terminalLook)
+                    .id(ObjectIdentifier(code))
+        #endif
         case let .item(item):
             Group {
                 if let view = item.view, !item.missing, viewers.shows(view) {

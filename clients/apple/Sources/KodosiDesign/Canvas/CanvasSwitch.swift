@@ -1,8 +1,7 @@
 import KodosiBridge
 import SwiftUI
 
-/// What a canvas holds and the way to each: Files with its count, Browser, and Screen where the session's
-/// computer can show one. A kind with nothing yet is fainter, and a press opens it. Each kind carries its
+/// What a canvas holds and the way to each section. Empty sections are fainter. Each kind carries its
 /// word while there is room; where there is not, only the chosen one does.
 public struct CanvasSwitch: View {
     let session: RuntimeSession
@@ -35,13 +34,15 @@ public struct CanvasSwitch: View {
 
     private var kinds: [CanvasSection] {
         let held = session.canvas?.sections ?? []
-        return [CanvasSection.files, .browser, .screen].filter { kind in
+        return CanvasSection.allCases.filter { kind in
             if held.contains(kind) { return true }
-            guard named else { return false }
             switch kind {
-            case .files: return true
-            case .browser: return session.canControl
-            case .screen: return session.showsScreen == true
+            case .files: return named
+            case .browser: return named && session.canControl
+            case .screen: return named && session.showsScreen == true
+            #if os(macOS)
+                case .code: return named ? store.offersCode(session) : store.hasCode(session)
+            #endif
             }
         }
     }
@@ -76,6 +77,11 @@ public struct CanvasSwitch: View {
                     tell(.browser, CanvasSection.browser.title)
                 }
             }
+            #if os(macOS)
+            .onChange(of: canvas?.code) { _, target in
+                if let target, store.offersCode(session), !target.name.isEmpty { tell(.code, target.name) }
+            }
+            #endif
             .turns($told, to: nil, after: .seconds(4))
         }
     }
@@ -135,16 +141,30 @@ private struct CanvasKeys: View {
 
     private func key(_ kind: CanvasSection) -> some View {
         let canvas = session.canvas
-        let there = canvas?.sections.contains(kind) == true
         let selected = kind == chosen
-        let heard = !selected && told?.section == kind ? told?.words : nil
+        #if os(macOS)
+            let code = kind == .code ? store.codeSession(session) : nil
+            let waiting = code?.pending == true
+            let there = kind == .code ? store.hasCode(session) : canvas?.sections.contains(kind) == true
+            let newCode = kind == .code && store.isNew(.code, in: session.id)
+        #else
+            let waiting = false
+            let there = canvas?.sections.contains(kind) == true
+            let newCode = false
+        #endif
+        let heard = (!selected || waiting) && told?.section == kind ? told?.words : nil
         let words = heard ?? (named && (wordy || selected) ? kind.title : nil)
         let count = kind == .files ? canvas?.items.count ?? 0 : 0
-        let news = !selected && (canvas?.shown.contains { $0.section == kind && store.isNew($0, in: session.id) } ?? false)
+        let news = waiting || (!selected && (newCode || canvas?.shown.contains { $0.section == kind && store.isNew($0, in: session.id) } == true))
         let newest = kind == .files ? canvas?.items.map(\.changed).max() : nil
         let doing = kind == .browser && canvas?.browser?.doing != nil
         let title = there ? kind.title : kind.opening
-        return Button { press(kind) } label: {
+        return Button {
+            #if os(macOS)
+                if selected { code?.accept() }
+            #endif
+            press(kind)
+        } label: {
             HStack(spacing: 5) {
                 Image(icon: selected ? kind.symbol.fill : kind.symbol)
                     .font(scaled: 11.5, weight: .semibold)
@@ -196,6 +216,9 @@ private extension CanvasSection {
         case .files: title
         case .browser: String(localized: "Open Browser", bundle: .module)
         case .screen: String(localized: "Open Screen", bundle: .module)
+        #if os(macOS)
+            case .code: title
+        #endif
         }
     }
 }

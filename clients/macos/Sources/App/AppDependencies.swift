@@ -61,6 +61,7 @@ final class AppDependencies: AppCore {
             commands: commands, runtime: runtime,
             style: { TerminalStyle(settings: settings.terminalSettings, look: $0) },
         )
+        sessions.canvas.codeEnabled = settings.showsCode
         let dosi = DosiStore(commands: commands)
         let presence = PresenceReporter(source: presenceSource) { state in
             CommandSink.didAcceptSynchronously(commands.send("app.presence", ["state": .string(state.rawValue)]))
@@ -132,6 +133,7 @@ final class AppDependencies: AppCore {
                 self?.presence.update()
                 if active == true { self?.lookAgain() }
             },
+            Follower { [settings] in settings.showsCode } act: { [sessions] in sessions.showCode($0) },
             Follower { [weak self] in self?.frontCanvas } act: { [weak self] in self?.follow($0) },
             Follower { [weak self] in self?.dosiCanvasSight } act: { [weak self] in self?.follow(dosi: $0) },
         ]

@@ -740,6 +740,33 @@
     </message>
 </context>
 <context>
+    <name>CanvasCode</name>
+    <message>
+        <source>Code stopped responding</source>
+        <translation>코드가 응답하지 않습니다</translation>
+    </message>
+    <message>
+        <source>The last draft of %1 is in memory. Recent typing may be missing.</source>
+        <translation>%1의 마지막 초안이 메모리에 있습니다. 최근에 입력한 내용이 누락되었을 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Recent typing may be missing.</source>
+        <translation>최근에 입력한 내용이 누락되었을 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>닫기</translation>
+    </message>
+    <message>
+        <source>Plain text</source>
+        <translation>일반 텍스트</translation>
+    </message>
+    <message>
+        <source>Reopen Code</source>
+        <translation>코드 다시 열기</translation>
+    </message>
+</context>
+<context>
     <name>CanvasFile</name>
     <message>
         <source>This computer does not let Kodosi show pages in a sandbox.</source>
@@ -964,6 +991,10 @@
     <message>
         <source>Open Screen</source>
         <translation>화면 열기</translation>
+    </message>
+    <message>
+        <source>Code</source>
+        <translation>코드</translation>
     </message>
 </context>
 <context>
@@ -2709,6 +2740,14 @@
     <message>
         <source>Support</source>
         <translation>지원</translation>
+    </message>
+    <message>
+        <source>Code</source>
+        <translation>코드</translation>
+    </message>
+    <message>
+        <source>Show Code in Canvas</source>
+        <translation>캔버스에 코드 표시</translation>
     </message>
 </context>
 <context>

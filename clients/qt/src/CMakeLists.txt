@@ -330,6 +330,8 @@ add_custom_target(kodosi-qt-host-program ALL
         "$<TARGET_FILE_DIR:kodosi-qt>/DocumentViews"
     COMMAND "${CMAKE_COMMAND}" -E copy_directory "${KODOSI_NOTES_VIEWS}"
         "$<TARGET_FILE_DIR:kodosi-qt>/NotesViews"
+    COMMAND "${CMAKE_COMMAND}" -E copy_directory "${KODOSI_CODE_VIEWS}"
+        "$<TARGET_FILE_DIR:kodosi-qt>/CodeViews"
     COMMENT "Placing the kodosi program, Kodosi Screen, agent-browser and the views next to the app"
     VERBATIM
 )

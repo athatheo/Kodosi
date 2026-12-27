@@ -1,0 +1,151 @@
+diff --git a/dist/editor/editor.js b/dist/editor/editor.js
+index 04d0d38..2ee2195 100644
+--- a/dist/editor/editor.js
++++ b/dist/editor/editor.js
+@@ -128,6 +128,7 @@ var Editor = class {
+ 	#altColumnDrag;
+ 	#shiftKeyPressed = false;
+ 	#selectionStart;
++	#dragAnchorUnmounted = false;
+ 	#deletedSelectionText = "";
+ 	#reservedSelections;
+ 	#initSelections;
+@@ -676,6 +677,7 @@ var Editor = class {
+ 	}
+ 	/** @internal */
+ 	__captureFocusForDOMReplacement() {
++		if (this.#isContentMouseDown) return;
+ 		const contentElement = this.#contentElement;
+ 		const shadowActiveElement = this.#fileContainer?.shadowRoot?.activeElement;
+ 		if (contentElement != null && (this.#contentHasFocus || shadowActiveElement === contentElement || shadowActiveElement != null && contentElement.contains(shadowActiveElement))) {
+@@ -858,7 +860,9 @@ var Editor = class {
+ 				this.#initSelections = void 0;
+ 				this.#scrollToPrimaryCaret(false, "center");
+ 			} else if (this.#scrollingToLine !== void 0) this.#scrollToLine(this.#scrollingToLine, this.#scrollingToLineChar, this.#scrollingToLineNoFocus);
+-			else if (this.#focusRequest?.restore != null) this.#restoreReplacementFocus();
++			else if (this.#isContentMouseDown) {
++				if (this.#focusRequest?.restore != null) this.#cancelFocusRequest();
++			} else if (this.#focusRequest?.restore != null) this.#restoreReplacementFocus();
+ 			else if (this.#selections !== void 0 && this.#selections.length > 0 && this.#contentHasFocus && !this.#retainSearchPanelFocus) this.focus({ preventScroll: true });
+ 			if (this.#retainSearchPanelFocus) this.#searchPanel?.focus();
+ 			if (restoreEditorStateOnSync) {
+@@ -1053,7 +1057,11 @@ var Editor = class {
+ 		const finishMouseSelection = (event) => {
+ 			if (event.pointerType !== "mouse") return;
+ 			const refocusEditor = this.#isGutterMouseDown;
++			const primarySelection = this.#isContentMouseDown ? this.#selections?.at(-1) : void 0;
++			const renderRange = this.#renderRange;
++			const selectionLeavesRenderRange = primarySelection !== void 0 && renderRange !== void 0 && (primarySelection.start.line < renderRange.startingLine || primarySelection.end.line >= renderRange.startingLine + renderRange.totalLines);
+ 			this.#resetSelectionGesture();
++			if (selectionLeavesRenderRange) this.#suppressNativeSelectionSync = true;
+ 			if (refocusEditor) this.#focus();
+ 			if (this.#options.enabledSelectionAction === true && this.#selections !== void 0 && this.#selections.length > 0 && !isCollapsedSelection(this.#selections.at(-1))) this.#updateSelections(this.#selections);
+ 		};
+@@ -1080,15 +1088,17 @@ var Editor = class {
+ 				if (this.#selections !== void 0 && this.#selections.length > 1 && !this.#isContentMouseDown) return;
+ 				const composedRange = getComposedSelectionRange(shadowRoot);
+ 				if (composedRange === void 0 || !this.#rangeBelongsToEditor(composedRange)) return;
+-				const selection = convertSelection(composedRange, 0);
++				let selection = convertSelection(composedRange, 0);
++				if (this.#isContentMouseDown && !this.#shiftKeyPressed && this.#selectionStart !== void 0) selection = this.#resolveMouseDragSelection(composedRange, selection);
+ 				if (selection === void 0) return;
+ 				if (this.#isContentMouseDown && this.#shiftKeyPressed && this.#selections !== void 0 && this.#selections.length > 0) {
+ 					const primarySelection = this.#selections.at(-1);
+ 					this.#updateSelections([extendSelection(primarySelection, selection)]);
+ 					return;
+ 				}
+-				if (this.#selectionStart !== void 0) selection.direction = createSelectionFrom(this.#selectionStart, selection).direction;
+-				else if (this.#isContentMouseDown) this.#selectionStart = selection;
++				if (this.#selectionStart !== void 0) {
++					if (!this.#dragAnchorUnmounted) selection.direction = createSelectionFrom(this.#selectionStart, selection).direction;
++				} else if (this.#isContentMouseDown) this.#selectionStart = selection;
+ 				else if (this.#selections !== void 0 && this.#selections.length === 1) {
+ 					const previous = this.#selections[0];
+ 					if (comparePosition(previous.start, selection.start) === 0 && comparePosition(previous.end, selection.end) === 0) selection.direction = previous.direction;
+@@ -1123,8 +1133,50 @@ var Editor = class {
+ 		this.#altColumnDrag = void 0;
+ 		this.#shiftKeyPressed = false;
+ 		this.#selectionStart = void 0;
++		this.#dragAnchorUnmounted = false;
+ 		this.#reservedSelections = void 0;
+ 	}
++	#resolveMouseDragSelection(composedRange, selection) {
++		const selectionStart = this.#selectionStart;
++		if (selectionStart === void 0) return selection;
++		const renderRange = this.#renderRange;
++		if (renderRange !== void 0 && (selectionStart.start.line < renderRange.startingLine || selectionStart.end.line >= renderRange.startingLine + renderRange.totalLines)) this.#dragAnchorUnmounted = true;
++		if (!this.#dragAnchorUnmounted) return selection;
++		let focus;
++		if (selection !== void 0) {
++			const direction = document.getSelection()?.direction;
++			if (direction === "backward") focus = selection.start;
++			else if (direction === "forward") focus = selection.end;
++			else focus = renderRange !== void 0 && selectionStart.end.line >= renderRange.startingLine + renderRange.totalLines ? selection.start : selection.end;
++		} else {
++			const startPos = convertSelection({
++				startContainer: composedRange.startContainer,
++				startOffset: composedRange.startOffset,
++				endContainer: composedRange.startContainer,
++				endOffset: composedRange.startOffset
++			}, 0)?.start;
++			const endPos = convertSelection({
++				startContainer: composedRange.endContainer,
++				startOffset: composedRange.endOffset,
++				endContainer: composedRange.endContainer,
++				endOffset: composedRange.endOffset
++			}, 0)?.end;
++			if (startPos !== void 0 && endPos === void 0) focus = startPos;
++			else if (endPos !== void 0 && startPos === void 0) focus = endPos;
++			else return;
++		}
++		if (comparePosition(focus, selectionStart.start) < 0) return {
++			start: focus,
++			end: selectionStart.end,
++			direction: -1
++		};
++		if (comparePosition(focus, selectionStart.end) > 0) return {
++			start: selectionStart.start,
++			end: focus,
++			direction: 1
++		};
++		return { ...selectionStart };
++	}
+ 	#replaceSelectEventListeners(disposes) {
+ 		this.#selectEventDisposes?.forEach((dispose) => dispose());
+ 		this.#selectEventDisposes = disposes;
+@@ -1182,6 +1234,7 @@ var Editor = class {
+ 				this.#isContentMouseDown = true;
+ 				const isAltColumnDrag = e.button === 0 && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey;
+ 				this.#selectionStart = void 0;
++				this.#dragAnchorUnmounted = false;
+ 				if (isAltColumnDrag) {
+ 					this.#altColumnDrag = {
+ 						pointerId: e.pointerId,
+diff --git a/dist/utils/parsePatchFiles.js b/dist/utils/parsePatchFiles.js
+index 48568bd..9c45bcd 100644
+--- a/dist/utils/parsePatchFiles.js
++++ b/dist/utils/parsePatchFiles.js
+@@ -93,7 +93,13 @@ function _processFile(fileDiffString, { cacheKey, disableLineMatching = false, i
+ 			if (currentFile.deletionLines.length === 1 && oldFile?.contents === "") currentFile.deletionLines.length = 0;
+ 			for (const line of lines) {
+ 				if (line.startsWith("diff --git")) {
+-					const filenameMatch = line.trim().match(GIT_DIFF_HEADER_FILENAMES);
++					const header = trimLineEnd(line);
++					const samePath = header.slice(13, header.length / 2 + 5);
++					if (header === `diff --git a/${samePath} b/${samePath}`) {
++						currentFile.name = detachString(samePath);
++						continue;
++					}
++					const filenameMatch = header.match(GIT_DIFF_HEADER_FILENAMES);
+ 					if (filenameMatch == null) {
+ 						if (throwOnError) throw Error("parsePatchContent: invalid git diff header");
+ 						else console.error("parsePatchContent: invalid git diff header", line);
+@@ -339,7 +345,7 @@ function parsePatchFiles(data, options = {}) {
+ 	return patches;
+ }
+ function decodeDiffFileName(value, stripGitPrefix = false) {
+-	const rawName = value.trim();
++	const rawName = value.replace(/[\t\r\n]+$/, "");
+ 	const name = rawName.startsWith("\"") ? parseQuotedDiffFileName(rawName)?.fileName ?? rawName : rawName;
+ 	return stripGitPrefix && (name.startsWith("a/") || name.startsWith("b/")) ? name.slice(2) : name;
+ }

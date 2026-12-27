@@ -41,6 +41,16 @@ impl Runtime {
         self.canvas_capacity(false)?;
         match command {
             Command::CanvasShow {
+                code: Some(target), ..
+            } => {
+                if self.here.dosi_canvas.is(id) {
+                    return Err(Error::Invalid("Code needs a terminal session.".into()));
+                }
+                let mut target = target.clone();
+                target.agent = agent;
+                self.canvas_job(command, async move { Ok(canvas.show_code(target).await?) });
+            }
+            Command::CanvasShow {
                 paths,
                 address,
                 browser,

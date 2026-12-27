@@ -6,6 +6,7 @@ use std::{io, path::Path};
 /// What an agent in a session has to know first.
 pub(crate) const CONTEXT: &str = include_str!("../skills/kodosi/CONTEXT.md");
 pub(crate) const KODOSI: &str = include_str!("../skills/kodosi/SKILL.md");
+pub(crate) const IDE: &str = include_str!("../skills/kodosi-ide/SKILL.md");
 pub(crate) const CANVAS: &str = include_str!("../skills/kodosi-canvas/SKILL.md");
 pub(crate) const PAGE: &str = include_str!("../skills/kodosi-canvas/assets/page.html");
 pub(crate) const DESKTOP: &str = include_str!("../skills/kodosi-desktop/SKILL.md");
@@ -15,9 +16,10 @@ pub(crate) const PENCIL: &str = include_str!("../../libs/notes/views/kit/src/ink
 pub(crate) const MEETING: &str = include_str!("../skills/kodosi-call-notes/SKILL.md");
 
 /// What every agent gets.
-pub(crate) const FILES: [(&str, &str); 8] = [
+pub(crate) const FILES: [(&str, &str); 9] = [
     ("kodosi/SKILL.md", KODOSI),
     ("kodosi-canvas/SKILL.md", CANVAS),
+    ("kodosi-ide/SKILL.md", IDE),
     ("kodosi-canvas/assets/page.html", PAGE),
     ("kodosi-desktop/SKILL.md", DESKTOP),
     ("kodosi-documents/SKILL.md", DOCUMENTS),

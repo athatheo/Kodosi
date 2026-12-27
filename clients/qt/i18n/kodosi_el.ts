@@ -742,6 +742,33 @@
     </message>
 </context>
 <context>
+    <name>CanvasCode</name>
+    <message>
+        <source>Code stopped responding</source>
+        <translation>Ο κώδικας σταμάτησε να αποκρίνεται</translation>
+    </message>
+    <message>
+        <source>The last draft of %1 is in memory. Recent typing may be missing.</source>
+        <translation>Το τελευταίο πρόχειρο του %1 βρίσκεται στη μνήμη. Μπορεί να λείπουν οι τελευταίες αλλαγές.</translation>
+    </message>
+    <message>
+        <source>Recent typing may be missing.</source>
+        <translation>Μπορεί να λείπουν οι τελευταίες αλλαγές.</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Κλείσιμο</translation>
+    </message>
+    <message>
+        <source>Plain text</source>
+        <translation>Απλό κείμενο</translation>
+    </message>
+    <message>
+        <source>Reopen Code</source>
+        <translation>Άνοιγμα κώδικα ξανά</translation>
+    </message>
+</context>
+<context>
     <name>CanvasFile</name>
     <message>
         <source>This computer does not let Kodosi show pages in a sandbox.</source>
@@ -966,6 +993,10 @@
     <message>
         <source>Open Screen</source>
         <translation>Άνοιγμα οθόνης</translation>
+    </message>
+    <message>
+        <source>Code</source>
+        <translation>Κώδικας</translation>
     </message>
 </context>
 <context>
@@ -2724,6 +2755,14 @@
     <message>
         <source>Support</source>
         <translation>Υποστήριξη</translation>
+    </message>
+    <message>
+        <source>Code</source>
+        <translation>Κώδικας</translation>
+    </message>
+    <message>
+        <source>Show Code in Canvas</source>
+        <translation>Εμφάνιση κώδικα στο Canvas</translation>
     </message>
 </context>
 <context>

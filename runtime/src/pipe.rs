@@ -14,6 +14,7 @@ use tokio::sync::mpsc;
 /// What a pipe can show beside a file, which goes by its path.
 pub const CHAT_PIPE: &str = "chat";
 pub(crate) const BROWSER_PIPE: &str = "browser";
+pub(crate) const CODE_PIPE: &str = "code";
 pub(crate) const SCREEN_PIPE: &str = "screen";
 pub(crate) const WINDOW_PIPE: &str = "desktop-window";
 /// What people draw together on a thing of the canvas. The key of the thing comes after it.

@@ -92,6 +92,7 @@
       "canvas.show": {
         "address?": "string | null",
         "browser?": "boolean",
+        "code?": "CodeTargetInput | null",
         "folder": "string",
         "paths?": "[string]",
         "requestId": "string",
@@ -689,6 +690,7 @@
     "Canvas": {
       "browser?": "CanvasBrowser | null",
       "change?": "CanvasOpen | null",
+      "code?": "CodeTarget | null",
       "home?": "string",
       "items?": "[CanvasItem]",
       "marks?": "[CanvasMarks]",
@@ -929,6 +931,32 @@
       "steps": "u32"
     },
     "ChatUpdate": {"changes":"[ChatChange]","outline?":"ChatOutline | null","revision":"u64"},
+    "CodeTarget": {
+      "agent": "string | null",
+      "at": "u64",
+      "commit": "string | null",
+      "from": "u32 | null",
+      "kind": "string",
+      "path": "string | null",
+      "root": "string",
+      "side": "string | null",
+      "staged": "boolean",
+      "to": "u32 | null",
+      "version": "string | null"
+    },
+    "CodeTargetInput": {
+      "agent?": "string | null",
+      "at?": "u64",
+      "commit?": "string | null",
+      "from?": "u32 | null",
+      "kind": "string",
+      "path?": "string | null",
+      "root": "string",
+      "side?": "string | null",
+      "staged?": "boolean",
+      "to?": "u32 | null",
+      "version?": "string | null"
+    },
     "ComputerPower": {
       "away?": "Away | null",
       "busy?": "PowerBusy | null",

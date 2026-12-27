@@ -740,6 +740,33 @@
     </message>
 </context>
 <context>
+    <name>CanvasCode</name>
+    <message>
+        <source>Code stopped responding</source>
+        <translation>コードが応答しなくなりました</translation>
+    </message>
+    <message>
+        <source>The last draft of %1 is in memory. Recent typing may be missing.</source>
+        <translation>%1 の最新の下書きがメモリに残っています。直前の入力内容が失われている可能性があります。</translation>
+    </message>
+    <message>
+        <source>Recent typing may be missing.</source>
+        <translation>直前の入力内容が失われている可能性があります。</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>閉じる</translation>
+    </message>
+    <message>
+        <source>Plain text</source>
+        <translation>プレーンテキスト</translation>
+    </message>
+    <message>
+        <source>Reopen Code</source>
+        <translation>コードを再度開く</translation>
+    </message>
+</context>
+<context>
     <name>CanvasFile</name>
     <message>
         <source>This computer does not let Kodosi show pages in a sandbox.</source>
@@ -964,6 +991,10 @@
     <message>
         <source>Open Screen</source>
         <translation>画面を開く</translation>
+    </message>
+    <message>
+        <source>Code</source>
+        <translation>コード</translation>
     </message>
 </context>
 <context>
@@ -2709,6 +2740,14 @@
     <message>
         <source>Support</source>
         <translation>サポート</translation>
+    </message>
+    <message>
+        <source>Code</source>
+        <translation>コード</translation>
+    </message>
+    <message>
+        <source>Show Code in Canvas</source>
+        <translation>キャンバスにコードを表示</translation>
     </message>
 </context>
 <context>

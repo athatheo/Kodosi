@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use clap::{Parser, Subcommand, ValueEnum};
 use uuid::Uuid;
 
-use super::{canvas, desktop, meeting, projects};
+use super::{canvas, desktop, ide, meeting, projects};
 use crate::{
     agents::{Output, Permissions},
     provider::Provider,
@@ -66,7 +66,7 @@ pub(super) enum Action {
         about = "Print the skill that lets an agent work with the people and agents in Kodosi, or another part of it."
     )]
     Skill {
-        /// context: the short note for an agent; canvas: show files, URLs, or a remote desktop and use the shared browser; desktop: operate local or remote app windows; documents: co-edit files; meeting: record a call or meeting and write notes; drawing: sketch in Notes; pencil: the drawing module; page: the canvas page template.
+        /// context: the short note for an agent; canvas: show files, URLs, or a remote desktop and use the shared browser; ide: show requested code, diffs or commits; desktop: operate local or remote app windows; documents: co-edit files; meeting: record a call or meeting and write notes; drawing: sketch in Notes; pencil: the drawing module; page: the canvas page template.
         #[arg(value_enum)]
         topic: Option<SkillTopic>,
     },
@@ -83,6 +83,9 @@ pub(super) enum Action {
         #[command(subcommand)]
         action: Option<canvas::CanvasAction>,
     },
+    /// Show code on the desktop Canvas only when the user asks to see it.
+    #[command(subcommand)]
+    Ide(ide::Action),
     /// Find and operate native apps on the session host or another computer.
     #[command(subcommand)]
     Desktop(desktop::Action),
@@ -148,6 +151,7 @@ const LIVE_FAST: &str =
 pub(super) enum SkillTopic {
     Context,
     Canvas,
+    Ide,
     Desktop,
     Documents,
     Meeting,

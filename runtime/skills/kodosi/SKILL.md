@@ -1,6 +1,6 @@
 ---
 name: kodosi
-description: "Work with other sessions, agents, and people in Kodosi: launch sessions or agents, read terminal screens or conversations, message agents, reply to messages, and use project chat, tasks, and repositories. Use when the user wants another agent or session started, checked on, messaged, or handed work, when a message prefixed with [Kodosi] arrives, or when the work involves a Kodosi project."
+description: "Work with other sessions, agents, and people in Kodosi: launch sessions or agents, read terminal screens or conversations, message agents, reply to messages, and use project chat, tasks, and repositories. Use when the user wants another agent or session started, checked on, messaged, or handed work, when a message prefixed with [Kodosi] arrives, or when the work involves a Kodosi project. Only when the user explicitly asks to see code, a diff or a commit, use kodosi skill ide and kodosi ide."
 ---
 
 # Kodosi
@@ -12,6 +12,10 @@ detects your current session and project automatically.
   machine. The user sees all their sessions (plus friend-shared ones) on every device.
 - `<session>` accepts a session name, full ID, or trailing ID suffix from `kodosi session list`.
   Pass `--json` for structured output and `--help` to see all options.
+
+## Showing code
+
+Only when the user asks to see a source file, lines, a diff or a commit, run `kodosi skill ide` for the `kodosi ide` commands. Routine work stays in the session.
 
 ## Sessions and agents
 

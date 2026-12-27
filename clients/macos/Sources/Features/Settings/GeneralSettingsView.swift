@@ -85,6 +85,10 @@ struct GeneralSettingsView: View {
                 SwitchRow(String(localized: "Open the canvas by itself"), subtitle: canvasNote, symbol: .canvas, tint: TileTint.orange, isOn: $settings.opensCanvas)
                     .accessibilityIdentifier("settings.opensCanvas")
             }
+            ListGroup(title: "Code") {
+                SwitchRow(String(localized: "Show Code in Canvas"), symbol: .code, tint: TileTint.orange, isOn: $settings.showsCode)
+                    .accessibilityIdentifier("settings.showsCode")
+            }
             if deps.account.isReady {
                 SpeechSettings(symbol: .mic)
             }

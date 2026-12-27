@@ -129,6 +129,36 @@ private slots:
     }
 #endif
 
+    void aCodeDraftSurvivesItsPageButCannotLeaveItsSessionOrComputer()
+    {
+        Fixture f;
+        const auto id = test::id(1);
+        const auto run = test::id(101);
+        const QVariantMap draft { { u"root"_s, u"/repo"_s }, { u"path"_s, u"main.cpp"_s }, { u"version"_s, u"base"_s },
+            { u"text"_s, u"int main() {}"_s } };
+        const auto onComputer = [&](int computer) {
+            f.commands.list({ test::session(1, true, { { u"hostDeviceId"_s, test::id(computer) } }), test::session(2) });
+        };
+        onComputer(7);
+        f.canvas.setCodeEnabled(true);
+        f.canvas.show(id, u"code"_s);
+        QVERIFY(f.canvas.showsSomething(id));
+        QVERIFY(f.canvas.keepCodeDraft(id, run, draft));
+        f.canvas.closeCanvas(id);
+        f.canvas.setCodeEnabled(false);
+        QVERIFY(f.canvas.codeDraft(id).isEmpty());
+        QVERIFY(!f.canvas.keepCodeDraft(id, run, {}));
+        f.canvas.setCodeEnabled(true);
+        QVERIFY(!f.canvas.keepCodeDraft(id, test::id(102), {}));
+        QCOMPARE(f.canvas.codeDraft(id), draft);
+        QVERIFY(f.canvas.codeDraft(test::id(2)).isEmpty());
+        onComputer(8);
+        QVERIFY(f.canvas.codeDraft(id).isEmpty());
+        f.canvas.reset();
+        onComputer(7);
+        QVERIFY(f.canvas.codeDraft(id).isEmpty());
+    }
+
     void aPageGetsTheFilesOfItsOwnQuestionInTheirOrderOrNone()
     {
         Fixture f;

@@ -44,6 +44,28 @@ func canvasTerminal(canvas: JSONValue?, remote: Bool = false, overrides: [String
     return try JSONDecoder().decode(RuntimeSession.self, from: JSONEncoder().encode(fields))
 }
 
+#if os(macOS)
+    @MainActor
+    @Test func `an unsaved code draft survives reopening but cannot follow a new session or account`() throws {
+        let commands = CommandSink()
+        let store = canvasStore(commands: commands)
+        let session = try canvasTerminal(canvas: nil)
+        store.observe([session])
+        store.codeSession(session).draft = ["text": "first draft"]
+        store.closeCanvas(session.id)
+        #expect(store.codeSession(session).draft?["text"] == "first draft")
+        let replacement = try canvasTerminal(canvas: nil, overrides: ["incarnationId": "01992e43-53db-7040-8e02-f6ebf4149b30"])
+        store.observe([replacement])
+        #expect(store.codeSession(replacement).draft == nil)
+        store.codeSession(replacement).draft = ["text": "second draft"]
+        commands.setAccount(userId: "another viewer", epoch: 1)
+        #expect(store.codeSession(replacement).draft == nil)
+        store.codeSession(replacement).draft = ["text": "third draft"]
+        store.observe([])
+        #expect(store.codeSession(replacement).draft == nil)
+    }
+#endif
+
 func canvasFile(_ name: String) throws -> CanvasItem {
     let fields: JSONValue = [
         "key": .string(name), "name": .string(name), "kind": "document", "view": "text",

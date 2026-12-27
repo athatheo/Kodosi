@@ -740,6 +740,33 @@
     </message>
 </context>
 <context>
+    <name>CanvasCode</name>
+    <message>
+        <source>Code stopped responding</source>
+        <translation>代码已停止响应</translation>
+    </message>
+    <message>
+        <source>The last draft of %1 is in memory. Recent typing may be missing.</source>
+        <translation>%1 的最后一份草稿保留在内存中。最近输入的内容可能已丢失。</translation>
+    </message>
+    <message>
+        <source>Recent typing may be missing.</source>
+        <translation>最近输入的内容可能已丢失。</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>关闭</translation>
+    </message>
+    <message>
+        <source>Plain text</source>
+        <translation>纯文本</translation>
+    </message>
+    <message>
+        <source>Reopen Code</source>
+        <translation>重新打开代码</translation>
+    </message>
+</context>
+<context>
     <name>CanvasFile</name>
     <message>
         <source>This computer does not let Kodosi show pages in a sandbox.</source>
@@ -964,6 +991,10 @@
     <message>
         <source>Open Screen</source>
         <translation>打开屏幕</translation>
+    </message>
+    <message>
+        <source>Code</source>
+        <translation>代码</translation>
     </message>
 </context>
 <context>
@@ -2709,6 +2740,14 @@
     <message>
         <source>Support</source>
         <translation>支持</translation>
+    </message>
+    <message>
+        <source>Code</source>
+        <translation>代码</translation>
+    </message>
+    <message>
+        <source>Show Code in Canvas</source>
+        <translation>在画布中显示代码</translation>
     </message>
 </context>
 <context>

@@ -26,14 +26,17 @@ namespace kodosi {
 namespace {
 const auto browserItem = u"browser"_s;
 const auto screenItem = u"screen"_s;
+const auto codeItem = u"code"_s;
 
 /// What the runtime's canvas view reads of a canvas.
-QJsonObject seenOf(const QJsonObject& canvas)
+QJsonObject seenOf(const QJsonObject& canvas, bool code)
 {
     QJsonArray files;
     for (const auto& item : canvas["items"_L1].toArray())
         files.append(QJsonObject { { u"key"_s, item["key"_L1] }, { u"changed"_s, item["changed"_L1] } });
     QJsonObject seen { { u"files"_s, files }, { screenItem, canvas[screenItem].isObject() } };
+    if (code)
+        seen.insert(codeItem, canvas[codeItem]["at"_L1].toInteger());
     if (const auto browser = canvas[browserItem]; browser.isObject())
         seen.insert(browserItem, browser["changed"_L1]);
     for (const auto field : { "open"_L1, "change"_L1, "restored"_L1, "marks"_L1 }) {
@@ -60,6 +63,42 @@ CanvasModel::CanvasModel(CommandSink& commands, SessionCatalogModel& sessions, L
     connect(&sessions, &SessionCatalogModel::dosiCanvasesChanged, this, &CanvasModel::observe);
 }
 
+void CanvasModel::setCodeEnabled(bool enabled)
+{
+    if (std::exchange(m_codeEnabled, enabled) != enabled)
+        observe();
+}
+
+QVariantMap CanvasModel::codeDraft(const QString& sessionId) const
+{
+    const auto* session = m_sessions.session(sessionId);
+    const auto canvas = m_canvases.constFind(sessionId);
+    if (!m_codeEnabled || !session || session->dosi || session->blocked() || canvas == m_canvases.cend()
+        || canvas->draftComputer != session->hostDeviceId)
+        return {};
+    return canvas->codeDraft;
+}
+
+bool CanvasModel::keepCodeDraft(const QString& sessionId, const QString& run, const QVariantMap& draft)
+{
+    const auto* session = m_sessions.session(sessionId);
+    auto canvas = m_canvases.find(sessionId);
+    if (!m_codeEnabled || !session || session->dosi || session->blocked() || session->incarnationId != run || canvas == m_canvases.end())
+        return false;
+    if (!draft.isEmpty()) {
+        const auto valid = [&draft](const QString& name, qsizetype limit, bool empty = false) {
+            const auto part = draft.value(name);
+            return part.metaType().id() == QMetaType::QString && part.toString().size() <= limit && (empty || !part.toString().isEmpty());
+        };
+        if (draft.size() != 4 || !valid(u"text"_s, 1024 * 1024, true) || !valid(u"path"_s, 8192)
+            || !valid(u"version"_s, 128) || !valid(u"root"_s, 32768))
+            return false;
+    }
+    canvas->codeDraft = draft;
+    canvas->draftComputer = session->hostDeviceId;
+    return true;
+}
+
 void CanvasModel::observe()
 {
     QSet<QString> there;
@@ -72,8 +111,9 @@ void CanvasModel::observe()
         if (session->canvas[browserItem]["state"_L1] != "asleep"_L1)
             canvas.woken = false;
         QJsonObject action { { u"type"_s, u"observe"_s }, { u"connected"_s, session->connected } };
-        if (!session->canvas.isEmpty())
-            action.insert("canvas"_L1, seenOf(session->canvas));
+        const bool code = m_codeEnabled && !session->dosi && !session->blocked();
+        if (code || !session->canvas.isEmpty())
+            action.insert("canvas"_L1, seenOf(session->canvas, code));
         if (session->local())
             action.insert("started"_L1, static_cast<qint64>(m_started));
         if (canvas.seen != action) {
@@ -120,18 +160,21 @@ void CanvasModel::pick(const QString& sessionId, const QString& key)
 bool CanvasModel::showsSomething(const QString& sessionId) const
 {
     const auto* session = m_sessions.session(sessionId);
-    return session
-        && (m_views.value(sessionId).toMap().value(u"emptyFiles"_s).toBool() || !session->canvas["items"_L1].toArray().isEmpty()
-            || holds(sessionId, browserItem) || holds(sessionId, screenItem));
+    if (!session)
+        return false;
+    const auto view = m_views.value(sessionId).toMap();
+    return view.value(u"emptyFiles"_s).toBool() || view.value(u"current"_s).toString() == codeItem
+        || !session->canvas["items"_L1].toArray().isEmpty() || holds(sessionId, browserItem) || holds(sessionId, screenItem);
 }
 
 void CanvasModel::show(const QString& sessionId, const QString& section)
 {
     auto& canvas = m_canvases[sessionId];
-    canvas.fresh = section != "files"_L1 && !holds(sessionId, section);
-    canvas.chosen = section == "files"_L1 ? QString {} : section;
+    const bool video = section == browserItem || section == screenItem;
+    canvas.fresh = video && !holds(sessionId, section);
+    canvas.chosen = video ? section : QString {};
     const bool fresh = canvas.fresh;
-    if (!canvas.chosen.isEmpty())
+    if (video)
         emit videoChosen(sessionId, section);
     step(sessionId, { { u"type"_s, fresh ? u"expect"_s : u"show"_s }, { u"kind"_s, section } });
     if (fresh && section == browserItem)

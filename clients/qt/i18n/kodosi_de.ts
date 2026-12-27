@@ -742,6 +742,33 @@
     </message>
 </context>
 <context>
+    <name>CanvasCode</name>
+    <message>
+        <source>Code stopped responding</source>
+        <translation>Code reagiert nicht mehr</translation>
+    </message>
+    <message>
+        <source>The last draft of %1 is in memory. Recent typing may be missing.</source>
+        <translation>Der letzte Entwurf von %1 ist im Arbeitsspeicher. Die letzten Eingaben fehlen möglicherweise.</translation>
+    </message>
+    <message>
+        <source>Recent typing may be missing.</source>
+        <translation>Die letzten Eingaben fehlen möglicherweise.</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Schließen</translation>
+    </message>
+    <message>
+        <source>Plain text</source>
+        <translation>Nur Text</translation>
+    </message>
+    <message>
+        <source>Reopen Code</source>
+        <translation>Code erneut öffnen</translation>
+    </message>
+</context>
+<context>
     <name>CanvasFile</name>
     <message>
         <source>This computer does not let Kodosi show pages in a sandbox.</source>
@@ -966,6 +993,10 @@
     <message>
         <source>Open Screen</source>
         <translation>Bildschirm öffnen</translation>
+    </message>
+    <message>
+        <source>Code</source>
+        <translation>Code</translation>
     </message>
 </context>
 <context>
@@ -2724,6 +2755,14 @@
     <message>
         <source>Support</source>
         <translation>Support</translation>
+    </message>
+    <message>
+        <source>Code</source>
+        <translation>Code</translation>
+    </message>
+    <message>
+        <source>Show Code in Canvas</source>
+        <translation>Code im Canvas anzeigen</translation>
     </message>
 </context>
 <context>

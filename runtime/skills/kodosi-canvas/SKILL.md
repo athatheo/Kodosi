@@ -14,6 +14,8 @@ under your name, and can click, type, and edit alongside you.
 `kodosi skill desktop` in the private session that needs the app. You can target a window
 on another computer directly, without opening a screen stream.
 
+Only when the user explicitly asks to see source code, a diff or a commit, use `kodosi skill ide` for the desktop Code pane. Ordinary file edits do not open it.
+
 ## Showing files, URLs, and screen
 
 - `kodosi show <file>`: adds one or more files and opens the canvas to the first (even if closed).

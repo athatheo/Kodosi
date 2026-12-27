@@ -24,6 +24,20 @@ public final class CanvasStore {
     struct Observed: Equatable {
         let canvas: Canvas?
         let connected: Bool
+        #if os(macOS)
+            var code = false
+        #endif
+
+        var held: JSONValue? {
+            #if os(macOS)
+                if code {
+                    var state = canvas?.held ?? [:]
+                    state["code"] = .uint(canvas?.code?.at ?? 0)
+                    return state
+                }
+            #endif
+            return canvas?.held
+        }
     }
 
     struct FeedState {
@@ -46,6 +60,10 @@ public final class CanvasStore {
     private var drawn: [String: Drawn] = [:]
     @ObservationIgnored private var views: [String: RuleState<Step>] = [:]
     @ObservationIgnored private var observed: [String: Observed] = [:]
+    #if os(macOS)
+        public var codeEnabled = false
+        @ObservationIgnored var codeSessions: [String: CanvasCodeSession] = [:]
+    #endif
     private let started: UInt64
     @ObservationIgnored private var feeds: [String: BrowserFeed] = [:]
     @ObservationIgnored private var screens: [String: ScreenFeed] = [:]
@@ -149,17 +167,27 @@ public final class CanvasStore {
             }
         }
         for session in sessions {
-            let now = Observed(canvas: session.canvas, connected: session.isConnected)
+            #if os(macOS)
+                let now = Observed(canvas: session.canvas, connected: session.isConnected, code: offersCode(session))
+                if let code = codeSessions[session.id], !code.belongs(to: session, account: commands.account) {
+                    codeSessions[session.id] = nil
+                }
+            #else
+                let now = Observed(canvas: session.canvas, connected: session.isConnected)
+            #endif
             guard observed[session.id] != now else { continue }
             observed[session.id] = now
             let waited = isOpening(session.id)
-            step(session.id, ["type": "observe", "connected": .bool(now.connected), "canvas": session.canvas?.held,
+            step(session.id, ["type": "observe", "connected": .bool(now.connected), "canvas": now.held,
                               "started": session.kind == .remote ? nil : .uint(started)])
             if waited, !isOpening(session.id) {
                 use(session)
             }
         }
         if observed.keys.contains(where: { !ids.contains($0) }) {
+            #if os(macOS)
+                codeSessions = codeSessions.filter { ids.contains($0.key) }
+            #endif
             observed = observed.filter { ids.contains($0.key) }
             views = views.filter { ids.contains($0.key) }
             drawn = drawn.filter { ids.contains($0.key) }
@@ -208,12 +236,18 @@ public final class CanvasStore {
     }
 
     public func current(_ session: RuntimeSession) -> CanvasShown? {
-        guard let canvas = session.canvas, !watchingWindow(session) else { return nil }
-        return drawn[session.id]?.current.flatMap(canvas.shown)
+        guard !watchingWindow(session), let key = drawn[session.id]?.current else { return nil }
+        #if os(macOS)
+            if key == CanvasShown.codeKey, offersCode(session) { return .code }
+        #endif
+        return session.canvas?.shown(key)
     }
 
     public func showsSomething(_ session: RuntimeSession) -> Bool {
-        watchingWindow(session) || showsEmptyFiles(session.id) || session.canvas?.sections.isEmpty == false
+        #if os(macOS)
+            if hasCode(session) { return true }
+        #endif
+        return watchingWindow(session) || showsEmptyFiles(session.id) || session.canvas?.sections.isEmpty == false
     }
 
     public func watchingWindow(_ session: RuntimeSession) -> Bool {

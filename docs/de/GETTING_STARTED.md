@@ -327,6 +327,21 @@ und **Browser**, jeweils mit einem kupferfarbenen Punkt bei neuen Inhalten:
 - Auf iPhone, iPad und Android ist der Canvas-Button in der Leiste der Session, und ein Banner nennt
   jeden neuen oder aktualisierten Eintrag. Tippe auf das Banner, um den Eintrag zu öffnen.
 
+### Code auf dem Computer
+
+Aktiviere unter **Einstellungen › Allgemein › Code** die Option **Code im Canvas anzeigen**.
+Wähle im Canvas der Session **Code**, um Dateien zu durchsuchen, Änderungen in Git zu prüfen
+oder einen Commit anzusehen. Jeder bearbeitet die Datei für sich. Beim Speichern wird die Datei
+auf dem Computer aktualisiert, auf dem die Session läuft.
+
+Dein Agent öffnet Code nur auf deine Bitte. Mit `kodosi ide file src/retry.ts --lines 16-18`
+kann er Zeilen hervorheben, mit `kodosi ide diff` Änderungen anzeigen und mit
+`kodosi ide commit HEAD` den letzten Commit öffnen.
+
+Für den Sprung zu einer Definition oder Implementierung nutzt Kodosi die Sprachwerkzeuge auf
+dem Computer der Session. Fehlen die TypeScript-Werkzeuge, bietet Kodosi an, sie dort
+herunterzuladen.
+
 ### Live-Dokumente und Seiten
 
 - Dokumente (`.docx`), Tabellen (`.xlsx`), Präsentationen (`.pptx`), PDFs und Textdateien sind

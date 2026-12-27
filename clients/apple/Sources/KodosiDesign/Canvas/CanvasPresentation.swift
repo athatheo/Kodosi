@@ -47,6 +47,9 @@ public extension CanvasSection {
         case .files: String(localized: "Files", bundle: .module)
         case .browser: String(localized: "Browser", bundle: .module)
         case .screen: String(localized: "Screen", bundle: .module)
+        #if os(macOS)
+            case .code: String(localized: "Code (Canvas)", defaultValue: "Code", bundle: .module)
+        #endif
         }
     }
 
@@ -55,6 +58,9 @@ public extension CanvasSection {
         case .files: .stack
         case .browser: .browserA
         case .screen: CanvasSymbol.screen
+        #if os(macOS)
+            case .code: .code
+        #endif
         }
     }
 }
