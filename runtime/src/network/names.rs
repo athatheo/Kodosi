@@ -59,10 +59,10 @@ impl Names {
         servers: impl IntoIterator<Item = &'a Url>,
         look_up: Lookup,
     ) -> Self {
-        let (mut saved, saver): (BTreeMap<String, Vec<IpAddr>>, _) =
+        let (saved, saver): (BTreeMap<String, Vec<IpAddr>>, _) =
             Saver::load(file, "the addresses of the servers");
         let servers = servers.into_iter().filter_map(Url::host_str).map(|host| {
-            let addresses = saved.remove(host).unwrap_or_default();
+            let addresses = saved.get(host).cloned().unwrap_or_default();
             let server = Server {
                 addresses,
                 ..Server::default()
@@ -178,7 +178,14 @@ mod tests {
         assert_eq!(awake.find("api.example.com").await.unwrap(), [address]);
         awake.0.saver.saved().await;
 
-        let waking = Names::with(file, [&server], |_| Box::pin(std::future::pending()));
+        // A self-hosted issuer can share the API's hostname.
+        let issuer = server.join("auth").unwrap();
+        let waking = Names::with(file, [&server, &issuer], |_| {
+            Box::pin(async {
+                tokio::time::sleep(Duration::from_secs(30)).await;
+                Ok(Vec::new())
+            })
+        });
         let begun = tokio::time::Instant::now();
         assert_eq!(waking.find("api.example.com").await.unwrap(), [address]);
         assert_eq!(begun.elapsed(), PATIENCE);
