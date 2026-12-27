@@ -164,6 +164,7 @@ export function shortcuts(
 export class Reveals {
   requested?: Target;
   private pending?: Target;
+  private away?: { target: Target; since: number };
   private seen = 0;
   private notify?: Options["pending"];
   constructor(options: Options) {
@@ -172,6 +173,19 @@ export class Reveals {
   }
   accept(target: Target, force: boolean) {
     return force || target.at > Math.max(this.seen, this.pending?.at ?? 0);
+  }
+  // "cd elsewhere && kodosi ide file …" asks before the session has moved.
+  // Keep that request for the few seconds the move can take.
+  elsewhere(target: Target) {
+    this.away = { target, since: performance.now() };
+  }
+  arrive(root: string) {
+    const kept = this.requested?.root === root ? this.requested : undefined;
+    const { target, since = 0 } = this.away ?? {};
+    this.away = undefined;
+    this.hold();
+    this.requested =
+      kept ?? (target?.root === root && performance.now() - since < 5000 ? target : undefined);
   }
   hold(target?: Target) {
     this.requested = undefined;

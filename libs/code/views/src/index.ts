@@ -112,6 +112,7 @@ function hosted(options: Options, post: (base64: string) => void) {
       return;
     }
     if (target.root && target.root !== status.root) {
+      reveals.elsewhere(target);
       report("The session is in another folder.");
       return;
     }
@@ -145,7 +146,7 @@ function hosted(options: Options, post: (base64: string) => void) {
       page = { route: { kind: "file" } };
       drafts.queued = afterHook = beforeCompare = undefined;
       unknownWrite = false;
-      reveals.hold();
+      reveals.arrive(next.root);
       panel.close();
       surface.reset();
     }
