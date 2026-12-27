@@ -212,6 +212,9 @@ impl Checkout {
             server.take_if(|worker| worker.viewer.ptr_eq(&Arc::downgrade(&view.id)));
         }
         while jobs.next().await.is_some() {}
+        drop(jobs);
+        drop(view);
+        prune(&mut *ACTIVE.lock().await);
     }
 }
 
@@ -357,13 +360,18 @@ impl Viewer {
     }
 }
 
+/// The table names only checkouts that someone views and whose worker runs.
+fn prune(active: &mut HashMap<PathBuf, Weak<Slot>>) {
+    active.retain(|_, entry| entry.upgrade().is_some_and(|s| !s.stopped.is_cancelled()));
+}
+
 pub(crate) async fn open(folder: watch::Receiver<PathBuf>) -> Result<PipeEnds, Text> {
     let checkout = Checkout::new(folder)
         .await
         .ok_or_else(|| text!("The session of this canvas closed."))?;
     let slot = {
         let mut active = ACTIVE.lock().await;
-        active.retain(|_, entry| entry.upgrade().is_some_and(|s| !s.stopped.is_cancelled()));
+        prune(&mut active);
         if let Some(slot) = active.get(&checkout.path).and_then(Weak::upgrade) {
             slot
         } else {
