@@ -147,12 +147,7 @@ public final class SessionStore {
         if sessions != before { entries = sessions }
         keep(\.computers, arrangement.map(list.computers.arranged) ?? list.computers)
         keep(\.complete, list.complete)
-        if complete, !listed {
-            listed = true
-            #if os(macOS)
-                canvas.tellCode()
-            #endif
-        }
+        if complete, !listed { listed = true }
         if sessions != before {
             observe()
             live.reconcile(with: sessions)
@@ -171,8 +166,7 @@ public final class SessionStore {
         public func showCode(_ enabled: Bool) {
             guard canvas.codeEnabled != enabled else { return }
             canvas.codeEnabled = enabled
-            if listed { canvas.tellCode() }
-            observe()
+            canvas.observe(entries + dosiCanvases)
         }
     #endif
 

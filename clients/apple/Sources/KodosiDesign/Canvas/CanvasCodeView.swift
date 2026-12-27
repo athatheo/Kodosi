@@ -21,15 +21,12 @@
         }
     }
 
-    /// The Code pages that are open.
     public enum CanvasCodePages {
-        /// The files have all that was typed once this is over.
+        /// Quit joins any saves already in progress.
         @MainActor
         public static func save() async {
-            let saving = CodePage.open.allObjects.map { page in Task { await page.wait(for: "codeHost.leave()") } }
-            for page in saving {
-                await page.value
-            }
+            let saves = CodePage.open.allObjects.compactMap { $0.flush() }
+            for save in saves { await save.value }
         }
     }
 
@@ -129,8 +126,10 @@
         private let code: CanvasCodeSession
         @ObservationIgnored weak var keys: PageKeyReturn.Holder?
         @ObservationIgnored private var target: CanvasCodeTarget?
-        @ObservationIgnored private var initialTarget: CanvasCodeTarget?
+        @ObservationIgnored private var launch: (target: CanvasCodeTarget?, servers: Bool)?
         @ObservationIgnored private var closed = false
+        @ObservationIgnored private var leaving = false
+        @ObservationIgnored private var saving: Task<Void, Never>?
         @ObservationIgnored private var outstanding = 0
         @ObservationIgnored private var frames = 0
         @ObservationIgnored private var missed = 0
@@ -159,13 +158,14 @@
         }
 
         override var options: (script: String, values: [String: any Sendable]) {
-            initialTarget = target
+            launch = (target, servers)
             return ("""
             servers, target: JSON.parse(targetJSON),
             lastRoute: JSON.parse(routeJSON) ?? undefined,
-            visited: ({root, kind, path, staged, commit, top, line, offset}) =>
-                tell("visited", JSON.stringify({root, kind, path, staged, commit, top, line, offset})),
-            pending: value => tell("pending", !!value), copy: text => tell("copy", text)
+            visited: route => tell("visited", JSON.stringify(route)),
+            pending: value => tell("pending", !!value),
+            handled: at => tell("handled", at),
+            copy: text => tell("copy", text)
             """, ["servers": servers, "targetJSON": targetJSON(code.opening(target)), "routeJSON": code.routeJSON ?? "null"])
         }
 
@@ -188,7 +188,9 @@
         }
 
         override func opened() {
-            if initialTarget != target { show(target) }
+            if launch?.target != target { show(target) }
+            if launch?.servers != servers { call("serve(on)", ["on": servers]) }
+            launch = nil
             Task { [weak self] in
                 guard let self, !closed else { return }
                 do { try await link.open() }
@@ -203,23 +205,29 @@
         override func close() {
             guard !closed else { return }
             closed = true
+            saving?.cancel()
             Self.open.remove(self)
             link.close()
             super.close()
         }
 
-        /// Its view is gone. The file gets what was typed last, and then the page closes.
         func finish() {
-            guard !closed, isHosted else { return close() }
-            Task {
-                await wait(for: "codeHost.leave()")
-                close()
+            leaving = true
+            if flush() == nil { close() }
+        }
+
+        /// Keep the call queue free to deliver the save response. The app owns the
+        /// deadline because a stalled web process cannot run a JavaScript timer.
+        func flush() -> Task<Void, Never>? {
+            guard !closed, isHosted else { return nil }
+            if let saving { return saving }
+            saving = Task {
+                try? await Task.sleep(for: .seconds(2))
+                saving = nil
+                if leaving { close() }
             }
-            // A page out of sight may not run the timer that ends that wait.
-            Task {
-                try? await Task.sleep(for: .seconds(3))
-                close()
-            }
+            call("leave().finally(() => webkit.messageHandlers.tell.postMessage({type:'left'}))")
+            return saving
         }
 
         private func fail() {
@@ -246,11 +254,14 @@
                 guard let bytes = data as? String, bytes.utf8.count <= 4 * ((Self.mostBytes + 2) / 3),
                       let frame = Data(base64Encoded: bytes), frame.count <= Self.mostBytes,
                       link.send(frame) else { return fail() }
-            case "visited":
+            case "visited" where !leaving:
                 if let route = data as? String, route.utf8.count <= 64 * 1024 { code.routeJSON = route }
             case "copy":
                 if let text = data as? String, text.utf8.count <= Self.mostBytes { Pasteboard.copy(text) }
-            case "pending": code.pointed(target, waiting: data as? Bool == true)
+            case "pending" where !leaving: code.pending = data as? Bool == true
+            case "handled" where !leaving:
+                if let stamp = data as? UInt64 { code.handled(stamp) }
+            case "left": saving?.cancel()
             case "delivered":
                 guard frames > 0, let size = data as? Int, (0 ... outstanding).contains(size) else { return fail() }
                 outstanding -= size

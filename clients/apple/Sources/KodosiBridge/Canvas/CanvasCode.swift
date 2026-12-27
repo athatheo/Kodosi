@@ -34,8 +34,8 @@
         private let incarnation: String
         private let viewer: CommandSink.Account
 
-        @ObservationIgnored private var handled: UInt64?
-        public private(set) var pending = false
+        @ObservationIgnored private var handled: UInt64 = 0
+        public var pending = false
         public private(set) var requests = 0
         /// Only the last worktree and navigation target. Private to this viewer.
         @ObservationIgnored public var routeJSON: String?
@@ -63,15 +63,14 @@
             return next
         }
 
-        /// Where the viewer was takes precedence over an agent location already seen here.
         public func opening(_ target: CanvasCodeTarget?) -> CanvasCodeTarget? {
-            if !pending, target?.at == handled, routeJSON != nil { return nil }
+            guard let target, target.at > handled else { return nil }
             return target
         }
 
-        public func pointed(_ target: CanvasCodeTarget?, waiting: Bool) {
-            pending = waiting
-            if !waiting { handled = target?.at }
+        /// A later request may already be visible when the previous one finishes.
+        public func handled(_ stamp: UInt64) {
+            handled = max(handled, stamp)
         }
 
         public func accept() {
@@ -82,12 +81,7 @@
     }
 
     public extension CanvasStore {
-        /// Off is off: nothing of Code stays in this app, and the runtime takes the IDE manual
-        /// from the agents.
         func tellCode() {
-            if !codeEnabled, !codeSessions.isEmpty {
-                withMutation(keyPath: \.codeSessions) { codeSessions = [:] }
-            }
             commands.request("code.show", ["enabled": .bool(codeEnabled)]) { [weak self] result in
                 if case let .failure(error) = result { self?.commands.report(error) }
             }

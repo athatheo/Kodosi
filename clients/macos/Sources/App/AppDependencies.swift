@@ -135,6 +135,7 @@ final class AppDependencies: AppCore {
                 if active == true { self?.lookAgain() }
             },
             Follower { [settings] in settings.showsCode } act: { [sessions] in sessions.showCode($0) },
+            telling { [canvas] in canvas.codeEnabled } by: { [canvas] _ in canvas.tellCode() },
             Follower { [settings] in settings.codeServers } act: { [sessions] in sessions.canvas.codeServers = $0 },
             Follower { [weak self] in self?.frontCanvas } act: { [weak self] in self?.follow($0) },
             Follower { [weak self] in self?.dosiCanvasSight } act: { [weak self] in self?.follow(dosi: $0) },

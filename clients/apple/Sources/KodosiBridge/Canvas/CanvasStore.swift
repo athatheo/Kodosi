@@ -61,7 +61,11 @@ public final class CanvasStore {
     @ObservationIgnored private var views: [String: RuleState<Step>] = [:]
     @ObservationIgnored private var observed: [String: Observed] = [:]
     #if os(macOS)
-        public var codeEnabled = false
+        public var codeEnabled = false {
+            didSet {
+                if !codeEnabled { codeSessions.removeAll() }
+            }
+        }
         /// Whether a jump in Code asks the language's server on the session computer.
         public var codeServers = true
         @ObservationIgnored var codeSessions: [String: CanvasCodeSession] = [:]
