@@ -91,8 +91,8 @@
         <translation>アカウントを削除</translation>
     </message>
     <message>
-        <source>Kodosi deletes your devices, friends and sharing. What you wrote in other people&apos;s projects stays there, with your name.</source>
-        <translation>Kodosi はデバイス、フレンド、共有を削除します。ほかの人のプロジェクトに書いた内容は、あなたの名前のまま残ります。</translation>
+        <source>Kodosi deletes your devices, friends and sharing. Your messages in other people’s projects are deleted. Shared tasks and repository links stay.</source>
+        <translation>Kodosi はデバイス、フレンド、共有を削除します。ほかの人のプロジェクトに投稿したメッセージは削除されます。共有タスクとリポジトリへのリンクは残ります。</translation>
     </message>
     <message>
         <source>These projects close for everyone in them: %1.</source>
@@ -1127,6 +1127,10 @@
     <message>
         <source>Find in chat</source>
         <translation>チャット内を検索</translation>
+    </message>
+    <message>
+        <source>Report…</source>
+        <translation>報告…</translation>
     </message>
 </context>
 <context>
@@ -4119,26 +4123,62 @@
     </message>
 </context>
 <context>
-    <name>ReportPersonDialog</name>
+    <name>ReportDialog</name>
     <message>
         <source>Report %1</source>
         <translation>%1 を報告</translation>
     </message>
     <message>
-        <source>Report</source>
-        <translation>報告</translation>
+        <source>Report message</source>
+        <translation>メッセージを報告</translation>
+    </message>
+    <message>
+        <source>Report sketch</source>
+        <translation>スケッチを報告</translation>
+    </message>
+    <message>
+        <source>Report image</source>
+        <translation>画像を報告</translation>
+    </message>
+    <message>
+        <source>Report Dosi reply</source>
+        <translation>Dosi の返信を報告</translation>
+    </message>
+    <message>
+        <source>Report reply</source>
+        <translation>返信を報告</translation>
+    </message>
+    <message>
+        <source>Send report</source>
+        <translation>報告を送信</translation>
     </message>
     <message>
         <source>Cancel</source>
         <translation>キャンセル</translation>
     </message>
     <message>
-        <source>Kodosi gets their username and what you write here.</source>
-        <translation>Kodosi には相手のユーザー名と、ここに書いた内容が届きます。</translation>
+        <source>The server receives your account ID, their username and what you write here.</source>
+        <translation>あなたのアカウント ID、相手のユーザー名、ここに入力した内容がサーバーに送信されます。</translation>
+    </message>
+    <message>
+        <source>The server receives your account ID, the project and message IDs and what you write here.</source>
+        <translation>あなたのアカウント ID、プロジェクト ID、メッセージ ID、ここに入力した内容がサーバーに送信されます。</translation>
+    </message>
+    <message>
+        <source>The server receives your account ID, the type of content and what you write here.</source>
+        <translation>あなたのアカウント ID、コンテンツの種類、ここに入力した内容がサーバーに送信されます。</translation>
+    </message>
+    <message>
+        <source>Add excerpt</source>
+        <translation>抜粋を追加</translation>
     </message>
     <message>
         <source>What happened (optional)</source>
         <translation>何があったか（任意）</translation>
+    </message>
+    <message>
+        <source>What happened?</source>
+        <translation>何がありましたか？</translation>
     </message>
 </context>
 <context>

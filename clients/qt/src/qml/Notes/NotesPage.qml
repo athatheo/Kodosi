@@ -25,6 +25,7 @@ EditorWebView {
               theme: app.look, language: app.language, dates: page.dates, scale: app.scale,
               ready: () => page.ready(), copy: (text) => page.copy(text),
               openChat: (session) => new Promise((resolve) => page.openChat(session ?? "", resolve)),
+              reportSketch: () => page.reportSketch(),
               newSession: () => page.newSession(),
               pickFile: (most) => pick(false, most),
               importMarkdown: (most) => pick(true, most),
@@ -46,6 +47,11 @@ EditorWebView {
         });`
 
     entryPoint: "kodosi-notes://view/index.html"
+
+    Later {
+        id: reportSheet
+        sourceComponent: ReportDialog {}
+    }
 
     /// Shows the chat of a session, or of Dosi without one. It says whether there is such a chat.
     function openChat(id: string): bool {
@@ -99,6 +105,12 @@ EditorWebView {
             if (opened)
                 Models.Windows.bringToFront();
             return opened;
+        }
+        function reportSketch(): void {
+            if (!root.current || Models.Windows.modalOpen)
+                return;
+            Models.Windows.bringToFront();
+            (reportSheet.made() as ReportDialog).ask({ kind: "sketch" }, "", "");
         }
         function newSession(): void {
             if (!root.current)

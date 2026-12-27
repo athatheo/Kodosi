@@ -40,8 +40,10 @@ import com.kodosi.mobile.AppModel
 import com.kodosi.mobile.R
 import com.kodosi.mobile.chat.thread.MentionTarget
 import com.kodosi.mobile.chat.thread.PersonWords
+import com.kodosi.mobile.people.LocalReport
 import com.kodosi.mobile.people.Person
 import com.kodosi.mobile.people.PersonSafety
+import com.kodosi.mobile.people.ReportTarget
 import com.kodosi.mobile.sessions.AgentKind
 import com.kodosi.mobile.sessions.RuntimeSession
 import com.kodosi.mobile.ui.AgentMark
@@ -277,6 +279,7 @@ private fun MessageMenu(
     terminal: (String) -> Unit
 ) {
     var deleting by remember { mutableStateOf(false) }
+    val report = LocalReport.current
     MenuKey(AppSymbol.MORE, R.string.more, face = 22.dp) {
         Item(stringResource(R.string.create_task)) {
             model.act { model.projects.createTask(projectId, message) }
@@ -285,8 +288,12 @@ private fun MessageMenu(
         if (deletable) {
             Item(stringResource(R.string.delete_message), danger = true) { deleting = true }
         }
+        if (!deletable) {
+            Item(stringResource(R.string.report_more)) {
+                report(ReportTarget.Message(projectId, message.id, message.text))
+            }
+        }
         author?.let { person ->
-            Item(stringResource(R.string.report_person, person.name), danger = true) { safety.report(person) }
             Item(stringResource(R.string.block), danger = true) { safety.block(person) }
         }
     }

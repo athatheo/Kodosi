@@ -84,14 +84,7 @@ RowLayout {
                 root.page.showsChat = false;
         }
     }
-    Item {
-        Layout.fillWidth: true
-
-        ReportReceived {
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-        }
-    }
+    Item { Layout.fillWidth: true }
     ProjectPeople {
         owner: root.owner
     }

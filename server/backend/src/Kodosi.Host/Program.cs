@@ -96,6 +96,6 @@ app.MapGet("/health/ready", async (KodosiDbContext db, ConnectionLease lease, Ca
 var api = app.MapGroup("").AddEndpointFilter<AdmissionFilter>();
 // An endpoint that has nothing to say answers 204.
 api.AddEndpointFilter(async (context, next) => await next(context) is { } answer and not EmptyHttpResult ? answer : Results.NoContent());
-api.MapAccounts(); api.MapDevices(); api.MapFriends(); api.MapSessions(); api.MapProjects(); api.MapPush();
+api.MapAccounts(); api.MapDevices(); api.MapFriends(); api.MapReports(); api.MapSessions(); api.MapProjects(); api.MapPush();
 app.MapTerminalConnections();
 app.Run();

@@ -31,7 +31,7 @@ pub(crate) fn same_participants(current: &[String], expected: &[String]) -> bool
     current.len() == expected.len() && expected.iter().all(|person| current.contains(person))
 }
 
-pub const VERSION: u32 = 175;
+pub const VERSION: u32 = 176;
 pub const APPROVAL_WAIT: std::time::Duration = std::time::Duration::from_mins(5);
 pub const APPROVAL_READ: std::time::Duration = std::time::Duration::from_secs(5);
 pub(crate) const REPORT_NOTE_BYTES: usize = 1000;

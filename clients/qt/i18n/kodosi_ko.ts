@@ -91,8 +91,8 @@
         <translation>계정 삭제</translation>
     </message>
     <message>
-        <source>Kodosi deletes your devices, friends and sharing. What you wrote in other people&apos;s projects stays there, with your name.</source>
-        <translation>Kodosi가 내 기기, 친구, 공유를 삭제해요. 다른 사람의 프로젝트에 쓴 글은 내 이름과 함께 남아요.</translation>
+        <source>Kodosi deletes your devices, friends and sharing. Your messages in other people’s projects are deleted. Shared tasks and repository links stay.</source>
+        <translation>Kodosi가 내 기기, 친구, 공유를 삭제해요. 다른 사람의 프로젝트에 쓴 메시지는 삭제돼요. 공유 작업과 저장소 링크는 남아요.</translation>
     </message>
     <message>
         <source>These projects close for everyone in them: %1.</source>
@@ -1127,6 +1127,10 @@
     <message>
         <source>Find in chat</source>
         <translation>채팅에서 찾기</translation>
+    </message>
+    <message>
+        <source>Report…</source>
+        <translation>신고…</translation>
     </message>
 </context>
 <context>
@@ -4119,26 +4123,62 @@
     </message>
 </context>
 <context>
-    <name>ReportPersonDialog</name>
+    <name>ReportDialog</name>
     <message>
         <source>Report %1</source>
         <translation>%1 신고</translation>
     </message>
     <message>
-        <source>Report</source>
-        <translation>신고</translation>
+        <source>Report message</source>
+        <translation>메시지 신고</translation>
+    </message>
+    <message>
+        <source>Report sketch</source>
+        <translation>스케치 신고</translation>
+    </message>
+    <message>
+        <source>Report image</source>
+        <translation>이미지 신고</translation>
+    </message>
+    <message>
+        <source>Report Dosi reply</source>
+        <translation>Dosi 답변 신고</translation>
+    </message>
+    <message>
+        <source>Report reply</source>
+        <translation>답변 신고</translation>
+    </message>
+    <message>
+        <source>Send report</source>
+        <translation>신고 보내기</translation>
     </message>
     <message>
         <source>Cancel</source>
         <translation>취소</translation>
     </message>
     <message>
-        <source>Kodosi gets their username and what you write here.</source>
-        <translation>Kodosi는 상대의 사용자 이름과 여기에 쓴 내용을 받습니다.</translation>
+        <source>The server receives your account ID, their username and what you write here.</source>
+        <translation>내 계정 ID, 상대방의 사용자 이름과 여기에 쓴 내용이 서버로 전송돼요.</translation>
+    </message>
+    <message>
+        <source>The server receives your account ID, the project and message IDs and what you write here.</source>
+        <translation>내 계정 ID, 프로젝트와 메시지 ID, 여기에 쓴 내용이 서버로 전송돼요.</translation>
+    </message>
+    <message>
+        <source>The server receives your account ID, the type of content and what you write here.</source>
+        <translation>내 계정 ID, 콘텐츠 유형과 여기에 쓴 내용이 서버로 전송돼요.</translation>
+    </message>
+    <message>
+        <source>Add excerpt</source>
+        <translation>발췌문 추가</translation>
     </message>
     <message>
         <source>What happened (optional)</source>
         <translation>무슨 일이 있었나요 (선택)</translation>
+    </message>
+    <message>
+        <source>What happened?</source>
+        <translation>무슨 일이 있었나요?</translation>
     </message>
 </context>
 <context>

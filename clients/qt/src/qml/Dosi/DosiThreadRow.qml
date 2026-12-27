@@ -14,6 +14,7 @@ ChatEntry {
     signal held()
     signal linkActivated(string link)
 
+    reportKind: kind === "text" && !row.live ? "dosiReply" : ""
     words: (kind === "person" || kind === "text") && !row.live ? row.text || "" : ""
     gap: kind === "divider" ? 14 : kind === "person" || row.starts ? 12 : 6
     view: kind === "divider" ? dividerView : kind === "person" ? personView : turnView

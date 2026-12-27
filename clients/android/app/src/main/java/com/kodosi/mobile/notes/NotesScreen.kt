@@ -36,6 +36,8 @@ import com.kodosi.mobile.AppModel
 import com.kodosi.mobile.R
 import com.kodosi.mobile.launcher.NewSessionRequest
 import com.kodosi.mobile.launcher.NewSessionSheet
+import com.kodosi.mobile.people.LocalReport
+import com.kodosi.mobile.people.ReportTarget
 import com.kodosi.mobile.ui.AppIcon
 import com.kodosi.mobile.ui.AppSymbol
 import com.kodosi.mobile.ui.Elevation
@@ -76,6 +78,7 @@ private fun Notebook(model: AppModel, page: NotesPage, showChat: ((String?) -> U
     val context = LocalContext.current
     val links = LocalLinkOpener.current
     val dialogs = rememberNotesDialogs(model)
+    val report = LocalReport.current
     var starting by remember { mutableStateOf(false) }
     SideEffect {
         page.actions = NotesActions(
@@ -94,6 +97,7 @@ private fun Notebook(model: AppModel, page: NotesPage, showChat: ((String?) -> U
                     there
                 }
             },
+            reportSketch = showChat?.let { { report(ReportTarget.Sketch) } },
             newSession = showChat?.let { { starting = true } },
             share = context::shareText,
             openUrl = links::open,

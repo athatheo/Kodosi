@@ -23,7 +23,7 @@ ListView {
     property bool resetting: false
     readonly property real lowest: Math.max(originY - topMargin, originY + contentHeight + bottomMargin - height)
 
-    signal menuRequested(Item row, string words, real x, real y)
+    signal menuRequested(Item row, string words, string reportKind, real x, real y)
 
     /// Another conversation takes the place of this one. It opens where someone read it last.
     function open(where: var): void {

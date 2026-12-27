@@ -16,7 +16,7 @@ partial class KodosiDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261225015839_FollowChangedNames";
+    public override string LastMigrationId => "20261227161243_PurgeMessagesAndStoreReports";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -58,6 +58,51 @@ partial class KodosiDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("UserId");
 
                 b.ToTable("cleared_conversations");
+            });
+
+        modelBuilder.Entity("Kodosi.Data.ContentReport", b =>
+            {
+                b.Property<Guid>("ReporterId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid?>("AuthorId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("ItemId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasMaxLength(24)
+                    .HasColumnType("character varying(24)");
+
+                b.Property<string>("Note")
+                    .IsRequired()
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)");
+
+                b.Property<Guid?>("ProjectId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Username")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)");
+
+                b.HasKey("ReporterId", "Id");
+
+                b.HasIndex("AuthorId");
+
+                b.HasIndex("CreatedAt");
+
+                b.HasIndex("ProjectId");
+
+                b.ToTable("content_reports");
             });
 
         modelBuilder.Entity("Kodosi.Data.DeletedAccount", b =>
@@ -323,6 +368,9 @@ partial class KodosiDbContextModelSnapshot : ModelSnapshot
                 b.Property<long>("KeyVersion")
                     .HasColumnType("bigint");
 
+                b.Property<long>("LastMessagePurgeSequence")
+                    .HasColumnType("bigint");
+
                 b.Property<string>("Name")
                     .IsRequired()
                     .HasMaxLength(128)
@@ -433,6 +481,9 @@ partial class KodosiDbContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex("ProjectId", "Sequence")
                     .IsUnique();
+
+                b.HasIndex("UserId", "ProjectId")
+                    .HasFilter("\"Kind\" = 'message'");
 
                 b.HasIndex("ProjectId", "Kind", "Position");
 
@@ -786,6 +837,25 @@ partial class KodosiDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("Kodosi.Data.User", null)
                     .WithMany()
                     .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Kodosi.Data.ContentReport", b =>
+            {
+                b.HasOne("Kodosi.Data.User", null)
+                    .WithMany()
+                    .HasForeignKey("AuthorId")
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                b.HasOne("Kodosi.Data.Project", null)
+                    .WithMany()
+                    .HasForeignKey("ProjectId")
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                b.HasOne("Kodosi.Data.User", null)
+                    .WithMany()
+                    .HasForeignKey("ReporterId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
             });

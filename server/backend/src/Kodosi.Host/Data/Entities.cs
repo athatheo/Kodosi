@@ -16,6 +16,22 @@ public sealed class User
     public DateTimeOffset? BannedAt { get; set; }
 }
 
+public sealed class ContentReport
+{
+    internal const int MaximumNoteBytes = 1000;
+    internal static readonly TimeSpan Retention = TimeSpan.FromDays(30);
+
+    public Guid ReporterId { get; set; }
+    public Guid Id { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public string Kind { get; set; } = "";
+    public string? Username { get; set; }
+    public Guid? ProjectId { get; set; }
+    public Guid? ItemId { get; set; }
+    public Guid? AuthorId { get; set; }
+    public string Note { get; set; } = "";
+}
+
 public sealed class DeletedAccount
 {
     public string Issuer { get; set; } = "";
@@ -166,6 +182,7 @@ public sealed class Project
     public bool Speech { get; set; }
     public long KeyVersion { get; set; }
     public long ContentSequence { get; set; }
+    public long LastMessagePurgeSequence { get; set; }
     public long ContentBytes { get; set; }
     public bool HistoryTrimmed { get; set; }
 }

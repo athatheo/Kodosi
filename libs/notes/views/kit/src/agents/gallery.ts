@@ -11,6 +11,7 @@ interface Hooks {
   pictures(): Promise<readonly Artwork[] | undefined>;
   picture(id: string): Promise<File | undefined>;
   place(surface: string | undefined, name: string, picture: File | undefined): void;
+  reportSketch: (() => void) | undefined;
   remove(surface: string): void;
 }
 
@@ -51,6 +52,15 @@ export class Gallery {
     }
     const { surface } = this;
     if (this.sketched && surface) {
+      const report = this.hooks.reportSketch;
+      if (report) {
+        rows.push(
+          pickRow(icon("flag"), say("Report sketch…"), "", () => {
+            this.root.hidePopover();
+            report();
+          }),
+        );
+      }
       const remove = pickRow(icon("trash"), say("Remove sketch"), "", () => {
         this.root.hidePopover();
         this.hooks.remove(surface);

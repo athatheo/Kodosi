@@ -102,9 +102,16 @@ impl ProjectCache {
                 content.clear(page.cleared_position);
                 self.decrypt(project, &mut content, &page.items)?;
                 if is_message {
+                    // Only the message page describes which messages were actually read.
+                    content.last_message_purge_sequence = page.last_message_purge_sequence;
                     content.has_older = page.has_more;
                 }
             }
+        }
+        if self.contents.get(&project).is_some_and(|prior| {
+            prior.last_message_purge_sequence > content.last_message_purge_sequence
+        }) {
+            return Err(Error::Busy);
         }
         content.sequence = first.unwrap_or_default();
         self.contents.insert(project, content);
@@ -356,6 +363,7 @@ impl Content {
             messages,
             replacements,
             cleared_position: self.cleared_position,
+            last_message_purge_sequence: self.last_message_purge_sequence,
             tasks: self.tasks.values().cloned().collect(),
             repositories: self.repositories.values().cloned().collect(),
             sequence: self.sequence,

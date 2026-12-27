@@ -79,10 +79,14 @@ data class ProjectSnapshot(
     val historyTrimmed: Boolean = false,
     /** Messages from before these that changed. */
     val replacements: List<ProjectMessage> = emptyList(),
-    val clearedPosition: Long = 0
+    val clearedPosition: Long = 0,
+    val lastMessagePurgeSequence: Long = 0
 ) {
     /** The project with this news in it. The runtime tells the news in their order, so what comes last is right. */
     fun with(news: ProjectSnapshot): ProjectSnapshot {
+        if (news.lastMessagePurgeSequence != lastMessagePurgeSequence) {
+            return if (news.lastMessagePurgeSequence > lastMessagePurgeSequence) news else this
+        }
         val known = (messages + news.messages).associateByTo(mutableMapOf()) { it.id }
         for (change in news.replacements) known.replace(change.id, change)
         return news.copy(

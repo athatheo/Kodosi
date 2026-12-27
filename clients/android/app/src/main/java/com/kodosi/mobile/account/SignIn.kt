@@ -13,6 +13,7 @@ data class SignIn(
     /** What went wrong, or what Kodosi waits for. */
     val message: String? = null,
     val displayName: String? = null,
+    val reportServer: String? = null,
     val deviceId: String? = null,
     private val page: String? = null,
     val code: String? = null,

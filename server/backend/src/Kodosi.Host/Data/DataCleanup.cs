@@ -15,6 +15,7 @@ internal sealed class DataCleanup(IServiceScopeFactory scopes, TimeProvider cloc
         var now = Clock.GetUtcNow();
         await db.Sessions.Where(x => x.Ended && x.ExpiresAt <= now).ExecuteDeleteAsync(ct);
         await db.DeviceLinks.Where(x => x.ExpiresAt < now - LinkRequestMemory).ExecuteDeleteAsync(ct);
+        await db.Reports.Where(x => x.CreatedAt < now - ContentReport.Retention).ExecuteDeleteAsync(ct);
         await db.DeletedAccounts.Where(x => x.DeletedAt < now - AccountService.DeletionMemory).ExecuteDeleteAsync(ct);
     }
 }

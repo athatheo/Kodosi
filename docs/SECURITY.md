@@ -134,6 +134,16 @@ stay on the device. Apple Intelligence can interpret other phrases on a supporte
 If you choose Copilot Decisions, unmatched phrases and candidate control names go to Copilot
 and count against your account's allowance. It receives neither audio nor pictures.
 
+### Speech and agents
+
+Dictation uses on-device recognition by default. If you enable Soniox with your own key, audio
+goes directly to your Soniox project in its selected region. On Android, Read aloud uses the
+system voice when Soniox is off. Some voices need a network connection.
+
+Dictation creates a draft. A completed spoken turn goes to Dosi on the computer you choose.
+Sketch requests go to Dosi or your chosen session. The agent's settings determine whether the
+model runs locally or uses a remote service.
+
 ### Meeting transcripts
 
 With local speech, an agent can start recording in its own session with `kodosi meeting start`. The
@@ -213,10 +223,17 @@ keep that device out. If someone starts a fresh identity on your account while y
 active devices, the backend delays it by 24 hours and notifies your existing devices so you can
 cancel it. GitHub and Gitea credentials stay on your machine.
 
+To report a reply or picture, hold it or right-click it and choose **Report…**. In project chat use
+the message menu. For a sketch, use the sketch picker. The signed-in app shows the server that
+receives the report. Its operator can read your account ID, the target and what you enter. Only the
+text you choose to add is included. No files are attached. Reports expire after 30 days or earlier
+when the relevant account is deleted.
+
 Deleting your account removes its devices, recovery data, friend list, active shares, and owned
-projects. Messages you posted in other people's projects remain without an associated account. The
-backend retains the deleted sign-in's issuer and subject for 30 days to reject previously issued
-tokens.
+projects. Your messages in other people’s projects are deleted. Shared tasks and repository links
+stay. Devices refresh when they reconnect. Exported copies and signed membership history, including
+device names, can remain. The backend retains the deleted sign-in's issuer and subject for 30 days
+to reject previously issued tokens.
 
 ## Verify a download
 

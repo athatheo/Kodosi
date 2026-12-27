@@ -7,6 +7,7 @@ struct ProjectMessageRow: View {
     @Environment(\.theme) private var theme
     @Environment(\.openURL) private var openURL
     @Environment(\.personActions) private var personActions
+    @Environment(\.reportContent) private var reportContent
     let projectId: String
     let message: ProjectMessage
     let pending: Bool
@@ -23,6 +24,10 @@ struct ProjectMessageRow: View {
 
     private var date: Date? {
         ProjectDates.parse(message.createdAt)
+    }
+
+    private func reportMessage() {
+        reportContent(.projectMessage(project: projectId, item: message.id), message.text)
     }
 
     private var isMine: Bool {
@@ -222,11 +227,13 @@ struct ProjectMessageRow: View {
                 IconButton(title: made ? "Added to tasks" : "Make this a task", symbol: made ? .check : .tasks,
                            identifier: "project.message.task", size: 24, active: made, action: makeTask)
                     .disabled(made)
-                if author != nil || app.projects.canDelete(message) {
+                if !pending, !message.deleted {
                     Menu {
                         if let author {
                             Button("Block…", role: .destructive) { personActions.block(author.person) }
-                            Button("Report…", role: .destructive) { personActions.report(author.person) }
+                        }
+                        if !app.projects.canDelete(message) {
+                            Button("Report…", action: reportMessage)
                         } else {
                             Button("Delete message…", role: .destructive) { confirmingDelete = true }
                         }
@@ -256,7 +263,9 @@ struct ProjectMessageRow: View {
             }
             if let author {
                 Button(role: .destructive) { personActions.block(author.person) } label: { Label("Block…", icon: .block) }
-                Button(role: .destructive) { personActions.report(author.person) } label: { Label("Report…", icon: .flag) }
+            }
+            if !app.projects.canDelete(message) {
+                Button(action: reportMessage) { Label("Report…", icon: .flag) }
             }
         }
     #endif

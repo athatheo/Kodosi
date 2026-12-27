@@ -80,7 +80,7 @@ struct ChatRowView: View, Equatable {
                 AgentProse(text: text, live: live, writing: chat?.writing(row.id))
                     .transition(.identity)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .copiesMessage(live ? nil : text)
+                    .copiesMessage(live ? nil : text, report: .agentReply)
                 ZStack(alignment: .leading) {
                     if let end {
                         ChatTurnFoot(end: end, row: row.id, words: text, showKeys: showKeys)
@@ -101,7 +101,7 @@ struct ChatRowView: View, Equatable {
                     AgentProse(text: text, live: live, writing: chat?.writing(row.id))
                         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
                         .raised(Radius.lg, fill: theme.colors.raised)
-                        .copiesMessage(live ? nil : text)
+                        .copiesMessage(live ? nil : text, report: .agentReply)
                 }
                 ZStack(alignment: .leading) {
                     if let end {

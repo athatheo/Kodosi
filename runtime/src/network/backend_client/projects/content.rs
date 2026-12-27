@@ -80,6 +80,9 @@ impl BackendClient {
             .device()
             .get(&format!("api/projects/{project}/content?{query}"))
             .await?;
+        if page.last_message_purge_sequence > page.sequence {
+            return Err(invalid("Project removal sequence is ahead of its content."));
+        }
         self.ensure_project_keys(credentials, project, Some(page.key_version))
             .await?;
         Ok(page)
@@ -119,12 +122,27 @@ impl BackendClient {
         credentials: &Credentials,
         project: Uuid,
         replacing: Option<u64>,
+        observed_purge: u64,
     ) -> Result<bool> {
         let (messages, tasks, repositories) = tokio::try_join!(
             self.load_kind(credentials, project, "message"),
             self.load_kind(credentials, project, "task"),
             self.load_kind(credentials, project, "repository"),
         )?;
+        // The parallel reads can straddle account deletion. Never install a stale
+        // message page just because the tasks or repositories were already newer.
+        let purge = tasks
+            .iter()
+            .chain(&repositories)
+            .map(|page| page.last_message_purge_sequence)
+            .fold(observed_purge, u64::max);
+        let mut messages = messages;
+        if messages[0].last_message_purge_sequence < purge {
+            messages = self.load_kind(credentials, project, "message").await?;
+            if messages[0].last_message_purge_sequence < purge {
+                return Err(Error::Busy);
+            }
+        }
         let pages = [(true, messages), (false, tasks), (false, repositories)];
         let mut cache = credentials.projects().await?;
         cache.install_pages(project, replacing, pages)
@@ -139,9 +157,14 @@ impl BackendClient {
         self.ensure_project_keys(credentials, project, None).await?;
         let mut changed = false;
         loop {
-            let known = credentials.projects().await?.sequence(project);
-            let Some(after) = known else {
-                if self.load_project(credentials, project, None).await? {
+            let known = credentials
+                .projects()
+                .await?
+                .contents
+                .get(&project)
+                .map(|content| (content.sequence, content.last_message_purge_sequence));
+            let Some((after, purge)) = known else {
+                if self.load_project(credentials, project, None, 0).await? {
                     return Ok(true);
                 }
                 continue;
@@ -156,15 +179,26 @@ impl BackendClient {
                     &format!("limit={PAGE_LIMIT}&after={after}"),
                 )
                 .await?;
-            if page.sequence < after {
-                if self.load_project(credentials, project, Some(after)).await? {
+            if page.last_message_purge_sequence < purge {
+                return Err(Error::Busy);
+            }
+            if page.sequence < after || page.last_message_purge_sequence > purge {
+                if self
+                    .load_project(
+                        credentials,
+                        project,
+                        Some(after),
+                        page.last_message_purge_sequence,
+                    )
+                    .await?
+                {
                     return Ok(true);
                 }
                 continue;
             }
             let next = page.read_through(after)?;
             let mut cache = credentials.projects().await?;
-            if cache.sequence(project) != known {
+            if cache.sequence(project) != Some(after) {
                 continue;
             }
             let cleared = cache.merge(project, &page, next)?;
@@ -201,9 +235,29 @@ impl BackendClient {
             let page = self.read_page(credentials, project, &query).await?;
             let mut cache = credentials.projects().await?;
             let current = cache.contents.get(&project).ok_or(Error::Stale)?;
+            // The older page can be the first indication of a purge. Publish the
+            // replacement before returning anything from that history.
+            if page.last_message_purge_sequence > current.last_message_purge_sequence {
+                let replacing = current.sequence;
+                drop(cache);
+                if self
+                    .load_project(
+                        credentials,
+                        project,
+                        Some(replacing),
+                        page.last_message_purge_sequence,
+                    )
+                    .await?
+                {
+                    self.show_project(credentials, project).await?;
+                }
+                continue;
+            }
             // A deletion can arrive before we know which messages this reader
             // will see. Re-read once if the page predates that deletion.
-            if page.sequence < current.last_deletion {
+            if page.sequence < current.last_deletion
+                || page.last_message_purge_sequence != current.last_message_purge_sequence
+            {
                 continue;
             }
             let cleared = current.cleared_position.max(page.cleared_position);

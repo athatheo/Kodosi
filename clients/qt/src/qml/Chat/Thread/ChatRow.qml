@@ -31,6 +31,7 @@ ChatEntry {
     signal pictureOpened(string name)
 
     z: pointed ? 2 : 1
+    reportKind: kind === "pictures" ? "image" : !line.live && (kind === "answer" || kind === "plan") ? "agentReply" : ""
     words: (kind === "answer" || kind === "plan" || kind === "person") && !line.live ? line.text || "" : ""
     gap: kind === "day" ? 14 : kind === "person" ? (mine ? 18 : 16) : agents ? (lead ? 16 : 0) : 10
     view: kind === "day" ? dayView

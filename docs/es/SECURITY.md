@@ -149,6 +149,17 @@ Intelligence puede interpretar otras frases. Si eliges Copilot Decisions, Copilo
 frases sin coincidencia y los nombres de los controles candidatos, pero no audio ni imágenes.
 Las solicitudes consumen la cuota de tu cuenta.
 
+### Voz y agentes
+
+El dictado usa el reconocimiento del dispositivo de forma predeterminada. Si activas Soniox con
+tu propia clave, el audio va directamente a tu proyecto de Soniox en la región elegida. En
+Android, la lectura en voz alta usa la voz del sistema si Soniox está desactivado. Algunas voces
+requieren una conexión de red.
+
+El dictado crea un borrador. Al terminar de hablar con Dosi, el texto se envía a Dosi en el
+ordenador elegido. Las solicitudes de bocetos van a Dosi o a la sesión que elijas. La
+configuración del agente determina si el modelo se ejecuta en local o usa un servicio remoto.
+
 ### Transcripciones de reuniones
 
 Con el procesamiento de voz local, un agente puede iniciar una grabación en su propia sesión con `kodosi meeting start`. Con la
@@ -234,10 +245,19 @@ en tu cuenta mientras sigues teniendo dispositivos activos, el servidor la retra
 a tus dispositivos actuales para que puedas cancelarla. Las credenciales de GitHub y Gitea
 permanecen en tu ordenador.
 
+Para denunciar una respuesta o imagen, mantén pulsado o haz clic derecho y elige **Denunciar…**. En
+el chat del proyecto usa el menú del mensaje. Para un boceto, usa el selector de bocetos. Al iniciar
+sesión, la app muestra el servidor que recibe la denuncia. Su operador puede leer el ID de tu
+cuenta, lo que denuncias y el texto que escribas. Solo se incluye el texto que añadas. No se
+adjuntan archivos. Las denuncias se eliminan al cabo de 30 días o antes si se elimina la cuenta
+correspondiente.
+
 Eliminar tu cuenta borra sus dispositivos, datos de recuperación, lista de amigos, elementos
-compartidos activos y proyectos propios. Los mensajes que publicaste en proyectos de otras personas
-permanecen sin una cuenta asociada. El servidor conserva durante 30 días el emisor y el sujeto del
-acceso eliminado para rechazar tokens emitidos anteriormente.
+compartidos activos y proyectos propios. Tus mensajes en proyectos de otras personas se eliminan. Se
+conservan las tareas compartidas y los enlaces a repositorios. Los dispositivos se actualizan al
+volver a conectarse. Pueden conservarse copias exportadas y el historial firmado de miembros con los
+nombres de los dispositivos. El servidor conserva durante 30 días el emisor y el sujeto del acceso
+eliminado para rechazar tokens emitidos anteriormente.
 
 ## Comprobar una descarga
 

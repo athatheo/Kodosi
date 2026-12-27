@@ -55,6 +55,7 @@ import com.kodosi.mobile.chat.steps.CanvasResult
 import com.kodosi.mobile.chat.steps.ChatWork
 import com.kodosi.mobile.chat.steps.Reasoning
 import com.kodosi.mobile.chat.steps.Sources
+import com.kodosi.mobile.people.ReportTarget
 import com.kodosi.mobile.sessions.AgentKind
 import com.kodosi.mobile.ui.AgentMark
 import com.kodosi.mobile.ui.AppIcon
@@ -233,7 +234,7 @@ private fun AgentItem(
                     Text(stringResource(R.string.chat_mode_plan), style = KodosiType.caption, color = colors.inkFaint)
                 }
             }
-            MessageActions(words, hold, Modifier.fillMaxWidth(), row.live) {
+            MessageActions(words, hold, Modifier.fillMaxWidth(), row.live, ReportTarget.Reply(words)) {
                 ChatProse(words, row.live, writing = if (row.live) LocalChatWritings.current(row.id) else null)
             }
             row.end?.let { TurnFoot(it, words.takeIf { latest }) }

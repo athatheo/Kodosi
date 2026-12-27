@@ -154,6 +154,17 @@ Intelligence peut interpréter d’autres formulations. Si vous choisissez Copil
 Copilot reçoit les phrases sans correspondance et les noms des commandes possibles, sans audio
 ni images. Ces requêtes sont décomptées du quota de votre compte.
 
+### Voix et agents
+
+Par défaut, la dictée utilise la reconnaissance vocale de votre appareil. Si vous activez Soniox
+avec votre propre clé, le son va directement à votre projet Soniox dans la région choisie. Sur
+Android, la lecture à voix haute utilise la voix du système lorsque Soniox est désactivé.
+Certaines voix nécessitent une connexion réseau.
+
+La dictée crée un brouillon. Lorsque vous finissez de parler à Dosi, le texte est envoyé à Dosi
+sur l’ordinateur choisi. Les demandes de croquis vont à Dosi ou à la session choisie. Les
+réglages de l’agent déterminent si le modèle s’exécute en local ou utilise un service distant.
+
 ### Transcriptions de réunions
 
 Avec le traitement local de la voix, un agent peut lancer un enregistrement dans sa propre session avec `kodosi meeting start`.
@@ -241,10 +252,19 @@ identité sur votre compte alors que vous disposez encore d'appareils actifs, le
 l'opération de 24 heures et avertit vos appareils existants afin que vous puissiez l'annuler. Les
 identifiants GitHub et Gitea restent sur votre machine.
 
+Pour signaler une réponse ou une image, faites un appui long ou un clic droit et choisissez
+**Signaler…**. Dans un projet, utilisez le menu du message. Pour un croquis, utilisez le sélecteur
+de croquis. Une fois la connexion établie, l’app indique quel serveur reçoit le signalement. Son
+opérateur peut lire votre identifiant de compte, l’objet du signalement et votre texte. Seul le
+texte que vous ajoutez est inclus, sans pièce jointe. Les signalements sont supprimés après 30 jours
+ou plus tôt si le compte concerné est supprimé.
+
 Supprimer votre compte efface ses appareils, ses données de récupération, sa liste d'amis, ses
-partages actifs et les projets dont vous êtes propriétaire. Les messages que vous avez publiés dans
-les projets d'autres personnes subsistent sans compte associé. Le backend conserve l'émetteur et le
-sujet de la connexion supprimée pendant 30 jours afin de rejeter les jetons émis précédemment.
+partages actifs et les projets dont vous êtes propriétaire. Vos messages dans les projets des autres
+sont supprimés. Les tâches partagées et les liens vers les dépôts sont conservés. Les appareils se
+mettent à jour à la reconnexion. Les copies exportées et l’historique signé des membres, qui
+comprend le nom des appareils, peuvent subsister. Le backend conserve l'émetteur et le sujet de la
+connexion supprimée pendant 30 jours afin de rejeter les jetons émis précédemment.
 
 ## Vérifier un téléchargement
 

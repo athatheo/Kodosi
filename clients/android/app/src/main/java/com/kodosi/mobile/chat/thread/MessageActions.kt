@@ -31,6 +31,8 @@ import androidx.compose.ui.unit.round
 import com.kodosi.mobile.R
 import com.kodosi.mobile.chat.CopyKey
 import com.kodosi.mobile.chat.draft.LocalDraftActions
+import com.kodosi.mobile.people.LocalReport
+import com.kodosi.mobile.people.ReportTarget
 import com.kodosi.mobile.talk.MessageReader
 import com.kodosi.mobile.ui.ActionIcon
 import com.kodosi.mobile.ui.AppSymbol
@@ -70,6 +72,7 @@ internal fun MessageActions(
     hold: () -> Unit,
     modifier: Modifier = Modifier,
     live: Boolean = false,
+    report: ReportTarget? = null,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
@@ -83,6 +86,7 @@ internal fun MessageActions(
     var pressed by remember { mutableStateOf(IntOffset.Zero) }
     var selecting by remember { mutableStateOf(false) }
     val selection = remember { SelectionState() }
+    val showReport = LocalReport.current
     val actions = buildList {
         add(MessageAction(stringResource(R.string.copy)) { context.copyText(text) })
         add(MessageAction(stringResource(R.string.select_text)) { selecting = true })
@@ -95,6 +99,7 @@ internal fun MessageActions(
                 if (reads) MessageReader.stop() else scope.launch { MessageReader.read(context, text) }
             }
         )
+        if (report != null) add(MessageAction(stringResource(R.string.report_more)) { showReport(report) })
     }
     LaunchedEffect(selecting) {
         if (!selecting) return@LaunchedEffect

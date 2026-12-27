@@ -13,6 +13,7 @@ import type { SharePayload } from "./share";
 /** What the app does with things from the notes. */
 export interface Sink {
   copy(text: string): Promise<void>;
+  readonly reportSketch?: (() => void) | undefined;
   readonly close?: (() => void) | undefined;
   /** Opens the chat of a session, or of Dosi without one. */
   readonly openChat?: ((session: string | undefined) => Promise<boolean>) | undefined;

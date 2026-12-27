@@ -105,7 +105,7 @@ Item {
         thread: root.thread
         paused: !root.shown || findBar.visible
         foundRow: findBar.matchRow
-        onMenuRequested: (row, words, x, y) => (menu.made() as ChatMessageMenu).showFor(row, words, x, y)
+        onMenuRequested: (row, words, kind, x, y) => (menu.made() as ChatMessageMenu).showFor(row, words, kind, x, y)
     }
     LatestKey {
         shown: !rows.following && !rows.atYEnd

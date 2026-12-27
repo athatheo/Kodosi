@@ -29,6 +29,7 @@ SYMBOLS = {
     "dosi": "dosi",
     "file": "doc",
     "filter": "filter",
+    "flag": "flag",
     "folder": "folder",
     "format": "text-format",
     "more": "more",

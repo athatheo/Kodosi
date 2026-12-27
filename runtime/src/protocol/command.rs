@@ -2,7 +2,7 @@
 
 use super::{
     AppLifecycle, DraftPlace, KeepAwake, MeetingAction, MeetingReport, MeetingTarget, Presence,
-    PushEnvironment, PushPlatform, SignInBrowser, StartSize, WakeDetails, area,
+    PushEnvironment, PushPlatform, ReportTarget, SignInBrowser, StartSize, WakeDetails, area,
 };
 use crate::agents::{Agent, AgentChoiceChange, AgentStart, AgentsLook};
 use crate::dosi::{DosiContext, MAX_ANSWER_BYTES, MAX_OPTION_BYTES, MAX_QUESTION_BYTES};
@@ -173,10 +173,12 @@ pub enum Command {
         username: String,
         request_id: String,
     },
-    #[serde(rename = "friends.report")]
-    ReportFriend {
-        #[check(user)]
-        username: String,
+    #[serde(rename = "reports.submit")]
+    SubmitReport {
+        #[check(id)]
+        report_id: String,
+        #[check]
+        target: ReportTarget,
         #[serde(default)]
         note: String,
         request_id: String,
@@ -1091,6 +1093,7 @@ impl Command {
             Self::ReadDraft { .. } | Self::SaveDraft { .. } | Self::AppendDraft { .. } => {
                 "Only the app can access unsent words."
             }
+            Self::SubmitReport { .. } => "Only the app can submit a report.",
             Self::SpeechSave { .. }
             | Self::SpeechOpen { .. }
             | Self::SpeechFeed { .. }

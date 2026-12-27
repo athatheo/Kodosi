@@ -24,6 +24,7 @@ internal class NotesActions(
     /** Shows the chat of a session, or of Dosi without one, if there is one. Null where the app shows no chats. */
     val openChat: ((session: String?) -> Boolean)?,
     val newSession: (() -> Unit)?,
+    val reportSketch: (() -> Unit)?,
     val share: (String) -> Unit,
     val openUrl: (String) -> Unit,
     val dialogs: NotesDialogs
@@ -48,6 +49,7 @@ internal class NotesPage(
         """overlay: open => tell("overlay", open)""",
         """copy: text => tell("copy", text)""",
         """openChat: session => ask("openChat", session)""".takeIf { actions?.openChat != null },
+        """reportSketch: () => tell("reportSketch")""".takeIf { actions?.reportSketch != null },
         """newSession: () => tell("newSession")""".takeIf { actions?.newSession != null },
         """share: ({text}) => tell("share", text)""",
         """openUrl: url => tell("openUrl", url)""",
@@ -62,6 +64,7 @@ internal class NotesPage(
         when (message.string("type")) {
             "frame" -> text?.let(send)
             "close" -> actions?.lower()
+            "reportSketch" -> actions?.reportSketch?.invoke()
             "newSession" -> actions?.newSession?.invoke()
             "overlay" -> hasOverlay = shown && message.flag("data")
             "copy" -> text?.let { context.copyText(it) }

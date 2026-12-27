@@ -1,43 +1,96 @@
 import KodosiBridge
 import SwiftUI
 
+public struct ReportAction {
+    private let present: @MainActor (ReportTarget, String) -> Void
+
+    public init(_ present: @escaping @MainActor (ReportTarget, String) -> Void) {
+        self.present = present
+    }
+
+    @MainActor public func callAsFunction(_ target: ReportTarget, _ excerpt: String) {
+        present(target, excerpt)
+    }
+}
+
+public extension EnvironmentValues {
+    @Entry var reportContent = ReportAction { _, _ in }
+}
+
 public struct ReportForm: View {
     @Environment(\.theme) private var theme
+    @Environment(AccountStore.self) private var account
     @State private var note = ""
     @State private var sending = Attempt()
+    @State private var reportId = UUIDv7.generate()
     @FocusState private var writing: Bool
-    let name: String
-    let key: String
-    let send: (String) async throws -> Void
+    let target: ReportTarget
+    let excerpt: String
+    let send: (String, String) async throws -> Void
     let cancel: () -> Void
     let reported: () -> Void
 
     public init(
-        name: String, key: String, send: @escaping (String) async throws -> Void, cancel: @escaping () -> Void,
+        target: ReportTarget, excerpt: String = "", send: @escaping (String, String) async throws -> Void, cancel: @escaping () -> Void,
         reported: @escaping () -> Void,
     ) {
-        self.name = name
-        self.key = key
+        self.target = target
+        self.excerpt = excerpt
         self.send = send
         self.cancel = cancel
         self.reported = reported
     }
 
+    private var title: Text {
+        switch target {
+        case let .person(person): Text("Report \(person.personName)", bundle: .module)
+        case .projectMessage: Text("Report message", bundle: .module)
+        case .dosiReply: Text("Report Dosi reply", bundle: .module)
+        case .agentReply: Text("Report reply", bundle: .module)
+        case .image: Text("Report image", bundle: .module)
+        case .sketch: Text("Report sketch", bundle: .module)
+        }
+    }
+
+    private var disclosure: Text {
+        switch target {
+        case .person: Text("The server receives your account ID, their username and what you write here.", bundle: .module)
+        case .projectMessage: Text("The server receives your account ID, the project and message IDs and what you write here.", bundle: .module)
+        default: Text("The server receives your account ID, the type of content and what you write here.", bundle: .module)
+        }
+    }
+
+    private var optional: Bool {
+        switch target {
+        case .person, .projectMessage: true
+        default: false
+        }
+    }
+
     public var body: some View {
-        VStack(spacing: 22) {
-            PersonAvatar(name: name, key: key, size: 52)
-                .accessibilityHidden(true)
+        VStack(spacing: 18) {
+            if case let .person(person) = target {
+                PersonAvatar(name: person.personName, key: person.userId, size: 52)
+                    .accessibilityHidden(true)
+            }
             VStack(spacing: 6) {
-                Text("Report \(name)", bundle: .module)
-                    .appTextStyle(.title)
-                    .foregroundStyle(theme.colors.ink)
-                Text("Kodosi gets their username and what you write here.", bundle: .module)
-                    .appTextStyle(.footnote)
-                    .foregroundStyle(theme.colors.inkMuted)
+                title.appTextStyle(.title).foregroundStyle(theme.colors.ink)
+                Text(verbatim: "\(account.selfName) → \(account.state.reportServer ?? "")")
+                    .appTextStyle(.subhead).foregroundStyle(theme.colors.ink)
+                disclosure.appTextStyle(.footnote).foregroundStyle(theme.colors.inkMuted)
             }
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
-            TextField(String(localized: "What happened (optional)", bundle: .module), text: $note, axis: .vertical)
+            if !excerpt.isEmpty, note.isEmpty {
+                Button {
+                    note = ProductInput.clip(excerpt, bytes: ProductInput.reportNoteBytes)
+                    writing = true
+                } label: { Text("Add excerpt", bundle: .module) }
+                    .buttonStyle(.kodosi(.secondary, size: .small))
+                    .disabled(sending.running)
+            }
+            TextField(optional ? String(localized: "What happened (optional)", bundle: .module) : String(localized: "What happened?", bundle: .module),
+                      text: $note, axis: .vertical)
                 .textFieldStyle(.plain)
                 .appTextStyle(.body)
                 .foregroundStyle(theme.colors.ink)
@@ -52,6 +105,7 @@ public struct ReportForm: View {
                 }
                 .disabled(sending.running)
                 .onChange(of: note) { _, text in
+                    reportId = UUIDv7.generate()
                     let fitting = ProductInput.clip(text, bytes: ProductInput.reportNoteBytes)
                     if fitting != text {
                         note = fitting
@@ -67,10 +121,10 @@ public struct ReportForm: View {
                     .buttonStyle(.kodosi(.ghost, size: .large))
                     .accessibilityIdentifier("people.report.cancel")
                 Button(action: report) {
-                    Text("Report", bundle: .module).frame(maxWidth: .infinity).shimmer(sending.running)
+                    Text("Send report", bundle: .module).frame(maxWidth: .infinity).shimmer(sending.running)
                 }
-                .buttonStyle(.kodosi(.danger, size: .large))
-                .disabled(sending.running)
+                .buttonStyle(.kodosi(.primary, size: .large))
+                .disabled(!account.isReady || sending.running || (!optional && note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
                 .accessibilityIdentifier("people.report.send")
             }
         }
@@ -84,7 +138,7 @@ public struct ReportForm: View {
 
     private func report() {
         sending.run {
-            try await send(note)
+            try await send(reportId, note)
             // A late answer must not close the next report.
             try Task.checkCancellation()
             reported()

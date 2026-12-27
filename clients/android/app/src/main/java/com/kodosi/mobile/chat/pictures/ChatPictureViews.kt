@@ -6,6 +6,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +26,7 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,9 +58,12 @@ import com.kodosi.mobile.chat.ChatToolState
 import com.kodosi.mobile.chat.ChatType
 import com.kodosi.mobile.chat.SessionChat
 import com.kodosi.mobile.chat.thread.tools
+import com.kodosi.mobile.people.LocalReport
+import com.kodosi.mobile.people.ReportTarget
 import com.kodosi.mobile.scale
 import com.kodosi.mobile.ui.AppIcon
 import com.kodosi.mobile.ui.AppSymbol
+import com.kodosi.mobile.ui.KodosiMenu
 import com.kodosi.mobile.ui.KodosiTheme
 import com.kodosi.mobile.ui.KodosiType
 import com.kodosi.mobile.ui.OneLine
@@ -216,8 +221,19 @@ internal fun ShownPictures(pictures: List<ChatPicture>, text: String) {
     val colors = KodosiTheme.colors
     val shape = RoundedCornerShape(Radius.md)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        val report = LocalReport.current
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            pictures.forEach { PictureThumbnail(it, it.frame(ShownBox, MessageTile), shape, colors.surface, text) }
+            pictures.forEach { picture ->
+                var menu by remember(picture) { mutableStateOf(false) }
+                Box {
+                    PictureThumbnail(picture, picture.frame(ShownBox, MessageTile), shape, colors.surface, text) {
+                        menu = true
+                    }
+                    KodosiMenu(menu, { menu = false }) {
+                        Item(stringResource(R.string.report_more)) { report(ReportTarget.Image) }
+                    }
+                }
+            }
         }
         if (text.isNotEmpty()) {
             Text(
@@ -233,7 +249,14 @@ internal fun ShownPictures(pictures: List<ChatPicture>, text: String) {
 }
 
 @Composable
-private fun PictureThumbnail(picture: ChatPicture, frame: DpSize, shape: Shape, fill: Color, words: String = "") {
+private fun PictureThumbnail(
+    picture: ChatPicture,
+    frame: DpSize,
+    shape: Shape,
+    fill: Color,
+    words: String = "",
+    report: (() -> Unit)? = null
+) {
     val colors = KodosiTheme.colors
     val source = LocalChatPictures.current
     val label = words.ifEmpty { stringResource(R.string.chat_picture) }
@@ -253,7 +276,13 @@ private fun PictureThumbnail(picture: ChatPicture, frame: DpSize, shape: Shape, 
             .background(lerp(fill, colors.ink, 0.08f))
             .then(
                 if (source != null && picture.name.isNotEmpty()) {
-                    Modifier.clickable(touch.source, null, role = Role.Image) { source.open(picture) }
+                    Modifier.combinedClickable(
+                        touch.source,
+                        null,
+                        role = Role.Image,
+                        onLongClickLabel = if (report != null) stringResource(R.string.report_more) else null,
+                        onLongClick = report
+                    ) { source.open(picture) }
                         .semantics { contentDescription = label }
                 } else {
                     Modifier.clearAndSetSemantics { contentDescription = label }

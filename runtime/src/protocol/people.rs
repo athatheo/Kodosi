@@ -11,6 +11,41 @@ pub enum SignInBrowser {
     App,
 }
 
+/// Only an explicit report can send text to the operator. Agent output needs no
+/// conversation or filesystem identifiers.
+#[derive(
+    Debug,
+    Clone,
+    Serialize,
+    Deserialize,
+    PartialEq,
+    Eq,
+    specta::Type,
+    kodosi_protocol_derive::Checked,
+)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub enum ReportTarget {
+    Person {
+        #[check(user)]
+        username: String,
+    },
+    ProjectMessage {
+        #[check(id)]
+        project_id: String,
+        #[check(id)]
+        item_id: String,
+    },
+    AgentReply,
+    DosiReply,
+    Image,
+    Sketch,
+}
+
 /// Where the sign-in of this device is. Only one of these is true at a time.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -67,6 +102,9 @@ pub struct AccountState {
     pub waits_for: Option<Waits>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub display_name: Option<String>,
+    /// The server operator who receives reports for this sign-in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub report_server: Option<String>,
     /// This device, once somebody is signed in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub device_id: Option<String>,

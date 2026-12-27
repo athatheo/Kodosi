@@ -1,8 +1,5 @@
 package com.kodosi.mobile.people
 
-import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -11,22 +8,18 @@ import androidx.compose.ui.res.stringResource
 import com.kodosi.mobile.AppModel
 import com.kodosi.mobile.R
 import com.kodosi.mobile.ui.ConfirmDialog
-import com.kodosi.mobile.ui.KodosiField
-import com.kodosi.mobile.ui.Utf8Limit
-import com.kodosi.mobile.ui.WorkDialog
-import com.kodosi.mobile.ui.rememberWork
 
 /** Blocking and reporting a person from a page that shows people. Each asks first. */
 class PersonSafety {
     private var blocking by mutableStateOf<Person?>(null)
-    private var reporting by mutableStateOf<Person?>(null)
+    private var reporting by mutableStateOf<ReportTarget.PersonName?>(null)
 
     fun block(person: Person) {
         blocking = person
     }
 
     fun report(person: Person) {
-        reporting = person
+        reporting = ReportTarget.PersonName(person)
     }
 
     /** The questions, for the end of the page. [blocked] comes once the person is blocked. */
@@ -52,35 +45,3 @@ private fun BlockDialog(model: AppModel, person: Person, close: () -> Unit, bloc
         }
     }
 }
-
-@Composable
-private fun ReportDialog(model: AppModel, person: Person, close: () -> Unit) {
-    val received = stringResource(R.string.report_received)
-    val note = rememberTextFieldState()
-    val work = rememberWork()
-    WorkDialog(
-        stringResource(R.string.report_person, person.name),
-        stringResource(R.string.report),
-        work,
-        close,
-        start = {
-            work.start {
-                model.people.report(person.handle, note.text.toString())
-                close()
-                model.notify(received)
-            }
-        },
-        destructive = true
-    ) {
-        Text(stringResource(R.string.report_message))
-        KodosiField(
-            note,
-            label = stringResource(R.string.report_note),
-            enabled = !work.busy,
-            lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 3),
-            inputTransformation = Utf8Limit(REPORT_NOTE_BYTES)
-        )
-    }
-}
-
-private const val REPORT_NOTE_BYTES = 1000

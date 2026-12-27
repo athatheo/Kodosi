@@ -37,14 +37,20 @@ void PeopleModel::verify(const QString& username, const QString& invite)
 
 bool PeopleModel::reporting() const
 {
-    return m_commands.asks(this, "friends.report"_L1);
+    return m_commands.asks(this, "reports.submit"_L1);
 }
 
-void PeopleModel::report(const QString& username, const QString& note)
+QString PeopleModel::newReportId() const
+{
+    return CommandSink::newId();
+}
+
+void PeopleModel::report(const QString& id, const QVariantMap& target, const QString& note)
 {
     if (reporting())
         return;
-    m_commands.ask("friends.report"_L1, { { u"username"_s, username }, { u"note"_s, note.trimmed() } }, this,
+    const QJsonObject fields { { u"reportId"_s, id }, { u"target"_s, QJsonObject::fromVariantMap(target) }, { u"note"_s, note.trimmed() } };
+    m_commands.ask("reports.submit"_L1, fields, this,
         [this](const CommandSink::Answer& answer) {
             emit reportingChanged();
             if (answer)

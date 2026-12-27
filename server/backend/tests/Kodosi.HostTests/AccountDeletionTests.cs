@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Security.Claims;
 using System.Text.Json;
 using Kodosi.Accounts;
+using Kodosi.Data;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -28,6 +29,76 @@ public sealed class AccountDeletionTests(PostgresFixture postgres)
             new Claim("auth_time", at.ToUnixTimeSeconds().ToString(), ClaimValueTypes.Integer64)
         ], "test"))
     };
+
+    [Fact]
+    public async Task UpgradingRemovesOrphanMessagesButPreservesSharedWorkAndLiveAuthors()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var db = PostgresFixture.Context(await postgres.CreateEmptyDatabaseAsync(ct));
+        await db.Database.MigrateAsync("20261225015839_FollowChangedNames", ct);
+        var owner = Guid.CreateVersion7();
+        var gone = Guid.CreateVersion7();
+        var project = Guid.CreateVersion7();
+        db.Users.Add(new User { Id = owner, Handle = "owner", Subject = "owner", Issuer = BackendApplication.Issuer });
+        await db.SaveChangesAsync(ct);
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO projects ("Id", "OwnerUserId", "Name", "Dosi", "Speech", "Notes", "KeyVersion", "ContentBytes", "ContentSequence", "HistoryTrimmed")
+            VALUES ({project}, {owner}, 'shared', false, false, false, 1, 12, 4, false)
+            """, ct);
+        var sequence = 0;
+        foreach (var (kind, author) in new[] { ("message", gone), ("message", owner), ("task", gone), ("message", gone) })
+        {
+            sequence++;
+            db.ProjectItems.Add(new ProjectItem
+            {
+                ProjectId = project, Id = Guid.CreateVersion7(), UserId = author, Kind = kind, Sequence = sequence,
+                Position = sequence, Version = 1, Body = [1, 2], Signature = [3]
+            });
+        }
+        await db.SaveChangesAsync(ct);
+        await DatabaseSetup.MigrateAsync(db, ct);
+        var room = await db.Projects.SingleAsync(ct);
+        Assert.Equal(5, room.ContentSequence);
+        Assert.Equal(5, room.LastMessagePurgeSequence);
+        Assert.Equal(6, room.ContentBytes);
+        var remaining = await db.ProjectItems.OrderBy(x => x.Sequence).Select(x => x.Sequence).ToArrayAsync(ct);
+        Assert.Equal([2L, 3L], remaining);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DeletionRemovesOnlyTheAuthorsMessagesEvenAfterLeaving(bool fromFeed)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var store = await TestStore.CreateAsync(postgres);
+        var db = store.Db;
+        var before = DateTimeOffset.UtcNow.AddMinutes(-1);
+        var author = await new CurrentUser(db, TimeProvider.System).GetAsync(SignedIn("leaving", before), ct);
+        var owner = await store.UserWithoutDeviceAsync("owner");
+        var project = Guid.CreateVersion7();
+        db.Projects.Add(new Project { Id = project, OwnerUserId = owner.Id, ContentSequence = 3, ContentBytes = 9 });
+        if (!fromFeed) db.ProjectMembers.Add(new ProjectMember { ProjectId = project, UserId = author.Id });
+        ProjectItem Add(string kind, Guid user, int n) => new()
+        {
+            ProjectId = project, Id = Guid.CreateVersion7(), UserId = user, Kind = kind, Sequence = n,
+            Position = n, Version = 1, Body = [1, 2], Signature = [3]
+        };
+        db.ProjectItems.AddRange(Add("message", author.Id, 1), Add("message", owner.Id, 2), Add("task", author.Id, 3));
+        db.Reports.AddRange(new ContentReport { ReporterId = author.Id, Id = Guid.CreateVersion7(), Kind = "image" },
+            new ContentReport { ReporterId = owner.Id, Id = Guid.CreateVersion7(), Kind = "person", Username = author.Handle });
+        await db.SaveChangesAsync(ct);
+        if (fromFeed) await store.Accounts.ForgetAsync(author.Issuer, author.Subject, DateTimeOffset.UtcNow, ct);
+        else await store.Accounts.DeleteSignedInAsync(author, before, ct);
+        db.ChangeTracker.Clear();
+        var room = await db.Projects.SingleAsync(ct);
+        Assert.Equal(4, room.ContentSequence);
+        Assert.Equal(4, room.LastMessagePurgeSequence);
+        Assert.Equal(6, room.ContentBytes);
+        var remaining = await db.ProjectItems.OrderBy(x => x.Sequence).Select(x => x.Sequence).ToArrayAsync(ct);
+        Assert.Equal([2L, 3L], remaining);
+        Assert.Empty(await db.Reports.ToListAsync(ct));
+    }
 
     [Fact]
     public async Task ADeletedAccountRefusesEarlierSignInsAndALaterSignInStartsFresh()

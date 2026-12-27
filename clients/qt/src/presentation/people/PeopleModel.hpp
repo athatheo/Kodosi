@@ -29,7 +29,8 @@ public:
     Q_INVOKABLE void unblock(const QString& username) { act("friends.unblock", username); }
     Q_INVOKABLE void trust(const QString& username) { act("friends.identity.trust", username); }
     Q_INVOKABLE void verify(const QString& username, const QString& invite);
-    Q_INVOKABLE void report(const QString& username, const QString& note);
+    Q_INVOKABLE QString newReportId() const;
+    Q_INVOKABLE void report(const QString& id, const QVariantMap& target, const QString& note);
     Q_INVOKABLE [[nodiscard]] QString clippedNote(const QString& note) const;
     Q_INVOKABLE void copyInvite();
     Q_INVOKABLE [[nodiscard]] QString displayName(const QString& userId) const;

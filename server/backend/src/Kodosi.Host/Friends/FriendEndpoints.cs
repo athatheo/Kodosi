@@ -28,7 +28,6 @@ internal static class FriendEndpoints
             friends.MutateAsync(caller.User.Id, username, "block", ct));
         group.MapDelete("/blocked/{username}", (string username, DeviceCaller caller, FriendService friends, CancellationToken ct) =>
             friends.MutateAsync(caller.User.Id, username, "unblock", ct));
-        group.MapReports();
         var list = app.MapGroup("/api/me/friend-list").RequireAuthorization();
         list.MapGet("/", async (long? after, DeviceCaller caller, FriendService friends, CancellationToken ct) =>
             Results.Ok(await friends.SignedListAsync(caller.User.Id, after, ct)));

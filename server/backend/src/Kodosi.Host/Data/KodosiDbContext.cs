@@ -4,6 +4,7 @@ namespace Kodosi.Data;
 
 public sealed class KodosiDbContext(DbContextOptions<KodosiDbContext> options) : DbContext(options)
 {
+    public DbSet<ContentReport> Reports => Set<ContentReport>();
     public DbSet<User> Users => Set<User>();
     public DbSet<DeletedAccount> DeletedAccounts => Set<DeletedAccount>();
     public DbSet<Device> Devices => Set<Device>();
@@ -45,6 +46,18 @@ public sealed class KodosiDbContext(DbContextOptions<KodosiDbContext> options) :
             e.Property(x => x.Plan).HasMaxLength(64);
             e.HasIndex(x => new { x.Issuer, x.Subject }).IsUnique();
             e.HasIndex(x => x.Handle).IsUnique();
+        });
+        model.Entity<ContentReport>(e =>
+        {
+            e.ToTable("content_reports");
+            e.HasKey(x => new { x.ReporterId, x.Id });
+            e.Property(x => x.Kind).HasMaxLength(24);
+            e.Property(x => x.Username).HasMaxLength(64);
+            e.Property(x => x.Note).HasMaxLength(ContentReport.MaximumNoteBytes);
+            e.HasIndex(x => x.CreatedAt);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.ReporterId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.AuthorId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Project>().WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Cascade);
         });
         model.Entity<DeletedAccount>(e =>
         {
@@ -205,6 +218,7 @@ public sealed class KodosiDbContext(DbContextOptions<KodosiDbContext> options) :
             e.Property(x => x.Kind).HasMaxLength(16);
             e.Property(x => x.DeviceId).HasMaxLength(256);
             e.Property(x => x.Version).IsConcurrencyToken();
+            e.HasIndex(x => new { x.UserId, x.ProjectId }).HasFilter("\"Kind\" = 'message'");
             e.HasIndex(x => new { x.ProjectId, x.Sequence }).IsUnique();
             e.HasIndex(x => new { x.ProjectId, x.Kind, x.Sequence });
             e.HasIndex(x => new { x.ProjectId, x.Kind, x.Position });

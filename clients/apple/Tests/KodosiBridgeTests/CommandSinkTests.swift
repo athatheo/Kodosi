@@ -2,6 +2,25 @@ import Foundation
 @testable import KodosiBridge
 import Testing
 
+@Test func `an earlier page cannot put messages back after account deletion`() throws {
+    func page(purge: UInt64, messages: [JSONValue], hasOlder: Bool) throws -> ProjectSnapshot {
+        let page: JSONValue = [
+            "projectId": "room", "lastMessagePurgeSequence": .uint(purge), "messages": .array(messages),
+            "replacements": [], "clearedPosition": .uint(0), "hasOlder": .bool(hasOlder),
+            "historyTrimmed": false, "tasks": [], "repositories": [],
+        ]
+        return try JSONDecoder().decode(ProjectSnapshot.self, from: JSONEncoder().encode(page))
+    }
+    let old = try page(purge: 0, messages: [[
+        "id": "removed", "position": .uint(1), "authorId": "gone", "authorName": "Alex",
+        "text": "No longer shared", "createdAt": "2026-12-14T10:00:00Z", "deleted": false,
+    ]], hasOlder: true)
+    let fresh = try page(purge: 2, messages: [], hasOlder: false)
+    let result = old.with(fresh).with(old)
+    #expect(result.messages.isEmpty)
+    #expect(!result.hasOlder)
+}
+
 @MainActor
 @Test func `a project post stays one message beside the draft that follows it, whether it arrives or is refused`() throws {
     UnsentWords.rule = draftRule
@@ -49,7 +68,7 @@ import Testing
     let first = try post("First\nmessage", next: "Second message")
     #expect(kept() == "Second message", "the engine keeps the next words while the first are on their way")
     try projects.receive(event("project.snapshot", ["content": [
-        "projectId": .string(project), "sequence": .uint(1), "replacements": [], "clearedPosition": .uint(0), "hasOlder": false,
+        "projectId": .string(project), "sequence": .uint(1), "replacements": [], "clearedPosition": .uint(0), "lastMessagePurgeSequence": .uint(0), "hasOlder": false,
         "historyTrimmed": false, "tasks": [], "repositories": [],
         "messages": [[
             "id": .string(first), "authorId": "owner", "authorName": "Alex", "position": .uint(1), "text": "First\nmessage",

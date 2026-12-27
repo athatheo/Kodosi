@@ -53,8 +53,13 @@ pub(in crate::runtime) struct Projects {
     pub(in crate::runtime) seen: Seen,
     /// The projects that the person marked as unread.
     pub(in crate::runtime) marks: UnreadMarks,
-    /// Where the messages of others stand that the person did not see.
-    news: HashMap<String, BTreeSet<u64>>,
+    news: HashMap<String, UnreadMessages>,
+}
+
+#[derive(Default)]
+struct UnreadMessages {
+    last_purge: u64,
+    positions: BTreeSet<u64>,
 }
 
 impl Projects {
@@ -73,7 +78,10 @@ impl Projects {
 
     /// Writes what is new into the entry of a project. Says whether that changed.
     pub(in crate::runtime) fn note(&self, project: &mut ProjectEntry) -> bool {
-        let news = self.news.get(&project.id).map_or(0, BTreeSet::len);
+        let news = self
+            .news
+            .get(&project.id)
+            .map_or(0, |news| news.positions.len());
         let new_messages = u32::try_from(news).unwrap_or(u32::MAX);
         let unread = news > 0 || self.marks.contains(&project.id);
         let before = (project.unread, project.new_messages);
@@ -83,7 +91,15 @@ impl Projects {
 
     fn hear(&mut self, user: &str, content: &Snapshot) {
         let id = &content.project_id;
-        let news = self.news.entry(id.clone()).or_default();
+        let unread = self.news.entry(id.clone()).or_default();
+        if content.last_message_purge_sequence < unread.last_purge {
+            return;
+        }
+        let news = &mut unread.positions;
+        if unread.last_purge < content.last_message_purge_sequence {
+            unread.last_purge = content.last_message_purge_sequence;
+            news.clear();
+        }
         let changed = content.messages.iter().chain(&content.replacements);
         for message in changed.filter(|message| !message.is_by(user)) {
             if message.deleted {
@@ -102,9 +118,11 @@ impl Projects {
 
     /// The person saw all of the project.
     fn see(&mut self, user: &str, project: &str) {
-        let news = self.news.remove(project).unwrap_or_default();
-        if let Some(newest) = news.last() {
+        if let Some(unread) = self.news.get_mut(project)
+            && let Some(newest) = unread.positions.last()
+        {
             self.seen.raise(user, project, *newest);
+            unread.positions.clear();
         }
     }
 }

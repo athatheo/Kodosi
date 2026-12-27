@@ -190,6 +190,10 @@ impl BackendClient {
         self.inner.peers.lock().ok()?.clone()
     }
 
+    pub(crate) fn report_server(&self) -> String {
+        self.inner.config.api_url.origin().ascii_serialization()
+    }
+
     /// Where this device keeps its keys.
     pub(crate) fn credential_place(&self) -> (Option<CredentialStore>, Option<String>) {
         let (store, folder) = self.inner.secrets.location().unzip();

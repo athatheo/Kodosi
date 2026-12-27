@@ -1,45 +1,37 @@
+pragma ComponentBehavior: Bound
+
 import Kodosi 1.0
 import QtQuick
-import Kodosi.Models 1.0 as Models
 
-/// Says for a moment that Kodosi got what the person reported.
-Row {
+/// A brief confirmation in the same window as the report.
+KPopover {
     id: root
 
-    property bool shown: false
-
-    visible: opacity > 0
-    opacity: shown ? 1 : 0
-    onVisibleChanged: if (visible && shown) Accessible.announce(confirmation.text)
-    scale: shown ? 1 : 0.9
-    spacing: 4
-
-    Behavior on opacity { NumberAnimation { duration: KodosiTheme.motionFade; easing.type: Easing.OutCubic } }
-    Behavior on scale { NumberAnimation { duration: KodosiTheme.motionSnappy; easing.type: Easing.OutCubic } }
-
-    Connections {
-        function onReported(): void {
-            root.shown = true
-            reading.restart()
-        }
-
-        target: Models.People
-    }
+    x: parent ? (parent.width - width) / 2 : 0
+    y: KodosiTheme.scaled(48)
+    padding: KodosiTheme.scaled(12)
+    modal: false
+    focus: false
+    onOpened: confirmation.Accessible.announce(confirmation.text)
     Timer {
-        id: reading
+        running: root.opened
         interval: 6000
-        onTriggered: root.shown = false
+        onTriggered: root.close()
     }
-    KIcon {
-        anchors.verticalCenter: parent.verticalCenter
-        size: KodosiTheme.scaled(12)
-        name: "check"
-        color: KodosiTheme.ready
-    }
-    Footnote {
-        id: confirmation
-        anchors.verticalCenter: parent.verticalCenter
-        text: qsTr("Kodosi got your report.")
-        color: KodosiTheme.ready
+    contentItem: Row {
+        spacing: 4
+
+        KIcon {
+            anchors.verticalCenter: parent.verticalCenter
+            size: KodosiTheme.scaled(12)
+            name: "check"
+            color: KodosiTheme.ready
+        }
+        Footnote {
+            id: confirmation
+            anchors.verticalCenter: parent.verticalCenter
+            text: qsTr("Kodosi got your report.")
+            color: KodosiTheme.ready
+        }
     }
 }

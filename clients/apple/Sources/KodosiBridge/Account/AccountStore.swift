@@ -112,7 +112,7 @@ public final class AccountStore {
 
     public func deletionSummary(projects: [ProjectEntry], terminals: String) -> String {
         let owned = projects.filter { $0.ownerUserId == userId }.map(\.name)
-        var parts = [String(localized: "Kodosi deletes your devices, friends and sharing. What you wrote in other people's projects stays there, with your name.", bundle: .module)]
+        var parts = [String(localized: "Kodosi deletes your devices, friends and sharing. Your messages in other people’s projects are deleted. Shared tasks and repository links stay.", bundle: .module)]
         if !owned.isEmpty {
             parts.append(String(localized: "These projects close for everyone in them: \(owned.formatted(.list(type: .and))).", bundle: .module))
         }

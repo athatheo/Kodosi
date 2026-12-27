@@ -275,6 +275,13 @@ nobody lets someone in by reflex. This guards against mistakes and agents, not a
 your shell, who acts as you. The computer that runs a session stays the only one that
 writes who may enter it; your other devices ask it over the encrypted channel.
 
+### Reporting stays in the context menu
+
+A person can report a reply, a picture, a sketch, a project message or another person.
+The form shows the sending account and the receiving server. It starts empty. A person
+can add an excerpt, edit it and decide what to send. Opening the form, reading a message or
+using the terminal never submits anything. Blocking someone is a separate choice.
+
 ### Agents stay with their providers
 Agents run through their own CLIs. Execution, prompts, permissions, settings, memory, and
 conversation history remain with the provider. Kodosi launches an agent by typing its command into

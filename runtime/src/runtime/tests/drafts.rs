@@ -67,7 +67,7 @@ async fn a_message_for_a_project_is_unsent_until_it_is_there_and_the_next_words_
         desk.write("Second");
         assert_eq!(desk.kept().await, "First\nSecond");
         if arrives {
-            let content = json!({"projectId":project,"replacements":[],"clearedPosition":0,"tasks":[],
+            let content = json!({"projectId":project,"replacements":[],"clearedPosition":0,"lastMessagePurgeSequence":0,"tasks":[],
                 "repositories":[],"sequence":1,"hasOlder":false,"historyTrimmed":false,
                 "messages":[{"id":id,"position":1,"authorId":"owner","authorName":"You","agent":null,
                     "terminalId":null,"text":"First","deleted":false,"createdAt":"2026-12-26T10:00:00Z"}]});

@@ -96,7 +96,7 @@ impl State {
         (
             200,
             json!({"sequence": self.sequence, "keyVersion": self.key_states.len(),
-                "hasMore": more, "historyTrimmed": false, "clearedPosition": 0, "items": items}),
+                "hasMore": more, "historyTrimmed": false, "clearedPosition": 0, "lastMessagePurgeSequence": 0, "items": items}),
         )
     }
 

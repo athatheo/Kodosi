@@ -43,6 +43,7 @@ import com.kodosi.mobile.chat.prose.LocalChatProse
 import com.kodosi.mobile.notes.NotesKey
 import com.kodosi.mobile.notes.NotesScreen
 import com.kodosi.mobile.onboarding.OnboardingScreen
+import com.kodosi.mobile.people.Reports
 import com.kodosi.mobile.ui.KodosiButton
 import com.kodosi.mobile.ui.KodosiNotice
 import com.kodosi.mobile.ui.KodosiTextButton
@@ -128,7 +129,9 @@ fun App(model: AppModel, openSignIn: (String) -> Unit) {
 
                     is Stage.Home -> if (!locked && account.isReady && account.userId == shown.userId) {
                         home.SaveableStateProvider(shown.userId) {
-                            CompositionLocalProvider(LocalChatProse provides model.chats.prose) { Home(model) }
+                            Reports(model) {
+                                CompositionLocalProvider(LocalChatProse provides model.chats.prose) { Home(model) }
+                            }
                         }
                     }
 

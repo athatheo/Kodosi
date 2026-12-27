@@ -89,14 +89,6 @@ impl BackendClient {
         Ok(Reply::Invite { text, qr })
     }
 
-    pub(in super::super) async fn report_friend(&self, username: &str, note: &str) -> Result<()> {
-        let report = json!({"username":username,"note":note});
-        self.credentials()?
-            .device()
-            .tell(Method::POST, "api/friends/reports", report)
-            .await
-    }
-
     /// Changes something between this person and another one, whom the app named by user name.
     /// `person` is the account that the owner agreed to befriend.
     pub(in super::super) async fn change_friend(

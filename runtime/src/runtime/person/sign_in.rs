@@ -363,14 +363,18 @@ impl Runtime {
 
     pub(in crate::runtime) fn account_state(&self) -> AccountState {
         let (store, folder) = self.network.credential_place();
-        self.sign_in.state(Known {
+        let mut state = self.sign_in.state(Known {
             person: self.network.identity(),
             over: self.network.ended().map(|ended| ended.over),
             notice: self.network.notice(),
             saved: self.network.saved_sign_in(),
             store,
             folder,
-        })
+        });
+        if state.step == AccountStep::Ready {
+            state.report_server = Some(self.network.report_server());
+        }
+        state
     }
 
     /// Tells the apps when it changed.

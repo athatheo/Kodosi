@@ -91,8 +91,8 @@
         <translation>Διαγραφή λογαριασμού</translation>
     </message>
     <message>
-        <source>Kodosi deletes your devices, friends and sharing. What you wrote in other people&apos;s projects stays there, with your name.</source>
-        <translation>Το Kodosi διαγράφει τις συσκευές και τους φίλους σας και σταματά ό,τι μοιράζεστε. Ό,τι γράψατε σε έργα άλλων μένει εκεί, με το όνομά σας.</translation>
+        <source>Kodosi deletes your devices, friends and sharing. Your messages in other people’s projects are deleted. Shared tasks and repository links stay.</source>
+        <translation>Το Kodosi διαγράφει τις συσκευές και τους φίλους σας και σταματά ό,τι μοιράζεστε. Τα μηνύματά σας σε έργα άλλων διαγράφονται. Οι κοινές εργασίες και οι σύνδεσμοι αποθετηρίων παραμένουν.</translation>
     </message>
     <message>
         <source>These projects close for everyone in them: %1.</source>
@@ -1134,6 +1134,10 @@
     <message>
         <source>Find in chat</source>
         <translation>Εύρεση στη συνομιλία</translation>
+    </message>
+    <message>
+        <source>Report…</source>
+        <translation>Αναφορά…</translation>
     </message>
 </context>
 <context>
@@ -4142,26 +4146,62 @@
     </message>
 </context>
 <context>
-    <name>ReportPersonDialog</name>
+    <name>ReportDialog</name>
     <message>
         <source>Report %1</source>
         <translation>Αναφορά: %1</translation>
     </message>
     <message>
-        <source>Report</source>
-        <translation>Αναφορά</translation>
+        <source>Report message</source>
+        <translation>Αναφορά μηνύματος</translation>
+    </message>
+    <message>
+        <source>Report sketch</source>
+        <translation>Αναφορά σκίτσου</translation>
+    </message>
+    <message>
+        <source>Report image</source>
+        <translation>Αναφορά εικόνας</translation>
+    </message>
+    <message>
+        <source>Report Dosi reply</source>
+        <translation>Αναφορά απάντησης του Dosi</translation>
+    </message>
+    <message>
+        <source>Report reply</source>
+        <translation>Αναφορά απάντησης</translation>
+    </message>
+    <message>
+        <source>Send report</source>
+        <translation>Αποστολή αναφοράς</translation>
     </message>
     <message>
         <source>Cancel</source>
         <translation>Ακύρωση</translation>
     </message>
     <message>
-        <source>Kodosi gets their username and what you write here.</source>
-        <translation>Το Kodosi λαμβάνει το όνομα χρήστη και ό,τι γράψετε εδώ.</translation>
+        <source>The server receives your account ID, their username and what you write here.</source>
+        <translation>Ο διακομιστής λαμβάνει το αναγνωριστικό του λογαριασμού σας, το όνομα χρήστη του ατόμου και ό,τι γράφετε εδώ.</translation>
+    </message>
+    <message>
+        <source>The server receives your account ID, the project and message IDs and what you write here.</source>
+        <translation>Ο διακομιστής λαμβάνει τα αναγνωριστικά του λογαριασμού σας, του έργου και του μηνύματος και ό,τι γράφετε εδώ.</translation>
+    </message>
+    <message>
+        <source>The server receives your account ID, the type of content and what you write here.</source>
+        <translation>Ο διακομιστής λαμβάνει το αναγνωριστικό του λογαριασμού σας, τον τύπο περιεχομένου και ό,τι γράφετε εδώ.</translation>
+    </message>
+    <message>
+        <source>Add excerpt</source>
+        <translation>Προσθήκη αποσπάσματος</translation>
     </message>
     <message>
         <source>What happened (optional)</source>
         <translation>Τι συνέβη (προαιρετικά)</translation>
+    </message>
+    <message>
+        <source>What happened?</source>
+        <translation>Τι συνέβη;</translation>
     </message>
 </context>
 <context>

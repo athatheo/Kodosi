@@ -163,7 +163,6 @@
       "friends.invite": {"requestId":"string"},
       "friends.refresh": {"requestId":"string"},
       "friends.remove": {"requestId":"string","username":"string"},
-      "friends.report": {"note?":"string","requestId":"string","username":"string"},
       "friends.request.accept": {"requestId":"string","username":"string"},
       "friends.request.cancel": {"requestId":"string","username":"string"},
       "friends.request.reject": {"requestId":"string","username":"string"},
@@ -214,6 +213,7 @@
       },
       "push.register": {"environment?":"PushEnvironment | null","platform":"PushPlatform","requestId":"string","token":"string"},
       "push.unregister": {"requestId":"string"},
+      "reports.submit": {"note?":"string","reportId":"string","requestId":"string","target":"ReportTarget"},
       "repositories.list": {"projectId?":"string | null","requestId":"string"},
       "screen.allow": {"allowed":"boolean","requestId":"string"},
       "screen.status": {"requestId":"string"},
@@ -356,6 +356,7 @@
         "message?": "string | null",
         "page?": "string | null",
         "qr?": "[string] | null",
+        "reportServer?": "string | null",
         "reset?": "DeviceReset | null",
         "step": "AccountStep",
         "waitsFor?": "Waits | null"
@@ -485,7 +486,7 @@
   },
   "everyCommand": {"accountEpoch":"u64","accountUserId":"string | null","computer?":"string | null"},
   "everyEvent": {"accountEpoch":"u64","accountUserId":"string | null"},
-  "protocolVersion": 175,
+  "protocolVersion": 176,
   "types": {
     "AccountDeletion": {"page?":"string | null"},
     "AccountInfo": {
@@ -509,6 +510,7 @@
       "message?": "string | null",
       "page?": "string | null",
       "qr?": "[string] | null",
+      "reportServer?": "string | null",
       "reset?": "DeviceReset | null",
       "step": "AccountStep",
       "waitsFor?": "Waits | null"
@@ -1298,6 +1300,16 @@
     "PushPlatform": "'apns' | 'fcm'",
     "Rect": {"height":"number","width":"number","x":"number","y":"number"},
     "Region": "'us' | 'eu' | 'jp' | 'in'",
+    "ReportTarget": {
+      "by kind": {
+        "agentReply": {},
+        "dosiReply": {},
+        "image": {},
+        "person": {"username":"string"},
+        "projectMessage": {"itemId":"string","projectId":"string"},
+        "sketch": {}
+      }
+    },
     "Repository": {
       "host": "string",
       "id": "string",
@@ -1451,6 +1463,7 @@
       "clearedPosition": "u64",
       "hasOlder": "boolean",
       "historyTrimmed": "boolean",
+      "lastMessagePurgeSequence": "u64",
       "messages": "[Message]",
       "projectId": "string",
       "replacements": "[Message]",

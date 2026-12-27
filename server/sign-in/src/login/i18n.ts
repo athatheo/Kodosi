@@ -158,7 +158,8 @@ const { getI18n, ofTypeI18n } = i18nBuilder
       kdsDeleteGoes: "Kodosi deletes your sign-in, devices, friends and sharing.",
       kdsDeleteNotes: "Your notes stay on your devices. Kodosi deletes the copy on its server.",
       kdsDeleteProjects: "Projects that you own close for everyone in them.",
-      kdsDeleteWords: "What you wrote in other people's projects stays there, with your name.",
+      kdsDeleteWords:
+        "Your messages in other people’s projects are deleted. Shared tasks and repository links stay.",
       kdsDeleteSessions: "Sessions on your computers keep running.",
       kdsDelete: "Delete account",
       kdsKeepAccount: "Keep my account",
@@ -402,7 +403,7 @@ const { getI18n, ofTypeI18n } = i18nBuilder
         "Deine Notizen bleiben auf deinen Geräten. Kodosi löscht die Kopie auf seinem Server.",
       kdsDeleteProjects: "Projekte, die dir gehören, werden für alle darin geschlossen.",
       kdsDeleteWords:
-        "Was du in den Projekten anderer geschrieben hast, bleibt dort, mit deinem Namen.",
+        "Deine Nachrichten in Projekten anderer werden gelöscht. Gemeinsame Aufgaben und Repository-Links bleiben erhalten.",
       kdsDeleteSessions: "Die Sessions auf deinen Computern laufen weiter.",
       kdsDelete: "Konto löschen",
       kdsKeepAccount: "Mein Konto behalten",
@@ -641,7 +642,8 @@ const { getI18n, ofTypeI18n } = i18nBuilder
       kdsDeleteNotes:
         "Οι σημειώσεις σας μένουν στις συσκευές σας. Το Kodosi διαγράφει το αντίγραφο στον διακομιστή του.",
       kdsDeleteProjects: "Τα έργα που σας ανήκουν κλείνουν για όλα τα μέλη τους.",
-      kdsDeleteWords: "Ό,τι γράψατε σε έργα άλλων μένει εκεί, με το όνομά σας.",
+      kdsDeleteWords:
+        "Τα μηνύματά σας σε έργα άλλων διαγράφονται. Οι κοινές εργασίες και οι σύνδεσμοι αποθετηρίων παραμένουν.",
       kdsDeleteSessions: "Οι συνεδρίες στους υπολογιστές σας συνεχίζουν να τρέχουν.",
       kdsDelete: "Διαγραφή λογαριασμού",
       kdsKeepAccount: "Διατήρηση του λογαριασμού μου",
@@ -887,7 +889,7 @@ const { getI18n, ofTypeI18n } = i18nBuilder
         "Tus notas se quedan en tus dispositivos. Kodosi elimina la copia de su servidor.",
       kdsDeleteProjects: "Los proyectos que son tuyos se cierran para todos sus miembros.",
       kdsDeleteWords:
-        "Lo que hayas escrito en proyectos de otras personas se queda allí, con tu nombre.",
+        "Tus mensajes en proyectos de otras personas se eliminan. Se conservan las tareas compartidas y los enlaces a repositorios.",
       kdsDeleteSessions: "Las sesiones de tus ordenadores siguen en marcha.",
       kdsDelete: "Eliminar cuenta",
       kdsKeepAccount: "Conservar mi cuenta",
@@ -1129,7 +1131,8 @@ const { getI18n, ofTypeI18n } = i18nBuilder
         "Vos notes restent sur vos appareils. Kodosi supprime la copie de son serveur.",
       kdsDeleteProjects:
         "Les projets dont vous êtes propriétaire se ferment pour tous leurs membres.",
-      kdsDeleteWords: "Ce que vous avez écrit dans les projets des autres y reste, avec votre nom.",
+      kdsDeleteWords:
+        "Vos messages dans les projets des autres sont supprimés. Les tâches partagées et les liens vers les dépôts sont conservés.",
       kdsDeleteSessions: "Les sessions de vos ordinateurs continuent de fonctionner.",
       kdsDelete: "Supprimer le compte",
       kdsKeepAccount: "Garder mon compte",
@@ -1366,7 +1369,8 @@ const { getI18n, ofTypeI18n } = i18nBuilder
       kdsDeleteNotes:
         "Le tue note restano sui tuoi dispositivi. Kodosi elimina la copia sul suo server.",
       kdsDeleteProjects: "I progetti che possiedi verranno chiusi per tutti i membri.",
-      kdsDeleteWords: "Ciò che hai scritto nei progetti di altri resta lì, con il tuo nome.",
+      kdsDeleteWords:
+        "I tuoi messaggi nei progetti altrui vengono eliminati. Le attività condivise e i link ai repository rimangono.",
       kdsDeleteSessions: "Le sessioni sui tuoi computer continuano a funzionare.",
       kdsDelete: "Elimina account",
       kdsKeepAccount: "Mantieni il mio account",
@@ -1604,7 +1608,8 @@ const { getI18n, ofTypeI18n } = i18nBuilder
       kdsDeleteGoes: "Kodosi はサインイン情報、デバイス、フレンド、共有を削除します。",
       kdsDeleteNotes: "ノートはあなたのデバイスに残ります。Kodosi はサーバーのコピーを削除します。",
       kdsDeleteProjects: "あなたがオーナーのプロジェクトは、全員に対して閉じられます。",
-      kdsDeleteWords: "ほかの人のプロジェクトに書いた内容は、あなたの名前のまま残ります。",
+      kdsDeleteWords:
+        "ほかの人のプロジェクトに投稿したメッセージは削除されます。共有タスクとリポジトリへのリンクは残ります。",
       kdsDeleteSessions: "コンピュータのセッションは実行を続けます。",
       kdsDelete: "アカウントを削除",
       kdsKeepAccount: "アカウントを残す",
@@ -1843,7 +1848,8 @@ const { getI18n, ofTypeI18n } = i18nBuilder
       kdsDeleteGoes: "Kodosi가 로그인 정보, 기기, 친구, 공유를 삭제해요.",
       kdsDeleteNotes: "노트는 내 기기에 남아요. Kodosi는 서버에 있는 사본을 삭제해요.",
       kdsDeleteProjects: "내가 소유한 프로젝트는 모든 멤버에게 닫혀요.",
-      kdsDeleteWords: "다른 사람의 프로젝트에 쓴 글은 내 이름과 함께 남아요.",
+      kdsDeleteWords:
+        "다른 사람의 프로젝트에 쓴 메시지는 삭제돼요. 공유 작업과 저장소 링크는 남아요.",
       kdsDeleteSessions: "컴퓨터의 세션은 계속 실행돼요.",
       kdsDelete: "계정 삭제",
       kdsKeepAccount: "계정 유지",
@@ -2071,7 +2077,7 @@ const { getI18n, ofTypeI18n } = i18nBuilder
       kdsDeleteGoes: "Kodosi 会删除你的登录信息、设备和好友，并停止所有共享。",
       kdsDeleteNotes: "笔记会保留在你的设备上。Kodosi 会删除服务器上的副本。",
       kdsDeleteProjects: "你拥有的项目会对所有成员关闭。",
-      kdsDeleteWords: "你在他人项目中写的内容会保留，并显示你的名字。",
+      kdsDeleteWords: "你在他人项目中的消息将被删除。共享任务和仓库链接会保留。",
       kdsDeleteSessions: "你电脑上的会话会继续运行。",
       kdsDelete: "删除账号",
       kdsKeepAccount: "保留我的账号",

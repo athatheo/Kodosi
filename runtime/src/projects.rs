@@ -214,6 +214,7 @@ pub struct Snapshot {
     pub messages: Vec<Message>,
     pub replacements: Vec<Message>,
     pub cleared_position: u64,
+    pub last_message_purge_sequence: u64,
     pub tasks: Vec<Task>,
     pub repositories: Vec<Repository>,
     pub sequence: u64,

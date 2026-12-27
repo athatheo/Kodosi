@@ -1093,54 +1093,54 @@
         }
       }
     },
-    "Kodosi deletes your devices, friends and sharing. What you wrote in other people's projects stays there, with your name." : {
+    "Kodosi deletes your devices, friends and sharing. Your messages in other people’s projects are deleted. Shared tasks and repository links stay." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi löscht deine Geräte und Freunde und beendet das Teilen. Was du in den Projekten anderer geschrieben hast, bleibt dort, mit deinem Namen."
+            "value" : "Kodosi löscht deine Geräte und Freunde und beendet das Teilen. Deine Nachrichten in Projekten anderer werden gelöscht. Gemeinsame Aufgaben und Repository-Links bleiben erhalten."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Το Kodosi διαγράφει τις συσκευές και τους φίλους σας και σταματά ό,τι μοιράζεστε. Ό,τι γράψατε σε έργα άλλων μένει εκεί, με το όνομά σας."
+            "value" : "Το Kodosi διαγράφει τις συσκευές και τους φίλους σας και σταματά ό,τι μοιράζεστε. Τα μηνύματά σας σε έργα άλλων διαγράφονται. Οι κοινές εργασίες και οι σύνδεσμοι αποθετηρίων παραμένουν."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi elimina tus dispositivos y amigos, y deja de compartir tus sesiones. Lo que hayas escrito en proyectos de otras personas se queda allí, con tu nombre."
+            "value" : "Kodosi elimina tus dispositivos y amigos, y deja de compartir tus sesiones. Tus mensajes en proyectos de otras personas se eliminan. Se conservan las tareas compartidas y los enlaces a repositorios."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi supprime vos appareils, vos amis et vos partages. Ce que vous avez écrit dans les projets des autres y reste, avec votre nom."
+            "value" : "Kodosi supprime vos appareils, vos amis et vos partages. Vos messages dans les projets des autres sont supprimés. Les tâches partagées et les liens vers les dépôts sont conservés."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi elimina i tuoi dispositivi, gli amici e le condivisioni. Ciò che hai scritto nei progetti di altri resta lì, con il tuo nome."
+            "value" : "Kodosi elimina i tuoi dispositivi, gli amici e le condivisioni. I tuoi messaggi nei progetti altrui vengono eliminati. Le attività condivise e i link ai repository rimangono."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi はデバイス、フレンド、共有を削除します。ほかの人のプロジェクトに書いた内容は、あなたの名前のまま残ります。"
+            "value" : "Kodosi はデバイス、フレンド、共有を削除します。ほかの人のプロジェクトに投稿したメッセージは削除されます。共有タスクとリポジトリへのリンクは残ります。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi가 내 기기, 친구, 공유를 삭제해요. 다른 사람의 프로젝트에 쓴 글은 내 이름과 함께 남아요."
+            "value" : "Kodosi가 내 기기, 친구, 공유를 삭제해요. 다른 사람의 프로젝트에 쓴 메시지는 삭제돼요. 공유 작업과 저장소 링크는 남아요."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kodosi 会删除你的设备和好友，并停止所有共享。你在他人项目中写的内容会保留，并显示你的名字。"
+            "value" : "Kodosi 会删除你的设备和好友，并停止所有共享。你在他人项目中的消息将被删除。共享任务和仓库链接会保留。"
           }
         }
       }

@@ -91,8 +91,8 @@
         <translation>Eliminar cuenta</translation>
     </message>
     <message>
-        <source>Kodosi deletes your devices, friends and sharing. What you wrote in other people&apos;s projects stays there, with your name.</source>
-        <translation>Kodosi elimina tus dispositivos y amigos, y deja de compartir tus sesiones. Lo que hayas escrito en proyectos de otras personas se queda allí, con tu nombre.</translation>
+        <source>Kodosi deletes your devices, friends and sharing. Your messages in other people’s projects are deleted. Shared tasks and repository links stay.</source>
+        <translation>Kodosi elimina tus dispositivos y amigos, y deja de compartir tus sesiones. Tus mensajes en proyectos de otras personas se eliminan. Se conservan las tareas compartidas y los enlaces a repositorios.</translation>
     </message>
     <message>
         <source>These projects close for everyone in them: %1.</source>
@@ -1134,6 +1134,10 @@
     <message>
         <source>Find in chat</source>
         <translation>Buscar en el chat</translation>
+    </message>
+    <message>
+        <source>Report…</source>
+        <translation>Denunciar…</translation>
     </message>
 </context>
 <context>
@@ -4142,26 +4146,62 @@
     </message>
 </context>
 <context>
-    <name>ReportPersonDialog</name>
+    <name>ReportDialog</name>
     <message>
         <source>Report %1</source>
         <translation>Denunciar a %1</translation>
     </message>
     <message>
-        <source>Report</source>
-        <translation>Denunciar</translation>
+        <source>Report message</source>
+        <translation>Denunciar mensaje</translation>
+    </message>
+    <message>
+        <source>Report sketch</source>
+        <translation>Denunciar boceto</translation>
+    </message>
+    <message>
+        <source>Report image</source>
+        <translation>Denunciar imagen</translation>
+    </message>
+    <message>
+        <source>Report Dosi reply</source>
+        <translation>Denunciar respuesta de Dosi</translation>
+    </message>
+    <message>
+        <source>Report reply</source>
+        <translation>Denunciar respuesta</translation>
+    </message>
+    <message>
+        <source>Send report</source>
+        <translation>Enviar denuncia</translation>
     </message>
     <message>
         <source>Cancel</source>
         <translation>Cancelar</translation>
     </message>
     <message>
-        <source>Kodosi gets their username and what you write here.</source>
-        <translation>Kodosi recibe su nombre de usuario y lo que escribas aquí.</translation>
+        <source>The server receives your account ID, their username and what you write here.</source>
+        <translation>El servidor recibe el ID de tu cuenta, el nombre de usuario de esa persona y lo que escribas aquí.</translation>
+    </message>
+    <message>
+        <source>The server receives your account ID, the project and message IDs and what you write here.</source>
+        <translation>El servidor recibe los ID de tu cuenta, del proyecto y del mensaje y lo que escribas aquí.</translation>
+    </message>
+    <message>
+        <source>The server receives your account ID, the type of content and what you write here.</source>
+        <translation>El servidor recibe el ID de tu cuenta, el tipo de contenido y lo que escribas aquí.</translation>
+    </message>
+    <message>
+        <source>Add excerpt</source>
+        <translation>Añadir fragmento</translation>
     </message>
     <message>
         <source>What happened (optional)</source>
         <translation>Qué ha pasado (opcional)</translation>
+    </message>
+    <message>
+        <source>What happened?</source>
+        <translation>¿Qué ha pasado?</translation>
     </message>
 </context>
 <context>

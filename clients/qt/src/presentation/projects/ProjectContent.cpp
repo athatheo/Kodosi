@@ -34,6 +34,12 @@ ProjectPage& ProjectsModel::pageOf(const QString& id)
 
 QVariantMap ProjectsModel::with(const QVariantMap& content, QVariantMap news)
 {
+    const auto purge = u"lastMessagePurgeSequence"_s;
+    const auto previous = number(content, purge);
+    const auto incoming = number(news, purge);
+    if (previous != incoming)
+        return incoming > previous ? news : content;
+
     QVariantMap messages;
     for (const auto& message : content.value(u"messages"_s).toList() + news.value(u"messages"_s).toList())
         messages.insert(idOf(message), message);

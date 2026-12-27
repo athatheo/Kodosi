@@ -22,6 +22,7 @@ public struct AccountState: Decodable, Equatable, Sendable {
     /// What went wrong, or what Kodosi waits for.
     public private(set) var message: String?
     public private(set) var displayName: String?
+    public private(set) var reportServer: String?
     public private(set) var deviceId: String?
     public private(set) var page: String?
     public private(set) var code: String?

@@ -24,6 +24,7 @@ fn page(project: &str, messages: Vec<Message>) -> Snapshot {
         messages,
         replacements: Vec::new(),
         cleared_position: 0,
+        last_message_purge_sequence: 0,
         tasks: Vec::new(),
         repositories: Vec::new(),
         sequence: 0,

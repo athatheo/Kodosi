@@ -96,7 +96,7 @@ struct DosiItemContent: View {
         case let .text(text, live):
             VStack(alignment: .leading, spacing: 2) {
                 AgentProse(text: text, live: live, writing: place.dosi.writing(item.id))
-                    .copiesMessage(live ? nil : text, find: find)
+                    .copiesMessage(live ? nil : text, find: find, report: .dosiReply)
                 if !live, !text.isEmpty, !deferFooter, lastReply == item.id {
                     MessageKeys(text: text, row: item.id, scope: "dosi")
                 }

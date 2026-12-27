@@ -43,6 +43,7 @@ public struct ProjectSnapshot: Decodable {
     /// Messages from before these that changed.
     private var replacements: [ProjectMessage]
     private let clearedPosition: UInt64
+    private let lastMessagePurgeSequence: UInt64
     public let tasks: [ProjectTask]
     public let repositories: [ProjectRepository]
     public private(set) var hasOlder: Bool
@@ -52,6 +53,9 @@ public struct ProjectSnapshot: Decodable {
 extension ProjectSnapshot {
     /// The project with this news in it. The runtime tells the news in their order, so what comes last is right.
     func with(_ news: ProjectSnapshot) -> ProjectSnapshot {
+        if news.lastMessagePurgeSequence != lastMessagePurgeSequence {
+            return news.lastMessagePurgeSequence > lastMessagePurgeSequence ? news : self
+        }
         var next = news
         var messages = Dictionary((messages + news.messages).map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
         for message in news.replacements where messages[message.id] != nil {

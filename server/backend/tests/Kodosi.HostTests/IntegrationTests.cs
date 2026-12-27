@@ -18,25 +18,121 @@ namespace Kodosi.HostTests;
 public sealed class IntegrationTests(PostgresFixture postgres)
 {
     [Fact]
-    public async Task AReportReachesTheLogAsOneLineAndAnswersTheSameForEveryUserName()
+    public async Task PrivateReportsAreIdempotentDoNotExposeUsernamesAndKeepTheirTextOutOfLogs()
     {
+        var ct = TestContext.Current.CancellationToken;
         var reports = new ReportLog();
-        await using var app = new BackendApplication(await postgres.CreateDatabaseAsync(TestContext.Current.CancellationToken),
-            services => services.AddSingleton<ILoggerProvider>(reports));
+        var connection = await postgres.CreateDatabaseAsync(ct);
+        await using var app = new BackendApplication(connection, services => services.AddSingleton<ILoggerProvider>(reports));
         using var reporter = await app.EnrollAsync("reporter");
-        var me = await CallAsync(reporter, HttpMethod.Get, "/api/me");
-        foreach (var username in new[] { me.GetProperty("handle").GetString()!, "No-Such-Person" })
+        foreach (var target in new object[] {
+            new { kind = "person", username = "reporter" }, new { kind = "person", username = "No-Such-Person" },
+            new { kind = "dosiReply" }
+        })
         {
-            using var request = DeviceRequest(reporter, HttpMethod.Post, "/api/friends/reports", new { username, note = "first line\nsecond line" });
-            using var response = await reporter.Client.SendAsync(request, TestContext.Current.CancellationToken);
-            Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
-            Assert.Empty(await response.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
-            Assert.True(reports.Lines.TryDequeue(out var line));
-            Assert.Contains(username.ToLowerInvariant(), line, StringComparison.Ordinal);
-            Assert.Contains("first line second line", line, StringComparison.Ordinal);
-            Assert.DoesNotContain('\n', line);
+            var body = new { reportId = Guid.CreateVersion7(), target, note = "private excerpt" };
+            for (var i = 0; i < 2; i++)
+            {
+                using var request = DeviceRequest(reporter, HttpMethod.Post, "/api/reports", body);
+                using var response = await reporter.Client.SendAsync(request, ct);
+                Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+                Assert.Empty(await response.Content.ReadAsByteArrayAsync(ct));
+            }
         }
-        Assert.Empty(reports.Lines);
+        await using var db = PostgresFixture.Context(connection);
+        var rows = await db.Reports.ToListAsync(ct);
+        Assert.Equal(3, rows.Count);
+        Assert.All(rows, row =>
+        {
+            Assert.Equal(reporter.Fixture.UserId, row.ReporterId);
+            Assert.Equal("private excerpt", row.Note);
+        });
+        Assert.Equal(3, reports.Lines.Count);
+        Assert.All(reports.Lines, line =>
+        {
+            Assert.DoesNotContain("private excerpt", line);
+            Assert.DoesNotContain("reporter", line);
+            Assert.DoesNotContain("no-such-person", line);
+        });
+    }
+
+    [Fact]
+    public async Task ReportsRejectExcessDataAndNeverAcknowledgeAFullInbox()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var connection = await postgres.CreateDatabaseAsync(ct);
+        await using var app = new BackendApplication(connection);
+        using var reporter = await app.EnrollAsync("reporter");
+        async Task<HttpStatusCode> Send(object target, string note)
+        {
+            var body = new { reportId = Guid.CreateVersion7(), target, note };
+            using var request = DeviceRequest(reporter, HttpMethod.Post, "/api/reports", body);
+            using var response = await reporter.Client.SendAsync(request, ct);
+            return response.StatusCode;
+        }
+        var image = new { kind = "image" };
+        Assert.Equal(HttpStatusCode.BadRequest, await Send(image, "  "));
+        Assert.Equal(HttpStatusCode.BadRequest, await Send(image, new string('é', 501)));
+        Assert.Equal(HttpStatusCode.BadRequest, await Send(new { kind = "sketch", username = "other" }, "note"));
+        await using var db = PostgresFixture.Context(connection);
+        Assert.Empty(await db.Reports.ToListAsync(ct));
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO content_reports ("ReporterId", "Id", "Kind", "CreatedAt", "Note")
+            SELECT {reporter.Fixture.UserId}, gen_random_uuid(), 'image', NOW(), 'private'
+            FROM generate_series(1, 10000)
+            """, ct);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, await Send(image, "new note"));
+        Assert.Equal(10000, await db.Reports.CountAsync(x => x.Note == "private", ct));
+    }
+
+    [Fact]
+    public async Task CleanupExpiresOnlyReportsPastTheirRetentionWindow()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new ManualClock();
+        var connection = await postgres.CreateDatabaseAsync(ct);
+        await using var app = BackendApplication.WithClock(connection, clock);
+        using var reporter = await app.EnrollAsync("reporter");
+        await using var db = PostgresFixture.Context(connection);
+        var boundary = clock.GetUtcNow().AddDays(-30);
+        foreach (var time in new[] { boundary.AddMinutes(-1), boundary.AddMinutes(1) })
+            db.Reports.Add(new ContentReport
+            {
+                ReporterId = reporter.Fixture.UserId, Id = Guid.CreateVersion7(), CreatedAt = time, Kind = "image", Note = "private"
+            });
+        await db.SaveChangesAsync(ct);
+        using var cleanup = new DataCleanup(app.Services.GetRequiredService<IServiceScopeFactory>(), clock,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<DataCleanup>.Instance);
+        await cleanup.RunAsync(ct);
+        Assert.True((await db.Reports.SingleAsync(ct)).CreatedAt > boundary);
+    }
+
+    [Fact]
+    public async Task OnlyAProjectMemberCanReportAnotherAuthorsMessage()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var connection = await postgres.CreateDatabaseAsync(ct);
+        await using var app = new BackendApplication(connection);
+        using var owner = await app.EnrollAsync("owner");
+        using var author = await app.EnrollAsync("author");
+        using var outsider = await app.EnrollAsync("outsider");
+        await using var db = PostgresFixture.Context(connection);
+        var projectId = Guid.CreateVersion7();
+        var itemId = Guid.CreateVersion7();
+        db.Projects.Add(new Project { Id = projectId, OwnerUserId = owner.Fixture.UserId });
+        db.ProjectItems.Add(new ProjectItem { ProjectId = projectId, Id = itemId, Kind = "message", UserId = author.Fixture.UserId });
+        await db.SaveChangesAsync(ct);
+        var target = new { kind = "projectMessage", projectId, itemId };
+        foreach (var device in new[] { outsider, owner })
+        {
+            using var request = DeviceRequest(device, HttpMethod.Post, "/api/reports", new { reportId = Guid.CreateVersion7(), target });
+            using var response = await device.Client.SendAsync(request, ct);
+            Assert.Equal(device == owner ? HttpStatusCode.NoContent : HttpStatusCode.NotFound, response.StatusCode);
+        }
+        var report = await db.Reports.SingleAsync(ct);
+        Assert.Equal(author.Fixture.UserId, report.AuthorId);
+        Assert.Equal(owner.Fixture.UserId, report.ReporterId);
+        Assert.Equal(itemId, report.ItemId);
     }
 
     private sealed class ReportLog : ILoggerProvider

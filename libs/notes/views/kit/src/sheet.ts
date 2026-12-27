@@ -236,6 +236,7 @@ export class Sheet {
     this.week = new Week({ picked: (day) => this.front.pick(`day:${day}`) });
 
     this.gallery = new Gallery({
+      reportSketch: host.reportSketch,
       drawing: () => {
         const surface = this.editor.inserts.surface;
         return { surface, sketched: !!(surface && this.editor.inks[surface]?.sketch) };

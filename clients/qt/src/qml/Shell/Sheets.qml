@@ -51,7 +51,10 @@ Item {
             (blockQuestion.made() as BlockPersonDialog).ask(handle, name);
         }
         function onReport(handle: string, name: string): void {
-            (reportSheet.made() as ReportPersonDialog).ask(handle, name);
+            (reportSheet.made() as ReportDialog).ask({ kind: "person", username: handle }, name, "");
+        }
+        function onReportContent(subject: var, excerpt: string): void {
+            (reportSheet.made() as ReportDialog).ask(subject, "", excerpt);
         }
         function onQuit(restarts: bool): void {
             (quitQuestion.made() as QuitDialog).request(restarts);
@@ -129,7 +132,7 @@ Item {
     }
     Later {
         id: reportSheet
-        sourceComponent: ReportPersonDialog {}
+        sourceComponent: ReportDialog {}
     }
     Later {
         id: quitQuestion

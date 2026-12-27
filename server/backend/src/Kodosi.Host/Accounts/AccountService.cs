@@ -57,8 +57,17 @@ public sealed class AccountService(KodosiDbContext db, ConnectionDirectory conne
         var userId = user.Id;
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         if (!await RememberAsync(user.Issuer, user.Subject, deletedAt, ct)) return;
-        var ownedProjects = await db.Projects.FromSql(
-            $"""SELECT * FROM projects WHERE "OwnerUserId" = {userId} ORDER BY "Id" FOR UPDATE""").ToListAsync(ct);
+        // A person may have left a project since writing in it. Lock all affected projects
+        // in one order before deleting either memberships or messages.
+        var locked = await db.Projects.FromSql($"""
+            SELECT * FROM projects WHERE "OwnerUserId" = {userId}
+                OR "Id" IN (SELECT "ProjectId" FROM project_members WHERE "UserId" = {userId})
+                OR "Id" IN (SELECT "ProjectId" FROM project_items WHERE "UserId" = {userId} AND "Kind" = 'message')
+            ORDER BY "Id" FOR UPDATE
+            """).ToListAsync(ct);
+        var ownedProjects = locked.Where(x => x.OwnerUserId == userId).ToArray();
+        var purged = await PurgeMessagesAsync(userId, locked, ct);
+        await db.Reports.Where(x => x.Username == user.Handle).ExecuteDeleteAsync(ct);
         var friendships = await db.Friendships.Where(x => x.FirstUserId == userId || x.SecondUserId == userId).ToListAsync(ct);
         var owned = await db.Sessions.Where(x => x.OwnerUserId == userId).ToListAsync(ct);
         var viewers = (await SessionAccess.PeopleAsync(db, owned.Select(x => x.Id).ToArray(), ct)).SelectMany(x => x).ToHashSet();
@@ -86,7 +95,31 @@ public sealed class AccountService(KodosiDbContext db, ConnectionDirectory conne
         var people = projectPeople.Where(x => x != userId).ToArray();
         connections.Notify(friendships.Select(x => x.FirstUserId == userId ? x.SecondUserId : x.FirstUserId), "friends");
         connections.Notify(people, "projects");
+        foreach (var (projectId, members) in purged) connections.Notify(members, "projectContent", projectId);
         connections.Notify(viewers.Concat(people).Concat(others.Select(x => x.OwnerUserId)).Where(x => x != userId), "sessions");
+    }
+
+    private async Task<Dictionary<Guid, Guid[]>> PurgeMessagesAsync(Guid userId, List<Project> locked, CancellationToken ct)
+    {
+        var surviving = locked.Where(p => p.OwnerUserId != userId && !p.Dosi && !p.Notes && !p.Speech).ToDictionary(p => p.Id);
+        if (surviving.Count == 0) return [];
+        var ids = surviving.Keys.ToArray();
+        var messages = db.ProjectItems.Where(x => x.UserId == userId && x.Kind == "message" && ids.Contains(x.ProjectId));
+        var freed = await messages.GroupBy(x => x.ProjectId)
+            .Select(g => new { ProjectId = g.Key, Bytes = g.Sum(x => (long)x.Body.Length + x.Signature.Length) }).ToListAsync(ct);
+        if (freed.Count == 0) return [];
+
+        await messages.ExecuteDeleteAsync(ct);
+        foreach (var item in freed)
+        {
+            var project = surviving[item.ProjectId];
+            project.ContentBytes -= item.Bytes;
+            project.ContentSequence = checked(project.ContentSequence + 1);
+            project.LastMessagePurgeSequence = project.ContentSequence;
+        }
+        var changed = freed.Select(x => x.ProjectId).ToArray();
+        var people = await ProjectMembership.People(db).Where(x => changed.Contains(x.ProjectId) && x.UserId != userId).ToListAsync(ct);
+        return people.GroupBy(x => x.ProjectId).ToDictionary(g => g.Key, g => g.Select(x => x.UserId).ToArray());
     }
 
     private async Task<bool> RememberAsync(string issuer, string subject, DateTimeOffset deletedAt, CancellationToken ct)

@@ -66,7 +66,14 @@ impl Command {
             Self::Befriend { username, .. } if parse_invite(username).is_none() => {
                 check::user(username, "username")?;
             }
-            Self::ReportFriend { note, .. } if !note.is_empty() => {
+            Self::SubmitReport { target, note, .. }
+                if !note.is_empty()
+                    || !matches!(
+                        target,
+                        super::ReportTarget::Person { .. }
+                            | super::ReportTarget::ProjectMessage { .. }
+                    ) =>
+            {
                 writing(note, "note", REPORT_NOTE_BYTES)?;
             }
             Self::CanvasMark { pictures, text, .. } => {

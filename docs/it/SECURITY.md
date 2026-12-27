@@ -150,6 +150,18 @@ Intelligence può interpretare altre frasi. Se scegli Copilot Decisions, Copilot
 senza corrispondenza e i nomi dei possibili controlli, ma non audio o immagini. Le richieste
 consumano la quota del tuo account.
 
+### Voce e agenti
+
+Per impostazione predefinita, la dettatura usa il riconoscimento vocale sul dispositivo. Se
+attivi Soniox con la tua chiave, l’audio va direttamente al tuo progetto Soniox nella regione
+scelta. Su Android la lettura ad alta voce usa la voce di sistema quando Soniox è disattivato.
+Alcune voci richiedono una connessione di rete.
+
+La dettatura crea una bozza. Quando finisci di parlare con Dosi, il testo viene inviato a Dosi
+sul computer scelto. Le richieste di schizzi vanno a Dosi o alla sessione scelta. Le
+impostazioni dell’agente determinano se il modello viene eseguito in locale o usa un servizio
+remoto.
+
 ### Trascrizioni delle riunioni
 
 Con l’elaborazione locale della voce, un agente può avviare una registrazione nella propria sessione con `kodosi meeting start`. Con
@@ -234,10 +246,19 @@ identità sul tuo account mentre hai ancora dispositivi attivi, il backend la po
 avvisa i tuoi dispositivi esistenti così che tu possa annullarla. Le credenziali di GitHub e Gitea
 restano sul tuo computer.
 
+Per segnalare una risposta o un’immagine, tieni premuto o fai clic con il tasto destro e scegli
+**Segnala…**. Nella chat di progetto usa il menu del messaggio. Per uno schizzo, usa il selettore
+degli schizzi. Dopo l’accesso, l’app mostra il server che riceve la segnalazione. Il gestore può
+leggere l’ID del tuo account, l’oggetto della segnalazione e ciò che scrivi. Viene incluso solo il
+testo che aggiungi, senza allegati. Le segnalazioni scadono dopo 30 giorni o prima se viene
+eliminato l’account interessato.
+
 L'eliminazione del tuo account rimuove i suoi dispositivi, i dati di recupero, la lista amici, le
-condivisioni attive e i progetti di tua proprietà. I messaggi che hai inviato nei progetti di altri
-restano senza alcun account associato. Il backend conserva l'emittente e il soggetto dell'accesso
-eliminato per 30 giorni al fine di rifiutare i token emessi in precedenza.
+condivisioni attive e i progetti di tua proprietà. I tuoi messaggi nei progetti altrui vengono
+eliminati. Le attività condivise e i link ai repository rimangono. I dispositivi si aggiornano alla
+riconnessione. Le copie esportate e la cronologia firmata dei membri, che include i nomi dei
+dispositivi, possono rimanere. Il backend conserva l'emittente e il soggetto dell'accesso eliminato
+per 30 giorni al fine di rifiutare i token emessi in precedenza.
 
 ## Verificare un download
 

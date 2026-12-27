@@ -268,8 +268,18 @@ impl BackendClient {
 
             Command::RefreshFriends { .. } => self.friend_event().await?.into(),
             Command::FriendInvite { .. } => Done::with(self.friend_invite().await?),
-            Command::ReportFriend { username, note, .. } => {
-                self.report_friend(username, note).await?.into()
+            Command::SubmitReport {
+                report_id,
+                target,
+                note,
+                ..
+            } => {
+                let report = json!({"reportId":report_id, "target":target, "note":note});
+                self.credentials()?
+                    .device()
+                    .tell(super::Method::POST, "api/reports", report)
+                    .await?;
+                ().into()
             }
             Command::Befriend { .. }
             | Command::AcceptFriend { .. }

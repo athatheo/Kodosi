@@ -223,6 +223,7 @@ struct ChatStepPictures: View {
 }
 
 struct ChatShownPictures: View {
+    @Environment(\.reportContent) private var reportContent
     @Environment(\.theme) private var theme
     @Environment(\.displayScale) private var scale
     let pictures: [ChatPicture]
@@ -237,6 +238,9 @@ struct ChatShownPictures: View {
                 ForEach(Array(pictures.enumerated()), id: \.offset) { _, picture in
                     ChatPictureThumb(picture: picture, size: picture.room(within: Self.box, tile: Self.tile, scale: scale),
                                      radius: Radius.md, label: text)
+                        .contextMenu {
+                            Button { reportContent(.image, "") } label: { Label("Report…", icon: .flag) }
+                        }
                 }
             }
             if !text.isEmpty {

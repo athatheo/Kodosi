@@ -68,60 +68,46 @@ private struct BlockQuestion: ViewModifier {
     }
 }
 
-/// Reports someone. The app that shows it closes it.
-public struct ReportPerson: View {
-    @Environment(AppCore.self) private var app
-    let person: PersonEntry
-    let close: () -> Void
+#if os(macOS)
+    /// Reports a person in the desktop overlay.
+    public struct ReportPerson: View {
+        @Environment(AppCore.self) private var app
+        let person: PersonEntry
+        let close: () -> Void
 
-    public init(_ person: PersonEntry, close: @escaping () -> Void) {
-        self.person = person
-        self.close = close
-    }
+        public init(_ person: PersonEntry, close: @escaping () -> Void) {
+            self.person = person
+            self.close = close
+        }
 
-    public var body: some View {
-        ReportForm(name: person.personName, key: person.userId) { note in
-            try await app.people.report(handle: person.handle, note: note)
-        } cancel: {
-            close()
-        } reported: {
-            close()
-            app.confirm(String(localized: "Kodosi got your report."))
+        public var body: some View {
+            ReportForm(target: .person(person)) { id, note in
+                try await ReportTarget.person(person).submit(id: id, note: note, via: app.commands)
+            } cancel: {
+                close()
+            } reported: {
+                close()
+                app.confirm(String(localized: "Kodosi got your report."))
+            }
+            .onChange(of: app.accountEpoch) { close() }
         }
     }
-}
-
-#if os(iOS)
+#else
     public extension View {
         /// Asks about someone for the views inside, on this screen or sheet.
         func asksAboutPeople() -> some View {
-            modifier(PersonQuestions())
+            modifier(PersonQuestions()).showsContentReports()
         }
     }
 
     private struct PersonQuestions: ViewModifier {
-        @Environment(\.theme) private var theme
+        @Environment(\.reportContent) private var report
         @State private var blocking: PersonEntry?
-        @State private var reporting: PersonEntry?
 
         func body(content: Content) -> some View {
             content
-                .environment(\.personActions, PersonActions(block: { blocking = $0 }, report: { reporting = $0 }))
+                .environment(\.personActions, PersonActions(block: { blocking = $0 }, report: { report(.person($0), "") }))
                 .asksBeforeBlocking($blocking)
-                .sheet(item: $reporting) { person in
-                    ScrollView {
-                        ReportPerson(person) { reporting = nil }
-                            .padding(.horizontal, 24)
-                            .padding(.vertical, 28)
-                            .frame(maxWidth: 460)
-                            .frame(maxWidth: .infinity)
-                    }
-                    .scrollBounceBehavior(.basedOnSize)
-                    .scrollDismissesKeyboard(.interactively)
-                    .background(theme.colors.surface)
-                    .presentationDetents([.medium, .large])
-                    .kodosiSheet()
-                }
         }
     }
 #endif

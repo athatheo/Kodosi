@@ -107,13 +107,7 @@ Item {
                         copiedTimer.restart();
                     }
                 }
-                Item {
-                    Layout.fillWidth: true
-
-                    ReportReceived {
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
-                }
+                Item { Layout.fillWidth: true }
             }
             Repeater {
                 model: Models.People.incoming

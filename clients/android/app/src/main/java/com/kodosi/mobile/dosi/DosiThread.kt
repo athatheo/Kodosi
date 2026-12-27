@@ -43,6 +43,7 @@ import com.kodosi.mobile.chat.thread.PersonWords
 import com.kodosi.mobile.chat.thread.ThreadFind
 import com.kodosi.mobile.chat.thread.matchMark
 import com.kodosi.mobile.chat.thread.noteOf
+import com.kodosi.mobile.people.ReportTarget
 import com.kodosi.mobile.sessions.RuntimeSession
 import com.kodosi.mobile.ui.AppIcon
 import com.kodosi.mobile.ui.AppSymbol
@@ -238,7 +239,9 @@ private fun DosiItemView(model: AppModel, item: DosiItem, showKeys: Boolean, rev
         }
 
         is DosiBody.Text -> Column {
-            MessageActions(body.text, hold, live = body.live) { ChatProse(body.text, body.live, writing = writing) }
+            MessageActions(body.text, hold, live = body.live, report = ReportTarget.Dosi(body.text)) {
+                ChatProse(body.text, body.live, writing = writing)
+            }
             if (showKeys && body.text.isNotEmpty()) MessageKeys(body.text)
         }
 

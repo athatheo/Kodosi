@@ -425,6 +425,7 @@ struct FakeProject {
     refusals: std::sync::Mutex<std::collections::VecDeque<Value>>,
     trimmed: AtomicBool,
     cleared: AtomicU64,
+    purge: AtomicU64,
     /// It takes the next item, and its answer gets lost.
     loses: AtomicBool,
 }
@@ -441,6 +442,7 @@ impl FakeProject {
             refusals: std::sync::Mutex::default(),
             trimmed: AtomicBool::default(),
             cleared: AtomicU64::default(),
+            purge: AtomicU64::default(),
             loses: AtomicBool::default(),
         }
     }
@@ -525,7 +527,9 @@ impl FakeProject {
         selected.truncate(limit);
         selected.sort_by_key(|item| item[order].as_u64().unwrap());
         let trimmed = self.trimmed.load(Ordering::Relaxed);
-        json!({"projectId":self.project,"sequence":Self::sequence(&items),"keyVersion":1,"hasMore":has_more,
+        let purge = self.purge.load(Ordering::Relaxed);
+        json!({"projectId":self.project,"sequence":Self::sequence(&items).max(purge),"keyVersion":1,"hasMore":has_more,
+            "lastMessagePurgeSequence":purge,
             "historyTrimmed":trimmed,"clearedPosition":cleared,"items":selected})
     }
 
@@ -662,7 +666,7 @@ async fn a_project_adds_what_is_new_and_starts_again_when_the_server_lost_someth
     fake.items.lock().unwrap().truncate(1);
     assert!(
         !network
-            .load_project(&credentials, project, None)
+            .load_project(&credentials, project, None, 0)
             .await
             .unwrap()
     );
@@ -701,6 +705,71 @@ async fn a_cold_project_does_not_show_messages_cleared_between_its_pages() {
     let view = cache.show(fake.project).unwrap();
     assert_eq!(view.cleared_position, erased);
     assert_eq!(texts(&view), ["kept"]);
+}
+
+#[tokio::test]
+async fn paging_back_can_be_the_first_news_of_an_account_deletion() {
+    let (_root, network, credentials, fake) = fake_project().await;
+    let project = fake.project;
+    fake.add(Uuid::now_v7(), 1, &message("removed"));
+    network
+        .sync_project(&credentials, project, None)
+        .await
+        .unwrap();
+    fake.items.lock().unwrap().clear();
+    fake.purge.store(2, Ordering::Relaxed);
+    let (cache, page) = network
+        .older_messages(&credentials, project, 5)
+        .await
+        .unwrap();
+    assert_eq!(page.last_message_purge_sequence, 2);
+    assert!(page.messages.is_empty());
+    assert!(cache.view(project).unwrap().messages.is_empty());
+}
+
+#[tokio::test]
+async fn an_account_purge_replaces_even_an_empty_history_and_rejects_stale_pages() {
+    let (_root, network, credentials, fake) = fake_project().await;
+    let project = fake.project;
+    fake.add(Uuid::now_v7(), 1, &message("removed"));
+    network
+        .sync_project(&credentials, project, None)
+        .await
+        .unwrap();
+    let before = credentials.projects().await.unwrap().show(project).unwrap();
+    assert_eq!(texts(&before), ["removed"]);
+    let old = std::mem::take(&mut *fake.items.lock().unwrap());
+    fake.purge.store(2, Ordering::Relaxed);
+    assert!(
+        network
+            .sync_project(&credentials, project, Some(2))
+            .await
+            .unwrap()
+    );
+    let after = credentials.projects().await.unwrap().show(project).unwrap();
+    assert_eq!(after.last_message_purge_sequence, 2);
+    assert!(after.messages.is_empty());
+
+    *fake.items.lock().unwrap() = old;
+    fake.purge.store(0, Ordering::Relaxed);
+    assert!(matches!(
+        network.older_messages(&credentials, project, 5).await,
+        Err(Error::Busy)
+    ));
+    assert!(matches!(
+        network.sync_project(&credentials, project, None).await,
+        Err(Error::Busy)
+    ));
+    assert!(
+        credentials
+            .projects()
+            .await
+            .unwrap()
+            .show(project)
+            .unwrap()
+            .messages
+            .is_empty()
+    );
 }
 
 #[tokio::test]

@@ -53,6 +53,7 @@ struct NotesHostView: View {
             onShare: NotesView.share,
             onOpenUrl: { url in UIApplication.shared.open(url) },
         )
+        .showsContentReports()
         .sheet(item: $starting) { draft in
             NewSessionSheet(draft: draft) { _ in }
         }

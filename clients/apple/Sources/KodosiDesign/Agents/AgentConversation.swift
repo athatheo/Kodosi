@@ -118,10 +118,10 @@ public extension View {
 
     /// What a person can do with the text of a message. `find` looks for words in the whole conversation.
     func copiesMessage(
-        _ text: String?, beside: Bool = false, find: (() -> Void)? = nil,
+        _ text: String?, beside: Bool = false, find: (() -> Void)? = nil, report: ReportTarget? = nil,
         preview: some Shape = RoundedRectangle(cornerRadius: Radius.md, style: .continuous),
     ) -> some View {
-        modifier(MessageCopy(text: text, beside: beside, find: find, preview: AnyShape(preview)))
+        modifier(MessageCopy(text: text, beside: beside, find: find, report: report, preview: AnyShape(preview)))
     }
 }
 
@@ -145,6 +145,8 @@ private struct MessageCopy: ViewModifier {
     let text: String?
     let beside: Bool
     let find: (() -> Void)?
+    @Environment(\.reportContent) private var reportContent
+    let report: ReportTarget?
     let preview: AnyShape
     #if os(macOS)
         @State private var hovered = false
@@ -157,7 +159,10 @@ private struct MessageCopy: ViewModifier {
                 if let text { menu(text) }
             }
             .accessibilityActions {
-                if let text { key("Copy", .copy) { Pasteboard.copy(text) } }
+                if let text {
+                    key("Copy", .copy) { Pasteboard.copy(text) }
+                    if let report { key("Report…", .flag) { reportContent(report, text) } }
+                }
             }
     }
 
@@ -207,6 +212,10 @@ private struct MessageCopy: ViewModifier {
         if let find {
             Divider()
             key("Find in chat", .search, action: find)
+        }
+        if let report {
+            Divider()
+            key("Report…", .flag) { reportContent(report, text) }
         }
     }
 

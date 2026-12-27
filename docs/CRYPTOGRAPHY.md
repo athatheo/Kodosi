@@ -138,7 +138,10 @@ no new keys).
 ### Project content
 Messages, tasks, and repository links are encrypted by the author's device under the current epoch
 key, authenticated with associated data binding the project and item ID, and signed. Deleting a
-message writes a new empty version from the author; any device that sees the deletion retains it.
+message writes a new empty version from the author. Any device that sees the deletion retains it.
+Separately, when an account is deleted, the server removes that author's message rows and asks
+clients to refresh their history. This does not require the author's key. It cannot revoke copies
+already made or erase the author's identity from signed key history.
 
 A person's notes are content of a project that only they belong to. The list of pages, each
 page, each week, each attachment and each sealed ink block have separate encrypted items.

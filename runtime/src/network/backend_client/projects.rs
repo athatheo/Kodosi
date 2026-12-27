@@ -58,6 +58,7 @@ struct Content {
     has_older: bool,
     history_trimmed: bool,
     cleared_position: u64,
+    last_message_purge_sequence: u64,
     shown: u64,
 }
 #[derive(Default)]
@@ -96,6 +97,7 @@ struct ContentPage {
     has_more: bool,
     history_trimmed: bool,
     cleared_position: u64,
+    last_message_purge_sequence: u64,
     items: Vec<Item>,
 }
 #[derive(Clone, Deserialize)]

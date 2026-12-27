@@ -9,6 +9,8 @@ Item {
     required property var modelData
     /// What someone can copy, quote and write again.
     property string words: ""
+    property string reportKind: ""
+    readonly property bool hasMenu: words.length > 0 || reportKind.length > 0
     property Look look: KodosiTheme.look
     property real gap: 0
     property real side: 0
@@ -18,15 +20,15 @@ Item {
     readonly property bool pointed: hover.hovered
 
     function openMenu(x: real, y: real): void {
-        list.menuRequested(root, words, x, y);
+        list.menuRequested(root, words, reportKind, x, y);
     }
 
     width: list ? list.width - list.leftMargin - list.rightMargin : 0
     height: gap + body.height
     transformOrigin: Item.Bottom
-    activeFocusOnTab: words.length > 0
+    activeFocusOnTab: hasMenu
     Keys.onPressed: event => {
-        if (words.length === 0 || (event.key !== Qt.Key_Menu && !(event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier))))
+        if (!hasMenu || (event.key !== Qt.Key_Menu && !(event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier))))
             return;
         openMenu(side + 12, Math.min(height, 32));
         event.accepted = true;
@@ -48,7 +50,7 @@ Item {
         visible: root.found || root.activeFocus
     }
     TapHandler {
-        enabled: root.words.length > 0
+        enabled: root.hasMenu
         acceptedButtons: Qt.RightButton
         onTapped: point => root.openMenu(point.position.x, point.position.y)
     }

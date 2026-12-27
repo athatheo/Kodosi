@@ -151,6 +151,17 @@ Intelligence andere Formulierungen deuten. Wählst du Copilot Decisions, erhält
 zugeordnete Formulierungen und die Namen möglicher Bedienelemente, aber weder Ton noch Bilder.
 Die Anfragen zählen zu deinem Kontingent.
 
+### Sprache und Agenten
+
+Standardmäßig erkennt dein Gerät das Diktat. Wenn du Soniox mit deinem eigenen Schlüssel
+aktivierst, gehen die Audiodaten direkt an dein Soniox-Projekt in der gewählten Region. Ohne
+Soniox nutzt Android zum Vorlesen die Systemstimme. Manche Stimmen brauchen eine
+Netzwerkverbindung.
+
+Beim Diktieren entsteht ein Entwurf. Sobald du ausgesprochen hast, erhält Dosi auf dem gewählten
+Computer den Text. Skizzenaufträge gehen an Dosi oder die gewählte Sitzung. Die Einstellungen
+des Agenten bestimmen, ob das Modell lokal läuft oder einen externen Dienst nutzt.
+
 ### Mitschriften von Besprechungen
 
 Bei lokaler Sprachverarbeitung kann ein Agent mit `kodosi meeting start` in seiner eigenen Session eine Aufnahme starten. Mit
@@ -238,10 +249,19 @@ Geräte hast, verzögert das Backend diesen Vorgang um 24 Stunden und benachrich
 bestehenden Geräte, damit du ihn abbrechen kannst. GitHub- und Gitea-Zugangsdaten bleiben auf
 deinem Computer.
 
+Um eine Antwort oder ein Bild zu melden, halte es gedrückt oder klicke mit der rechten Maustaste
+darauf und wähle **Melden…**. Im Projektchat nimm das Nachrichtenmenü, bei Skizzen die
+Skizzenauswahl. Die App zeigt dir nach der Anmeldung den Server, der die Meldung erhält. Dessen
+Betreiber kann deine Konto-ID, den Gegenstand der Meldung und deinen Text lesen. Du bestimmst,
+welchen Text du hinzufügst. Es werden keine Dateien angehängt. Meldungen verfallen nach 30 Tagen
+oder früher, wenn das betreffende Konto gelöscht wird.
+
 Wenn du dein Konto löschst, werden deine Geräte, Wiederherstellungsdaten, Freundesliste, aktiven
-Freigaben und eigenen Projekte entfernt. Nachrichten, die du in Projekten anderer geschrieben hast,
-bleiben ohne zugeordnetes Konto erhalten. Das Backend speichert Aussteller und Subjekt der
-gelöschten Anmeldung 30 Tage lang, um zuvor ausgestellte Tokens abzuweisen.
+Freigaben und eigenen Projekte entfernt. Deine Nachrichten in Projekten anderer werden gelöscht.
+Gemeinsame Aufgaben und Repository-Links bleiben erhalten. Geräte aktualisieren den Verlauf beim
+erneuten Verbinden. Exportierte Kopien und der signierte Mitgliedschaftsverlauf mit Gerätenamen
+können erhalten bleiben. Das Backend speichert Aussteller und Subjekt der gelöschten Anmeldung 30
+Tage lang, um zuvor ausgestellte Tokens abzuweisen.
 
 ## Einen Download prüfen
 

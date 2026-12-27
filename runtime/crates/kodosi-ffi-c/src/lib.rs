@@ -54,7 +54,7 @@ pub use terminal_look::*;
 pub use video::{kodosi_video_restart, kodosi_video_unwatch, kodosi_video_watch};
 
 pub const KODOSI_FFI_ABI_VERSION: u32 = 22;
-pub const KODOSI_PROTOCOL_VERSION: u32 = 175;
+pub const KODOSI_PROTOCOL_VERSION: u32 = 176;
 pub const KODOSI_TERMINAL_IMAGE_STORAGE_MAX_BYTES: u64 = 67_108_864;
 pub const KODOSI_FFI_OK: i32 = 0;
 pub const KODOSI_FFI_NULL_HANDLE: i32 = 2;

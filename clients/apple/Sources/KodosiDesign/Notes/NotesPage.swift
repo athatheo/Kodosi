@@ -34,6 +34,7 @@ final class NotesPage: HostedPage {
         close: desktop ? undefined : () => tell("close"),
         copy: (text) => tell("copy", text),
         openChat: (session) => ask("openChat", session),
+        reportSketch: () => tell("reportSketch"),
         newSession: canStart ? () => tell("newSession") : undefined,
         share: ({ text }) => tell("share", text),
         openUrl: (url) => tell("openUrl", url),
@@ -57,6 +58,8 @@ final class NotesPage: HostedPage {
             break
         case ("close", _):
             lower()
+        case ("reportSketch", _):
+            if isWatched { actions.reportSketch() }
         case ("newSession", _):
             actions.newSession?()
         case let ("copy", text?):

@@ -201,15 +201,16 @@ Column {
 
                         size: 26
                         glyph: "more"
-                        visible: !!author
+                        visible: !root.yours
                         open: authorMenu.opened
-                        Accessible.name: qsTr("Options for %1").arg(fullName)
+                        Accessible.name: author ? qsTr("Options for %1").arg(fullName) : qsTr("Message options")
                         onClicked: authorMenu.toggle()
 
                         KeyPopup {
                             id: authorMenu
                             sourceComponent: KMenu {
                                 KMenuItem {
+                                    visible: !!authorMore.author
                                     text: qsTr("Block…")
                                     iconName: "block"
                                     destructive: true
@@ -218,8 +219,9 @@ Column {
                                 KMenuItem {
                                     text: qsTr("Report…")
                                     iconName: "flag"
-                                    destructive: true
-                                    onTriggered: Ask.report(authorMore.author.handle, authorMore.fullName)
+                                    onTriggered: Ask.reportContent({
+                                        kind: "projectMessage", projectId: Models.Projects.selectedProjectId, itemId: root.modelData.id
+                                    }, root.modelData.text)
                                 }
                             }
                         }

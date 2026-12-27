@@ -39,7 +39,7 @@ public sealed partial class ProjectService
             }
             bytes += item.Body.Length + item.Signature.Length; selected.Add(item);
         }
-        return new { sequence = project.ContentSequence, keyVersion = project.KeyVersion, hasMore = more,
+        return new { sequence = project.ContentSequence, project.LastMessagePurgeSequence, keyVersion = project.KeyVersion, hasMore = more,
             historyTrimmed = project.HistoryTrimmed, clearedPosition = cleared,
             items = selected.OrderBy(x => before != null ? x.Position : x.Sequence).Select(ItemDto) };
     }

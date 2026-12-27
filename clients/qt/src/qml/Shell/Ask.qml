@@ -24,4 +24,5 @@ QtObject {
 
     signal block(string handle, string name)
     signal report(string handle, string name)
+    signal reportContent(var subject, string excerpt)
 }

@@ -71,8 +71,4 @@ class PeopleStore(private val commands: CommandSink) {
         val fields = fields("username" to username.trim())
         commands.request(operation, if (invite == null) fields else fields + fields("invite" to invite.trim()))
     }
-
-    suspend fun report(username: String, note: String) {
-        commands.request("friends.report", fields("username" to username.trim(), "note" to note.trim()))
-    }
 }

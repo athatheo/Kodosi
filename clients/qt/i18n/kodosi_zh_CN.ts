@@ -91,8 +91,8 @@
         <translation>删除账号</translation>
     </message>
     <message>
-        <source>Kodosi deletes your devices, friends and sharing. What you wrote in other people&apos;s projects stays there, with your name.</source>
-        <translation>Kodosi 会删除你的设备和好友，并停止所有共享。你在他人项目中写的内容会保留，并显示你的名字。</translation>
+        <source>Kodosi deletes your devices, friends and sharing. Your messages in other people’s projects are deleted. Shared tasks and repository links stay.</source>
+        <translation>Kodosi 会删除你的设备和好友，并停止所有共享。你在他人项目中的消息将被删除。共享任务和仓库链接会保留。</translation>
     </message>
     <message>
         <source>These projects close for everyone in them: %1.</source>
@@ -1127,6 +1127,10 @@
     <message>
         <source>Find in chat</source>
         <translation>在聊天中查找</translation>
+    </message>
+    <message>
+        <source>Report…</source>
+        <translation>举报…</translation>
     </message>
 </context>
 <context>
@@ -4119,26 +4123,62 @@
     </message>
 </context>
 <context>
-    <name>ReportPersonDialog</name>
+    <name>ReportDialog</name>
     <message>
         <source>Report %1</source>
         <translation>举报 %1</translation>
     </message>
     <message>
-        <source>Report</source>
-        <translation>举报</translation>
+        <source>Report message</source>
+        <translation>举报消息</translation>
+    </message>
+    <message>
+        <source>Report sketch</source>
+        <translation>举报草图</translation>
+    </message>
+    <message>
+        <source>Report image</source>
+        <translation>举报图片</translation>
+    </message>
+    <message>
+        <source>Report Dosi reply</source>
+        <translation>举报 Dosi 的回复</translation>
+    </message>
+    <message>
+        <source>Report reply</source>
+        <translation>举报回复</translation>
+    </message>
+    <message>
+        <source>Send report</source>
+        <translation>提交举报</translation>
     </message>
     <message>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
     <message>
-        <source>Kodosi gets their username and what you write here.</source>
-        <translation>Kodosi 会收到对方的用户名和你在这里写的内容。</translation>
+        <source>The server receives your account ID, their username and what you write here.</source>
+        <translation>服务器会收到你的账户 ID、对方的用户名和你在此填写的内容。</translation>
+    </message>
+    <message>
+        <source>The server receives your account ID, the project and message IDs and what you write here.</source>
+        <translation>服务器会收到你的账户 ID、项目 ID、消息 ID 和你在此填写的内容。</translation>
+    </message>
+    <message>
+        <source>The server receives your account ID, the type of content and what you write here.</source>
+        <translation>服务器会收到你的账户 ID、内容类型和你在此填写的内容。</translation>
+    </message>
+    <message>
+        <source>Add excerpt</source>
+        <translation>添加摘录</translation>
     </message>
     <message>
         <source>What happened (optional)</source>
         <translation>发生了什么（可选）</translation>
+    </message>
+    <message>
+        <source>What happened?</source>
+        <translation>发生了什么？</translation>
     </message>
 </context>
 <context>

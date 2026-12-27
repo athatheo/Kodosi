@@ -718,6 +718,18 @@ its request each time, so it arrives once. After that time it goes back into the
 run on the person's computer with their own Git or CLI credentials. See [Security](SECURITY.md) and the
 [encryption design](CRYPTOGRAPHY.md).
 
+Account deletion removes the author's messages from surviving projects, including projects
+they left. Each affected project advances its content sequence once. The message page marks
+the last such change so an offline client can discard cached history, load a fresh page and
+reject stale replies. Task and repository pages can arrive at different times.
+
+## Reports
+
+The native form owns the draft and names the signed-in server. The app sends a target, a
+retry ID and the text the person approved through the shared runtime. The backend derives the
+reporter from the device and checks project membership before resolving a message author.
+Operators review reports on their own server. See [Self-hosting](SELF-HOSTING.md#handling-reports).
+
 ## Localization
 
 Each part localizes its own strings. The runtime gives clients English templates with named

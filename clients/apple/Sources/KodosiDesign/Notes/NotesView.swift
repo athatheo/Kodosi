@@ -5,6 +5,7 @@ import SwiftUI
 #endif
 
 struct NotesActions {
+    var reportSketch: @MainActor () -> Void = {}
     let openChat: @MainActor (String?) -> Bool
     let newSession: (@MainActor () -> Void)?
     let share: @MainActor (String) -> Void
@@ -14,6 +15,7 @@ struct NotesActions {
 public struct NotesView: View {
     @Environment(\.theme) private var theme
     @Environment(\.onScreen) private var onScreen
+    @Environment(\.reportContent) private var reportContent
     private var dress = PageDress()
     let notes: MyNotes
     let actions: NotesActions
@@ -48,7 +50,9 @@ public struct NotesView: View {
             slow = true
         }
         .onChange(of: notes.notebook, initial: true) {
-            page = notes.enter(look: dress.look, scale: dress.scale, actions: actions)
+            var configured = actions
+            configured.reportSketch = { [reportContent] in reportContent(.sketch, "") }
+            page = notes.enter(look: dress.look, scale: dress.scale, actions: configured)
             page?.watch(onScreen && notes.raised)
         }
         .onDisappear {

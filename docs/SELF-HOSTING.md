@@ -80,6 +80,32 @@ client scope, and set:
 
 The backend requests `kc-admin-api` because Keycloak's Admin API rejects tokens without that scope.
 
+## Handling reports
+
+Reports go to the server shown in the form. Assign someone to review them and monitor the
+`Kodosi.Reports` warning for new arrivals. It contains no report text. Restrict access to
+`content_reports` and its backups to people responsible for handling reports. The note can
+contain sensitive text. Keep it out of application logs and public issue trackers.
+
+Review the oldest entries first using a restricted database connection.
+
+```sql
+SELECT "CreatedAt", "ReporterId", "Id", "Kind", "Username", "ProjectId", "ItemId", "AuthorId", "Note"
+FROM content_reports
+ORDER BY "CreatedAt"
+LIMIT 50;
+```
+
+Check the account and project references before taking action. A username can change. A
+reported excerpt is supplied by the reporter and may have been edited. The report gives you
+no access to encrypted conversations. Use the [ban procedure](#rate-limits-and-bans) for abuse.
+For product issues, reproduce the problem with disposable data and leave private text out of
+the fix. Respond through your support channel if the person supplied contact details.
+
+After review, remove the row using both `ReporterId` and `Id`. Cleanup expires reports after
+30 days. Deleting the reporter, a referenced project or a linked author also removes those
+reports. At 10,000 entries the server refuses new submissions until space is available.
+
 ## Push notifications
 
 The backend sends push notifications to iOS and Android devices when a session starts waiting,
