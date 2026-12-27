@@ -475,9 +475,6 @@ header button {
   --diffs-bg-buffer-override: var(--page);
   --diffs-bg-separator-override: var(--surface);
 }
-main[aria-busy="true"] #source {
-  cursor: progress;
-}
 .phrase {
   position: absolute;
   background: color-mix(in srgb, var(--accent) 24%, transparent);

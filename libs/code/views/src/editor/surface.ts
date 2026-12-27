@@ -250,13 +250,28 @@ export class Surface extends Viewport {
     this.reset();
     const current = this.generation;
     const options = { ...this.options(), useTokenTransformer: true };
-    if (small(text)) this.file = new CodeFile(options);
-    else {
-      this.virtualizer = new Virtualizer();
-      this.virtualizer.setup(this.root);
-      this.file = new VirtualizedFile(options, this.virtualizer);
-    }
-    this.file.render({ file: { name: path, contents: text }, containerWrapper: this.root });
+    // Only the rows near the screen are in the page while editing, so a key
+    // costs the same in a long file as in a short one. Pierre watches the
+    // holder to learn the height of the rows it has measured. Without one it
+    // clamps a far line to the height it guessed, and find stops short.
+    const holder = el("div");
+    this.root.append(holder);
+    // Pierre makes a windowed file's container, reads the scroll position and
+    // only then puts the container in the page. WebKit applies a shadow root's
+    // style sheet late when the page is laid out between those two steps, and
+    // the editor measures the padding above the first line right then: every
+    // caret and selection stood that padding too high in the Mac app. A
+    // container that is in the page from the start has its styles.
+    const container = document.createElement("diffs-container");
+    holder.append(container);
+    this.virtualizer = new Virtualizer();
+    this.virtualizer.setup(this.root, holder);
+    this.file = new VirtualizedFile(options, this.virtualizer);
+    this.file.render({
+      file: { name: path, contents: text },
+      fileContainer: container,
+      containerWrapper: holder,
+    });
     try {
       await this.file.prepareForEditing();
       if (this.generation !== current) return;
