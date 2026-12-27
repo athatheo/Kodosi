@@ -324,10 +324,13 @@ En cuanto el lienzo tiene contenido, la cabecera de la sesión añade los botone
 En **Ajustes › General › Código**, activa **Mostrar Código en el lienzo**. Elige **Código** en
 el lienzo de la sesión para explorar archivos, revisar cambios de Git o ver un commit. Cada persona
 edita por separado. Al guardar, se actualiza el archivo en el ordenador donde se ejecuta la sesión.
+En un archivo con cambios, **Cambios** muestra sus cambios en el mismo lugar. Púlsalo de nuevo
+para volver al archivo.
 
 El agente solo abre Código cuando se lo pides. Puede resaltar líneas con
 `kodosi ide file src/retry.ts --lines 16-18`, mostrar cambios con `kodosi ide diff` o abrir el
-último commit con `kodosi ide commit HEAD`.
+último commit con `kodosi ide commit HEAD`. Los agentes de un ordenador solo conocen estos
+comandos mientras Código está activado en él.
 
 Pulsa Cmd+S en Mac o Ctrl+S en Linux y Windows para guardar el archivo. Kodosi conserva en este
 dispositivo una copia privada de recuperación de un borrador por sesión. La copia se elimina al
@@ -336,7 +339,7 @@ guardar o descartar el borrador.
 Código muestra el archivo del ordenador de la sesión. Si un agente u otra sesión lo cambia
 mientras escribes, verás la versión más reciente. Puedes comparar, copiar o descartar tu
 borrador. Al cerrar la sesión se elimina. Si sales de Kodosi, se conservan los borradores de las
-sesiones que se reinicien.
+sesiones que se reinicien. Al desactivar Código, se eliminan los borradores de este dispositivo.
 
 Si el guardado está esperando una conexión o un commit, mantén Código abierto. Kodosi vuelve a
 comprobar el archivo antes de guardar el texto que enviaste. Lo que escribas después se queda en
@@ -349,6 +352,11 @@ Para obtener resultados precisos, Código usa una herramienta de lenguaje en el 
 sesión. Mientras se carga o si falta, puedes elegir una posible coincidencia por nombre.
 Pulsa Esc para cancelar. Si instalas la herramienta sugerida, elige **Reintentar** sin
 salir de Código.
+
+Una herramienta de lenguaje puede ocupar varios gigabytes de memoria en un proyecto grande
+mientras se ejecuta. Para leer sin ella, desactiva **Saltar con servidores de lenguaje** en
+**Ajustes › General › Código**. Entonces un salto muestra posibles coincidencias por nombre y no
+inicia nada. **Preguntar al servidor de lenguaje**, en esa lista, obtiene una respuesta precisa.
 
 ### Documentos en directo y páginas
 

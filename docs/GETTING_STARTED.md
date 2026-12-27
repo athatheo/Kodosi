@@ -292,18 +292,21 @@ copper dot whenever something is new:
 
 In **Settings › General › Code**, turn on **Show Code in Canvas**. Choose **Code** on the
 session’s canvas to browse files, review Git changes or inspect a commit. Each person edits
-separately. Saving writes to the file on the computer running the session.
+separately. Saving writes to the file on the computer running the session. In a file with
+changes, **Changes** shows its diff in place. Press it again for the file.
 
 Your agent opens Code only when you ask. It can highlight lines with
 `kodosi ide file src/retry.ts --lines 16-18`, show changes with `kodosi ide diff` or open the
-latest commit with `kodosi ide commit HEAD`.
+latest commit with `kodosi ide commit HEAD`. Agents on a computer know these commands only
+while Code is turned on there.
 
 Cmd+S on Mac or Ctrl+S on Linux and Windows writes the file. Kodosi keeps a private recovery
 copy of one draft per session on this device. Save or discard the draft to clear that copy.
 
 Code follows the file on the session computer. If an agent or another session changes it while
 you type, the latest file takes its place. You can compare, copy or discard your draft. Closing
-the session deletes it. Quitting Kodosi preserves drafts for sessions that restart.
+the session deletes it. Quitting Kodosi preserves drafts for sessions that restart. Turning
+Code off deletes the drafts on this device.
 
 If Save is waiting for a connection or a commit, keep Code open. Kodosi checks the file again
 before saving the text you submitted. Later typing stays in your draft. If a commit loses its
@@ -314,6 +317,11 @@ press F12 for the definition or Alt+F12 for the implementation. Code uses a lang
 on the session computer for exact results. While it loads or if it’s missing, you can choose
 a possible match by name. Press Escape to cancel. If you install the suggested tool, choose
 **Retry** without leaving Code.
+
+A language tool can take gigabytes of memory in a large project while it runs. To read without
+one, turn off **Jump with language servers** in **Settings › General › Code**. A jump then lists
+possible matches by name and starts nothing. **Ask the language server** in that list gets one
+exact answer.
 
 ### Live documents and pages
 

@@ -481,7 +481,9 @@ An exact answer can finish before any search starts. Otherwise the worker can se
 single list of [possible matches](../runtime/src/code/language/matches.rs) using the
 current buffer and one bounded Git search. This list carries the request ID and cannot
 complete a request or navigate by itself. A server answer replaces the list, even when it
-finds nothing. A location outside the checkout is reported without its path or contents.
+finds nothing. A viewer who reads without language servers asks for names only: that request
+is answered by the list and starts no server. A location outside the checkout is reported
+without its path or contents.
 A cancelled request drains its final reply
 before the next one uses the pipe. A late reply cannot replace another viewer’s result
 or move the reader after a file change.
@@ -500,8 +502,11 @@ A draft keeps its original version. If the file changes or disappears, the page 
 cancels any queued save and keeps the draft for comparison or copying. A save that waits for
 a connection or commit still uses its original version. Git writes are never replayed.
 
-Each device keeps one private draft per active session. Recovery checks the account, host and
-session. Closing a session removes its draft. The native app restarts a failed renderer once,
+Each device keeps one private draft per active session. The page hands it over when typing
+pauses, so a key press moves no file. Recovery checks the account, host and session. Closing
+a session removes its draft. Turning Code off on a device removes all of its drafts, and the
+agents on that computer lose the IDE manual until it is on again, so an agent is never told
+about something the person switched off. The native app restarts a failed renderer once,
 returns the keyboard only if Code still owns it, and offers plain text on repeated failure.
 
 ### Live documents
