@@ -82,9 +82,7 @@
 
     public extension CanvasStore {
         func tellCode() {
-            commands.request("code.show", ["enabled": .bool(codeEnabled)]) { [weak self] result in
-                if case let .failure(error) = result { self?.commands.report(error) }
-            }
+            commands.perform("code.show", ["enabled": .bool(codeEnabled)])
         }
 
         func offersCode(_ session: RuntimeSession) -> Bool {

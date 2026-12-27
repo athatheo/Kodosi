@@ -12,6 +12,7 @@
 #include <QDir>
 #include <QJSValue>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QPointer>
 #include <QSet>
 #include <QThreadPool>
@@ -108,27 +109,9 @@ CanvasModel::CodeState* CanvasModel::writableCode(const QString& sessionId, cons
 
 void CanvasModel::visitedCode(const QString& sessionId, const QString& run, const QVariantMap& route)
 {
-    auto* state = writableCode(sessionId, run);
-    if (!state)
-        return;
-    const auto kind = route.value(u"kind"_s).toString();
-    if (kind != "file"_L1 && kind != "diff"_L1 && kind != "commit"_L1)
-        return;
-    QVariantMap location { { u"kind"_s, kind }, { u"staged"_s, route.value(u"staged"_s).toBool() } };
-    for (const auto& key : { u"root"_s, u"path"_s, u"commit"_s }) {
-        if (const auto text = route.value(key).toString(); !text.isEmpty() && text.size() <= 32768)
-            location.insert(key, text);
-    }
-    if (!location.contains(u"root"_s))
-        return;
-    const int top = route.value(u"top"_s).toInt();
-    if (top > 0) location.insert(u"top"_s, top);
-    // In a file the page names the line at the top of its view, and how far above the view that line begins.
-    if (const int line = route.value(u"line"_s).toInt(); line > 0) {
-        location.insert(u"line"_s, line);
-        location.insert(u"offset"_s, route.value(u"offset"_s).toInt());
-    }
-    state->page.insert(u"route"_s, location);
+    // The shared page owns the bookmark format. Keep the same size limit as the Mac app.
+    if (auto* state = writableCode(sessionId, run); state && QJsonDocument::fromVariant(route).toJson(QJsonDocument::Compact).size() <= 64 * 1024)
+        state->page.insert(u"route"_s, route);
 }
 
 void CanvasModel::handledCode(const QString& sessionId, const QString& run, double at)
@@ -154,6 +137,9 @@ void CanvasModel::observe()
             canvas.woken = false;
         QJsonObject action { { u"type"_s, u"observe"_s }, { u"connected"_s, session->connected } };
         const bool code = m_codeEnabled && !session->dosi && !session->blocked();
+        const auto saved = m_code.constFind(session->id);
+        if (saved != m_code.cend() && (!code || saved->identity != identityOf(*session, m_commands.account())))
+            m_code.remove(session->id);
         if (code || !session->canvas.isEmpty())
             action.insert("canvas"_L1, seenOf(session->canvas, code));
         if (session->local())
@@ -164,10 +150,7 @@ void CanvasModel::observe()
         }
     }
     m_canvases.removeIf([&](const auto& entry) { return !there.contains(entry.key()); });
-    m_code.removeIf([&](const auto& entry) {
-        const auto* session = m_sessions.session(entry.key());
-        return !session || session->blocked() || session->dosi || entry.value().identity != identityOf(*session, m_commands.account());
-    });
+    m_code.removeIf([&there](const auto& entry) { return !there.contains(entry.key()); });
     if (m_desktopWindows != windows) {
         m_desktopWindows = std::move(windows);
         emit desktopChanged();

@@ -66,6 +66,7 @@ public final class CanvasStore {
                 if !codeEnabled { codeSessions.removeAll() }
             }
         }
+
         /// Whether a jump in Code asks the language's server on the session computer.
         public var codeServers = true
         @ObservationIgnored var codeSessions: [String: CanvasCodeSession] = [:]

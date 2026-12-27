@@ -35,7 +35,7 @@
         private var dress = PageDress()
         @Environment(\.onScreen) private var onScreen
         @State private var page: CodePage?
-        @State private var restarted = false
+        @State private var failures = 0
 
         let session: RuntimeSession
         let store: CanvasStore
@@ -44,34 +44,32 @@
         var body: some View {
             ZStack {
                 if let page {
-                    if page.failed {
-                        if restarted {
-                            recovery
-                                .onAppear { page.keys?.cancel() }
-                        } else {
-                            Spinner(size: 20)
-                                .task(id: onScreen) {
-                                    guard onScreen else { return }
-                                    try? await Task.sleep(for: .seconds(1))
-                                    guard !Task.isCancelled else { return }
-                                    restarted = true
-                                    open()
-                                }
+                    WebView(page.page)
+                        .webViewLinkPreviews(.disabled)
+                        .webViewBackForwardNavigationGestures(.disabled)
+                        .webViewMagnificationGestures(.disabled)
+                        .id(ObjectIdentifier(page))
+                        .overlay { if !page.ready { Spinner(size: 20) } }
+                        .task(id: onScreen) {
+                            if onScreen { await page.monitor() }
                         }
-                    } else {
-                        WebView(page.page)
-                            .webViewLinkPreviews(.disabled)
-                            .webViewBackForwardNavigationGestures(.disabled)
-                            .webViewMagnificationGestures(.disabled)
-                            .id(ObjectIdentifier(page))
-                            .overlay { if !page.ready { Spinner(size: 20) } }
-                            .task(id: onScreen) {
-                                if onScreen { await page.monitor() }
-                            }
-                    }
+                } else if failures > 1 {
+                    recovery
                 } else {
-                    Spinner(size: 20).onAppear { open() }
+                    Spinner(size: 20)
+                        .task {
+                            if failures == 1 { try? await Task.sleep(for: .seconds(1)) }
+                            guard !Task.isCancelled else { return }
+                            page = CodePage(link: store.codeLink(session.id), code: code, target: session.canvas?.code,
+                                            look: dress.look, scale: dress.scale, servers: store.codeServers)
+                        }
                 }
+            }
+            .onChange(of: page?.failed) { _, failed in
+                guard failed == true else { return }
+                failures += 1
+                if failures > 1 { page?.keys?.cancel() }
+                page = nil
             }
             .background {
                 PageKeyReturn(scheme: HostedPage.Kind.code.scheme, ready: page?.ready == true && page?.failed == false) { page?.keys = $0 }
@@ -97,19 +95,12 @@
             .accessibilityIdentifier("canvas.code.view")
         }
 
-        private func open() {
-            page?.close()
-            page = CodePage(link: store.codeLink(session.id), code: code, target: session.canvas?.code,
-                            look: dress.look, scale: dress.scale, servers: store.codeServers)
-        }
-
         private var recovery: some View {
             SessionStateCard(symbol: .code, title: String(localized: "Code stopped responding", bundle: .module),
                              message: String(localized: "Recent typing may be missing.", bundle: .module))
             {
                 Button {
-                    restarted = false
-                    open()
+                    failures = 0
                 } label: { Text("Reopen Code", bundle: .module) }
                     .buttonStyle(.kodosi(.secondary, size: .small))
                     .accessibilityIdentifier("canvas.code.reopen")
@@ -130,6 +121,7 @@
         @ObservationIgnored private var closed = false
         @ObservationIgnored private var leaving = false
         @ObservationIgnored private var saving: Task<Void, Never>?
+        @ObservationIgnored private var flushID = 0
         @ObservationIgnored private var outstanding = 0
         @ObservationIgnored private var frames = 0
         @ObservationIgnored private var missed = 0
@@ -221,12 +213,13 @@
         func flush() -> Task<Void, Never>? {
             guard !closed, isHosted else { return nil }
             if let saving { return saving }
+            flushID += 1
             saving = Task {
                 try? await Task.sleep(for: .seconds(2))
                 saving = nil
                 if leaving { close() }
             }
-            call("leave().finally(() => webkit.messageHandlers.tell.postMessage({type:'left'}))")
+            call("leave().finally(() => webkit.messageHandlers.tell.postMessage({type:'left', data:id}))", ["id": flushID])
             return saving
         }
 
@@ -261,7 +254,7 @@
             case "pending" where !leaving: code.pending = data as? Bool == true
             case "handled" where !leaving:
                 if let stamp = data as? UInt64 { code.handled(stamp) }
-            case "left": saving?.cancel()
+            case "left" where data as? Int == flushID: saving?.cancel()
             case "delivered":
                 guard frames > 0, let size = data as? Int, (0 ... outstanding).contains(size) else { return fail() }
                 outstanding -= size

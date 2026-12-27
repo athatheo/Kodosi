@@ -76,7 +76,8 @@ LocalWebView {
             return;
         if (live && started) {
             patience.start();
-            bridge.leaving();
+            if (!awaited)
+                bridge.flushRequested();
         } else {
             settled();
         }
@@ -145,8 +146,7 @@ LocalWebView {
                 page.serve.connect(on => host.serve(on));
                 page.present.connect((target, force) => host.show(target, force));
                 page.ping.connect(() => { if (host.ping()) page.alive(); });
-                page.leaving.connect(() => host.leave().finally(() => page.left()));
-                page.finishing.connect(() => host.leave().finally(() => page.finished()));
+                page.flushRequested.connect(() => host.leave().finally(() => page.finished()));
                 page.started();
               });
               page.boot();
@@ -167,10 +167,7 @@ LocalWebView {
         signal serve(bool on)
         signal present(var target, bool force)
         signal ping()
-        /// The page writes what was typed last and says `left`.
-        signal leaving()
-        /// The same before the app ends, answered with `finished`.
-        signal finishing()
+        signal flushRequested()
 
         function boot(): void {
             if (!root.live || root.started)
@@ -181,17 +178,16 @@ LocalWebView {
             bridge.launch(root.theme, root.textScale, Models.DesktopSettings.currentLanguage, root.servers, saved,
                 root.stamp > seen ? root.target : null);
         }
-        function left(): void {
-            root.settled();
-        }
         function finished(): void {
             root.answered();
+            root.settled();
         }
         function started(): void {
             if (!root.live || root.started)
                 return;
             health.missed = 0;
             root.started = true;
+            bridge.serve(root.servers);
             root.present(root.target, false);
             pipe.open();
             if (!pipe.held)
@@ -213,15 +209,15 @@ LocalWebView {
                 pipe.send(frame);
         }
         function visited(route: var): void {
-            if (root.live)
+            if (root.live && root.place)
                 Models.Canvas.visitedCode(root.sessionId, root.run, route);
         }
         function handled(at: double): void {
-            if (root.live)
+            if (root.live && root.place)
                 Models.Canvas.handledCode(root.sessionId, root.run, at);
         }
         function waiting(value: var): void {
-            if (root.live)
+            if (root.live && root.place)
                 root.pending(value);
         }
         function copy(text: string): void {
@@ -256,7 +252,8 @@ LocalWebView {
                 return;
             root.awaited = true;
             ++Models.ApplicationLifecycle.writing;
-            bridge.finishing();
+            if (root.place)
+                bridge.flushRequested();
         }
 
         target: Models.ApplicationLifecycle
