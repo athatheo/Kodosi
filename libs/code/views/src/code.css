@@ -474,7 +474,7 @@ header .open-file[aria-pressed="true"] .symbol {
   overflow: auto;
   --diffs-font-family: var(--mono);
   --diffs-font-size: 1rem;
-  --diffs-line-height: calc(22px * var(--scale));
+  --diffs-line-height: var(--row);
   --diffs-fg-number-override: var(--ink-faint);
   --diffs-fg-number-addition-override: color-mix(in srgb, var(--ready) 72%, var(--ink));
   --diffs-fg-number-deletion-override: color-mix(in srgb, var(--danger) 72%, var(--ink));

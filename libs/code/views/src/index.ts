@@ -632,7 +632,10 @@ function hosted(options: Options, post: (base64: string) => void) {
     },
     deliver: (frame: string) => pipe.deliver(frame),
     restyle: (theme: Theme) => surface.theme(theme),
-    rescale,
+    rescale(scale: number) {
+      rescale(scale);
+      surface.rescaled();
+    },
     serve(on: boolean) {
       servers = on;
     },

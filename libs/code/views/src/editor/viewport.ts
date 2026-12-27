@@ -118,7 +118,7 @@ export class Viewport {
   protected previousText?: string;
   protected plainPatch = false;
   protected diff?: import("@pierre/diffs").FileDiff;
-  private center = false;
+  protected center = false;
   constructor() {
     this.root.addEventListener("pointerdown", () => this.clear());
     new ResizeObserver(() => this.position()).observe(this.root);

@@ -29,8 +29,13 @@ const palette = {
   },
 };
 export const themes = { light: "code-light", dark: "code-dark" };
+// The height of a row of code, in whole pixels. Pierre lays out the rows it
+// has not drawn by this number, so the page draws them with it too.
+export let row = 22;
 export function rescale(scale: number) {
+  row = Math.round(22 * scale);
   document.documentElement.style.setProperty("--scale", String(scale));
+  document.documentElement.style.setProperty("--row", `${row}px`);
 }
 export function configure(language: string, scale: number) {
   document.documentElement.lang = language;

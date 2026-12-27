@@ -1,5 +1,6 @@
 import {
   File as CodeFile,
+  DEFAULT_VIRTUAL_FILE_METRICS,
   FileDiff,
   parsePatchFiles,
   VirtualizedFile,
@@ -9,7 +10,7 @@ import type { Editor } from "@pierre/diffs/edit";
 import type { Place, Theme } from "../bridge";
 import { el, mac, report } from "../ui";
 import { say } from "../words";
-import { themes } from "./theme";
+import { row, themes } from "./theme";
 import { Viewport } from "./viewport";
 
 // A file that can be written opens as an editor, so its code is asked for as
@@ -182,6 +183,12 @@ export class Surface extends Viewport {
       true,
     );
   }
+  // The text has another size. Pierre lays the open file out by the new row.
+  rescaled() {
+    if (!(this.file instanceof VirtualizedFile)) return;
+    this.file.setMetrics({ lineHeight: row });
+    this.file.rerender();
+  }
   theme(theme: Theme) {
     const style = document.documentElement;
     this.dark = theme.scheme !== "light";
@@ -333,8 +340,22 @@ export class Surface extends Viewport {
     const file = new VirtualizedFile(
       { ...this.options(), useTokenTransformer: true },
       this.virtualizer,
+      { ...DEFAULT_VIRTUAL_FILE_METRICS, lineHeight: row },
     );
     this.file = file;
+    // The page says where the file opens right after it hands the text over,
+    // so the first rows are drawn one step later. Pierre draws the rows around
+    // the scroll position: a file that opens at a far line is scrolled there
+    // first, and does not show its top and then move.
+    await Promise.resolve();
+    if (this.generation !== current) return;
+    const line = this.wanted;
+    if (line && line > 1) {
+      const view = this.root.clientHeight;
+      const top = Math.max(0, (line - 1) * row - (this.center ? view / 2 : 0));
+      holder.style.minHeight = `${top + view}px`;
+      this.root.scrollTop = top;
+    }
     try {
       // The rows show at once. Typing starts when the editor has them.
       file.render({
@@ -366,6 +387,7 @@ export class Surface extends Viewport {
       // is only read.
       if (editor.getText() !== text) throw Error("unsupported");
       this.editor = editor;
+      holder.style.minHeight = "";
       this.position();
     } catch {
       this.waitForMount?.();
