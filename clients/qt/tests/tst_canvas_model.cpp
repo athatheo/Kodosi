@@ -129,13 +129,11 @@ private slots:
     }
 #endif
 
-    void aCodeDraftSurvivesItsPageButCannotLeaveItsSessionOrComputer()
+    void whereCodeWasStaysWithItsSessionAndComputer()
     {
         Fixture f;
         const auto id = test::id(1);
         const auto run = test::id(101);
-        const QVariantMap draft { { u"root"_s, u"/repo"_s }, { u"path"_s, u"main.cpp"_s }, { u"version"_s, u"base"_s },
-            { u"text"_s, u"int main() {}"_s } };
         const auto onComputer = [&](int computer, int instance = 101) {
             f.commands.list({ test::session(1, true,
                                   { { u"hostDeviceId"_s, test::id(computer) }, { u"ownerUserId"_s, test::id(99) },
@@ -148,51 +146,36 @@ private slots:
         QVERIFY(f.canvas.showsSomething(id));
         f.canvas.visitedCode(id, run,
             { { u"root"_s, u"/repo"_s }, { u"path"_s, u"later.cpp"_s }, { u"kind"_s, u"file"_s } }, 12);
-        QVERIFY(f.canvas.keepCodeDraft(id, run, draft));
-        QCOMPARE(f.commands.last(u"codeDraft.save"_s)["draft"_L1]["text"_L1].toString(), u"int main() {}"_s);
         f.canvas.closeCanvas(id);
-        QCOMPARE(f.canvas.codeDrafts(), QStringList { id });
-        QVERIFY(!f.canvas.keepCodeDraft(id, test::id(102), {}));
         const auto restored = f.canvas.codeState(id);
-        QCOMPARE(restored.value(u"draft"_s).toMap(), draft);
         QCOMPARE(restored.value(u"acceptedAt"_s).toDouble(), 12.);
         QCOMPARE(restored.value(u"route"_s).toMap().value(u"path"_s).toString(), u"later.cpp"_s);
         QVERIFY(f.canvas.codeState(test::id(2)).isEmpty());
-        QVERIFY(f.canvas.keepCodeDraft(id, run, {}));
-        QVERIFY(f.canvas.codeDrafts().isEmpty());
-        QVERIFY(f.canvas.keepCodeDraft(id, run, draft));
-        onComputer(7, 103);
-        QVERIFY(!f.canvas.keepCodeDraft(id, run, {}));
-        QCOMPARE(f.canvas.codeState(id).value(u"draft"_s).toMap(), draft);
+        f.canvas.visitedCode(id, test::id(102), { { u"root"_s, u"/repo"_s }, { u"path"_s, u"other.cpp"_s }, { u"kind"_s, u"file"_s } }, 13);
+        QCOMPARE(f.canvas.codeState(id).value(u"route"_s).toMap().value(u"path"_s).toString(), u"later.cpp"_s);
         onComputer(8, 103);
         QVERIFY(f.canvas.codeState(id).isEmpty());
-        QVERIFY(f.canvas.codeDrafts().isEmpty());
         f.canvas.reset();
         onComputer(7);
         QVERIFY(f.canvas.codeState(id).isEmpty());
     }
 
-    void turningCodeOffDiscardsEveryDraftAndTellsTheRuntime()
+    void turningCodeOffTellsTheRuntimeAndForgetsWhereCodeWas()
     {
         Fixture f;
         const auto id = test::id(1);
         const auto run = test::id(101);
-        const QVariantMap draft { { u"root"_s, u"/repo"_s }, { u"path"_s, u"main.cpp"_s }, { u"version"_s, u"base"_s },
-            { u"text"_s, u"int main() {}"_s } };
         f.commands.say(u"sessions.snapshot"_s,
             { { u"sessions"_s, QJsonArray { test::session(1, true, { { u"incarnationId"_s, run } }) } }, { u"complete"_s, true } });
         f.canvas.setCodeEnabled(true);
         QCOMPARE(f.commands.last(u"code.show"_s)["enabled"_L1].toBool(), true);
         f.canvas.show(id, u"code"_s);
-        QVERIFY(f.canvas.keepCodeDraft(id, run, draft));
-        QVERIFY(f.canvas.hasLoadedDrafts());
+        f.canvas.visitedCode(id, run, { { u"root"_s, u"/repo"_s }, { u"path"_s, u"main.cpp"_s }, { u"kind"_s, u"file"_s } }, 1);
+        QVERIFY(!f.canvas.codeState(id).isEmpty());
         f.canvas.setCodeEnabled(false);
         QCOMPARE(f.commands.last(u"code.show"_s)["enabled"_L1].toBool(), false);
-        QVERIFY(f.canvas.codeDrafts().isEmpty());
-        QVERIFY(!f.canvas.hasLoadedDrafts());
-        QVERIFY(!f.canvas.keepCodeDraft(id, run, draft));
         f.canvas.setCodeEnabled(true);
-        QVERIFY(f.canvas.codeState(id).value(u"draft"_s).toMap().isEmpty());
+        QVERIFY(f.canvas.codeState(id).isEmpty());
     }
 
     void aPageGetsTheFilesOfItsOwnQuestionInTheirOrderOrNone()

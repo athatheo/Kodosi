@@ -3,7 +3,6 @@ pragma ComponentBehavior: Bound
 import Kodosi 1.0
 import QtQuick
 import QtQuick.Layouts
-import Kodosi.Models 1.0 as Models
 
 /// These controls remain usable if Code stops rendering. Only the person can start a second retry.
 Rectangle {
@@ -13,13 +12,12 @@ Rectangle {
     required property string run
     required property Look look
     required property var target
-    readonly property CodePage page: loader.item as CodePage
+    /// The page lies here. It outlives this place by the moment in which it writes what was typed last.
+    property CodePage page: null
     property var pending: null
     property bool tried: false
     property bool restarting: false
     property bool failed: false
-    property bool plain: false
-    property var draft: null
 
     signal closeRequested()
 
@@ -30,22 +28,60 @@ Rectangle {
             page.present(pending, true);
     }
 
+    function open(): void {
+        page = DocumentViews.code.createObject(DocumentViews.parking,
+            { sessionId: sessionId, run: run, look: look, target: target, place: place }) as CodePage;
+    }
+    /// The page writes what was typed last and goes.
+    function release(): void {
+        if (page)
+            page.place = null;
+        page = null;
+        pending = null;
+    }
     function stopped(): void {
         if (!tried && !pending && visible && Window.active && page?.activeFocus)
             keyHolder.forceActiveFocus();
         else
             keyHolder.focus = false;
-        draft = Models.Canvas.codeState(sessionId).draft ?? null;
-        pending = null;
+        release();
         restarting = !tried;
         tried = true;
         failed = true;
     }
     function reopen(): void {
-        plain = false;
-        draft = null;
         failed = false;
         restarting = false;
+        open();
+    }
+
+    onLookChanged: if (page) page.look = look
+    onTargetChanged: if (page) page.target = target
+    // A later run of the session gets a page of its own. A canvas that closes has no run any more.
+    onRunChanged: {
+        release();
+        tried = false;
+        failed = false;
+        restarting = false;
+        if (run.length > 0)
+            open();
+    }
+    Component.onCompleted: if (run.length > 0) open()
+    Component.onDestruction: release()
+
+    Connections {
+        function onPending(location: var): void {
+            root.pending = location;
+        }
+        function onStopped(): void {
+            root.stopped();
+        }
+        function onReadyChanged(): void {
+            if (root.page.ready && root.page.visible && keyHolder.activeFocus)
+                root.page.forceActiveFocus();
+        }
+
+        target: root.page
     }
 
     // Keep focus through an automatic retry only if nobody took it in between.
@@ -63,23 +99,10 @@ Rectangle {
         running: root.restarting && root.visible && KodosiTheme.shown
         onTriggered: root.reopen()
     }
-    Loader {
-        id: loader
+    Item {
+        id: place
 
         anchors.fill: parent
-        active: !root.failed
-        sourceComponent: CodePage {
-            sessionId: root.sessionId
-            run: root.run
-            look: root.look
-            target: root.target
-            onPending: target => root.pending = target
-            onStopped: root.stopped()
-            onReadyChanged: {
-                if (ready && visible && keyHolder.activeFocus)
-                    forceActiveFocus();
-            }
-        }
     }
     Spinner {
         anchors.centerIn: parent
@@ -94,13 +117,12 @@ Rectangle {
         sourceComponent: ColumnLayout {
             spacing: 12
 
-            Item { Layout.fillHeight: true; visible: !root.plain }
+            Item { Layout.fillHeight: true }
             KIcon {
                 Layout.alignment: Qt.AlignHCenter
                 size: KodosiTheme.scaled(24)
                 name: "code"
                 color: root.look.inkMuted
-                visible: !root.plain
             }
             PlainLabel {
                 wraps: true
@@ -115,8 +137,7 @@ Rectangle {
                 maximumLineCount: 4
                 horizontalAlignment: Text.AlignHCenter
                 color: root.look.inkMuted
-                text: root.draft?.path ? qsTr("The last draft of %1 is in memory. Recent typing may be missing.").arg(root.draft.path)
-                                      : qsTr("Recent typing may be missing.")
+                text: qsTr("Recent typing may be missing.")
             }
             KeyRow {
                 Layout.alignment: Qt.AlignHCenter
@@ -134,35 +155,12 @@ Rectangle {
                     Layout.fillWidth: true
                     compact: true
                     terminalLook: root.look
-                    text: qsTr("Plain text")
-                    visible: !root.plain && !!root.draft?.text
-                    onClicked: root.plain = true
-                }
-                KButton {
-                    Layout.fillWidth: true
-                    compact: true
-                    terminalLook: root.look
                     variant: KButton.Primary
                     text: qsTr("Reopen Code")
                     onClicked: root.reopen()
                 }
             }
-            Item { Layout.fillHeight: true; visible: !root.plain }
-            KScrollView {
-                Layout.fillHeight: true
-                Layout.fillWidth: true
-                visible: root.plain
-                contentWidth: availableWidth
-                clip: true
-
-                KTextArea {
-                    readOnly: true
-                    look: root.look
-                    font.family: "monospace"
-                    text: root.plain ? root.draft?.text ?? "" : ""
-                    Accessible.name: qsTr("Plain text")
-                }
-            }
+            Item { Layout.fillHeight: true }
         }
     }
 }

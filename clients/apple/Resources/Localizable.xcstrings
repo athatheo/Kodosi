@@ -44554,58 +44554,6 @@
         }
       }
     },
-    "Unsaved changes in Code will be lost." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ungespeicherte Änderungen in „Code“ gehen verloren."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Οι μη αποθηκευμένες αλλαγές στον Κώδικα θα χαθούν."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se perderán los cambios sin guardar en Código."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Les modifications non enregistrées dans Code seront perdues."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le modifiche non salvate in Codice andranno perse."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "「コード」で保存していない変更は失われます。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "코드에서 저장하지 않은 변경 사항이 사라집니다."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "“代码”中未保存的更改将会丢失。"
-          }
-        }
-      }
-    },
     "Up arrow" : {
       "localizations" : {
         "de" : {

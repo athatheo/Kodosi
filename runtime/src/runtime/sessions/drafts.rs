@@ -22,8 +22,6 @@ use crate::{
     text::Text,
 };
 
-mod code;
-
 const MOST_DRAFTS: usize = 32;
 /// The letters that one box keeps, as many as a question from a note has.
 const MOST_LETTERS: usize = notes::MOST_QUESTION_CHARS;
@@ -65,13 +63,6 @@ struct Session {
     host: Option<String>,
 }
 
-impl Session {
-    fn continues_as(&self, entry: &SessionEntry) -> bool {
-        self.kind == entry.kind
-            && continues(entry, &self.id, self.owner.as_deref(), self.host.as_deref())
-    }
-}
-
 impl Key {
     const fn session(&self) -> Option<&Session> {
         match &self.place {
@@ -94,7 +85,10 @@ impl Key {
     /// The session of these words after its computer started again.
     fn continued<'a>(&self, user: Option<&str>, entry: &'a SessionEntry) -> Option<&'a str> {
         let session = self.session()?;
-        let same = self.account == user.unwrap_or_default() && session.continues_as(entry);
+        let (owner, host) = (session.owner.as_deref(), session.host.as_deref());
+        let same = self.account == user.unwrap_or_default()
+            && session.kind == entry.kind
+            && continues(entry, &session.id, owner, host);
         same.then_some(&entry.id)
     }
 
@@ -155,10 +149,6 @@ impl Runtime {
             .find(writes)
             .or_else(|| self.dosi_canvases().into_iter().find(writes))
             .ok_or(Error::NotFound)?;
-        Self::draft_session(entry)
-    }
-
-    fn draft_session(entry: SessionEntry) -> Result<Session> {
         let remote = entry.kind == SessionKind::Remote;
         if remote && (entry.owner_user_id.is_none() || entry.host_device_id.is_none()) {
             return Err(Error::Stale);
@@ -250,7 +240,6 @@ fn size(draft: &ChatDraft) -> usize {
 
 pub(in crate::runtime) struct Drafts {
     entries: Vec<Saved>,
-    code: code::Copies,
     /// The messages that left their box at once and are on their way, by their request. They stay unsent
     /// until they arrived, above what the box has now.
     leaving: BTreeMap<String, (Key, ChatDraft)>,
@@ -265,7 +254,6 @@ impl Drafts {
         let (entries, saver) = Saver::load(root.join("chat-drafts.json"), "unsent words");
         Self {
             entries,
-            code: code::Copies::new(root),
             leaving: BTreeMap::new(),
             full: None,
             saver,
@@ -381,11 +369,7 @@ impl Drafts {
         self.entries
             .retain(|saved| !entries.iter().any(|entry| saved.key.lacks_its_thing(entry)));
         let mut changed = before != self.entries.len();
-        let mut transferred = false;
         for entry in entries.iter().filter(|entry| entry.restored_from.is_some()) {
-            if !entry.dosi {
-                transferred |= self.code.transfer(user, entry);
-            }
             for saved in &mut self.entries {
                 if let Some(next) = saved.key.continued(user, entry)
                     && let Some(session) = saved.key.session_mut()
@@ -394,9 +378,6 @@ impl Drafts {
                     changed = true;
                 }
             }
-        }
-        if transferred {
-            self.code.save();
         }
         if changed {
             self.save();
@@ -420,7 +401,6 @@ impl Drafts {
     }
 
     pub(in crate::runtime) fn forget(&mut self, session: &str) {
-        self.code.forget(session);
         let before = self.entries.len();
         let of_it = |of: &Session| of.id == session;
         self.entries
@@ -449,7 +429,6 @@ impl Drafts {
     pub(in crate::runtime) async fn saved(&mut self) {
         self.flush();
         self.saver.saved().await;
-        self.code.saved().await;
     }
 }
 
@@ -475,124 +454,6 @@ mod tests {
         let entry = runtime.remote_entry(&remote);
         runtime.remotes.know(remote);
         entry
-    }
-
-    #[tokio::test]
-    async fn code_recovery_keeps_the_checkout_token_and_rejects_a_different_viewer_or_run() {
-        let (mut runtime, root) = registry_fixture();
-        let data = root.path().join("core");
-        let before = Uuid::now_v7();
-        let old = list(&mut runtime, before, None);
-        let draft = crate::protocol::CodeDraft {
-            root: "/repo".into(),
-            path: "src/lib.rs".into(),
-            version: "original".into(),
-            text: "new text\n".repeat(25_000),
-        };
-        runtime
-            .keep_code_draft(&old.id, &old.incarnation_id, Some(&draft))
-            .unwrap();
-        runtime.drafts.saved().await;
-        runtime.drafts = Drafts::load(&data);
-        assert!(runtime.code_draft(&old.id, "different run").is_err());
-        let next = list(&mut runtime, Uuid::now_v7(), Some(before));
-        runtime
-            .drafts
-            .follow(Some("other"), std::slice::from_ref(&next));
-        let read =
-            |runtime: &mut Runtime| runtime.code_draft(&next.id, &next.incarnation_id).unwrap();
-        assert_eq!(read(&mut runtime), None);
-        let mut other = next.clone();
-        other.host_device_id = Some("other".into());
-        runtime.drafts.follow(None, &[other]);
-        assert_eq!(read(&mut runtime), None);
-        runtime.drafts.follow(None, std::slice::from_ref(&next));
-        assert_eq!(read(&mut runtime), Some(draft));
-        assert!(
-            runtime
-                .keep_code_draft(&next.id, &old.incarnation_id, None)
-                .is_err()
-        );
-        runtime
-            .keep_code_draft(&next.id, &next.incarnation_id, None)
-            .unwrap();
-        runtime.drafts.saved().await;
-        runtime.drafts = Drafts::load(&data);
-        assert_eq!(read(&mut runtime), None);
-    }
-
-    #[tokio::test]
-    async fn a_disconnect_keeps_code_but_a_confirmed_close_removes_only_that_session() {
-        let (mut runtime, root) = registry_fixture();
-        let data = root.path().join("core");
-        let first = list(&mut runtime, Uuid::now_v7(), None);
-        let other = list(&mut runtime, Uuid::now_v7(), None);
-        let draft = crate::protocol::CodeDraft {
-            root: "/checkout".into(),
-            path: "main".into(),
-            version: "original".into(),
-            text: "private".into(),
-        };
-        for entry in [&first, &other] {
-            runtime
-                .keep_code_draft(&entry.id, &entry.incarnation_id, Some(&draft))
-                .unwrap();
-        }
-        runtime.drafts.saved().await;
-        runtime.drafts = Drafts::load(&data);
-        runtime.drafts.follow(None, &[]);
-        runtime.scope.user = Some("another account".into());
-        assert!(runtime.sessions_with_code_drafts().is_empty());
-        runtime.scope.user = None;
-        assert_eq!(runtime.sessions_with_code_drafts().len(), 2);
-
-        // A terminal can exit after an app restart, before anyone has opened Code.
-        runtime.drafts = Drafts::load(&data);
-        runtime.drafts.forget(&first.id);
-        runtime.drafts.saved().await;
-        runtime.drafts = Drafts::load(&data);
-        assert_eq!(
-            runtime
-                .code_draft(&first.id, &first.incarnation_id)
-                .unwrap(),
-            None
-        );
-        assert_eq!(runtime.sessions_with_code_drafts(), [other.id.clone()]);
-        assert_eq!(
-            runtime
-                .code_draft(&other.id, &other.incarnation_id)
-                .unwrap(),
-            Some(draft)
-        );
-    }
-
-    #[cfg(feature = "host")]
-    #[tokio::test]
-    async fn turning_code_off_removes_every_stored_draft_even_before_it_was_read() {
-        let (mut runtime, root) = registry_fixture();
-        let data = root.path().join("core");
-        let entry = list(&mut runtime, Uuid::now_v7(), None);
-        let draft = crate::protocol::CodeDraft {
-            root: "/checkout".into(),
-            path: "main".into(),
-            version: "original".into(),
-            text: "private".into(),
-        };
-        runtime
-            .keep_code_draft(&entry.id, &entry.incarnation_id, Some(&draft))
-            .unwrap();
-        runtime.drafts.saved().await;
-        runtime.drafts = Drafts::load(&data);
-        runtime.drop_code_drafts();
-        runtime.drafts.saved().await;
-        runtime.drafts = Drafts::load(&data);
-        assert!(runtime.sessions_with_code_drafts().is_empty());
-        assert_eq!(
-            runtime
-                .code_draft(&entry.id, &entry.incarnation_id)
-                .unwrap(),
-            None
-        );
     }
 
     #[tokio::test]

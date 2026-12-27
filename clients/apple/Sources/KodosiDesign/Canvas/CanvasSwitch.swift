@@ -152,7 +152,7 @@ private struct CanvasKeys: View {
             let code = selected && kind == .code ? store.codeSession(session) : nil
             let waiting = code?.pending == true
             let there = kind == .code ? store.hasCode(session) : canvas?.sections.contains(kind) == true
-            let newCode = kind == .code && (store.waitingForCode(session) || store.hasCodeDraft(in: session.id))
+            let newCode = kind == .code && store.waitingForCode(session)
         #else
             let waiting = false
             let there = canvas?.sections.contains(kind) == true

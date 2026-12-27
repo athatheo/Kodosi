@@ -3,15 +3,12 @@ import SwiftUI
 
 extension View {
     /// Asks before a session ends. One whose computer is away can also hide until it is back.
-    func asksToClose(_ session: RuntimeSession, _ asking: Binding<Bool>, canvas: CanvasStore, close: @escaping () -> Void) -> some View {
+    func asksToClose(_ session: RuntimeSession, _ asking: Binding<Bool>, close: @escaping () -> Void) -> some View {
         confirmationDialog("Close \(session.name)?", isPresented: asking.when(!session.hostOffline), titleVisibility: .visible) {
             Button("Close", role: .destructive, action: close)
             Button("Cancel", role: .cancel) {}
         } message: {
-            let stop = String(localized: "Its programs stop.")
-            let draft = canvas.hasCodeDraft(in: session.id)
-            let note = String(localized: "Unsaved changes in Code will be lost.")
-            Text(verbatim: draft ? stop + " " + note : stop)
+            Text("Its programs stop.")
         }
         .offlineChoice(asking.when(session.hostOffline), for: [session.id])
     }
@@ -31,14 +28,8 @@ private struct OfflineChoice: ViewModifier {
         content.confirmationDialog("\(sessions.first?.hostLabel ?? "") is offline", isPresented: $shown, titleVisibility: .visible) {
             Button("Hide until it's back") { sessions.forEach(deps.sessions.hide) }
                 .keyboardShortcut(.defaultAction)
-            Button("Close forever", role: .destructive) {
-                deps.close(sessions)
-            }
+            Button("Close forever", role: .destructive) { deps.close(sessions) }
             Button("Cancel", role: .cancel) {}
-        } message: {
-            if sessions.contains(where: { deps.canvas.hasCodeDraft(in: $0.id) }) {
-                Text("Unsaved changes in Code will be lost.")
-            }
         }
     }
 }

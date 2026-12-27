@@ -171,15 +171,10 @@ void ApplicationLifecycleModel::requestRestart(bool quiet)
     }
     m_restart = Restart::Checking;
     saveWriting([this] {
-        // A draft may have arrived while another page was finishing.
-        if (m_stopping || !m_updatesAutomatically) {
-            m_restart = Restart::Idle;
-            return;
-        }
         m_runtime.stopHostAsync(StopPolicy::QuietUpdate, [this](HostStop result) {
             if (m_stopping)
                 return;
-            m_restart = result == HostStop::Stopped && m_updatesAutomatically ? Restart::Quiet : Restart::Idle;
+            m_restart = result == HostStop::Stopped ? Restart::Quiet : Restart::Idle;
             if (restartsQuietly())
                 QCoreApplication::exit();
         });

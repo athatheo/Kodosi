@@ -748,20 +748,12 @@
         <translation>Código dejó de responder</translation>
     </message>
     <message>
-        <source>The last draft of %1 is in memory. Recent typing may be missing.</source>
-        <translation>El último borrador de %1 está en la memoria. Es posible que falte lo último que escribiste.</translation>
-    </message>
-    <message>
         <source>Recent typing may be missing.</source>
         <translation>Es posible que falte lo último que escribiste.</translation>
     </message>
     <message>
         <source>Close</source>
         <translation>Cerrar</translation>
-    </message>
-    <message>
-        <source>Plain text</source>
-        <translation>Texto sin formato</translation>
     </message>
     <message>
         <source>Reopen Code</source>
@@ -1703,10 +1695,6 @@
     <message>
         <source>Its programs stop.</source>
         <translation>Sus programas se detienen.</translation>
-    </message>
-    <message>
-        <source>Unsaved changes in Code will be lost.</source>
-        <translation>Se perderán los cambios sin guardar en Código.</translation>
     </message>
 </context>
 <context>

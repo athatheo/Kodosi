@@ -97,11 +97,6 @@ private slots:
         QVERIFY(asked().empty() && f.model.property("writing") == 0 && !f.model.restartRequested());
         f.model.setUpdatesAutomatically(true);
         QVERIFY(asked().empty());
-        // Code can report a draft while the other pages are still finishing.
-        f.model.setUpdatesAutomatically(false);
-        f.model.setProperty("writing", 0);
-        QVERIFY(asked().empty());
-        f.model.setUpdatesAutomatically(true);
         f.model.setProperty("writing", 0);
         QVERIFY(asked() == std::vector { StopPolicy::QuietUpdate });
         f.runtime.answer(HostStop::Refused);
@@ -109,13 +104,6 @@ private slots:
         hear(true);
         f.model.setProperty("writing", 0);
         QCOMPARE(asked().size(), 2);
-        // Even a late edit, while waiting for the host, keeps the app open.
-        f.model.setUpdatesAutomatically(false);
-        f.runtime.answer(HostStop::Stopped);
-        QVERIFY(!f.model.restartRequested());
-        f.model.setUpdatesAutomatically(true);
-        f.model.setProperty("writing", 0);
-        QCOMPARE(asked().size(), 3);
         f.runtime.answer(HostStop::Stopped);
         QVERIFY(f.model.restartsQuietly());
         f.model.stop();

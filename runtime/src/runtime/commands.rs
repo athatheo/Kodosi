@@ -198,27 +198,6 @@ impl Runtime {
             Command::ChatPicture {
                 pipe, name, small, ..
             } => self.fetch_picture(command, parse_id(pipe)?, name, *small)?,
-            Command::ListCodeDrafts { .. } => {
-                let ids = self.sessions_with_code_drafts();
-                self.finish(command, Some(Reply::CodeDrafts { ids }));
-            }
-            Command::ReadCodeDraft {
-                session_id,
-                incarnation_id,
-                ..
-            } => {
-                let draft = self.code_draft(session_id, incarnation_id)?;
-                self.finish(command, Some(Reply::CodeDraft { draft }));
-            }
-            Command::SaveCodeDraft {
-                session_id,
-                incarnation_id,
-                draft,
-                ..
-            } => {
-                self.keep_code_draft(session_id, incarnation_id, draft.as_ref())?;
-                self.result(command);
-            }
             Command::ReadDraft { place, .. } => {
                 let draft = self.unsent(place)?;
                 self.finish(command, Some(Reply::Draft { draft }));

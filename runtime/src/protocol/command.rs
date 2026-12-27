@@ -618,27 +618,9 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         small: bool,
     },
-    /// The desktop's setting for Code. Off also removes its drafts and the agents' IDE manual.
+    /// The desktop's setting for Code. Off also takes the IDE manual from the agents.
     #[serde(rename = "code.show")]
     ShowCode { request_id: String, enabled: bool },
-    #[serde(rename = "codeDraft.list")]
-    ListCodeDrafts { request_id: String },
-    #[serde(rename = "codeDraft.read")]
-    ReadCodeDraft {
-        request_id: String,
-        session_id: String,
-        #[check(id)]
-        incarnation_id: String,
-    },
-    #[serde(rename = "codeDraft.save")]
-    SaveCodeDraft {
-        request_id: String,
-        session_id: String,
-        #[check(id)]
-        incarnation_id: String,
-        #[check]
-        draft: Option<super::CodeDraft>,
-    },
     #[serde(rename = "draft.read")]
     ReadDraft {
         request_id: String,
@@ -1113,12 +1095,9 @@ impl Command {
     pub(crate) fn only_from_the_app(&self) -> Option<&'static str> {
         Some(match self {
             Self::ShowCode { .. } => "Only the app can change its settings.",
-            Self::ListCodeDrafts { .. }
-            | Self::ReadCodeDraft { .. }
-            | Self::SaveCodeDraft { .. }
-            | Self::ReadDraft { .. }
-            | Self::SaveDraft { .. }
-            | Self::AppendDraft { .. } => "Only the app can access unsent words.",
+            Self::ReadDraft { .. } | Self::SaveDraft { .. } | Self::AppendDraft { .. } => {
+                "Only the app can access unsent words."
+            }
             Self::SpeechSave { .. }
             | Self::SpeechOpen { .. }
             | Self::SpeechFeed { .. }

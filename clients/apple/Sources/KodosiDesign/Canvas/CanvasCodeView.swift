@@ -21,15 +21,24 @@
         }
     }
 
-    /// The canvas header, recovery controls and last copy of the text stay outside the web content process.
+    /// The Code pages that are open.
+    public enum CanvasCodePages {
+        /// The files have all that was typed once this is over.
+        @MainActor
+        public static func save() async {
+            let saving = CodePage.open.allObjects.map { page in Task { await page.wait(for: "codeHost.leave()") } }
+            for page in saving {
+                await page.value
+            }
+        }
+    }
+
+    /// The canvas header and recovery controls stay outside the web content process.
     struct CanvasCodeView: View {
-        @Environment(\.theme) private var theme
         private var dress = PageDress()
         @Environment(\.onScreen) private var onScreen
         @State private var page: CodePage?
         @State private var restarted = false
-        @State private var plain = false
-        @State private var restoreFailed = false
 
         let session: RuntimeSession
         let store: CanvasStore
@@ -63,23 +72,8 @@
                                 if onScreen { await page.monitor() }
                             }
                     }
-                } else if restoreFailed {
-                    Button { restoreFailed = false } label: { Text("Reopen Code", bundle: .module) }
-                        .buttonStyle(.kodosi(.secondary, size: .small))
                 } else {
-                    Spinner(size: 20)
-                        .task {
-                            do {
-                                try await store.restoreCode(code)
-                                if !Task.isCancelled { open() }
-                            } catch {
-                                if !Task.isCancelled { restoreFailed = true }
-                            }
-                        }
-                        .task {
-                            try? await Task.sleep(for: .seconds(10), clock: .suspending)
-                            if !Task.isCancelled, page == nil { restoreFailed = true }
-                        }
+                    Spinner(size: 20).onAppear { open() }
                 }
             }
             .background {
@@ -90,7 +84,7 @@
             }
             .onDisappear {
                 page?.keys?.cancel()
-                page?.close()
+                page?.finish()
                 page = nil
             }
             .onChange(of: dress.look) { _, look in page?.restyle(look) }
@@ -108,51 +102,21 @@
 
         private func open() {
             page?.close()
-            plain = false
-            page = CodePage(link: store.codeLink(session.id), store: store, code: code, target: session.canvas?.code,
+            page = CodePage(link: store.codeLink(session.id), code: code, target: session.canvas?.code,
                             look: dress.look, scale: dress.scale, servers: store.codeServers)
         }
 
-        @ContentBuilder
         private var recovery: some View {
-            let source = code.draft?["text"]
-            if plain, let source {
-                VStack(spacing: 0) {
-                    HStack {
-                        Text("Plain text", bundle: .module).appTextStyle(.subhead)
-                        Spacer()
-                        reopen
-                    }
-                    .padding(10)
-                    Hairline()
-                    ScrollView([.horizontal, .vertical]) {
-                        Text(verbatim: source).appTextStyle(.mono).textSelection(.enabled).fixedSize().padding(12)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                }
-                .foregroundStyle(theme.colors.ink)
-            } else {
-                let note = code.draft == nil ? nil : String(localized: "Recent typing may be missing.", bundle: .module)
-                SessionStateCard(symbol: .code, title: String(localized: "Code stopped responding", bundle: .module), message: note) {
-                    FlowLayout(spacing: 8) {
-                        if source != nil {
-                            Button { plain = true } label: { Text("Plain text", bundle: .module) }
-                                .buttonStyle(.kodosi(.secondary, size: .small))
-                                .accessibilityIdentifier("canvas.code.plain")
-                        }
-                        reopen
-                    }
-                }
+            SessionStateCard(symbol: .code, title: String(localized: "Code stopped responding", bundle: .module),
+                             message: String(localized: "Recent typing may be missing.", bundle: .module))
+            {
+                Button {
+                    restarted = false
+                    open()
+                } label: { Text("Reopen Code", bundle: .module) }
+                    .buttonStyle(.kodosi(.secondary, size: .small))
+                    .accessibilityIdentifier("canvas.code.reopen")
             }
-        }
-
-        private var reopen: some View {
-            Button {
-                restarted = false
-                open()
-            } label: { Text("Reopen Code", bundle: .module) }
-                .buttonStyle(.kodosi(.secondary, size: .small))
-                .accessibilityIdentifier("canvas.code.reopen")
         }
     }
 
@@ -160,11 +124,9 @@
     @MainActor
     private final class CodePage: HostedPage {
         private static let mostBytes = 8 * 1024 * 1024
-        /// What the runtime keeps of one draft. The page hands over nothing larger.
-        private static let mostDraftBytes = 1024 * 1024
+        static let open = NSHashTable<CodePage>.weakObjects()
         private let link: PipeLink
         private let code: CanvasCodeSession
-        private let store: CanvasStore
         @ObservationIgnored weak var keys: PageKeyReturn.Holder?
         @ObservationIgnored private var target: CanvasCodeTarget?
         @ObservationIgnored private var initialTarget: CanvasCodeTarget?
@@ -175,15 +137,13 @@
         @ObservationIgnored private var servers: Bool
         private(set) var failed = false
 
-        init(link: PipeLink, store: CanvasStore, code: CanvasCodeSession, target: CanvasCodeTarget?, look: [String: String], scale: Double,
-             servers: Bool)
-        {
+        init(link: PipeLink, code: CanvasCodeSession, target: CanvasCodeTarget?, look: [String: String], scale: Double, servers: Bool) {
             self.link = link
             self.code = code
-            self.store = store
             self.target = target
             self.servers = servers
             super.init(.code, look: look, scale: scale)
+            Self.open.add(self)
             link.onFrame = { [weak self] frame in
                 MainActor.assumeIsolated { self?.deliver(frame) }
             }
@@ -201,13 +161,11 @@
         override var options: (script: String, values: [String: any Sendable]) {
             initialTarget = target
             return ("""
-            servers, target: JSON.parse(targetJSON), lastDraft: lastDraft ?? undefined,
+            servers, target: JSON.parse(targetJSON),
             lastRoute: JSON.parse(routeJSON) ?? undefined,
             visited: ({root, kind, path, staged, commit, top}) => tell("visited", JSON.stringify({root, kind, path, staged, commit, top})),
-            draft: value => tell("draft", value),
             pending: value => tell("pending", !!value), copy: text => tell("copy", text)
-            """, ["servers": servers, "targetJSON": targetJSON(code.opening(target)), "lastDraft": code.draft ?? NSNull(),
-                  "routeJSON": code.routeJSON ?? "null"])
+            """, ["servers": servers, "targetJSON": targetJSON(code.opening(target)), "routeJSON": code.routeJSON ?? "null"])
         }
 
         /// Whether a jump asks the language's server from now on.
@@ -244,8 +202,23 @@
         override func close() {
             guard !closed else { return }
             closed = true
+            Self.open.remove(self)
             link.close()
             super.close()
+        }
+
+        /// Its view is gone. The file gets what was typed last, and then the page closes.
+        func finish() {
+            guard !closed, isHosted else { return close() }
+            Task {
+                await wait(for: "codeHost.leave()")
+                close()
+            }
+            // A page out of sight may not run the timer that ends that wait.
+            Task {
+                try? await Task.sleep(for: .seconds(3))
+                close()
+            }
         }
 
         private func fail() {
@@ -272,12 +245,6 @@
                 guard let bytes = data as? String, bytes.utf8.count <= 4 * ((Self.mostBytes + 2) / 3),
                       let frame = Data(base64Encoded: bytes), frame.count <= Self.mostBytes,
                       link.send(frame) else { return fail() }
-            case "draft":
-                if data is NSNull {
-                    store.keepCode(nil, in: code)
-                } else if let value = data as? [String: String], let text = value["text"], text.utf8.count <= Self.mostDraftBytes {
-                    store.keepCode(value, in: code)
-                }
             case "visited":
                 if let route = data as? String, route.utf8.count <= 64 * 1024 { code.routeJSON = route }
             case "copy":

@@ -191,7 +191,12 @@ open class AppCore {
     public func saveWriting() async {
         async let notes: Void = notes.save()
         async let documents: Void = documentPages.save()
-        _ = await (notes, documents)
+        #if os(macOS)
+            async let code: Void = CanvasCodePages.save()
+            _ = await (notes, documents, code)
+        #else
+            _ = await (notes, documents)
+        #endif
     }
 
     open func shutdown(completion: @escaping @MainActor () -> Void = {}) {

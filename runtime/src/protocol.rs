@@ -37,21 +37,6 @@ pub const APPROVAL_READ: std::time::Duration = std::time::Duration::from_secs(5)
 pub(crate) const REPORT_NOTE_BYTES: usize = 1000;
 pub(crate) const MARK_TEXT_BYTES: usize = 16 * 1024;
 
-/// A private copy on the viewer's computer. A restored copy still needs the
-/// original checkout and file version before the user can save it.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, specta::Type, Checked)]
-#[serde(deny_unknown_fields)]
-pub struct CodeDraft {
-    #[check(directory)]
-    pub root: String,
-    #[check(bounded(crate::canvas::MOST_KEY))]
-    pub path: String,
-    #[check(text(128))]
-    pub version: String,
-    #[check(bounded(1024 * 1024))]
-    pub text: String,
-}
-
 /// Where a person writes words that are not sent yet.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, specta::Type, Checked)]
 #[serde(

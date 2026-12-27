@@ -746,20 +746,12 @@
         <translation>代码已停止响应</translation>
     </message>
     <message>
-        <source>The last draft of %1 is in memory. Recent typing may be missing.</source>
-        <translation>%1 的最后一份草稿保留在内存中。最近输入的内容可能已丢失。</translation>
-    </message>
-    <message>
         <source>Recent typing may be missing.</source>
         <translation>最近输入的内容可能已丢失。</translation>
     </message>
     <message>
         <source>Close</source>
         <translation>关闭</translation>
-    </message>
-    <message>
-        <source>Plain text</source>
-        <translation>纯文本</translation>
     </message>
     <message>
         <source>Reopen Code</source>
@@ -1689,10 +1681,6 @@
     <message>
         <source>Its programs stop.</source>
         <translation>其中的程序将停止。</translation>
-    </message>
-    <message>
-        <source>Unsaved changes in Code will be lost.</source>
-        <translation>“代码”中未保存的更改将会丢失。</translation>
     </message>
 </context>
 <context>

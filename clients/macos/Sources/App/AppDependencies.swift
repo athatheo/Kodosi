@@ -75,7 +75,7 @@ final class AppDependencies: AppCore {
         let listener = CallListener(commands: commands, folder: storageBootstrap.root.appending(path: "listen-models"), defaults: defaults)
         self.listener = listener
         updater = AppUpdater(driver: updateDriver) {
-            presence.quietForRestart && !sessions.canvas.hasCodeDrafts && !listener.busy && !listener.recordingOnHost && !dosi.status.worksHere
+            presence.quietForRestart && !listener.busy && !listener.recordingOnHost && !dosi.status.worksHere
                 && NSApp?.modalWindow == nil && NSApp?.windows.contains(where: { $0.attachedSheet != nil }) != true
         }
         super.init(commands: commands, runtime: runtime, sessions: sessions, dosi: dosi, browser: "system")

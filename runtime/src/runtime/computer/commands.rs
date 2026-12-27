@@ -40,9 +40,6 @@ impl Runtime {
         Some(match command {
             Command::CreateSession { .. } => self.create(command.clone()),
             Command::ShowCode { enabled, .. } => {
-                if !enabled {
-                    self.drop_code_drafts();
-                }
                 self.here.launcher.tell_ide(*enabled);
                 self.result(command);
                 Ok(())

@@ -748,20 +748,12 @@
         <translation>Codice non risponde più</translation>
     </message>
     <message>
-        <source>The last draft of %1 is in memory. Recent typing may be missing.</source>
-        <translation>L’ultima bozza di %1 è in memoria. Potrebbero mancare le ultime modifiche.</translation>
-    </message>
-    <message>
         <source>Recent typing may be missing.</source>
         <translation>Potrebbero mancare le ultime modifiche.</translation>
     </message>
     <message>
         <source>Close</source>
         <translation>Chiudi</translation>
-    </message>
-    <message>
-        <source>Plain text</source>
-        <translation>Testo semplice</translation>
     </message>
     <message>
         <source>Reopen Code</source>
@@ -1703,10 +1695,6 @@
     <message>
         <source>Its programs stop.</source>
         <translation>I suoi programmi si fermano.</translation>
-    </message>
-    <message>
-        <source>Unsaved changes in Code will be lost.</source>
-        <translation>Le modifiche non salvate in Codice andranno perse.</translation>
     </message>
 </context>
 <context>

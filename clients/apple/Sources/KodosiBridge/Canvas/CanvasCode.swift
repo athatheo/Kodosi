@@ -2,7 +2,7 @@
     import Foundation
     import Observation
 
-    /// An agent may point to a revision and a range. It cannot change a draft.
+    /// Where an agent points: a revision and a range.
     public struct CanvasCodeTarget: Codable, Equatable, Sendable {
         public let at: UInt64
         public let root: String
@@ -23,24 +23,21 @@
         }
     }
 
-    /// Lives on the viewing device. The page may be replaced or closed without losing the last draft it sent.
+    /// Lives on the viewing device. The page may be replaced or closed without losing where its viewer was.
     @MainActor
     @Observable
     public final class CanvasCodeSession {
-        fileprivate let sessionID: String
+        private let sessionID: String
         private let remote: Bool
         private let owner: String?
         private let host: String?
-        fileprivate let incarnation: String
-        fileprivate let viewer: CommandSink.Account
+        private let incarnation: String
+        private let viewer: CommandSink.Account
 
         @ObservationIgnored private var handled: UInt64?
         public private(set) var pending = false
         public private(set) var requests = 0
-        @ObservationIgnored public var draft: [String: String]?
-        fileprivate enum Recovery { case unknown, waiting, loaded }
-        fileprivate var recovery = Recovery.unknown
-        /// Only the last worktree and navigation target. Private to this viewer like the draft.
+        /// Only the last worktree and navigation target. Private to this viewer.
         @ObservationIgnored public var routeJSON: String?
 
         init(session: RuntimeSession, account: CommandSink.Account) {
@@ -52,25 +49,23 @@
             viewer = account
         }
 
-        /// A remote connection can get a new incarnation. Keep its private copy but retire
-        /// the old page and pipe, so a late reply cannot write into the next connection.
+        /// A remote connection can get a new incarnation. Where its viewer was stays, but the old
+        /// page and pipe retire, so a late reply cannot write into the next connection.
         func continuing(_ session: RuntimeSession, account: CommandSink.Account) -> CanvasCodeSession? {
             guard account == viewer, session.id == sessionID, session.ownerUserId == owner, session.hostDeviceId == host,
                   remote == (session.kind == .remote), !session.isDosi, session.connectionState != .blocked else { return nil }
             if session.incarnationId == incarnation { return self }
             guard remote, host?.isEmpty == false, owner?.isEmpty == false else { return nil }
             let next = CanvasCodeSession(session: session, account: account)
-            next.draft = draft
-            next.recovery = recovery
             next.routeJSON = routeJSON
             next.handled = handled
             next.pending = pending
             return next
         }
 
-        /// A recovered draft or route takes precedence over an agent location already seen here.
+        /// Where the viewer was takes precedence over an agent location already seen here.
         public func opening(_ target: CanvasCodeTarget?) -> CanvasCodeTarget? {
-            if !pending, target?.at == handled, draft != nil || routeJSON != nil { return nil }
+            if !pending, target?.at == handled, routeJSON != nil { return nil }
             return target
         }
 
@@ -87,44 +82,14 @@
     }
 
     public extension CanvasStore {
-        /// Off is off: no draft stays in this app, and the runtime removes its stored copies and
-        /// the agents' IDE manual. Nothing of Code then holds back a quiet restart.
+        /// Off is off: nothing of Code stays in this app, and the runtime takes the IDE manual
+        /// from the agents.
         func tellCode() {
             if !codeEnabled, !codeSessions.isEmpty {
                 withMutation(keyPath: \.codeSessions) { codeSessions = [:] }
             }
             commands.request("code.show", ["enabled": .bool(codeEnabled)]) { [weak self] result in
                 if case let .failure(error) = result { self?.commands.report(error) }
-            }
-        }
-
-        /// Check even while the pane is hidden.
-        var hasCodeDrafts: Bool {
-            codeSessions.values.contains { $0.draft != nil }
-        }
-
-        func hasCodeDraft(in session: String) -> Bool {
-            access(keyPath: \.codeSessions)
-            let code = codeSessions[session]
-            return code?.draft != nil || code?.recovery == .waiting
-        }
-
-        /// One request for the entire desktop, with no text or paths.
-        func findCodeDrafts(_ session: @escaping (String) -> RuntimeSession?) {
-            guard codeEnabled else { return }
-            let account = commands.account
-            commands.request("codeDraft.list") { [weak self] result in
-                guard let self, commands.account == account,
-                      let ids: [String] = try? result.get().value("ids"), !ids.isEmpty else { return }
-                // A closed canvas has no editor to observe yet. Refresh the
-                // switch for the initial list without tracking each keystroke.
-                withMutation(keyPath: \.codeSessions) {
-                    for id in ids {
-                        guard let current = session(id), offersCode(current) else { continue }
-                        let code = codeSession(current)
-                        if code.recovery == .unknown { code.recovery = .waiting }
-                    }
-                }
             }
         }
 
@@ -135,7 +100,7 @@
         func hasCode(_ session: RuntimeSession) -> Bool {
             guard offersCode(session) else { return false }
             let saved = codeSessions[session.id]
-            return session.canvas?.code != nil || current(session) == .code || hasCodeDraft(in: session.id) || saved?.routeJSON != nil
+            return session.canvas?.code != nil || current(session) == .code || saved?.routeJSON != nil
         }
 
         func waitingForCode(_ session: RuntimeSession) -> Bool {
@@ -148,35 +113,6 @@
                 ?? CanvasCodeSession(session: session, account: commands.account)
             if code !== previous { codeSessions[session.id] = code }
             return code
-        }
-
-        private func owns(_ code: CanvasCodeSession) -> Bool {
-            codeSessions[code.sessionID] === code && commands.account == code.viewer
-        }
-
-        /// Finish the private read before mounting the editor. A late reply cannot
-        /// replace an edit, a discard, or a draft on a different account.
-        func restoreCode(_ code: CanvasCodeSession) async throws {
-            guard code.recovery != .loaded else { return }
-            let answer = try await commands.request("codeDraft.read", [
-                "sessionId": .string(code.sessionID), "incarnationId": .string(code.incarnation),
-            ])
-            guard owns(code), code.recovery != .loaded, !Task.isCancelled else { return }
-            code.draft = try answer.value("draft", as: [String: String]?.self)
-            code.recovery = .loaded
-        }
-
-        /// The page hands a draft over when typing pauses, so each one is stored at once.
-        func keepCode(_ draft: [String: String]?, in code: CanvasCodeSession) {
-            guard owns(code) else { return }
-            if code.recovery != .loaded { code.recovery = .loaded }
-            code.draft = draft
-            commands.request("codeDraft.save", [
-                "sessionId": .string(code.sessionID), "incarnationId": .string(code.incarnation),
-                "draft": code.draft.map { .object($0.mapValues(JSONValue.string)) } ?? .null,
-            ]) { [weak self] result in
-                if case let .failure(error) = result { self?.commands.report(error) }
-            }
         }
 
         func codeLink(_ session: String) -> PipeLink {

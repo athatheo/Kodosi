@@ -748,20 +748,12 @@
         <translation>Ο κώδικας σταμάτησε να αποκρίνεται</translation>
     </message>
     <message>
-        <source>The last draft of %1 is in memory. Recent typing may be missing.</source>
-        <translation>Το τελευταίο πρόχειρο του %1 βρίσκεται στη μνήμη. Μπορεί να λείπουν οι τελευταίες αλλαγές.</translation>
-    </message>
-    <message>
         <source>Recent typing may be missing.</source>
         <translation>Μπορεί να λείπουν οι τελευταίες αλλαγές.</translation>
     </message>
     <message>
         <source>Close</source>
         <translation>Κλείσιμο</translation>
-    </message>
-    <message>
-        <source>Plain text</source>
-        <translation>Απλό κείμενο</translation>
     </message>
     <message>
         <source>Reopen Code</source>
@@ -1703,10 +1695,6 @@
     <message>
         <source>Its programs stop.</source>
         <translation>Τα προγράμματά του σταματούν.</translation>
-    </message>
-    <message>
-        <source>Unsaved changes in Code will be lost.</source>
-        <translation>Οι μη αποθηκευμένες αλλαγές στον Κώδικα θα χαθούν.</translation>
     </message>
 </context>
 <context>

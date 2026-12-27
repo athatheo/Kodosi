@@ -11,9 +11,12 @@ LocalWebView {
     id: root
 
     required property string sessionId
+    /// The run of the session that it opened for. A later run gets a page of its own.
     required property string run
     required property Look look
     required property var target
+    /// Where it lies. Without a place it is out of sight, and stays only until its file has what was typed last.
+    property Item place: null
     readonly property string entryPoint: "kodosi-code://view/index.html"
     readonly property var theme: KodosiTheme.pageTheme(look)
     readonly property real textScale: KodosiTheme.textScale
@@ -34,10 +37,17 @@ LocalWebView {
             return;
         live = false;
         pipe.close();
+        settled();
         Qt.callLater(() => {
             if (root)
                 root.stopped();
         });
+    }
+    /// The file has what was typed last, or nothing more comes from the page.
+    function settled(): void {
+        patience.stop();
+        if (!place)
+            destroy();
     }
 
     function present(location: var, force: bool): void {
@@ -47,8 +57,20 @@ LocalWebView {
         }
     }
 
+    parent: place ?? DocumentViews.parking
+    anchors.fill: parent
+
     onStampChanged: present(target, false)
-    onRunChanged: if (started) fail()
+    onPlaceChanged: {
+        if (place)
+            return;
+        if (live && started) {
+            patience.start();
+            bridge.leaving();
+        } else {
+            settled();
+        }
+    }
     onThemeChanged: if (started && live) bridge.restyle(theme)
     onTextScaleChanged: if (started && live) bridge.rescale(textScale)
     onServersChanged: if (started && live) bridge.serve(servers)
@@ -97,9 +119,8 @@ LocalWebView {
                 let pending = false;
                 const host = window.codeView.hosted({
                   theme, scale, language, servers, target: target ?? undefined,
-                  lastDraft: state.draft, lastRoute: state.route,
+                  lastRoute: state.route,
                   ready: () => page.ready(),
-                  draft: value => page.keep(value ?? {}),
                   pending: value => { pending = !!value; page.waiting(value ?? null); },
                   visited: route => page.visited(route, pending ? 0 : latest),
                   copy: text => page.copy(text),
@@ -112,6 +133,8 @@ LocalWebView {
                 page.serve.connect(on => host.serve(on));
                 page.present.connect((target, force) => { latest = target.at; host.show(target, force); });
                 page.ping.connect(() => { if (host.ping()) page.alive(); });
+                page.leaving.connect(() => host.leave().finally(() => page.left()));
+                page.finishing.connect(() => host.leave().finally(() => page.finished()));
                 page.started();
               });
               page.boot();
@@ -132,24 +155,25 @@ LocalWebView {
         signal serve(bool on)
         signal present(var target, bool force)
         signal ping()
+        /// The page writes what was typed last and says `left`.
+        signal leaving()
+        /// The same before the app ends, answered with `finished`.
+        signal finishing()
 
         function boot(): void {
             if (!root.live || root.started)
                 return;
-            const run = root.run;
-            Models.Canvas.restoreCode(root.sessionId, run, ok => {
-                if (!root || !root.live || root.started)
-                    return;
-                if (!ok || run !== root.run) {
-                    root.fail();
-                    return;
-                }
-                const saved = Models.Canvas.codeState(root.sessionId);
-                const seen = saved.acceptedAt ?? 0;
-                root.delivered = Math.max(seen, root.stamp);
-                bridge.launch(root.theme, root.textScale, Models.DesktopSettings.currentLanguage, root.servers, saved,
-                    root.stamp > seen ? root.target : null);
-            });
+            const saved = Models.Canvas.codeState(root.sessionId);
+            const seen = saved.acceptedAt ?? 0;
+            root.delivered = Math.max(seen, root.stamp);
+            bridge.launch(root.theme, root.textScale, Models.DesktopSettings.currentLanguage, root.servers, saved,
+                root.stamp > seen ? root.target : null);
+        }
+        function left(): void {
+            root.settled();
+        }
+        function finished(): void {
+            --Models.ApplicationLifecycle.writing;
         }
         function started(): void {
             if (!root.live || root.started)
@@ -175,10 +199,6 @@ LocalWebView {
                 root.fail();
             else
                 pipe.send(frame);
-        }
-        function keep(value: var): void {
-            if (root.live && !Models.Canvas.keepCodeDraft(root.sessionId, root.run, value))
-                root.fail();
         }
         function visited(route: var, acceptedAt: double): void {
             if (root.live)
@@ -212,6 +232,24 @@ LocalWebView {
             else if (root.live)
                 bridge.received(frame);
         }
+    }
+
+    Connections {
+        function onFinishing(): void {
+            if (!root.live || !root.started)
+                return;
+            ++Models.ApplicationLifecycle.writing;
+            bridge.finishing();
+        }
+
+        target: Models.ApplicationLifecycle
+    }
+    // A page that never answers goes all the same.
+    Timer {
+        id: patience
+
+        interval: 2000
+        onTriggered: root.settled()
     }
 
     // One ping at a time. Never charge the page for time the whole app spent asleep.

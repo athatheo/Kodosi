@@ -746,20 +746,12 @@
         <translation>코드가 응답하지 않습니다</translation>
     </message>
     <message>
-        <source>The last draft of %1 is in memory. Recent typing may be missing.</source>
-        <translation>%1의 마지막 초안이 메모리에 있습니다. 최근에 입력한 내용이 누락되었을 수 있습니다.</translation>
-    </message>
-    <message>
         <source>Recent typing may be missing.</source>
         <translation>최근에 입력한 내용이 누락되었을 수 있습니다.</translation>
     </message>
     <message>
         <source>Close</source>
         <translation>닫기</translation>
-    </message>
-    <message>
-        <source>Plain text</source>
-        <translation>일반 텍스트</translation>
     </message>
     <message>
         <source>Reopen Code</source>
@@ -1689,10 +1681,6 @@
     <message>
         <source>Its programs stop.</source>
         <translation>실행 중인 프로그램이 멈춰요.</translation>
-    </message>
-    <message>
-        <source>Unsaved changes in Code will be lost.</source>
-        <translation>코드에서 저장하지 않은 변경 사항이 사라집니다.</translation>
     </message>
 </context>
 <context>

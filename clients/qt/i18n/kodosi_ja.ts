@@ -746,20 +746,12 @@
         <translation>コードが応答しなくなりました</translation>
     </message>
     <message>
-        <source>The last draft of %1 is in memory. Recent typing may be missing.</source>
-        <translation>%1 の最新の下書きがメモリに残っています。直前の入力内容が失われている可能性があります。</translation>
-    </message>
-    <message>
         <source>Recent typing may be missing.</source>
         <translation>直前の入力内容が失われている可能性があります。</translation>
     </message>
     <message>
         <source>Close</source>
         <translation>閉じる</translation>
-    </message>
-    <message>
-        <source>Plain text</source>
-        <translation>プレーンテキスト</translation>
     </message>
     <message>
         <source>Reopen Code</source>
@@ -1689,10 +1681,6 @@
     <message>
         <source>Its programs stop.</source>
         <translation>実行中のプログラムは停止します。</translation>
-    </message>
-    <message>
-        <source>Unsaved changes in Code will be lost.</source>
-        <translation>コードの未保存の変更は失われます。</translation>
     </message>
 </context>
 <context>

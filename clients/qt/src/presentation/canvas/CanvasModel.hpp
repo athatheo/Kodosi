@@ -28,7 +28,6 @@ class CanvasModel final : public QObject {
     Q_OBJECT
     /// What to draw for each session, as the runtime names it: current, new, shelf, opening and emptyFiles.
     Q_PROPERTY(QVariantMap views MEMBER m_views NOTIFY changed FINAL)
-    Q_PROPERTY(QStringList codeDrafts READ codeDrafts NOTIFY codeDraftsChanged FINAL)
     Q_PROPERTY(QVariantMap desktopWindows READ desktopWindows NOTIFY desktopChanged FINAL)
 
 public:
@@ -36,14 +35,9 @@ public:
         quint64 started = static_cast<quint64>(QDateTime::currentMSecsSinceEpoch()), QObject* parent = nullptr);
 
     void setCodeEnabled(bool enabled);
-    /// Sessions with unsaved changes, even if Code is now hidden.
-    [[nodiscard]] QStringList codeDrafts() const;
-    /// Navigation and the latest draft survive closing the page, outside its renderer.
-    [[nodiscard]] bool hasLoadedDrafts() const;
-    Q_INVOKABLE void restoreCode(const QString& sessionId, const QString& run, const QJSValue& done);
+    /// Where the person last was in Code. It survives closing the page, outside its renderer.
     Q_INVOKABLE [[nodiscard]] QVariantMap codeState(const QString& sessionId) const;
     Q_INVOKABLE void visitedCode(const QString& sessionId, const QString& run, const QVariantMap& route, double acceptedAt);
-    Q_INVOKABLE bool keepCodeDraft(const QString& sessionId, const QString& run, const QVariantMap& draft);
 
     Q_INVOKABLE void pick(const QString& sessionId, const QString& key);
     [[nodiscard]] bool showsSomething(const QString& sessionId) const;
@@ -106,7 +100,6 @@ signals:
     void changed();
     /// A file is on the canvas because the person followed a link to it.
     void fileShown(const QString& sessionId);
-    void codeDraftsChanged();
     void desktopChanged();
     void videoChosen(const QString& sessionId, const QString& section);
     void filesGiven(const QString& sessionId, const QString& chooser, const QStringList& keys);
@@ -123,12 +116,8 @@ private:
     };
 
     struct CodeState {
-        enum class Recovery { Unknown, Waiting, Loaded };
-        Recovery recovery = Recovery::Unknown;
         QStringList identity;
         QVariantMap page;
-
-        [[nodiscard]] bool hasDraft() const { return recovery == Recovery::Waiting || page.contains(QStringLiteral("draft")); }
     };
 
     CommandSink& m_commands;
@@ -136,7 +125,6 @@ private:
     Links& m_links;
     quint64 m_started = 0;
     bool m_codeEnabled = false;
-    bool m_codeListed = false;
     bool m_codeTold = false;
     QHash<QString, CodeState> m_code;
     QHash<QString, Canvas> m_canvases;

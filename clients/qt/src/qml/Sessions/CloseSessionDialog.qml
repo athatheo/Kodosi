@@ -15,8 +15,7 @@ Question {
 
     destructive: true
     title: qsTr("Close %1?").arg(sessionName)
-    message: qsTr("Its programs stop.") + (Models.Canvas.codeDrafts.includes(sessionId)
-        ? " " + qsTr("Unsaved changes in Code will be lost.") : "")
+    message: qsTr("Its programs stop.")
     action: qsTr("Close")
     onAccepted: Models.SessionActions.close(sessionId)
 }

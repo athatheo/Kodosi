@@ -5,8 +5,6 @@ import Kodosi.Models 1.0 as Models
 
 /// Asks about sessions whose computer is away: they wait hidden until it is back, or close for good.
 KDialog {
-    id: root
-
     property var sessionIds: []
     property string host: ""
 
@@ -14,16 +12,6 @@ KDialog {
         sessionIds = ids;
         host = Models.Sessions.of(ids[0] ?? "").fields.hostLabel || "";
         open();
-    }
-
-    Loader {
-        active: root.sessionIds.some(id => Models.Canvas.codeDrafts.includes(id))
-        sourceComponent: PlainLabel {
-            width: 340
-            wraps: true
-            text: qsTranslate("CloseSessionDialog", "Unsaved changes in Code will be lost.")
-            color: KodosiTheme.inkMuted
-        }
     }
 
     standardButtons: Dialog.Ok | Dialog.Discard | Dialog.Cancel
