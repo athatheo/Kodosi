@@ -673,7 +673,7 @@
 "Local folder settings": "Τοπικές ρυθμίσεις φακέλου",
 "Managed settings": "Διαχειριζόμενες ρυθμίσεις",
 "Restored": "Επαναφέρθηκε",
-"{agent} did not start in time. Send your message again.": "Το {agent} δεν ξεκίνησε εγκαίρως. Στείλε ξανά το μήνυμά σου.",
+"{agent} did not start in time. Send your message again.": "Το {agent} δεν ξεκίνησε εγκαίρως. Στείλτε ξανά το μήνυμά σας.",
 "The agent did not answer.": "Ο agent δεν απάντησε.",
 "Kodosi could not reach {name}. Try again.": "Το Kodosi δεν έφτασε στο {name}. Δοκιμάστε ξανά.",
 "{name} answered, but the note is gone.": "Το {name} απάντησε, αλλά η σημείωση δεν υπάρχει πια.",

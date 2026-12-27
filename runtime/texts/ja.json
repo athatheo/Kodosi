@@ -673,7 +673,7 @@
 "Local folder settings": "フォルダのローカル設定",
 "Managed settings": "管理者による設定",
 "Restored": "復元しました",
-"{agent} did not start in time. Send your message again.": "{agent} の起動がタイムアウトしました。メッセージをもう一度送信してください。",
+"{agent} did not start in time. Send your message again.": "{agent} が時間内に起動しませんでした。メッセージをもう一度送信してください。",
 "The agent did not answer.": "エージェントから返答がありませんでした。",
 "Kodosi could not reach {name}. Try again.": "Kodosi は {name} に接続できませんでした。もう一度お試しください。",
 "{name} answered, but the note is gone.": "{name} が回答しましたが、ノートはもうありません。",

@@ -137,7 +137,7 @@ impl Engine {
                     "{agent} did not start in time. Send your message again.",
                     agent = process.key.agent.label()
                 )
-                .to_string()
+                .in_language(crate::text::language())
             });
             self.finish(true, reason);
         }
