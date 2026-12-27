@@ -126,7 +126,7 @@ impl Act<'_> {
         if let Some(id) = issue_repository_id {
             let seen = self.view().await?;
             let repository = repository(&seen, &id)?;
-            let client = &self.backend.inner.http.client;
+            let client = &self.backend.web()?;
             let issue =
                 providers::create_issue(client, repository, &task.title, &task.description).await?;
             if !task.repository_ids.contains(&id) {
@@ -185,7 +185,7 @@ impl Act<'_> {
                 .iter()
                 .find(|repo| repo.id == issue.repository_id)
                 .ok_or_else(|| Error::Text(text!("The task's repository is unavailable.")))?;
-            let client = &self.backend.inner.http.client;
+            let client = &self.backend.web()?;
             let updated = providers::update_issue(client, repository, issue.number, change).await?;
             apply_linked_issue(&mut task, repository, updated);
         }
@@ -207,7 +207,7 @@ impl Act<'_> {
     async fn issues(&self, repository_id: String) -> Result<Done> {
         let seen = self.view().await?;
         let repository = repository(&seen, &repository_id)?;
-        let client = &self.backend.inner.http.client;
+        let client = &self.backend.web()?;
         let issues = Some(providers::issues(client, repository, None).await?);
         Ok(Done::with(Reply::Acted {
             item_id: None,
@@ -218,7 +218,7 @@ impl Act<'_> {
     async fn import_issue(&self, repository_id: String, number: u64) -> Result<Acted> {
         let seen = self.view().await?;
         let repository = repository(&seen, &repository_id)?;
-        let client = &self.backend.inner.http.client;
+        let client = &self.backend.web()?;
         let issue = providers::issues(client, repository, Some(number))
             .await?
             .into_iter()

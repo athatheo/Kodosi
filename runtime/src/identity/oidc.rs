@@ -23,7 +23,7 @@ const DISCOVERY_LIFE: Duration = Duration::from_hours(1);
 
 /// The sign-in service.
 pub(crate) struct Oidc {
-    client: Client,
+    client: Box<dyn Fn() -> Result<Client> + Send + Sync>,
     issuer: Url,
     client_id: String,
     scope: String,
@@ -66,7 +66,7 @@ struct TokenReply {
 
 impl Oidc {
     pub(crate) fn new(
-        client: Client,
+        client: impl Fn() -> Result<Client> + Send + Sync + 'static,
         issuer: &str,
         client_id: String,
         scopes: &[String],
@@ -78,7 +78,7 @@ impl Oidc {
             return Err(invalid("OIDC issuer must not contain a query."));
         }
         Ok(Self {
-            client,
+            client: Box::new(client),
             issuer,
             client_id,
             scope: scopes.join(" "),
@@ -103,7 +103,9 @@ impl Oidc {
             "{}/.well-known/openid-configuration",
             self.issuer.as_str().trim_end_matches('/')
         );
-        let response = send(self.client.get(endpoint)).await?.error_for_status()?;
+        let response = send((self.client)()?.get(endpoint))
+            .await?
+            .error_for_status()?;
         let bytes = read_bounded(response, MAX_REPLY).await?;
         let discovery: Discovery = serde_json::from_slice(&bytes)?;
         if discovery.issuer.trim_end_matches('/') != self.issuer.as_str().trim_end_matches('/') {
@@ -135,7 +137,7 @@ impl Oidc {
         endpoint: &str,
         form: &[(&str, &str)],
     ) -> Result<(Option<reqwest::Error>, Zeroizing<Vec<u8>>)> {
-        let sent = send(self.client.post(endpoint).form(form)).await;
+        let sent = send((self.client)()?.post(endpoint).form(form)).await;
         let response = sent.inspect_err(|_| self.clear_discovery())?;
         let failure = response.error_for_status_ref().err();
         let answer = read_bounded(response, MAX_REPLY).await?;

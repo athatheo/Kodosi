@@ -1,6 +1,9 @@
 //! Requests to Kodosi's server, each with the proof of the person and the device that ask.
 
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::{Arc, MutexGuard, PoisonError},
+    time::Duration,
+};
 
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
 use futures_util::{TryFutureExt as _, future::BoxFuture};
@@ -11,7 +14,7 @@ use tokio::sync::Mutex;
 use zeroize::Zeroizing;
 
 use super::{
-    Error, Identity, Result, backend_client::Account, invalid, names::Names, proofs, wire,
+    Error, Identity, Moment, Result, backend_client::Account, invalid, names::Names, proofs, wire,
 };
 use crate::{
     identity::{crypto, keys::DeviceKeys},
@@ -22,12 +25,8 @@ use crate::{
 mod refusals;
 pub(crate) use refusals::message;
 
-/// A connection that rested longer is not used again. It can be dead: the clock stands still while a
-/// device sleeps, and in another network nobody answers on it.
-const REST: Duration = Duration::from_secs(5);
-
 pub(crate) struct Http {
-    pub(crate) client: Client,
+    pool: std::sync::Mutex<Option<(Client, Moment)>>,
     pub(crate) websocket_tls: Arc<rustls::ClientConfig>,
     pub(super) names: Names,
     base: Url,
@@ -73,13 +72,6 @@ impl Http {
         if !base.path().ends_with('/') {
             base.set_path(&format!("{}/", base.path()));
         }
-        let client = Client::builder()
-            .timeout(Duration::from_secs(20))
-            .connect_timeout(Duration::from_secs(5))
-            .pool_idle_timeout(REST)
-            .dns_resolver(Arc::new(names.clone()))
-            .redirect(reqwest::redirect::Policy::none())
-            .build()?;
         let websocket_tls = rustls::ClientConfig::builder_with_provider(Arc::new(
             rustls::crypto::aws_lc_rs::default_provider(),
         ))
@@ -88,13 +80,42 @@ impl Http {
         .map_err(|_| invalid("Kodosi could not load the system certificate verifier."))?
         .with_no_client_auth();
         Ok(Self {
-            client,
+            pool: std::sync::Mutex::new(None),
             websocket_tls: Arc::new(websocket_tls),
             names,
             base,
             compatibility: Mutex::new(None),
             device_session: Mutex::new(None),
         })
+    }
+
+    fn pool(&self) -> MutexGuard<'_, Option<(Client, Moment)>> {
+        self.pool.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(super) fn forget_connections(&self) {
+        *self.pool() = None;
+    }
+
+    /// Reuse connections on the same network. After sleep the monotonic clock can make a
+    /// dead connection look new. Requests already in flight keep their own client.
+    pub(super) fn client(&self) -> Result<Client> {
+        let mut pool = self.pool();
+        let now = Moment::now();
+        if let Some((client, last)) = pool.as_mut()
+            && !last.slept_until(now)
+        {
+            *last = now;
+            return Ok(client.clone());
+        }
+        let client = Client::builder()
+            .timeout(Duration::from_secs(20))
+            .connect_timeout(Duration::from_secs(5))
+            .dns_resolver(Arc::new(self.names.clone()))
+            .redirect(reqwest::redirect::Policy::none())
+            .build()?;
+        *pool = Some((client.clone(), now));
+        Ok(client)
     }
 
     pub(crate) fn url(&self, path: &str) -> Result<Url> {
@@ -125,7 +146,7 @@ impl Http {
             return Ok(());
         }
         let asked = self
-            .client
+            .client()?
             .get(self.url("health/live")?)
             .timeout(Duration::from_secs(5));
         let told = asked.send().err_into().and_then(read);
@@ -155,7 +176,7 @@ impl Http {
     }
 
     fn request(&self, method: Method, path: &str, body: &Value) -> Result<RequestBuilder> {
-        let request = self.client.request(method, self.url(path)?);
+        let request = self.client()?.request(method, self.url(path)?);
         Ok(if body.is_null() {
             request
         } else {

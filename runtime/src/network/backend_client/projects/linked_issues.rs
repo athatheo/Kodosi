@@ -42,7 +42,7 @@ impl BackendClient {
         let credentials = credentials.clone();
         tokio::spawn(async move {
             let syncing = async {
-                let updates = this.linked_issue_updates(linked).await;
+                let updates = this.linked_issue_updates(linked).await?;
                 if updates.is_empty() {
                     return Ok(());
                 }
@@ -67,7 +67,7 @@ impl BackendClient {
     async fn linked_issue_updates(
         &self,
         linked: Vec<(Task, Repository)>,
-    ) -> Vec<(Task, Repository, Issue)> {
+    ) -> Result<Vec<(Task, Repository, Issue)>> {
         let mut tokens = BTreeMap::new();
         for (_, repository) in &linked {
             let service = service(repository);
@@ -76,8 +76,8 @@ impl BackendClient {
                 tokens.insert(service, token);
             }
         }
-        let (client, tokens) = (&self.inner.http.client, &tokens);
-        stream::iter(linked)
+        let (client, tokens) = (&self.web()?, &tokens);
+        Ok(stream::iter(linked)
             .map(|(task, repository)| async move {
                 let token = tokens.get(&service(&repository)).and_then(Option::as_ref);
                 let number = task.issue.as_ref().map(|issue| issue.number);
@@ -97,7 +97,7 @@ impl BackendClient {
             .into_iter()
             .flatten()
             .filter(|(task, _, latest)| task.issue.as_ref() != Some(latest))
-            .collect()
+            .collect())
     }
 
     async fn write_linked_issues(

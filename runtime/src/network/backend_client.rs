@@ -83,9 +83,8 @@ impl BackendClient {
     }
 
     /// What this device uses to reach other services.
-    #[cfg(feature = "host")]
-    pub(crate) fn web(&self) -> &reqwest::Client {
-        &self.inner.http.client
+    pub(crate) fn web(&self) -> Result<reqwest::Client> {
+        self.inner.http.client()
     }
 
     pub(crate) fn websocket_tls(&self) -> &Arc<rustls::ClientConfig> {
@@ -99,8 +98,9 @@ impl BackendClient {
             [&config.api_url].into_iter().chain(&issuer),
         );
         let http = Arc::new(Http::new(config.api_url.clone(), names)?);
+        let service = Arc::clone(&http);
         let oidc = Oidc::new(
-            http.client.clone(),
+            move || service.client(),
             &config.issuer,
             config.client_id.clone(),
             &config.scopes,
@@ -178,6 +178,7 @@ impl BackendClient {
     }
 
     pub(crate) fn network_changed(&self) {
+        self.inner.http.forget_connections();
         self.retry_now();
         self.inner.link.probe();
         if let Some(peers) = self.kept_peers() {

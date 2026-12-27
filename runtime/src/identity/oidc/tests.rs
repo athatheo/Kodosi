@@ -26,7 +26,7 @@ async fn issuer(replies: impl IntoIterator<Item = serde_json::Value>) -> (Script
             .map(|reply| (200, reply)),
     );
     let scopes = ["openid".to_owned()];
-    let oidc = Oidc::new(Client::new(), address, "kodosi-app".into(), &scopes).unwrap();
+    let oidc = Oidc::new(|| Ok(Client::new()), address, "kodosi-app".into(), &scopes).unwrap();
     (server, oidc)
 }
 

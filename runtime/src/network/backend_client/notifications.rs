@@ -185,6 +185,8 @@ impl BackendClient {
         while self.credentials().is_ok_and(|current| current.enrolled) {
             let started = Moment::now();
             let result = self.notification_connection(admitted).await;
+            // The link can break while no app is there to report a change of network.
+            self.inner.http.forget_connections();
             if started.monotonic.elapsed() >= terminal_connections::STABLE_CONNECTION
                 || started.slept_until(Moment::now())
             {
