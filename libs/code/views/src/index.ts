@@ -139,7 +139,11 @@ function hosted(options: Options, post: (base64: string) => void) {
     const token = ++generation;
     live.disconnect();
     stopJump();
-    const next = await pipe.start();
+    // The first answer of a large checkout can take seconds.
+    workspace.setAttribute("aria-busy", "true");
+    const next = await pipe.start().finally(() => {
+      if (token === generation) workspace.removeAttribute("aria-busy");
+    });
     if (token !== generation) return;
     if (status && status.root !== next.root) {
       sidebar.reset();
@@ -748,6 +752,7 @@ function hosted(options: Options, post: (base64: string) => void) {
       live.disconnect();
       generation++;
       loading = false;
+      workspace.removeAttribute("aria-busy");
       if (!commits.running && !drafts.queued)
         report("The connection was lost. Check the result before trying again.");
     },
