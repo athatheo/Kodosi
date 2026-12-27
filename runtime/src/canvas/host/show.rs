@@ -74,7 +74,7 @@ impl Task {
         let mut addresses = Vec::from_iter(address);
         for page in pages {
             lines.push(format!(
-                "{} loads {} from the network, so it opens in the shared browser.",
+                "{} loads {} from the network. It opens in the canvas browser.",
                 page.name(),
                 page.loads.as_deref().unwrap_or_default()
             ));
@@ -85,7 +85,7 @@ impl Task {
             let shows = self.browser().pages.in_front();
             if addresses.is_empty() {
                 let at = shows.map_or_default(|address| format!(" at {address}"));
-                lines.insert(0, format!("The canvas of {session} shows its browser{at}, and it opens for the people who look at this session."));
+                lines.insert(0, format!("The canvas of {session} shows its browser{at}."));
             }
         }
         let front = if browser {
@@ -133,9 +133,7 @@ fn shown(showing: &Showing, session: &str) -> Vec<String> {
             .map(|shown| shown.name.as_str())
             .collect::<Vec<_>>()
             .join(", ");
-        lines.push(format!(
-            "The canvas of {session} shows {names}, and it opens for the people who look at this session."
-        ));
+        lines.push(format!("The canvas of {session} shows {names}."));
     }
     lines.extend(showing.shown.iter().filter_map(|shown| {
         shown.loads.as_ref().map(|address| {

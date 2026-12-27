@@ -5,13 +5,14 @@ description: "Show files, images, websites, running apps or a remote desktop on 
 
 # Kodosi canvas
 
-`kodosi show <file>` opens the file in the canvas beside the chat or terminal. In a private
-session, only the user can see the canvas on their devices. Showing a file does not grant
-anyone access to the session.
+`kodosi show <file>` opens the file in the canvas beside the chat or terminal.
 
-In a shared session, participants can see the files, browser cursor and live edits under
-your name. They can click, type and edit alongside you. Only the owner's devices can view
-the computer's screen or windows.
+When the session is unshared, the canvas is safe and private. Only the user can see the
+canvas on their devices.
+
+In a shared session, participants can see the files and browser. They see your cursor and
+live edits under your name. They can click, type and edit alongside you. Only the owner's
+devices can view the computer's screen or windows.
 
 `kodosi show screen` lets the person drive. To operate a native app yourself, run
 `kodosi skill desktop` in the private session that needs the app. You can target a window
@@ -24,10 +25,10 @@ on another computer directly, without opening a screen stream.
   duplicating it; run it again after edits you want the user to see, because another item may be
   focused.
 - `kodosi show <address>`: opens a website or local dev server (such as
-  `kodosi show http://localhost:5173`) in the shared browser and focuses it on the canvas.
-- `kodosi show browser`: brings the shared browser to the front as-is without reloading. Except for
-  `highlight`, `kodosi browser <command>` calls never pull the canvas away from what the user is
-  viewing, so run this when you want them to look or step in.
+  `kodosi show http://localhost:5173`) in the canvas browser.
+- `kodosi show browser` brings the browser to the front without reloading. Use it when the
+  user should look or step in. Only `highlight` among the `kodosi browser` commands changes
+  the canvas focus.
 - `kodosi show screen` and `kodosi show window <words>` (such as `kodosi show window Simulator`):
   stream this computer's screen or a matching app window as a remote desktop so the user can view
   and control local apps, simulators, or system dialogs from another device (falls back to the
@@ -35,7 +36,7 @@ on another computer directly, without opening a screen stream.
   friends who share the session never see the screen.
 - After showing something, summarize it briefly in chat instead of repeating it. Don't ask the user
   to open a file or URL manually unless it can't be avoided.
-- People can draw on a file or a page of the shared browser to show what they mean. Their message
+- The user can draw on a file or a browser page to show what they mean. Their message
   then names the file or address first and brings pictures of the marked places, sometimes without a
   word. The red strokes are theirs and not part of the file, so change what they point at. You see
   marks only in such a message, not while someone still draws.
@@ -51,7 +52,7 @@ on another computer directly, without opening a screen stream.
   allows only `data:` and `blob:`). Relative or disk paths like `<img src="shot.png">` or
   `![](shot.png)` will not load. Inline CSS, JS, and `<svg>`, or base64-encode images as
   `data:image/png;base64,...` URIs; for screenshots or large images, show the image file directly
-  with `kodosi show shot.png` instead. HTML pages that load from the network open in the shared
+  with `kodosi show shot.png` instead. HTML pages that load from the network open in the canvas
   browser.
 - `kodosi skill page` prints a Kodosi-styled light/dark HTML starter template. Use it for plans
   with options, comparisons, or reports, and clearly mark your recommendation.
@@ -68,12 +69,12 @@ on another computer directly, without opening a screen stream.
   browser and its tabs (and in a shared session deletes its sign-ins), and
   `kodosi canvas remove screen` stops showing the screen.
 
-## Shared browser
+## Canvas browser
 
 When you need a browser or to use a website, prefer `kodosi browser <command>` (or
 `kodosi show <address>`) on the canvas over external browser tools, launching an OS browser, or
 asking the user to navigate themselves, so the user can watch, help, or sign in from any device.
-`kodosi browser <command>` drives this session's shared browser via `agent-browser` (starting on
+`kodosi browser <command>` drives the canvas browser via `agent-browser` (starting on
 first use).
 
 - `kodosi browser open https://example.com`, `kodosi browser back`,
