@@ -286,6 +286,9 @@ public final class CanvasStore {
         guard let canvas = session.canvas, !watchingWindow(session),
               let step = step(session.id, ["type": "follow", "open": .bool(open), "opens": .bool(opens)])
         else { return (false, nil) }
+        #if os(macOS)
+            if step.arrived == CanvasShown.codeKey, offersCode(session) { return (step.revealed, .code) }
+        #endif
         return (step.revealed, step.arrived.flatMap(canvas.shown))
     }
 

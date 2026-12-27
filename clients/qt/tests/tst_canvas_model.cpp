@@ -143,20 +143,30 @@ private slots:
         f.canvas.setCodeEnabled(true);
         f.canvas.show(id, u"code"_s);
         QVERIFY(f.canvas.showsSomething(id));
+        f.canvas.visitedCode(id, run,
+            { { u"root"_s, u"/repo"_s }, { u"path"_s, u"later.cpp"_s }, { u"kind"_s, u"file"_s } }, 12);
         QVERIFY(f.canvas.keepCodeDraft(id, run, draft));
         f.canvas.closeCanvas(id);
         f.canvas.setCodeEnabled(false);
-        QVERIFY(f.canvas.codeDraft(id).isEmpty());
+        QCOMPARE(f.canvas.codeDrafts(), QStringList { id });
+        QVERIFY(f.canvas.codeState(id).isEmpty());
         QVERIFY(!f.canvas.keepCodeDraft(id, run, {}));
         f.canvas.setCodeEnabled(true);
         QVERIFY(!f.canvas.keepCodeDraft(id, test::id(102), {}));
-        QCOMPARE(f.canvas.codeDraft(id), draft);
-        QVERIFY(f.canvas.codeDraft(test::id(2)).isEmpty());
+        const auto restored = f.canvas.codeState(id);
+        QCOMPARE(restored.value(u"draft"_s).toMap(), draft);
+        QCOMPARE(restored.value(u"acceptedAt"_s).toDouble(), 12.);
+        QCOMPARE(restored.value(u"route"_s).toMap().value(u"path"_s).toString(), u"later.cpp"_s);
+        QVERIFY(f.canvas.codeState(test::id(2)).isEmpty());
+        QVERIFY(f.canvas.keepCodeDraft(id, run, {}));
+        QVERIFY(f.canvas.codeDrafts().isEmpty());
+        QVERIFY(f.canvas.keepCodeDraft(id, run, draft));
         onComputer(8);
-        QVERIFY(f.canvas.codeDraft(id).isEmpty());
+        QVERIFY(f.canvas.codeState(id).isEmpty());
+        QVERIFY(f.canvas.codeDrafts().isEmpty());
         f.canvas.reset();
         onComputer(7);
-        QVERIFY(f.canvas.codeDraft(id).isEmpty());
+        QVERIFY(f.canvas.codeState(id).isEmpty());
     }
 
     void aPageGetsTheFilesOfItsOwnQuestionInTheirOrderOrNone()

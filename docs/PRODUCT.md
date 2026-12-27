@@ -113,6 +113,19 @@ Someone at the computer must enable screen sharing. On a headless Linux account 
 devices can start a virtual desktop. If input is unavailable, the viewer explains where the
 person at the computer can allow control.
 
+### Code
+
+On a computer, **Show Code in Canvas** in Settings adds **Code** to a terminal session’s canvas.
+It starts turned off on each device. A person can browse a folder, inspect changes and commits,
+edit a file and stage or commit changes on the session computer. An agent points to a file, lines,
+a diff or a commit only when the person asks to see it. An offered location waits while the
+person writes. Looking around, selecting text or closing the pane changes nobody else’s view.
+
+Each person has a separate draft. Save checks that the original file is still there and has the
+same contents. If another program changed it, compare the two before choosing what to save.
+Jumping to a definition or implementation uses language tools on the session computer. They
+are optional and reading a file never installs them.
+
 ### Native apps
 
 In a private session, the same agent that writes code chooses the computer, finds the window

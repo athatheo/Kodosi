@@ -25,6 +25,8 @@ export interface Options {
   ready(): void;
   target?: Target;
   lastDraft?: Draft;
+  lastRoute?: Pick<Target, "kind" | "path" | "commit" | "staged" | "root">;
+  visited?(route: NonNullable<Options["lastRoute"]>): void;
   pending?(target: Target | null): void;
   draft(draft: Draft | null): void;
   preview(text: string): void;
@@ -73,6 +75,7 @@ type Methods = {
   list: Listing;
   history: { commits: Commit[]; more: boolean };
   read: Source;
+  version: { version: string };
   diff: Patch;
   commit: Revision;
   save: { version: string };
@@ -107,13 +110,26 @@ export class Bridge {
   private next = 0;
   private queue: Job[] = [];
   private send: (frame: string) => void;
-  connected = false;
+  private connected = false;
+  private connecting = false;
+  get ready() {
+    return this.connected && !this.connecting;
+  }
+  async start() {
+    this.detach();
+    this.connected = true;
+    this.connecting = true;
+    const status = await this.call("status");
+    this.connecting = false;
+    return status;
+  }
   constructor(post: (frame: string) => void) {
     this.send = post;
   }
   call<K extends keyof Methods>(op: K, args: Record<string, unknown> = {}): Promise<Methods[K]> {
     return new Promise((accept, reject) => {
-      if (!this.connected) throw Error("offline");
+      if (!this.connected || (this.connecting && (op !== "status" || this.queue.length > 0)))
+        throw Error("offline");
       if (this.queue.length >= 12) throw Error("busy");
       const id = ++this.next;
       const job = { id, frame: encode({ ...args, id, op }), accept, reject };
@@ -129,7 +145,12 @@ export class Bridge {
       const job = this.queue[0];
       if (!job || job.id !== reply.id) return;
       this.queue.shift();
-      if (reply.error) job.reject(Error(reply.error));
+      if (reply.error)
+        job.reject(
+          new Error(reply.error, {
+            cause: typeof reply.detail === "string" ? reply.detail : undefined,
+          }),
+        );
       else job.accept(reply.result as never);
       if (this.queue[0]) this.send(this.queue[0].frame);
     } catch {

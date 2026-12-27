@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write the shared 24-point outlines and the marks of the agents for the standalone Notes view."""
+"""Write the shared 24-point outlines and the marks of the agents for Notes and Code."""
 
 import json
 import re

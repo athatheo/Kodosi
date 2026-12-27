@@ -63,6 +63,7 @@ const failures: Record<string, Word> = {
   tooLarge: "This file is too large to open.",
   binary: "This is a binary file.",
   git: "Git could not finish this action.",
+  conflict: "Resolve conflicts before committing.",
   offline: "The connection was lost. Check the result before trying again.",
   busy: "This action took too long. Try again.",
   noServer: "No language server is installed for this file.",

@@ -76,10 +76,15 @@ void AppDependencies::followSettings()
 {
     follow(m_appearance, &AppearanceModel::changed, m_workspace, [this] { m_workspace.setTerminalLook(m_appearance.terminalLook()); });
     follow(m_shortcuts, &ShortcutsModel::keysChanged, *this, [this] { TerminalView::setAppKeys(m_shortcuts.taken()); });
-    follow(m_settings, &DesktopSettings::changed, m_notifications, [this] {
+    // Code drafts live only in this app. An unattended update cannot recover them.
+    const auto updates = [this] {
+        m_lifecycle.setUpdatesAutomatically(m_settings.updatesAutomatically() && m_canvas.codeDrafts().isEmpty());
+    };
+    connect(&m_canvas, &CanvasModel::codeDraftsChanged, this, updates);
+    follow(m_settings, &DesktopSettings::changed, m_notifications, [this, updates] {
         m_canvas.setCodeEnabled(m_settings.showsCode() && m_canvasWeb.available());
         m_notifications.setNotifies(m_settings.notifies());
-        m_lifecycle.setUpdatesAutomatically(m_settings.updatesAutomatically());
+        updates();
     });
 }
 

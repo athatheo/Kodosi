@@ -26,7 +26,7 @@ const limit = 1024 * 1024;
 function hosted(options: Options, post: (base64: string) => void) {
   const pipe = new Bridge(post),
     surface = new Surface();
-  const sidebar = new Sidebar(pipe, (route) => attempt(() => open(route))());
+  const sidebar = new Sidebar(pipe, (route) => attempt(() => open(route))(), commit);
   let status: Status | undefined,
     route: Route = { kind: "file" },
     source: Source | undefined,
@@ -40,7 +40,14 @@ function hosted(options: Options, post: (base64: string) => void) {
     writing = false,
     compare = false;
   const history: Route[] = [];
+  const offsets = new Map<string, number>();
+  const keyOf = ({ kind, path, commit, staged }: Route) =>
+    JSON.stringify([kind, path, commit, staged]);
+  let commitMessage = "";
+  let reviewedIndex: string | undefined;
+  let checking = false;
   let pos = -1;
+  let first = true;
   let lastInteraction = -Infinity;
   const plain = () =>
     surface.content ?? (route.kind === "file" ? activeText() : patch?.patch) ?? "";
@@ -57,15 +64,16 @@ function hosted(options: Options, post: (base64: string) => void) {
   }
   function show(target: Target, force = false) {
     if (!target || (!force && target.at <= stamp)) return;
-    if (!status) {
+    if (!status || !pipe.ready) {
       requested = target;
       return;
     }
-    stamp = target.at;
     if (target.root && target.root !== status.root) {
+      requested = target;
       report("The session is in another folder.");
       return;
     }
+    stamp = target.at;
     const occupied =
       writing ||
       surface.editing ||
@@ -74,10 +82,6 @@ function hosted(options: Options, post: (base64: string) => void) {
       performance.now() - lastInteraction < 700;
     if (writing || (!force && occupied)) {
       hold(target);
-      report(
-        "An agent pointed here.",
-        action("Show", () => show(target, true)),
-      );
       return;
     }
     hold();
@@ -86,22 +90,30 @@ function hosted(options: Options, post: (base64: string) => void) {
 
   async function connect() {
     const token = ++generation;
-    pipe.connected = true;
+
     busy(true);
     try {
-      const next = await pipe.call("status");
+      const next = await pipe.start();
       if (token !== generation) return;
       if (status && status.root !== next.root) {
+        sidebar.reset();
+        hold();
+        panel.close();
         history.length = 0;
+        commitMessage = "";
+        offsets.clear();
         pos = -1;
         route = { kind: "file" };
         surface.reset();
         source = patch = revision = undefined;
       }
+      if (first && options.lastRoute?.root === next.root) route = options.lastRoute;
+      first = false;
       status = next;
       const target = requested;
       requested = undefined;
       if (surface.editing) {
+        if (target && target.at > stamp) hold(target);
         sidebar.update(next, route, revision, true);
         report();
         return;
@@ -120,6 +132,60 @@ function hosted(options: Options, post: (base64: string) => void) {
       busy(false);
     }
   }
+  // Observe only the visible view. An agent's writes may update its contents,
+  // never its focus, current route, or selection. Do not fetch an unchanged file.
+  async function observe() {
+    if (
+      !status ||
+      checking ||
+      writing ||
+      !pipe.ready ||
+      document.hidden ||
+      panel.open ||
+      workspace.getAttribute("aria-busy") === "true" ||
+      window.getSelection()?.toString() ||
+      performance.now() - lastInteraction < 1200
+    )
+      return;
+    const token = generation;
+    checking = true;
+    try {
+      if (status.git && (sidebar.reviewing || route.kind === "diff")) {
+        const current = await pipe.call("status");
+        if (token !== generation || writing) return;
+        if (JSON.stringify(current) !== JSON.stringify(status)) {
+          status = current;
+          sidebar.refresh(current);
+          if (patch && current.index !== reviewedIndex) header();
+        }
+      }
+      if (!route.path || route.commit || hasDraft() || surface.editing || compare) return;
+      const version = patch?.version ?? source?.version;
+      if (!version) return;
+      const now = await pipe.call("version", { path: route.path, staged: !!route.staged });
+      if (
+        token !== generation ||
+        writing ||
+        surface.editing ||
+        panel.open ||
+        hasDraft() ||
+        (now.version === version && (!patch || status.index === reviewedIndex))
+      )
+        return;
+      if (now.version === "deleted" && source) {
+        report("The file is missing.");
+        return;
+      }
+      if (!window.getSelection()?.toString() && performance.now() - lastInteraction > 1200)
+        await open(route, false);
+    } catch {
+      // The next focus or explicit refresh retries. Leave the last good view intact.
+    } finally {
+      checking = false;
+    }
+  }
+  window.setInterval(() => void observe(), 7000);
+  window.addEventListener("focus", () => void observe());
   async function refresh() {
     const token = generation;
     const next = await pipe.call("status");
@@ -135,19 +201,41 @@ function hosted(options: Options, post: (base64: string) => void) {
     }
     await open(route, false);
   }
+  function currentLine(next: Route) {
+    if (next.kind === "file" && route.kind === "diff" && next.path === route.path)
+      return surface.topLine();
+  }
   async function open(next: Route, push = true, target?: Target) {
-    if (writing || !status) return;
-    if (document.documentElement.clientWidth < 410) workspace.classList.add("collapsed");
+    if (writing || !status || !pipe.ready) return;
+    if (document.documentElement.clientWidth < 410 && (next.path || next.kind !== "file"))
+      workspace.classList.add("collapsed");
     const token = ++generation;
     panel.close();
+    document.getElementById("find")?.remove();
     report();
     busy(true);
     const previous = route;
-    let current = { ...next },
+    const prevKey = keyOf(route);
+    offsets.delete(prevKey);
+    offsets.set(prevKey, surface.root.scrollTop);
+    if (offsets.size > 60) offsets.delete(offsets.keys().next().value!);
+    const corresponding = currentLine(next);
+
+    let current: Route = {
+        kind: next.kind,
+        path: next.path,
+        commit: next.commit,
+        staged: next.staged,
+      },
       selected: Revision | undefined,
       data: Source | undefined,
       delta: Patch | undefined;
     try {
+      if (target?.at && current.kind !== "file") {
+        const updated = await pipe.call("status");
+        if (token !== generation) return;
+        status = updated;
+      }
       if (current.kind === "commit" && current.commit) {
         selected = await pipe.call("commit", { commit: current.commit });
         current.path ??= selected.files[0]?.path;
@@ -183,9 +271,11 @@ function hosted(options: Options, post: (base64: string) => void) {
     }
     if (token !== generation) return;
     route = current;
+    options.visited?.({ root: status.root, ...current });
     revision = selected;
     source = data;
     patch = delta;
+    reviewedIndex = delta ? status.index : undefined;
     compare = false;
     if (push && current.path) {
       history.splice(pos + 1);
@@ -195,17 +285,34 @@ function hosted(options: Options, post: (base64: string) => void) {
     }
     sidebar.update(status, current, selected, !push);
     draw();
+    const saved = offsets.get(keyOf(current));
+    if (saved !== undefined && !target && !corresponding) surface.root.scrollTop = saved;
+    if (corresponding && current.path && !target)
+      surface.show({
+        kind: "file",
+        root: status.root,
+        at: 0,
+        from: corresponding,
+        to: corresponding,
+      });
     if (target?.version && target.version !== data?.version)
       report("The file changed since the agent pointed here.");
     else if (target?.from && !hasDraft()) surface.show(target);
     if (hasDraft() && draft?.version !== source?.version) conflict();
-    if (draft && draft.root !== status.root) report("A draft from another folder is still open.");
+    if (draft && draft.root !== status.root) displaced();
+  }
+  function displaced() {
+    report(
+      "A draft from another folder is still open.",
+      action("Copy", () => options.copy?.(draft!.text)),
+      action("Discard draft", discard),
+    );
   }
   function draw() {
     const path = route.path;
     review.replaceChildren();
-    surface.reset();
     if (!path) {
+      surface.reset();
       surface.root.append(
         el("p", "empty", say(route.kind === "file" ? "Select a file" : "No changes")),
       );
@@ -259,9 +366,17 @@ function hosted(options: Options, post: (base64: string) => void) {
     if (path && path.includes("/"))
       title.prepend(el("span", "directory", path.slice(0, path.lastIndexOf("/") + 1)));
     toolbar.append(title);
-    if (pending) toolbar.append(icon("focus", "Show file from agent", () => show(pending!, true)));
+
     if (path && hasDraft()) toolbar.append(el("small", "draft", say("Draft")));
-    if (path && surface.editing) {
+    if (path && compare) {
+      toolbar.append(
+        action("Back", () => {
+          compare = false;
+          draw();
+          conflict();
+        }),
+      );
+    } else if (path && surface.editing) {
       toolbar.append(
         action("Done", () => {
           draw();
@@ -269,16 +384,22 @@ function hosted(options: Options, post: (base64: string) => void) {
         }),
         action("Save", attempt(save), "primary"),
       );
-    } else if (path && source) {
+    } else if (path && source && !compare) {
       toolbar.append(icon("search", "Find", find));
       if (source.editable) toolbar.append(action("Edit", attempt(edit), "raised"));
     } else if (path && patch) {
-      if (!route.commit && !patch.truncated && status?.index && patch.patch) {
+      if (
+        !route.commit &&
+        !patch.truncated &&
+        status?.index &&
+        status.index === reviewedIndex &&
+        (patch.patch || status.files.some((f) => f.path === path && f.unstaged === "U"))
+      ) {
         toolbar.append(action(route.staged ? "Unstage" : "Stage", attempt(stage), "raised"));
       }
       toolbar.append(
         action(
-          "Open file",
+          route.commit ? "Working tree" : "Open file",
           attempt(() => open({ kind: "file", path })),
         ),
       );
@@ -305,7 +426,9 @@ function hosted(options: Options, post: (base64: string) => void) {
             panel.close();
             keep();
             report();
+            compare = false;
             draw();
+            attempt(refresh)();
           },
           "primary",
         ),
@@ -344,6 +467,10 @@ function hosted(options: Options, post: (base64: string) => void) {
   }
   async function edit() {
     if (!status || !source?.editable || !route.path || writing) return;
+    if (draft && draft.root !== status.root) {
+      displaced();
+      return;
+    }
     if (draft && !hasDraft()) {
       report(
         "Save or discard this draft before editing another file.",
@@ -363,6 +490,12 @@ function hosted(options: Options, post: (base64: string) => void) {
   }
   surface.onEdit = (text) => {
     if (!status || !source || !route.path) return;
+    if (
+      text.length > limit ||
+      (text.length > limit / 4 && new TextEncoder().encode(text).length > limit)
+    ) {
+      report("The draft is too large to save. Copy it before closing.");
+    }
     const had = hasDraft();
     keep(
       text === source.text
@@ -416,6 +549,10 @@ function hosted(options: Options, post: (base64: string) => void) {
     });
   }
   async function stage() {
+    if (status?.index !== reviewedIndex) {
+      report("The repository changed. Refresh and try again.");
+      return;
+    }
     if (!patch || !status || !route.path || draft?.path === route.path) {
       report("You have unsaved changes.");
       return;
@@ -423,13 +560,18 @@ function hosted(options: Options, post: (base64: string) => void) {
     await mutation(async () => {
       status = await pipe.call(route.staged ? "unstage" : "stage", {
         path: route.path,
-        index: status!.index,
+        index: reviewedIndex,
         version: patch!.version,
       });
     });
     await open({ ...route, staged: !route.staged });
   }
   function commit() {
+    if (writing) return;
+    if (status?.files.some((f) => f.unstaged === "U")) {
+      report("Resolve conflicts before committing.");
+      return;
+    }
     if (!status?.index || status.truncated) {
       report("Too many changes to commit safely.");
       return;
@@ -445,26 +587,44 @@ function hosted(options: Options, post: (base64: string) => void) {
     entry.maxLength = 2000;
     const list = el("div", "results");
     list.append(...paths);
+    entry.value = commitMessage;
+    const problem = el("pre", "error");
+    problem.hidden = true;
     const submit = action(
       "Commit staged",
       attempt(async () => {
         const message = entry.value.trim();
-        if (!message) return;
-        panel.close();
-        await mutation(async () => {
-          status = await pipe.call("commitStaged", { index: stamp, message });
-        });
-        await open({ kind: "commit", commit: status?.head });
+        if (!message || writing) return;
+        submit.disabled = true;
+        entry.readOnly = true;
+        try {
+          await mutation(async () => {
+            status = await pipe.call("commitStaged", { index: stamp, message });
+          });
+          commitMessage = "";
+          panel.close();
+          await open({ kind: "commit", commit: status?.head });
+        } catch (error) {
+          const detail =
+            error instanceof Error && typeof error.cause === "string" ? error.cause : "";
+          problem.textContent = [say(explain(error)), detail].filter(Boolean).join("\n");
+          problem.hidden = false;
+          if (!panel.open) report("Commit failed");
+          entry.readOnly = false;
+          // Never repeat a write after an uncertain result or a changed index.
+          submit.disabled = !(error instanceof Error && error.message === "git");
+        }
       }),
       "primary",
     );
-    submit.disabled = true;
+    submit.disabled = !entry.value.trim();
     entry.oninput = () => {
-      submit.disabled = !entry.value.trim();
+      commitMessage = entry.value;
+      if (problem.hidden) submit.disabled = !commitMessage.trim();
     };
     modal(
       "Commit",
-      [el("p", "", say("All staged files will go into this commit.")), list, entry],
+      [el("p", "", say("All staged files will go into this commit.")), list, entry, problem],
       [submit],
     );
     entry.focus();
@@ -472,19 +632,28 @@ function hosted(options: Options, post: (base64: string) => void) {
   function find() {
     const field = el("input");
     field.placeholder = say("Find in file");
-    let next = 0;
+    document.getElementById("find")?.remove();
+    const bar = el("div");
+    bar.id = "find";
+    let next = -1;
     const run = (delta: number) => {
       if (!field.value) return;
-      surface.find(field.value, next);
       next += delta;
+      surface.find(field.value, next);
     };
     field.oninput = () => {
-      next = 0;
+      next = -1;
     };
     field.onkeydown = (e) => {
       if (e.key === "Enter") run(e.shiftKey ? -1 : 1);
     };
-    modal("Find", [field], [action("Previous", () => run(-1)), action("Next", () => run(1))]);
+    bar.append(
+      field,
+      action("Previous", () => run(-1)),
+      action("Next", () => run(1)),
+      icon("close", "Close search", () => bar.remove()),
+    );
+    toolbar.after(bar);
     field.focus();
   }
   function quick() {
@@ -551,18 +720,19 @@ function hosted(options: Options, post: (base64: string) => void) {
     const path = route.path,
       token = generation;
     async function jump(implementation: boolean) {
-      if (!path || token !== generation) return;
+      if (!path || token !== generation || !pipe.ready) return;
       panel.close();
       report("Loading…");
       try {
+        const text = activeText();
         const { locations } = await pipe.call("jump", {
           path,
           line,
           column,
           implementation,
-          text: activeText(),
+          text,
         });
-        if (token !== generation) return;
+        if (token !== generation || text !== activeText()) return;
         report();
         const openAt = async (where: (typeof locations)[number]) =>
           open({ kind: "file", path: where.path }, true, {
@@ -614,6 +784,12 @@ function hosted(options: Options, post: (base64: string) => void) {
   };
   function more() {
     const entries = [action("Go to file", quick), action("Refresh", attempt(refresh))];
+    if (surface.editing) {
+      entries.push(
+        action("Go to definition", () => surface.jump(false)),
+        action("Go to implementation", () => surface.jump(true)),
+      );
+    }
     if (draft && draft.root === status?.root) {
       entries.push(
         action(
@@ -646,7 +822,7 @@ function hosted(options: Options, post: (base64: string) => void) {
           }),
         ),
       );
-    if (status?.git && status.files.some((f) => f.staged))
+    if (status?.git && status.files.some((f) => f.staged) && !document.getElementById("staged"))
       entries.push(action("Commit staged", commit));
     entries.push(
       action(
@@ -663,10 +839,16 @@ function hosted(options: Options, post: (base64: string) => void) {
     modal("More", entries);
   }
   window.addEventListener("keydown", (event) => {
-    if (panel.open) return;
+    if (panel.open || event.defaultPrevented) return;
     if (event.key === "Escape") {
+      document.getElementById("find")?.remove();
       surface.clear();
       report();
+      return;
+    }
+    if (event.key === "F12" && surface.editing) {
+      event.preventDefault();
+      surface.jump(event.altKey);
       return;
     }
     if (!(event.metaKey || event.ctrlKey)) return;
@@ -675,7 +857,7 @@ function hosted(options: Options, post: (base64: string) => void) {
       b: () => workspace.classList.toggle("collapsed"),
       s: attempt(save),
     };
-    if (!surface.editing) keys.f = find;
+    if (!surface.editing && route.path) keys.f = find;
     const fn = keys[event.key.toLowerCase()];
     if (fn) {
       event.preventDefault();
@@ -690,6 +872,10 @@ function hosted(options: Options, post: (base64: string) => void) {
       },
       { passive: true },
     );
+  document.querySelector("section")?.addEventListener("click", (event) => {
+    if (event.target === event.currentTarget && workspace.clientWidth < 410)
+      workspace.classList.add("collapsed");
+  });
   const language = options.language || "en";
   document.documentElement.lang = language;
   useLanguage(language);

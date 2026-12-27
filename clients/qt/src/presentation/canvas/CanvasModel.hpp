@@ -5,6 +5,7 @@
 #include <QJsonObject>
 #include <QObject>
 #include <QString>
+#include <QStringList>
 #include <QUrl>
 #include <QVariantMap>
 
@@ -27,6 +28,7 @@ class CanvasModel final : public QObject {
     Q_OBJECT
     /// What to draw for each session, as the runtime names it: current, new, shelf, opening and emptyFiles.
     Q_PROPERTY(QVariantMap views MEMBER m_views NOTIFY changed FINAL)
+    Q_PROPERTY(QStringList codeDrafts READ codeDrafts NOTIFY codeDraftsChanged FINAL)
     Q_PROPERTY(QVariantMap desktopWindows READ desktopWindows NOTIFY desktopChanged FINAL)
 
 public:
@@ -34,8 +36,11 @@ public:
         quint64 started = static_cast<quint64>(QDateTime::currentMSecsSinceEpoch()), QObject* parent = nullptr);
 
     void setCodeEnabled(bool enabled);
-    /// The last unsaved text stays here if the Code renderer stops or the person leaves the page.
-    Q_INVOKABLE [[nodiscard]] QVariantMap codeDraft(const QString& sessionId) const;
+    /// Sessions with changes that quitting would discard, even if Code is now hidden.
+    [[nodiscard]] QStringList codeDrafts() const;
+    /// Navigation and the latest draft survive closing the page, outside its renderer.
+    Q_INVOKABLE [[nodiscard]] QVariantMap codeState(const QString& sessionId) const;
+    Q_INVOKABLE void visitedCode(const QString& sessionId, const QString& run, const QVariantMap& route, double acceptedAt);
     Q_INVOKABLE bool keepCodeDraft(const QString& sessionId, const QString& run, const QVariantMap& draft);
 
     Q_INVOKABLE void pick(const QString& sessionId, const QString& key);
@@ -99,6 +104,7 @@ signals:
     void changed();
     /// A file is on the canvas because the person followed a link to it.
     void fileShown(const QString& sessionId);
+    void codeDraftsChanged();
     void desktopChanged();
     void videoChosen(const QString& sessionId, const QString& section);
     void filesGiven(const QString& sessionId, const QString& chooser, const QStringList& keys);
@@ -110,8 +116,8 @@ private:
         std::optional<QJsonObject> seen;
         /// The browser or the screen that the person chose, and whether it was not there yet.
         QString chosen;
-        QVariantMap codeDraft;
-        QString draftComputer;
+        QVariantMap code;
+        QStringList codeIdentity;
         bool fresh = false;
         bool woken = false;
     };
@@ -129,6 +135,7 @@ private:
     QHash<QString, int> m_watched;
 
     void observe();
+    QVariantMap* writableCode(const QString& sessionId, const QString& run);
     [[nodiscard]] QString controlledSession() const;
     QJsonObject step(const QString& sessionId, const QJsonObject& action);
     void request(const QString& sessionId, const QJsonObject& request);

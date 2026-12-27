@@ -103,7 +103,7 @@ impl CodeTarget {
             _ => false,
         };
         kind && path.is_none_or(|s| {
-            !s.contains('\\')
+            !s.contains(['\\', ':'])
                 && s.split('/')
                     .all(|c| !matches!(c, "" | "." | "..") && !c.eq_ignore_ascii_case(".git"))
         }) && matches!(self.side.as_deref(), None | Some("old" | "new"))

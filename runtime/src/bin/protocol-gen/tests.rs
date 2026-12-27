@@ -181,6 +181,27 @@ fn every_command_generated_input_shape_decodes_and_round_trips() {
         if object["type"] == "chat.picture" {
             object["name"] = json!("picture-0123456789abcdef.png");
         }
+        if object["type"] == "canvas.show" {
+            // Code opens independently of files, browser and screen.
+            let mut target = object.clone();
+            target.insert(
+                "code".into(),
+                json!({
+                    "root": DIRECTORY, "kind":"file", "path":"src/main.rs", "from":2, "to":4
+                }),
+            );
+            assert!(
+                serde_json::from_value::<protocol::CommandEnvelope>(Value::Object(target.clone()))
+                    .is_err()
+            );
+            for field in ["address", "screen", "browser", "paths"] {
+                target.remove(field);
+            }
+            let command: protocol::CommandEnvelope =
+                serde_json::from_value(Value::Object(target)).unwrap();
+            assert!(matches(&schema, &serde_json::to_value(command).unwrap()));
+            object.remove("code");
+        }
         key_conversations(&mut value);
         for without in left_out(value["type"].as_str().unwrap()) {
             let mut value = value.clone();

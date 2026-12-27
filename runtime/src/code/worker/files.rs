@@ -46,9 +46,8 @@ pub(super) struct Snapshot {
     pub(super) version: String,
 }
 
-fn version(file: &Handle, path: &str, bytes: &[u8]) -> String {
+fn version(mut stamp: DefaultHasher, file: &Handle, path: &str, bytes: &[u8]) -> String {
     // A replacement with identical bytes is still a different file.
-    let mut stamp = DefaultHasher::new();
     file.hash(&mut stamp);
     #[cfg(unix)]
     if let Ok(metadata) = file.as_file().metadata() {
@@ -86,6 +85,15 @@ struct Entry {
 }
 
 impl Folder {
+    // Bind write preconditions to this checkout as well as file contents. A
+    // reconnect can move to another clone with the same HEAD and staged tree.
+    pub(super) fn checkout(&self) -> DefaultHasher {
+        let mut stamp = DefaultHasher::new();
+        self.root.hash(&mut stamp);
+        self.directory.hash(&mut stamp);
+        stamp
+    }
+
     fn directory_at(&self, path: &str) -> Reply<File> {
         let mut dir = self.directory.as_file().try_clone().map_err(file_error)?;
         if !path.is_empty() {
@@ -123,7 +131,7 @@ impl Folder {
             return Err("changed");
         }
         Ok(Snapshot {
-            version: version(&handle, path, &bytes),
+            version: version(self.checkout(), &handle, path, &bytes),
             bytes,
         })
     }
@@ -201,14 +209,16 @@ impl Folder {
             .read_to_end(&mut current)
             .map_err(file_error)?;
         self.check()?;
-        if version(&original, path, &current) != expected || self.open(path)? != original {
+        if version(self.checkout(), &original, path, &current) != expected
+            || self.open(path)? != original
+        {
             return Err("changed");
         }
         let saved = tmp
             .persist(&target)
             .map_err(|error| file_error(error.error))?;
         let saved = Handle::from_file(saved).map_err(file_error)?;
-        Ok(json!({"version": version(&saved, path, &bytes)}))
+        Ok(json!({"version": version(self.checkout(), &saved, path, &bytes)}))
     }
 
     fn children(&self, path: &str, remaining: &mut usize) -> Reply<Vec<Entry>> {

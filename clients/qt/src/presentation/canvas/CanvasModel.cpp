@@ -28,6 +28,11 @@ const auto browserItem = u"browser"_s;
 const auto screenItem = u"screen"_s;
 const auto codeItem = u"code"_s;
 
+QStringList identityOf(const Session& session)
+{
+    return { session.hostDeviceId, session.ownerUserId, session.incarnationId };
+}
+
 /// What the runtime's canvas view reads of a canvas.
 QJsonObject seenOf(const QJsonObject& canvas, bool code)
 {
@@ -69,38 +74,82 @@ void CanvasModel::setCodeEnabled(bool enabled)
         observe();
 }
 
-QVariantMap CanvasModel::codeDraft(const QString& sessionId) const
+QStringList CanvasModel::codeDrafts() const
+{
+    QStringList drafts;
+    for (const auto& [id, canvas] : m_canvases.asKeyValueRange()) {
+        if (canvas.code.contains(u"draft"_s))
+            drafts.append(id);
+    }
+    return drafts;
+}
+
+QVariantMap CanvasModel::codeState(const QString& sessionId) const
 {
     const auto* session = m_sessions.session(sessionId);
     const auto canvas = m_canvases.constFind(sessionId);
     if (!m_codeEnabled || !session || session->dosi || session->blocked() || canvas == m_canvases.cend()
-        || canvas->draftComputer != session->hostDeviceId)
+        || canvas->codeIdentity != identityOf(*session))
         return {};
-    return canvas->codeDraft;
+    return canvas->code;
 }
 
-bool CanvasModel::keepCodeDraft(const QString& sessionId, const QString& run, const QVariantMap& draft)
+QVariantMap* CanvasModel::writableCode(const QString& sessionId, const QString& run)
 {
     const auto* session = m_sessions.session(sessionId);
     auto canvas = m_canvases.find(sessionId);
     if (!m_codeEnabled || !session || session->dosi || session->blocked() || session->incarnationId != run || canvas == m_canvases.end())
+        return nullptr;
+    canvas->codeIdentity = identityOf(*session);
+    return &canvas->code;
+}
+
+void CanvasModel::visitedCode(const QString& sessionId, const QString& run, const QVariantMap& route, double acceptedAt)
+{
+    auto* state = writableCode(sessionId, run);
+    if (!state)
+        return;
+    const auto kind = route.value(u"kind"_s).toString();
+    if (kind != "file"_L1 && kind != "diff"_L1 && kind != "commit"_L1)
+        return;
+    QVariantMap location { { u"kind"_s, kind }, { u"staged"_s, route.value(u"staged"_s).toBool() } };
+    for (const auto& key : { u"root"_s, u"path"_s, u"commit"_s }) {
+        if (const auto text = route.value(key).toString(); !text.isEmpty() && text.size() <= 32768)
+            location.insert(key, text);
+    }
+    if (!location.contains(u"root"_s))
+        return;
+    state->insert(u"route"_s, location);
+    if (acceptedAt > state->value(u"acceptedAt"_s).toDouble())
+        state->insert(u"acceptedAt"_s, acceptedAt);
+}
+
+bool CanvasModel::keepCodeDraft(const QString& sessionId, const QString& run, const QVariantMap& draft)
+{
+    auto* state = writableCode(sessionId, run);
+    if (!state)
         return false;
+    const bool hadDraft = state->contains(u"draft"_s);
     if (!draft.isEmpty()) {
         const auto valid = [&draft](const QString& name, qsizetype limit, bool empty = false) {
             const auto part = draft.value(name);
             return part.metaType().id() == QMetaType::QString && part.toString().size() <= limit && (empty || !part.toString().isEmpty());
         };
-        if (draft.size() != 4 || !valid(u"text"_s, 1024 * 1024, true) || !valid(u"path"_s, 8192)
+        if (draft.size() != 4 || !valid(u"text"_s, 8 * 1024 * 1024, true) || !valid(u"path"_s, 8192)
             || !valid(u"version"_s, 128) || !valid(u"root"_s, 32768))
             return false;
+        state->insert(u"draft"_s, draft);
+    } else {
+        state->remove(u"draft"_s);
     }
-    canvas->codeDraft = draft;
-    canvas->draftComputer = session->hostDeviceId;
+    if (hadDraft != state->contains(u"draft"_s))
+        emit codeDraftsChanged();
     return true;
 }
 
 void CanvasModel::observe()
 {
+    bool lostDraft = false;
     QSet<QString> there;
     QVariantMap windows;
     for (const auto* session : m_sessions.canvasOwners()) {
@@ -108,6 +157,11 @@ void CanvasModel::observe()
         if (const auto window = session->entry["window"_L1].toObject(); !window.isEmpty())
             windows.insert(session->id, window.toVariantMap());
         auto& canvas = m_canvases[session->id];
+        if (!canvas.code.isEmpty() && (session->blocked() || canvas.codeIdentity != identityOf(*session))) {
+            lostDraft |= canvas.code.contains(u"draft"_s);
+            canvas.code.clear();
+            canvas.codeIdentity.clear();
+        }
         if (session->canvas[browserItem]["state"_L1] != "asleep"_L1)
             canvas.woken = false;
         QJsonObject action { { u"type"_s, u"observe"_s }, { u"connected"_s, session->connected } };
@@ -121,7 +175,14 @@ void CanvasModel::observe()
             step(session->id, action);
         }
     }
-    m_canvases.removeIf([&there](const auto& entry) { return !there.contains(entry.key()); });
+    m_canvases.removeIf([&](const auto& entry) {
+        if (there.contains(entry.key()))
+            return false;
+        lostDraft |= entry.value().code.contains(u"draft"_s);
+        return true;
+    });
+    if (lostDraft)
+        emit codeDraftsChanged();
     if (m_desktopWindows != windows) {
         m_desktopWindows = std::move(windows);
         emit desktopChanged();
@@ -492,9 +553,12 @@ void CanvasModel::desktopIntent(const QString& sessionId, const QVariantMap& int
 
 void CanvasModel::reset()
 {
+    const bool lostDraft = !codeDrafts().isEmpty();
     m_canvases.clear();
     m_views.clear();
     m_desktopWindows.clear();
+    if (lostDraft)
+        emit codeDraftsChanged();
     emit desktopChanged();
     emit changed();
 }

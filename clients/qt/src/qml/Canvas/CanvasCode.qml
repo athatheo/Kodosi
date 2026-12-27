@@ -16,6 +16,7 @@ Rectangle {
     readonly property CodePage page: loader.item as CodePage
     property var pending: null
     property bool tried: false
+    property bool restarting: false
     property bool failed: false
     property bool plain: false
     property string preview: ""
@@ -32,25 +33,22 @@ Rectangle {
     }
 
     function stopped(): void {
+        draft = Models.Canvas.codeState(sessionId).draft ?? null;
         pending = null;
+        restarting = !tried;
+        tried = true;
         failed = true;
-        if (tried) {
-            draft = Models.Canvas.codeDraft(sessionId);
-        } else {
-            tried = true;
-            retry.start();
-        }
     }
     function reopen(): void {
         plain = false;
         draft = null;
         failed = false;
+        restarting = false;
     }
 
     Timer {
-        id: retry
-
         interval: 900
+        running: root.restarting && root.visible && KodosiTheme.shown
         onTriggered: root.reopen()
     }
     Loader {
@@ -71,82 +69,84 @@ Rectangle {
     Spinner {
         anchors.centerIn: parent
         size: 18
-        visible: retry.running || (!root.failed && !root.page?.ready)
+        visible: root.restarting || (!root.failed && !root.page?.ready)
     }
 
-    ColumnLayout {
+    Loader {
         anchors.fill: parent
         anchors.margins: 16
-        spacing: 12
-        visible: root.failed && !retry.running
+        active: root.failed && !root.restarting
+        sourceComponent: ColumnLayout {
+            spacing: 12
 
-        Item { Layout.fillHeight: true; visible: !root.plain }
-        KIcon {
-            Layout.alignment: Qt.AlignHCenter
-            size: KodosiTheme.scaled(24)
-            name: "code"
-            color: root.look.inkMuted
-            visible: !root.plain
-        }
-        PlainLabel {
-            wraps: true
-            horizontalAlignment: Text.AlignHCenter
-            font.pixelSize: KodosiTheme.fontHeadline
-            font.weight: Font.DemiBold
-            text: qsTr("Code stopped responding")
-            color: root.look.ink
-        }
-        PlainLabel {
-            wraps: true
-            maximumLineCount: 4
-            horizontalAlignment: Text.AlignHCenter
-            color: root.look.inkMuted
-            text: root.draft?.path ? qsTr("The last draft of %1 is in memory. Recent typing may be missing.").arg(root.draft.path)
-                                  : qsTr("Recent typing may be missing.")
-        }
-        KeyRow {
-            Layout.alignment: Qt.AlignHCenter
-            Layout.maximumWidth: room
-            room: parent.width
+            Item { Layout.fillHeight: true; visible: !root.plain }
+            KIcon {
+                Layout.alignment: Qt.AlignHCenter
+                size: KodosiTheme.scaled(24)
+                name: "code"
+                color: root.look.inkMuted
+                visible: !root.plain
+            }
+            PlainLabel {
+                wraps: true
+                horizontalAlignment: Text.AlignHCenter
+                font.pixelSize: KodosiTheme.fontHeadline
+                font.weight: Font.DemiBold
+                text: qsTr("Code stopped responding")
+                color: root.look.ink
+            }
+            PlainLabel {
+                wraps: true
+                maximumLineCount: 4
+                horizontalAlignment: Text.AlignHCenter
+                color: root.look.inkMuted
+                text: root.draft?.path ? qsTr("The last draft of %1 is in memory. Recent typing may be missing.").arg(root.draft.path)
+                                      : qsTr("Recent typing may be missing.")
+            }
+            KeyRow {
+                Layout.alignment: Qt.AlignHCenter
+                Layout.maximumWidth: room
+                room: parent.width
 
-            KButton {
-                Layout.fillWidth: true
-                compact: true
-                terminalLook: root.look
-                text: qsTr("Close")
-                onClicked: root.closeRequested()
+                KButton {
+                    Layout.fillWidth: true
+                    compact: true
+                    terminalLook: root.look
+                    text: qsTr("Close")
+                    onClicked: root.closeRequested()
+                }
+                KButton {
+                    Layout.fillWidth: true
+                    compact: true
+                    terminalLook: root.look
+                    text: qsTr("Plain text")
+                    visible: !root.plain && root.readable.length > 0
+                    onClicked: root.plain = true
+                }
+                KButton {
+                    Layout.fillWidth: true
+                    compact: true
+                    terminalLook: root.look
+                    variant: KButton.Primary
+                    text: qsTr("Reopen Code")
+                    onClicked: root.reopen()
+                }
             }
-            KButton {
+            Item { Layout.fillHeight: true; visible: !root.plain }
+            KScrollView {
+                Layout.fillHeight: true
                 Layout.fillWidth: true
-                compact: true
-                terminalLook: root.look
-                text: qsTr("Plain text")
-                visible: !root.plain && root.readable.length > 0
-                onClicked: root.plain = true
-            }
-            KButton {
-                Layout.fillWidth: true
-                compact: true
-                terminalLook: root.look
-                variant: KButton.Primary
-                text: qsTr("Reopen Code")
-                onClicked: root.reopen()
-            }
-        }
-        Item { Layout.fillHeight: true; visible: !root.plain }
-        KScrollView {
-            Layout.fillHeight: true
-            Layout.fillWidth: true
-            visible: root.plain
-            contentWidth: availableWidth
-            clip: true
+                visible: root.plain
+                contentWidth: availableWidth
+                clip: true
 
-            KTextArea {
-                readOnly: true
-                look: root.look
-                font.family: "monospace"
-                text: root.plain ? root.readable : ""
-                Accessible.name: qsTr("Plain text")
+                KTextArea {
+                    readOnly: true
+                    look: root.look
+                    font.family: "monospace"
+                    text: root.plain ? root.readable : ""
+                    Accessible.name: qsTr("Plain text")
+                }
             }
         }
     }

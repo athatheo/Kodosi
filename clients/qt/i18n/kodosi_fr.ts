@@ -4158,6 +4158,10 @@
         <source>Dosi&apos;s work on this computer stops.</source>
         <translation>Le travail de Dosi sur cet ordinateur s&apos;arrête.</translation>
     </message>
+    <message>
+        <source>Unsaved changes in Code will be lost.</source>
+        <translation>Les modifications non enregistrées dans Code seront perdues.</translation>
+    </message>
 </context>
 <context>
     <name>ReconnectingNotice</name>

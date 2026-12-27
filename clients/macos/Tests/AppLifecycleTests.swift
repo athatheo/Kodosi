@@ -314,11 +314,13 @@ private func `a late remote open cannot take the stage back from a newer choice`
 }
 
 @Test func `quitting asks first whenever it would stop work on this Mac`() {
-    func asks(stopsHost: Bool, sessions: Int = 0, dosi: Bool = false, recording: Bool = false) -> Bool {
+    func asks(stopsHost: Bool, sessions: Int = 0, dosi: Bool = false, recording: Bool = false, codeDrafts: Bool = false, restarting: Bool = false) -> Bool {
         AppDelegate.quitWarning(
-            restarting: false, stopsHost: stopsHost, restartStops: 0, localSessions: sessions, dosiWorkingHere: dosi, recording: recording,
+            restarting: restarting, stopsHost: stopsHost, restartStops: 0, localSessions: sessions, dosiWorkingHere: dosi, recording: recording, codeDrafts: codeDrafts,
         ) != nil
     }
     #expect(asks(stopsHost: true, sessions: 2) && asks(stopsHost: true, dosi: true) && asks(stopsHost: false, recording: true))
     #expect(!asks(stopsHost: true) && !asks(stopsHost: false, sessions: 2, dosi: true))
+    #expect(asks(stopsHost: false, codeDrafts: true))
+    #expect(asks(stopsHost: true, codeDrafts: true, restarting: true))
 }

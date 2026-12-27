@@ -313,7 +313,12 @@ impl View {
 
     fn observe(&mut self, canvas: Option<Held>, started: Option<u64>, connected: bool) {
         let heard = canvas.is_some();
-        let known = started.is_some() || connected || heard;
+        // An enabled Code switch alone tells us nothing about a peer's state.
+        let known = started.is_some()
+            || connected
+            || canvas
+                .as_ref()
+                .is_some_and(|held| held.code != Some(0) || held.things().next().is_some());
         let before = std::mem::replace(&mut self.held, canvas.unwrap_or_default());
         let held = &self.held;
         if self.since.is_none() && known {

@@ -18,6 +18,8 @@ LocalWebView {
     readonly property var theme: KodosiTheme.pageTheme(look)
     readonly property double stamp: target?.at ?? 0
     property double delivered: 0
+    // Base64 length of an 8 MiB frame.
+    readonly property int frameLimit: 4 * Math.ceil((8 * 1024 * 1024) / 3)
     property bool live: true
     property bool started: false
     property bool ready: false
@@ -87,20 +89,28 @@ LocalWebView {
             return;
         runJavaScript(`
             new QWebChannel(qt.webChannelTransport, ({ objects: { page } }) => {
-              page.launch.connect((theme, language, draft, target) => {
+              page.launch.connect((theme, language, state, target) => {
+                const limit = 8 * 1024 * 1024;
+                let latest = target?.at ?? 0;
+                let pending = false;
                 const host = window.codeView.hosted({
-                  theme, language, lastDraft: draft ?? undefined, target: target ?? undefined,
+                  theme, language, target: target ?? undefined,
+                  lastDraft: state.draft, lastRoute: state.route,
                   ready: () => page.ready(),
-                  draft: value => page.keep(value ?? {}),
-                  pending: value => page.waiting(value ?? null),
-                  preview: text => page.preview(text),
+                  draft: value => {
+                    // A very large paste can still be undone in the editor.
+                    if (value == null || value.text.length <= limit) page.keep(value ?? {});
+                  },
+                  pending: value => { pending = !!value; page.waiting(value ?? null); },
+                  visited: route => page.visited(route, pending ? 0 : latest),
+                  preview: text => page.preview(text.slice(0, limit)),
                   copy: text => page.copy(text),
                 }, frame => page.sent(frame));
                 page.received.connect(frame => host.deliver(frame));
                 page.attached.connect(() => host.attach());
                 page.detached.connect(() => host.detach());
                 page.restyle.connect(theme => host.restyle(theme));
-                page.present.connect((target, force) => host.show(target, force));
+                page.present.connect((target, force) => { latest = target.at; host.show(target, force); });
                 page.ping.connect(() => { if (host.ping()) page.alive(); });
                 page.started();
               });
@@ -113,7 +123,7 @@ LocalWebView {
 
         WebChannel.id: "page"
 
-        signal launch(var theme, string language, var draft, var target)
+        signal launch(var theme, string language, var state, var target)
         signal attached()
         signal detached()
         signal received(string frame)
@@ -124,9 +134,10 @@ LocalWebView {
         function boot(): void {
             if (!root.live || root.started)
                 return;
-            const saved = Models.Canvas.codeDraft(root.sessionId);
-            root.delivered = root.stamp;
-            launch(root.theme, Models.DesktopSettings.currentLanguage, saved.path ? saved : null, root.target);
+            const saved = Models.Canvas.codeState(root.sessionId);
+            const seen = saved.acceptedAt ?? 0;
+            root.delivered = Math.max(seen, root.stamp);
+            launch(root.theme, Models.DesktopSettings.currentLanguage, saved, root.stamp > seen ? root.target : null);
         }
         function started(): void {
             if (!root.live || root.started)
@@ -148,7 +159,7 @@ LocalWebView {
         function sent(frame: string): void {
             if (!root.live || !pipe.held)
                 return;
-            if (frame.length > 11 * 1024 * 1024)
+            if (frame.length > root.frameLimit)
                 root.fail();
             else
                 pipe.send(frame);
@@ -157,13 +168,17 @@ LocalWebView {
             if (root.live && !Models.Canvas.keepCodeDraft(root.sessionId, root.run, value))
                 root.fail();
         }
+        function visited(route: var, acceptedAt: double): void {
+            if (root.live)
+                Models.Canvas.visitedCode(root.sessionId, root.run, route, acceptedAt);
+        }
         function waiting(value: var): void {
             if (root.live)
                 root.pending(value);
         }
         function preview(text: string): void {
             if (root.live)
-                root.preview(text.slice(0, 1024 * 1024));
+                root.preview(text.slice(0, 8 * 1024 * 1024));
         }
         function copy(text: string): void {
             if (root.live && text.length <= 8 * 1024 * 1024)
@@ -184,7 +199,7 @@ LocalWebView {
                 root.fail();
         }
         onReceived: frame => {
-            if (frame.length > 11 * 1024 * 1024)
+            if (frame.length > root.frameLimit)
                 root.fail();
             else if (root.live)
                 bridge.received(frame);

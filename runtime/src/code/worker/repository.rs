@@ -1,10 +1,10 @@
-use std::time::Duration;
+use std::{hash::Hasher as _, time::Duration};
 
 use serde::Serialize;
 use serde_json::{Value, json};
 
 use super::{
-    Folder, Reply,
+    Answer, Folder, Reply,
     files::{FILE_BYTES, check_path},
 };
 use crate::{git, hex::sha256_hex};
@@ -61,9 +61,9 @@ impl Status {
 
     /// The token covers HEAD, its branch, and the paths, modes and full object
     /// IDs staged for this commit. Refreshes of index timestamps don't invalidate it.
-    fn parse(output: &[u8]) -> Reply<Self> {
+    fn parse(checkout: u64, output: &[u8]) -> Reply<Self> {
         let mut status = Self::default();
-        let mut staged = Vec::new();
+        let mut staged = checkout.to_le_bytes().to_vec();
         for row in output.split_inclusive(|&b| b == 0) {
             let Some(row) = row.strip_suffix(&[0]).and_then(|b| str::from_utf8(b).ok()) else {
                 status.truncated = true;
@@ -93,8 +93,11 @@ impl Status {
                 status.add(name, *x, *y);
             } else if row.starts_with("u ") {
                 let name = row.splitn(11, ' ').nth(10).ok_or("git")?;
-                status.add(name, b'U', b'U');
-                status.truncated = true;
+                // Conflicts are complete entries. A person may stage a resolution
+                // without first resolving every other path.
+                staged.extend_from_slice(row.as_bytes());
+                staged.push(0);
+                status.add(name, b'.', b'U');
             } else if !row.starts_with("# ") {
                 status.truncated = true;
             }
@@ -102,12 +105,12 @@ impl Status {
         if status.branch.is_empty() {
             return Err("git");
         }
-        if !status.truncated && output.len() <= GIT_BYTES {
-            staged.extend_from_slice(format!("{} {}", status.branch, status.head).as_bytes());
-            status.index = sha256_hex(&staged);
-        } else {
-            status.truncated = true;
-        }
+        status.truncated |= output.len() > GIT_BYTES;
+        // A visible path can still be staged in a very large checkout. Committing
+        // requires a complete list, checked again by the worker.
+        staged.push(u8::from(status.truncated));
+        staged.extend_from_slice(format!("{} {}", status.branch, status.head).as_bytes());
+        status.index = sha256_hex(&staged);
         Ok(status)
     }
 }
@@ -231,7 +234,7 @@ impl Folder {
                 GIT_BYTES,
             )
             .await?;
-        Status::parse(&bytes)
+        Status::parse(self.checkout().finish(), &bytes)
     }
 
     pub(super) async fn status(&self, base: Option<&str>) -> Reply {
@@ -355,7 +358,26 @@ impl Folder {
         Ok(result)
     }
 
-    fn worktree_version(&self, path: &str) -> Reply<String> {
+    pub(super) async fn file_token(&self, path: &str, staged: bool) -> Reply<String> {
+        check_path(path)?;
+        if staged {
+            let output = self
+                .git(&["ls-files", "--stage", "-z", "--", path], 16 * 1024)
+                .await?;
+            if output.is_empty() {
+                return Ok("deleted".to_owned());
+            }
+            if output.len() > 16 * 1024
+                || output.split_inclusive(|&byte| byte == 0).any(|row| {
+                    row.strip_suffix(&[0])
+                        .and_then(|line| line.splitn(2, |&b| b == b'\t').nth(1))
+                        != Some(path.as_bytes())
+                })
+            {
+                return Err("invalid");
+            }
+            return Ok(sha256_hex(&output));
+        }
         match self.snapshot(path) {
             Ok(snapshot) => Ok(snapshot.version),
             Err("missing") => Ok("deleted".to_owned()),
@@ -375,8 +397,8 @@ impl Folder {
             return Err("invalid");
         }
         let working = !staged && commit.is_none();
-        let version = if working {
-            self.worktree_version(path)?
+        let version = if commit.is_none() {
+            self.file_token(path, staged).await?
         } else {
             String::new()
         };
@@ -419,7 +441,7 @@ impl Folder {
                 patch = new_file(path, &self.snapshot(path)?.bytes)?;
             }
         }
-        if working && version != self.worktree_version(path)? {
+        if commit.is_none() && version != self.file_token(path, staged).await? {
             return Err("changed");
         }
         let truncated = patch.len() > GIT_BYTES;
@@ -440,7 +462,7 @@ impl Folder {
         Ok(status)
     }
 
-    pub(super) async fn stage(&self, path: &str, index: &str, version: Option<&str>) -> Reply {
+    pub(super) async fn stage(&self, path: &str, index: &str, version: Option<&str>) -> Answer {
         check_path(path)?;
         let status = self.reviewed(index).await?;
         let file = status
@@ -448,45 +470,50 @@ impl Folder {
             .iter()
             .find(|f| f.path == path)
             .ok_or("changed")?;
+        // Scope literal matching to this path only. A global --literal-pathspecs
+        // flag would leak to Git commands launched by the repository's hooks.
+        let literal = format!(":(literal){path}");
         if let Some(expected) = version {
-            if file.unstaged.is_empty() || self.worktree_version(path)? != expected {
-                return Err("changed");
+            if file.unstaged.is_empty() || self.file_token(path, false).await? != expected {
+                return Err("changed".into());
             }
-            self.git(&["add", "--", path], 1024).await?;
+            self.write_git(&["add", "--", &literal]).await
         } else {
             if file.staged.is_empty() {
-                return Err("changed");
+                return Err("changed".into());
             }
             if status.head.is_empty() {
-                self.git(&["rm", "--cached", "--quiet", "--", path], 1024)
-                    .await?;
+                self.write_git(&["rm", "--cached", "--quiet", "--", &literal])
+                    .await
             } else {
-                self.git(
-                    &["restore", "--staged", "--source", &status.head, "--", path],
-                    1024,
-                )
-                .await?;
+                self.write_git(&[
+                    "restore",
+                    "--staged",
+                    "--source",
+                    &status.head,
+                    "--",
+                    &literal,
+                ])
+                .await
             }
         }
-        self.status(None).await
     }
 
-    pub(super) async fn commit_staged(&self, index: &str, message: &str) -> Reply {
+    pub(super) async fn commit_staged(&self, index: &str, message: &str) -> Answer {
         if message.trim().is_empty() || message.contains('\0') || message.len() > 8 * 1024 {
-            return Err("invalid");
+            return Err("invalid".into());
         }
-        if !self
-            .reviewed(index)
-            .await?
-            .files
-            .iter()
-            .any(|f| !f.staged.is_empty())
-        {
-            return Err("changed");
+        let status = self.reviewed(index).await?;
+        if status.truncated {
+            return Err("tooLarge".into());
         }
-        self.git(&["commit", "--quiet", "-m", message], 64 * 1024)
-            .await?;
-        self.status(None).await
+        if status.files.iter().any(|f| f.unstaged == "U") {
+            return Err("conflict".into());
+        }
+        if !status.files.iter().any(|f| !f.staged.is_empty()) {
+            return Err("changed".into());
+        }
+        self.write_git(&["commit", "--quiet", "-m", message]).await
     }
 }
 

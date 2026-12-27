@@ -111,7 +111,7 @@ struct SessionTileView: View, Equatable {
             lit = isSelected
         }
         .onDisappear { deps.sessions.live[session.id]?.unfocus(by: surfaceId) }
-        .asksToClose(session, $askingToClose, close: closeSession)
+        .asksToClose(session, $askingToClose, canvas: deps.canvas, close: closeSession)
     }
 
     @ContentBuilder

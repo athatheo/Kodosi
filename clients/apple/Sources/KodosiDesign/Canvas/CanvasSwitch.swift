@@ -68,6 +68,12 @@ public struct CanvasSwitch: View {
                 }
             }
             .onAppear {
+                #if os(macOS)
+                    if let target = canvas?.code, store.waitingForCode(session), !target.name.isEmpty {
+                        tell(.code, target.name)
+                        return
+                    }
+                #endif
                 if let newest, store.isNew(.item(newest), in: session.id) {
                     tell(.files, newest.name)
                 }

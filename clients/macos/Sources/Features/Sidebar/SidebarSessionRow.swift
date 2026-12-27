@@ -72,7 +72,7 @@ struct SidebarSessionRow: View {
         .help(session.isConnected && !session.isTroubled ? (staged ? "" : String(localized: "Minimized")) : session.statusLabel)
         .contextMenu { menu }
         .sessionDrag(session, fromSidebar: true)
-        .asksToClose(session, $closing) { Task { await deps.close(session) } }
+        .asksToClose(session, $closing, canvas: deps.canvas) { Task { await deps.close(session) } }
         // The list scrolls to a row by this. The identity that its loop gives it is not enough.
         .id(session.id)
     }

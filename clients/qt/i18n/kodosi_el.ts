@@ -4158,6 +4158,10 @@
         <source>Dosi&apos;s work on this computer stops.</source>
         <translation>Η εργασία του Dosi σε αυτόν τον υπολογιστή σταματά.</translation>
     </message>
+    <message>
+        <source>Unsaved changes in Code will be lost.</source>
+        <translation>Οι μη αποθηκευμένες αλλαγές στον Κώδικα θα χαθούν.</translation>
+    </message>
 </context>
 <context>
     <name>ReconnectingNotice</name>

@@ -3,12 +3,14 @@ import SwiftUI
 
 extension View {
     /// Asks before a session ends. One whose computer is away can also hide until it is back.
-    func asksToClose(_ session: RuntimeSession, _ asking: Binding<Bool>, close: @escaping () -> Void) -> some View {
+    func asksToClose(_ session: RuntimeSession, _ asking: Binding<Bool>, canvas: CanvasStore, close: @escaping () -> Void) -> some View {
         confirmationDialog("Close \(session.name)?", isPresented: asking.when(!session.hostOffline), titleVisibility: .visible) {
             Button("Close", role: .destructive, action: close)
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Its programs stop.")
+            let stop = String(localized: "Its programs stop.")
+            let draft = canvas.hasCodeDraft(in: session.id)
+            Text(verbatim: draft ? stop + " " + String(localized: "Unsaved changes in Code will be lost.") : stop)
         }
         .offlineChoice(asking.when(session.hostOffline), for: [session.id])
     }
@@ -30,6 +32,10 @@ private struct OfflineChoice: ViewModifier {
                 .keyboardShortcut(.defaultAction)
             Button("Close forever", role: .destructive) { deps.close(sessions) }
             Button("Cancel", role: .cancel) {}
+        } message: {
+            if sessions.contains(where: { deps.canvas.hasCodeDraft(in: $0.id) }) {
+                Text("Unsaved changes in Code will be lost.")
+            }
         }
     }
 }

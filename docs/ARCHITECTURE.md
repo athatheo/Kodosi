@@ -451,6 +451,28 @@ the window that the task gave out for it.
 An app draws a file as a picture or as a page. For Markdown, text and SVG the host writes that page
 itself, so every app shows them alike.
 
+### Code on desktop
+
+The [Code view](../libs/code/views/) loads only in a desktop app that opens Code. It uses
+a sealed local page, with WebAssembly for its bundled syntax highlighter. A file or patch
+is data, never a web page. A person chooses between a directory tree and the Git history
+and reviews one file at a time. Ordinary files keep their selection while scrolling. Large
+sources fall back to plain text. The editor loads when the person chooses Edit.
+
+A [Code pipe](../runtime/src/code.rs) carries bounded requests over the existing session link.
+At most eight active checkouts have a worker each. Each worker is a separate invocation of the
+host executable and serializes that checkout’s operations. A different checkout retires the
+pipe and stale versions cannot authorize writes there. Git and language servers are child
+processes. Only an explicit lookup starts a language server. A single idle server expires
+after a minute. TypeScript tools can be installed from the pinned npm lock in app data.
+
+Only an explicit `kodosi ide` command sends a location through the canvas. It leaves the
+file shelf and chat untouched. Each viewer keeps their own path and one unsaved draft in
+memory, scoped to the current account and session. The surrounding native app keeps the
+draft independently of the page, watches the visible renderer and attempts one automatic
+restart. A repeated failure offers a read-only fallback. Reattaching reads again and never
+resends an uncertain save or commit.
+
 ### Live documents
 
 In [the document library](../libs/documents/), one host task orders edits to each file and

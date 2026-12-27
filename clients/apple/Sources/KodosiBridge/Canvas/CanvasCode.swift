@@ -30,9 +30,12 @@
         private let incarnation: String
         private let viewer: CommandSink.Account
 
-        public var pending = false
+        @ObservationIgnored private var handled: UInt64?
+        public private(set) var pending = false
         public private(set) var requests = 0
         @ObservationIgnored public var draft: [String: String]?
+        /// Only the last worktree and navigation target. Private to this viewer like the draft.
+        @ObservationIgnored public var routeJSON: String?
 
         init(session: RuntimeSession, account: CommandSink.Account) {
             owner = session.ownerUserId
@@ -45,6 +48,17 @@
             account == viewer && session.ownerUserId == owner && session.hostDeviceId == host && session.incarnationId == incarnation
         }
 
+        /// A recovered draft or route takes precedence over an agent location already seen here.
+        public func opening(_ target: CanvasCodeTarget?) -> CanvasCodeTarget? {
+            if !pending, target?.at == handled, draft != nil || routeJSON != nil { return nil }
+            return target
+        }
+
+        public func pointed(_ target: CanvasCodeTarget?, waiting: Bool) {
+            pending = waiting
+            if !waiting { handled = target?.at }
+        }
+
         public func accept() {
             guard pending else { return }
             pending = false
@@ -53,12 +67,27 @@
     }
 
     public extension CanvasStore {
+        /// Check even while the pane is hidden or the setting has since been turned off.
+        var hasCodeDrafts: Bool {
+            codeSessions.values.contains { $0.draft != nil }
+        }
+
+        func hasCodeDraft(in session: String) -> Bool {
+            codeSessions[session]?.draft != nil
+        }
+
         func offersCode(_ session: RuntimeSession) -> Bool {
             codeEnabled && !session.isDosi
         }
 
         func hasCode(_ session: RuntimeSession) -> Bool {
-            offersCode(session) && (session.canvas?.code != nil || current(session) == .code || codeSessions[session.id]?.draft != nil)
+            guard offersCode(session) else { return false }
+            let saved = codeSessions[session.id]
+            return session.canvas?.code != nil || current(session) == .code || saved?.draft != nil || saved?.routeJSON != nil
+        }
+
+        func waitingForCode(_ session: RuntimeSession) -> Bool {
+            offersCode(session) && (isNew(.code, in: session.id) || codeSessions[session.id]?.pending == true)
         }
 
         func codeSession(_ session: RuntimeSession) -> CanvasCodeSession {

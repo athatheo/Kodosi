@@ -20,11 +20,29 @@ use crate::Error;
 
 mod files;
 mod repository;
+mod writing;
 
 #[cfg(test)]
 mod tests;
 
 pub(super) type Reply<T = Value> = Result<T, &'static str>;
+
+#[derive(Debug, PartialEq, Eq)]
+struct Failure {
+    code: &'static str,
+    detail: String,
+}
+
+impl From<&'static str> for Failure {
+    fn from(code: &'static str) -> Self {
+        Self {
+            code,
+            detail: String::new(),
+        }
+    }
+}
+
+type Answer = Result<Value, Failure>;
 
 pub(super) struct Folder {
     pub(super) root: PathBuf,
@@ -42,6 +60,11 @@ enum Request<'a> {
     },
     Search {
         query: &'a str,
+    },
+    Version {
+        path: &'a str,
+        #[serde(default)]
+        staged: bool,
     },
     Read {
         path: &'a str,
@@ -103,13 +126,17 @@ impl Folder {
         }
     }
 
-    async fn request(&self, languages: &mut Languages, input: &Value) -> Reply {
+    async fn request(&self, languages: &mut Languages, input: &Value) -> Answer {
         self.check()?;
         let request = Request::deserialize(input).map_err(|_| "invalid")?;
         match request {
             Request::Status { base } => self.status(base).await,
             Request::List { path } => self.list(path.unwrap_or_default()),
             Request::Search { query } => self.search(query).await,
+            Request::Version { path, staged } => {
+                let version = self.file_token(path, staged).await?;
+                Ok(json!({"version": version}))
+            }
             Request::Read { path, commit } => self.read(path, commit).await,
             Request::Save {
                 path,
@@ -128,13 +155,16 @@ impl Folder {
                 path,
                 index,
                 version,
-            } => self.stage(path, index, Some(version)).await,
-            Request::Unstage { path, index } => self.stage(path, index, None).await,
-            Request::CommitStaged { index, message } => self.commit_staged(index, message).await,
+            } => return self.stage(path, index, Some(version)).await,
+            Request::Unstage { path, index } => return self.stage(path, index, None).await,
+            Request::CommitStaged { index, message } => {
+                return self.commit_staged(index, message).await;
+            }
             Request::Tools => super::tools::status(),
             Request::InstallTypescript => super::tools::install().await,
             Request::Jump(jump) => languages.request(self, jump).await,
         }
+        .map_err(Failure::from)
     }
 }
 
@@ -165,10 +195,16 @@ fn receive() -> crate::Result<Option<Vec<u8>>> {
     Ok(Some(bytes))
 }
 
-fn answer(id: u64, result: Reply) -> crate::Result<()> {
+fn answer(id: u64, result: Answer) -> crate::Result<()> {
     let mut bytes = match result {
         Ok(value) => serde_json::to_vec(&json!({"id": id, "result": value}))?,
-        Err(code) => serde_json::to_vec(&json!({"id": id, "error": code}))?,
+        Err(Failure { code, detail }) => {
+            let mut reply = json!({"id": id, "error": code});
+            if !detail.is_empty() {
+                reply["detail"] = Value::String(detail);
+            }
+            serde_json::to_vec(&reply)?
+        }
     };
     if bytes.len() > MAX_FRAME {
         bytes = serde_json::to_vec(&json!({"id": id, "error": "tooLarge"}))?;
@@ -194,15 +230,17 @@ pub(super) async fn serve(root: PathBuf) -> crate::Result<()> {
         };
         let request: Value = serde_json::from_slice(&bytes)?;
         let Some(id) = request["id"].as_u64() else {
-            answer(0, Err("invalid"))?;
+            answer(0, Err("invalid".into()))?;
             continue;
         };
-        let result = tokio::time::timeout(
-            Duration::from_secs(30),
-            folder.request(&mut languages, &request),
-        )
-        .await
-        .unwrap_or(Err("busy"));
+        let reply = folder.request(&mut languages, &request);
+        let result = if request["op"].as_str().is_some_and(super::git_write) {
+            reply.await
+        } else {
+            tokio::time::timeout(Duration::from_secs(30), reply)
+                .await
+                .unwrap_or_else(|_| Err("busy".into()))
+        };
         answer(id, result)?;
     }
     Ok(())

@@ -41,6 +41,13 @@ KDialog {
             width: parent.width
             wraps: true
         }
+        PlainLabel {
+            visible: Models.Canvas.codeDrafts.length > 0
+            color: KodosiTheme.inkMuted
+            text: qsTranslate("QuitDialog", "Unsaved changes in Code will be lost.")
+            width: parent.width
+            wraps: true
+        }
         Caption {
             text: qsTr("You can change it later in Settings.")
             width: parent.width

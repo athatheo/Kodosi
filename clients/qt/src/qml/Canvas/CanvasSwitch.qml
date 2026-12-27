@@ -18,6 +18,7 @@ Item {
     property var pendingCode: null
     readonly property bool codeEnabled: Models.DesktopSettings.showsCode && Models.CanvasWeb.available
         && session.dosi !== true && session.noAccess !== true
+    readonly property bool inCode: codeEnabled && Models.Canvas.views[sessionId]?.current === "code"
     readonly property var code: codeEnabled ? pendingCode ?? canvas?.code ?? null : null
     readonly property double codeStamp: code?.at ?? 0
     /// The width the switch may take.
@@ -109,9 +110,9 @@ Item {
         required property string modelData
         readonly property string kind: modelData
         readonly property bool there: kind === "files" ? root.files.length > 0
-            : kind === "code" ? !!root.code : !!root.canvas && !!root.canvas[kind]
-        readonly property bool offered: kind === "files" || (kind === "code" ? root.codeEnabled
-            : kind === "screen" ? root.session.showsScreen === true : root.session.canControl === true)
+            : kind === "code" ? root.inCode || !!root.code : !!root.canvas && !!root.canvas[kind]
+        readonly property bool offered: kind === "files" || kind === "code"
+            || (kind === "screen" ? root.session.showsScreen === true : root.session.canControl === true)
         readonly property bool listed: there || root.named && offered
         readonly property bool selected: kind === root.chosen
         readonly property bool news: kind === "code" ? !!root.pendingCode || (!selected && root.fresh.includes("code"))

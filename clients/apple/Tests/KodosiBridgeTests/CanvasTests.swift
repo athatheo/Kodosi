@@ -49,14 +49,28 @@ func canvasTerminal(canvas: JSONValue?, remote: Bool = false, overrides: [String
     @Test func `an unsaved code draft survives reopening but cannot follow a new session or account`() throws {
         let commands = CommandSink()
         let store = canvasStore(commands: commands)
-        let session = try canvasTerminal(canvas: nil)
+        let session = try canvasTerminal(canvas: [
+            "code": ["at": .uint(3), "root": "/checkout", "kind": "file", "path": "main.swift", "staged": false],
+        ])
         store.observe([session])
-        store.codeSession(session).draft = ["text": "first draft"]
+        let target = try #require(session.canvas?.code)
+        let code = store.codeSession(session)
+        code.routeJSON = #"{"root":"/checkout","kind":"file","path":"main.swift"}"#
+        code.pointed(target, waiting: true)
+        #expect(code.opening(target) == target)
+        code.pointed(target, waiting: false)
+        #expect(code.opening(target) == nil)
+        code.draft = ["text": "first draft"]
         store.closeCanvas(session.id)
+        #expect(store.hasCodeDrafts)
+        #expect(store.hasCodeDraft(in: session.id))
+        #expect(!store.hasCodeDraft(in: "other"))
         #expect(store.codeSession(session).draft?["text"] == "first draft")
         let replacement = try canvasTerminal(canvas: nil, overrides: ["incarnationId": "01992e43-53db-7040-8e02-f6ebf4149b30"])
         store.observe([replacement])
         #expect(store.codeSession(replacement).draft == nil)
+        #expect(!store.hasCodeDrafts)
+        #expect(store.codeSession(replacement).routeJSON == nil)
         store.codeSession(replacement).draft = ["text": "second draft"]
         commands.setAccount(userId: "another viewer", epoch: 1)
         #expect(store.codeSession(replacement).draft == nil)

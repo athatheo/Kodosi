@@ -204,7 +204,13 @@ nav button {
   --trees-selected-fg-override: var(--ink);
   --trees-focus-ring-color-override: var(--accent);
   --trees-border-color-override: var(--line);
-  --trees-level-gap-override: 12px;
+  --trees-level-gap-override: 4px;
+  --trees-item-padding-x-override: 5px;
+  --trees-item-margin-x-override: 1px;
+  --trees-padding-inline-override: 5px;
+  --trees-item-row-gap-override: 4px;
+  --trees-icon-width-override: 12px;
+  --trees-indent-guide-bg-override: transparent;
   --trees-font-family-override: inherit;
   --trees-font-size-override: 13px;
   --trees-border-radius-override: 8px;
@@ -442,4 +448,90 @@ dialog p {
   .collapsed aside {
     display: none;
   }
+}
+
+#staged {
+  margin: 8px;
+  min-height: 29px;
+  font-size: 12px;
+}
+#find {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 8px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+#find input {
+  flex: 1;
+  min-width: 60px;
+  padding: 5px 8px;
+}
+#find button {
+  font-size: 12px;
+  max-width: 25%;
+}
+section {
+  position: relative;
+}
+main[aria-busy="true"] header:after {
+  content: "";
+  position: absolute;
+  top: 37px;
+  left: 0;
+  right: 60%;
+  height: 1px;
+  background: var(--accent);
+  opacity: 0;
+  animation: wait 1s 0.2s infinite alternate;
+}
+@keyframes wait {
+  from {
+    opacity: 0;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(140%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  main[aria-busy="true"] header:after {
+    animation: none;
+    opacity: 1;
+  }
+}
+@media (max-width: 409px) {
+  main:not(.collapsed) section:after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: #0003;
+    z-index: 4;
+  }
+}
+.error {
+  font: 12px / 1.5 var(--mono);
+  white-space: pre-wrap;
+  overflow: auto;
+  max-height: 24vh;
+  color: var(--danger);
+  user-select: text;
+}
+.pointer[data-agent]::after {
+  content: attr(data-agent);
+  position: absolute;
+  right: 4px;
+  bottom: calc(100% + 1px);
+  background: var(--raised);
+  border-radius: 8px;
+  max-width: 50%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  box-shadow: var(--rim);
+  font-size: 11px;
+  color: var(--ink);
+  padding: 1px 5px;
 }

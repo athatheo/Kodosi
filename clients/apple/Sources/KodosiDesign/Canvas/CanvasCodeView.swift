@@ -172,12 +172,14 @@
             initialTarget = target
             return ("""
             target: JSON.parse(targetJSON), lastDraft: lastDraft ?? undefined,
+            lastRoute: JSON.parse(routeJSON) ?? undefined,
+            visited: ({root, kind, path, staged, commit}) => tell("visited", JSON.stringify({root, kind, path, staged, commit})),
             draft: value => tell("draft", value), preview: value => tell("preview", value),
             pending: value => tell("pending", !!value), copy: text => tell("copy", text)
-            """, ["targetJSON": targetJSON, "lastDraft": code.draft ?? NSNull()])
+            """, ["targetJSON": targetJSON(code.opening(target)), "lastDraft": code.draft ?? NSNull(), "routeJSON": code.routeJSON ?? "null"])
         }
 
-        private var targetJSON: String {
+        private func targetJSON(_ target: CanvasCodeTarget?) -> String {
             guard let target, let data = try? JSONEncoder().encode(target) else { return "null" }
             return String(decoding: data, as: UTF8.self)
         }
@@ -185,7 +187,7 @@
         func show(_ target: CanvasCodeTarget?, requested: Bool = false) {
             self.target = target
             guard target != nil, isHosted, !closed else { return }
-            call("show(JSON.parse(target), requested)", ["target": targetJSON, "requested": requested])
+            call("show(JSON.parse(target), requested)", ["target": targetJSON(target), "requested": requested])
         }
 
         override func opened() {
@@ -237,11 +239,13 @@
                 } else if let value = data as? [String: String], let text = value["text"], text.utf8.count <= Self.mostBytes {
                     code.draft = value
                 }
+            case "visited":
+                if let route = data as? String, route.utf8.count <= 64 * 1024 { code.routeJSON = route }
             case "preview":
                 if let source = data as? String, source.utf8.count <= Self.mostBytes { preview = source }
             case "copy":
                 if let text = data as? String, text.utf8.count <= Self.mostBytes { Pasteboard.copy(text) }
-            case "pending": code.pending = data as? Bool == true
+            case "pending": code.pointed(target, waiting: data as? Bool == true)
             case "delivered":
                 guard frames > 0, let size = data as? Int, (0 ... outstanding).contains(size) else { return fail() }
                 outstanding -= size

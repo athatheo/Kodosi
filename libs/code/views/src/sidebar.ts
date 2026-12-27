@@ -22,6 +22,7 @@ function section(label: Word, items: HTMLElement[], open = true) {
 }
 
 export class Sidebar {
+  private commit: () => void;
   private bridge: Bridge;
   private select: (route: Route) => void;
   private tree?: FileTree;
@@ -35,9 +36,13 @@ export class Sidebar {
   private status?: Status;
   private route?: Route;
   private revision?: Revision;
-  constructor(bridge: Bridge, select: (route: Route) => void) {
+  constructor(bridge: Bridge, select: (route: Route) => void, commit: () => void) {
+    this.commit = commit;
     this.bridge = bridge;
     this.select = select;
+  }
+  get reviewing() {
+    return this.git;
   }
   private toggle(git: boolean) {
     if (git === this.git) return;
@@ -69,6 +74,9 @@ export class Sidebar {
   }
   reset() {
     this.historyHead = undefined;
+    this.expanded = [];
+    this.commits = [];
+    this.path = undefined;
     this.tree?.cleanUp();
     this.tree = undefined;
     this.generation++;
@@ -89,6 +97,11 @@ export class Sidebar {
     }
     this.render();
   }
+  refresh(status: Status) {
+    this.status = status;
+    if (this.git) this.render();
+    else this.header(status);
+  }
   private render() {
     const status = this.status;
     if (!status) return;
@@ -99,6 +112,12 @@ export class Sidebar {
       this.tree = undefined;
     }
     this.header(status);
+    document.getElementById("staged")?.remove();
+    if (this.git && status.index && !status.truncated && status.files.some((f) => f.staged)) {
+      const commit = action("Commit staged", this.commit, "raised");
+      commit.id = "staged";
+      list.after(commit);
+    }
     list.className = this.git ? "git" : "files";
     list.replaceChildren();
     if (!this.git) {
@@ -146,6 +165,12 @@ export class Sidebar {
         ...new Set([...parents, ...this.expanded.filter((p) => state.paths.includes(p))]),
       ],
       labels: treeLabels(),
+      icons: { set: "none" },
+      nameTruncationPriority: "start",
+      unsafeCSS: `
+        [data-item-type="file"] > [data-item-section="icon"] {display:none}
+        [data-item-selected="true"] {box-shadow:inset 3px 0 var(--trees-accent),0 1px 3px #0001}
+      `,
       search: false,
       renaming: false,
       dragAndDrop: false,

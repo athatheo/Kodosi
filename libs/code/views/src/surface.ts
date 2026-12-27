@@ -101,8 +101,7 @@ const MAX_BYTES = 160 * 1024;
 export function small(text: string) {
   return (
     text.length <= MAX_BYTES &&
-    !/[^\n]{4097}/.test(text) &&
-    text.split("\n", MAX_LINES + 1).length <= MAX_LINES
+    text.split("\n", MAX_LINES + 1).every((line, index) => index < MAX_LINES && line.length <= 4096)
   );
 }
 
@@ -121,14 +120,53 @@ export class Surface {
   wrap = true;
   onToken?: (line: number, column: number, implementation?: boolean) => void;
   onEdit?: (text: string) => void;
+  topLine() {
+    const top = this.root.getBoundingClientRect().top;
+    for (const node of this.shadow?.querySelectorAll<HTMLElement>("[data-content] [data-line]") ??
+      []) {
+      if (node.dataset.lineType !== "change-deletion" && node.getBoundingClientRect().bottom >= top)
+        return Number(node.dataset.line);
+    }
+  }
   get editing() {
     return this.editor != null;
+  }
+  jump(implementation: boolean) {
+    const selection = this.editor?.getViewState().selections?.at(-1);
+    if (!selection) return;
+    const caret = selection.direction === -1 ? selection.start : selection.end;
+    this.onToken?.(caret.line + 1, caret.character + 1, implementation);
   }
   get content() {
     return this.editor?.getText();
   }
   constructor() {
     this.root.addEventListener("pointerdown", () => this.clear());
+    this.root.addEventListener("contextmenu", (event) => {
+      if (!this.file || this.editing || window.getSelection()?.toString()) return;
+      const token = event
+        .composedPath()
+        .find((part) => part instanceof HTMLElement && part.hasAttribute("data-char"));
+      if (!(token instanceof HTMLElement) || !/[\p{L}_$]/u.test(token.textContent ?? "")) return;
+      const line = Number(token.closest<HTMLElement>("[data-line]")?.dataset.line);
+      const column = Number(token.dataset.char) + 1;
+      if (!line || !column) return;
+      event.preventDefault();
+      this.onToken?.(line, column);
+    });
+    this.root.addEventListener(
+      "paste",
+      (e) => {
+        if (!this.editing || !e.clipboardData) return;
+        const addition = e.clipboardData.getData("text/plain");
+        if (addition.length + (this.content?.length ?? 0) > 2 * 1024 * 1024) {
+          e.stopImmediatePropagation();
+          e.preventDefault();
+          report("This file is too large to open.");
+        }
+      },
+      true,
+    );
     new ResizeObserver(() => this.point()).observe(this.root);
   }
   theme(theme: Theme) {
@@ -184,12 +222,13 @@ export class Surface {
       this.file = new CodeFile({
         ...this.options(),
         onTokenClick: (token, event) => {
-          if (!this.editing && !window.getSelection()?.toString() && token.tokenText.trim())
-            this.onToken?.(
-              token.lineNumber,
-              token.lineCharStart + 1,
-              event.metaKey || event.ctrlKey ? event.altKey : undefined,
-            );
+          if (
+            (event.metaKey || event.ctrlKey) &&
+            !this.editing &&
+            !window.getSelection()?.toString() &&
+            /[\p{L}_$]/u.test(token.tokenText)
+          )
+            this.onToken?.(token.lineNumber, token.lineCharStart + 1, event.altKey);
         },
       });
       this.file.render({ file: { name: path, contents: text }, containerWrapper: this.root });
@@ -307,19 +346,49 @@ export class Surface {
           matches.push(node.getBoundingClientRect());
       }
     }
-    if (!matches.length) return;
+    if (!matches.length) {
+      if (scroll && this.diff) report("Open the file to see all lines.");
+      return;
+    }
     const y = Math.min(...matches.map((r) => r.top)) - host.top + this.root.scrollTop;
     const height =
       Math.max(...matches.map((r) => r.bottom)) - Math.min(...matches.map((r) => r.top));
     const marker = (this.marker ??= el("div", "pointer"));
     marker.title = target.agent || say("An agent pointed here.");
     marker.setAttribute("aria-label", marker.title);
+    if (target.agent) marker.dataset.agent = target.agent.slice(0, 32);
     marker.style.top = y - 2 + "px";
     marker.style.height = height + 4 + "px";
     if (!marker.parentNode) this.root.append(marker);
     if (scroll) this.root.scrollTop = y - this.root.clientHeight * 0.35;
   }
   find(text: string, next: number) {
+    const body = this.root.querySelector("pre")?.firstChild;
+    if (body && body.nodeType === Node.TEXT_NODE) {
+      const value = body.textContent ?? "";
+      const escaped = text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const search = new RegExp(escaped, "giu");
+      const matches: number[] = [];
+      for (const match of value.matchAll(search)) {
+        matches.push(match.index);
+        if (matches.length >= 10000) break;
+      }
+      if (!matches.length) {
+        report("No matches");
+        return;
+      }
+      const start = matches[((next % matches.length) + matches.length) % matches.length]!;
+      const range = document.createRange();
+      range.setStart(body, start);
+      range.setEnd(body, start + text.length);
+      window.getSelection()?.removeAllRanges();
+      window.getSelection()?.addRange(range);
+      this.root.scrollTop +=
+        range.getBoundingClientRect().top -
+        this.root.getBoundingClientRect().top -
+        this.root.clientHeight / 2;
+      return;
+    }
     const hits = Array.from(
       this.shadow?.querySelectorAll<HTMLElement>("[data-content] [data-line]") ?? [],
     ).filter((n) => n.textContent?.toLocaleLowerCase().includes(text.toLocaleLowerCase()));
