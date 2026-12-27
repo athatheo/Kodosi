@@ -116,9 +116,9 @@ person at the computer can allow control.
 ### Code
 
 On a computer, **Show Code in Canvas** in Settings adds **Code** to a terminal session’s canvas.
-It starts turned off on each device. Turned off, it is fully off: the section and the drafts
-kept on that device are gone, and nothing of Code runs. A person can browse a folder, inspect
-changes and commits, edit a file and stage or commit changes on the session computer. **Changes**
+It starts turned off on each device. Turned off, it is fully off: the section is gone and
+nothing of Code runs. A person can browse a folder, inspect changes and commits, type into
+a file and stage or commit changes on the session computer. **Changes**
 shows a changed file’s diff in the same place and leads back to the file. When the person asks
 to see something, the agent can open Code or point to a file, lines, a phrase, a diff or
 a commit. Agents know it as the IDE and hear of it only on a computer where it is turned on.
@@ -126,11 +126,12 @@ The display commands cannot edit files or change Git. An offered location waits
 while the person writes, and one line above the code says so. Each viewer browses and selects
 text independently.
 
-The session computer’s file is authoritative. When an agent or another session changes it,
-the open view follows that change, even while someone is typing. Unsaved edits stay in a private
-draft for comparison, copying or discard. An older draft cannot overwrite or recreate the file.
-The draft survives a restart of the same session and is removed when the session ends or
-Code is turned off.
+The session computer’s file is authoritative, and it is the only copy of the text. A person
+clicks into the code and types. The file is written half a second after the last key, at once
+with Save, and before the view goes away, so there is nothing to save or to recover. When an
+agent or another session changes the file, the open view takes that change, even while someone
+is typing. Keys that were not written yet are gone, and what was typed before can neither
+overwrite nor recreate the file.
 
 Jumping to a definition or implementation uses an optional language tool on the session
 computer. While it starts, or if it is missing, Code can suggest declarations with the same

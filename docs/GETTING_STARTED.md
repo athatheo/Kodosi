@@ -291,26 +291,23 @@ copper dot whenever something is new:
 ### Code on a computer
 
 In **Settings › General › Code**, turn on **Show Code in Canvas**. Choose **Code** on the
-session’s canvas to browse files, review Git changes or inspect a commit. Each person edits
-separately. Saving writes to the file on the computer running the session. In a file with
-changes, **Changes** shows its diff in place. Press it again for the file.
+session’s canvas to browse files, review Git changes or inspect a commit. Click into a file
+and type. Kodosi writes the file on the computer running the session half a second after your
+last key, so there is nothing to save. In a file with changes, **Changes** shows its diff in
+place. Press it again for the file.
 
 Your agent opens Code only when you ask. It can highlight lines with
 `kodosi ide file src/retry.ts --lines 16-18`, show changes with `kodosi ide diff` or open the
 latest commit with `kodosi ide commit HEAD`. Agents on a computer know these commands only
 while Code is turned on there.
 
-Cmd+S on Mac or Ctrl+S on Linux and Windows writes the file. Kodosi keeps a private recovery
-copy of one draft per session on this device. Save or discard the draft to clear that copy.
-
 Code follows the file on the session computer. If an agent or another session changes it while
-you type, the latest file takes its place. You can compare, copy or discard your draft. Closing
-the session deletes it. Quitting Kodosi preserves drafts for sessions that restart. Turning
-Code off deletes the drafts on this device.
+you type, the latest file takes its place, and keys that were not written yet are gone. Cmd+S
+on Mac or Ctrl+S on Linux and Windows writes at once.
 
-If Save is waiting for a connection or a commit, keep Code open. Kodosi checks the file again
-before saving the text you submitted. Later typing stays in your draft. If a commit loses its
-connection, check Git before trying again.
+If Code says **Waiting to save**, for a connection or a commit, keep Code open. Kodosi writes
+what you typed as soon as it can. If a commit loses its connection, check Git before trying
+again.
 
 Right-click a name to find its definition or implementation in this folder. While editing,
 press F12 for the definition or Alt+F12 for the implementation. Code uses a language tool

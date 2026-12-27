@@ -322,28 +322,22 @@ Quando il canvas contiene qualcosa, nell'intestazione della sessione compaiono i
 
 In **Impostazioni › Generale › Codice**, attiva **Mostra Codice nel canvas**. Scegli **Codice**
 nel canvas della sessione per esplorare i file, esaminare le modifiche Git o vedere un commit.
-Ogni persona modifica il file per conto proprio. Quando salvi, il file si aggiorna sul computer
-che esegue la sessione. In un file con modifiche, **Modifiche** ne mostra le modifiche nello
-stesso punto. Premilo di nuovo per tornare al file.
+Fai clic in un file e scrivi. Kodosi scrive il file sul computer che esegue la sessione mezzo
+secondo dopo l’ultimo tasto, quindi non c’è niente da salvare. In un file con modifiche,
+**Modifiche** ne mostra le modifiche nello stesso punto. Premilo di nuovo per tornare al file.
 
 L’agente apre Codice solo quando glielo chiedi. Può evidenziare le righe con
 `kodosi ide file src/retry.ts --lines 16-18`, mostrare le modifiche con `kodosi ide diff` o aprire
 l’ultimo commit con `kodosi ide commit HEAD`. Gli agenti di un computer conoscono questi comandi
 solo mentre Codice è attivo su quel computer.
 
-Premi Cmd+S su Mac o Ctrl+S su Linux e Windows per salvare il file. Kodosi conserva su questo
-dispositivo una copia privata di ripristino di una bozza per sessione. La copia viene eliminata
-quando salvi o scarti la bozza.
-
 Codice mostra il file sul computer della sessione. Se un agente o un’altra sessione lo modifica
-mentre scrivi, vedrai la versione più recente. Puoi confrontare, copiare o scartare la tua
-bozza. La chiusura della sessione la elimina. Quando esci da Kodosi, le bozze delle sessioni che
-si riavviano vengono conservate. Disattivando Codice, le bozze su questo dispositivo vengono
-eliminate.
+mentre scrivi, vedrai la versione più recente, e i tasti non ancora scritti vanno persi. Cmd+S
+su Mac o Ctrl+S su Linux e Windows scrive il file subito.
 
-Se il salvataggio è in attesa di una connessione o di un commit, tieni Codice aperto. Kodosi
-ricontrolla il file prima di salvare il testo inviato. Ciò che scrivi dopo rimane nella bozza.
-Se la connessione si interrompe durante un commit, controlla Git prima di riprovare.
+Se Codice indica **Salvataggio in attesa**, per una connessione o un commit, tieni Codice aperto.
+Kodosi scrive ciò che hai digitato appena può. Se la connessione si interrompe durante un
+commit, controlla Git prima di riprovare.
 
 Fai clic con il tasto destro su un nome per trovarne la definizione o l’implementazione
 in questa cartella. Durante la modifica, usa F12 per la definizione o Alt+F12 per

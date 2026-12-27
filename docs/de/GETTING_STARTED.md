@@ -331,29 +331,24 @@ und **Browser**, jeweils mit einem kupferfarbenen Punkt bei neuen Inhalten:
 
 Aktiviere unter **Einstellungen › Allgemein › Code** die Option **Code im Canvas anzeigen**.
 Wähle im Canvas der Session **Code**, um Dateien zu durchsuchen, Änderungen in Git zu prüfen
-oder einen Commit anzusehen. Jeder bearbeitet die Datei für sich. Beim Speichern wird die Datei
-auf dem Computer aktualisiert, auf dem die Session läuft. In einer Datei mit Änderungen zeigt
-**Änderungen** ihre Änderungen an derselben Stelle. Ein weiterer Klick führt zur Datei zurück.
+oder einen Commit anzusehen. Klicke in eine Datei und tippe. Kodosi schreibt die Datei auf dem
+Computer, auf dem die Session läuft, eine halbe Sekunde nach deinem letzten Tastendruck. Du
+musst also nichts speichern. In einer Datei mit Änderungen zeigt **Änderungen** ihre Änderungen
+an derselben Stelle. Ein weiterer Klick führt zur Datei zurück.
 
 Dein Agent öffnet Code nur auf deine Bitte. Mit `kodosi ide file src/retry.ts --lines 16-18`
 kann er Zeilen hervorheben, mit `kodosi ide diff` Änderungen anzeigen und mit
 `kodosi ide commit HEAD` den letzten Commit öffnen. Agenten auf einem Computer kennen diese
 Befehle nur, solange Code dort eingeschaltet ist.
 
-Mit Cmd+S auf dem Mac oder Strg+S unter Linux und Windows speicherst du die Datei. Kodosi legt
-pro Session eine private Wiederherstellungskopie eines Entwurfs auf diesem Gerät ab. Beim
-Speichern oder Verwerfen des Entwurfs wird sie gelöscht.
-
 Code zeigt den aktuellen Stand der Datei auf dem Computer der Session. Ändert ein Agent oder
-eine andere Session die Datei während der Eingabe, siehst du die neue Version. Du kannst deinen
-Entwurf vergleichen, kopieren oder verwerfen. Beim Schließen der Session wird er gelöscht. Beim
-Beenden von Kodosi bleiben Entwürfe für Sessions erhalten, die neu starten. Wenn du Code
-ausschaltest, werden die Entwürfe auf diesem Gerät gelöscht.
+eine andere Session die Datei während der Eingabe, siehst du die neue Version, und Eingaben, die
+noch nicht geschrieben waren, sind weg. Mit Cmd+S auf dem Mac oder Strg+S unter Linux und
+Windows schreibst du sofort.
 
-Wenn das Speichern auf eine Verbindung oder einen Commit wartet, lass Code geöffnet. Kodosi
-prüft die Datei erneut und speichert den Text vom Zeitpunkt deiner Anfrage. Spätere Eingaben
-bleiben im Entwurf. Bricht die Verbindung bei einem Commit ab, prüfe Git vor einem neuen
-Versuch.
+Wenn Code **Speichern ausstehend** meldet, weil eine Verbindung oder ein Commit fehlt, lass Code
+geöffnet. Kodosi schreibt deine Eingaben, sobald es geht. Bricht die Verbindung bei einem Commit
+ab, prüfe Git vor einem neuen Versuch.
 
 Klicke mit der rechten Maustaste auf einen Namen, um in diesem Ordner seine Definition
 oder Implementierung zu finden. Beim Bearbeiten führt F12 zur Definition und Alt+F12 zur

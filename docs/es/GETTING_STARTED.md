@@ -322,8 +322,9 @@ En cuanto el lienzo tiene contenido, la cabecera de la sesión añade los botone
 ### Código en el ordenador
 
 En **Ajustes › General › Código**, activa **Mostrar Código en el lienzo**. Elige **Código** en
-el lienzo de la sesión para explorar archivos, revisar cambios de Git o ver un commit. Cada persona
-edita por separado. Al guardar, se actualiza el archivo en el ordenador donde se ejecuta la sesión.
+el lienzo de la sesión para explorar archivos, revisar cambios de Git o ver un commit. Haz clic
+en un archivo y escribe. Kodosi escribe el archivo en el ordenador donde se ejecuta la sesión medio
+segundo después de tu última tecla, así que no hay nada que guardar.
 En un archivo con cambios, **Cambios** muestra sus cambios en el mismo lugar. Púlsalo de nuevo
 para volver al archivo.
 
@@ -332,19 +333,13 @@ El agente solo abre Código cuando se lo pides. Puede resaltar líneas con
 último commit con `kodosi ide commit HEAD`. Los agentes de un ordenador solo conocen estos
 comandos mientras Código está activado en él.
 
-Pulsa Cmd+S en Mac o Ctrl+S en Linux y Windows para guardar el archivo. Kodosi conserva en este
-dispositivo una copia privada de recuperación de un borrador por sesión. La copia se elimina al
-guardar o descartar el borrador.
-
 Código muestra el archivo del ordenador de la sesión. Si un agente u otra sesión lo cambia
-mientras escribes, verás la versión más reciente. Puedes comparar, copiar o descartar tu
-borrador. Al cerrar la sesión se elimina. Si sales de Kodosi, se conservan los borradores de las
-sesiones que se reinicien. Al desactivar Código, se eliminan los borradores de este dispositivo.
+mientras escribes, verás la versión más reciente, y las teclas que aún no se habían escrito se
+pierden. Cmd+S en Mac o Ctrl+S en Linux y Windows escribe el archivo al momento.
 
-Si el guardado está esperando una conexión o un commit, mantén Código abierto. Kodosi vuelve a
-comprobar el archivo antes de guardar el texto que enviaste. Lo que escribas después se queda en
-el borrador. Si se pierde la conexión durante un commit, comprueba Git antes de volver a
-intentarlo.
+Si Código indica **Guardado pendiente**, por una conexión o un commit, mantén Código abierto.
+Kodosi escribe lo que tecleaste en cuanto puede. Si se pierde la conexión durante un commit,
+comprueba Git antes de volver a intentarlo.
 
 Haz clic con el botón derecho en un nombre para buscar su definición o implementación
 en esta carpeta. Al editar, usa F12 para la definición o Alt+F12 para la implementación.

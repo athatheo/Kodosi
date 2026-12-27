@@ -334,29 +334,23 @@ Dès que le canvas contient un élément, l'en-tête de la session ajoute les bo
 
 Dans **Réglages › Général › Code**, activez **Afficher Code dans le canvas**. Dans le canvas de la
 session, choisissez **Code** pour parcourir les fichiers, examiner les modifications Git ou consulter
-un commit. Chacun modifie le fichier de son côté. Quand vous enregistrez, le fichier est mis à jour
-sur l’ordinateur qui exécute la session. Dans un fichier modifié, **Modifications** affiche ses
-modifications au même endroit. Appuyez de nouveau pour revenir au fichier.
+un commit. Cliquez dans un fichier et tapez. Kodosi écrit le fichier sur l’ordinateur qui exécute
+la session une demi-seconde après votre dernière touche : il n’y a rien à enregistrer. Dans un
+fichier modifié, **Modifications** affiche ses modifications au même endroit. Appuyez de nouveau
+pour revenir au fichier.
 
 L’agent n’ouvre Code qu’à votre demande. Il peut surligner des lignes avec
 `kodosi ide file src/retry.ts --lines 16-18`, afficher les modifications avec `kodosi ide diff`
 ou ouvrir le dernier commit avec `kodosi ide commit HEAD`. Les agents d’un ordinateur ne
 connaissent ces commandes que lorsque Code y est activé.
 
-Appuyez sur Cmd+S sur Mac ou Ctrl+S sous Linux et Windows pour enregistrer le fichier. Kodosi
-conserve sur cet appareil une copie de récupération privée d’un brouillon par session. Elle est
-supprimée quand vous enregistrez ou abandonnez le brouillon.
-
 Code suit le fichier sur l’ordinateur de la session. Si un agent ou une autre session le modifie
-pendant la saisie, la dernière version s’affiche. Vous pouvez comparer, copier ou abandonner
-votre brouillon. Fermer la session supprime le brouillon. Quand vous quittez Kodosi, les
-brouillons des sessions qui redémarrent sont conservés. Désactiver Code supprime les brouillons
-sur cet appareil.
+pendant la saisie, la dernière version s’affiche, et les touches qui n’étaient pas encore écrites
+sont perdues. Cmd+S sur Mac ou Ctrl+S sous Linux et Windows écrit le fichier tout de suite.
 
-Si l’enregistrement attend une connexion ou la fin d’un commit, laissez Code ouvert. Kodosi
-vérifie à nouveau le fichier avant d’enregistrer le texte envoyé. La suite de votre saisie reste
-dans le brouillon. Si la connexion est perdue pendant un commit, vérifiez Git avant de
-réessayer.
+Si Code indique **Enregistrement en attente**, faute de connexion ou pendant un commit, laissez
+Code ouvert. Kodosi écrit votre saisie dès que possible. Si la connexion est perdue pendant un
+commit, vérifiez Git avant de réessayer.
 
 Faites un clic droit sur un nom pour trouver sa définition ou son implémentation dans ce
 dossier. Pendant la modification, utilisez F12 pour la définition ou Alt+F12 pour
