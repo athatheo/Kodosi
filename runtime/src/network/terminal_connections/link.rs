@@ -339,6 +339,10 @@ impl Link {
         }
     }
 
+    pub(super) fn asked_anew(&self) -> impl Future<Output = ()> {
+        self.asked.notified()
+    }
+
     pub(crate) fn retry_now(&self) {
         self.asked.notify_one();
     }

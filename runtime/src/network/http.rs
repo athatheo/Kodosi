@@ -22,6 +22,10 @@ use crate::{
 mod refusals;
 pub(crate) use refusals::message;
 
+/// A connection that rested longer is not used again. It can be dead: the clock stands still while a
+/// device sleeps, and in another network nobody answers on it.
+const REST: Duration = Duration::from_secs(5);
+
 pub(crate) struct Http {
     pub(crate) client: Client,
     pub(crate) websocket_tls: Arc<rustls::ClientConfig>,
@@ -72,6 +76,7 @@ impl Http {
         let client = Client::builder()
             .timeout(Duration::from_secs(20))
             .connect_timeout(Duration::from_secs(5))
+            .pool_idle_timeout(REST)
             .dns_resolver(Arc::new(names.clone()))
             .redirect(reqwest::redirect::Policy::none())
             .build()?;

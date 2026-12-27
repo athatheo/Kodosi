@@ -80,7 +80,13 @@ pub(crate) async fn run(
     credentials: &Credentials,
     notices: &mpsc::UnboundedSender<wire::Notice>,
 ) -> Result<()> {
-    let socket = socket(network, credentials).await?;
+    // Another way to the server or a person who asks starts anew, because the old way can lead nowhere.
+    let socket = loop {
+        tokio::select! {
+            socket = socket(network, credentials) => break socket?,
+            () = network.link().asked_anew() => {}
+        }
+    };
     let (mut sink, mut stream) = socket.split();
     let (control, mut controls) = mpsc::unbounded_channel();
     let (frames, mut waiting) = mpsc::channel(WAITING_FRAMES);

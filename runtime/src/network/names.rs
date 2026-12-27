@@ -39,6 +39,9 @@ struct Server {
     addresses: Vec<IpAddr>,
     /// The last lookup took too long and none has answered since, so nobody waits for the next one.
     late: bool,
+    /// The newest lookup, and the newest that answered. What an older one finds counts no more.
+    asked: u64,
+    answered: u64,
 }
 
 impl Names {
@@ -60,8 +63,11 @@ impl Names {
             Saver::load(file, "the addresses of the servers");
         let servers = servers.into_iter().filter_map(Url::host_str).map(|host| {
             let addresses = saved.remove(host).unwrap_or_default();
-            let late = false;
-            (host.to_owned(), Server { addresses, late })
+            let server = Server {
+                addresses,
+                ..Server::default()
+            };
+            (host.to_owned(), server)
         });
         Self(Arc::new(Kept {
             servers: Mutex::new(servers.collect()),
@@ -80,20 +86,23 @@ impl Names {
     /// The addresses of this name. Those of a server that the last lookup found count when this one
     /// takes too long.
     async fn find(&self, host: &str) -> io::Result<Vec<IpAddr>> {
+        let (number, known, late) = match self.servers().get_mut(host) {
+            Some(server) => {
+                server.asked += 1;
+                (server.asked, server.addresses.clone(), server.late)
+            }
+            None => (0, Vec::new(), false),
+        };
         let (names, name) = (self.clone(), host.to_owned());
         // It goes on when nobody waits any more, so that the next one has its answer.
         let mut looking = tokio::spawn(async move {
             let found = (names.0.look_up)(name.clone()).await?;
-            names.learn(&name, &found);
+            names.learn(&name, number, &found);
             Ok::<_, io::Error>(found)
         });
-        let known = self
-            .servers()
-            .get(host)
-            .map(|server| (server.addresses.clone(), server.late));
-        let Some((known, late)) = known.filter(|(known, _)| !known.is_empty()) else {
+        if known.is_empty() {
             return looking.await.map_err(io::Error::other)?;
-        };
+        }
         let patience = if late { Duration::ZERO } else { PATIENCE };
         let looked = tokio::time::timeout(patience, &mut looking).await;
         if looked.is_err()
@@ -107,12 +116,13 @@ impl Names {
         }
     }
 
-    fn learn(&self, host: &str, found: &[IpAddr]) {
+    fn learn(&self, host: &str, number: u64, found: &[IpAddr]) {
         let mut servers = self.servers();
-        let Some(server) = servers.get_mut(host).filter(|_| !found.is_empty()) else {
+        let newer = |server: &&mut Server| !found.is_empty() && number > server.answered;
+        let Some(server) = servers.get_mut(host).filter(newer) else {
             return;
         };
-        server.late = false;
+        (server.answered, server.late) = (number, false);
         let before = std::mem::replace(&mut server.addresses, found.to_vec());
         if before.len() != found.len() || !before.iter().all(|address| found.contains(address)) {
             let addresses = servers
