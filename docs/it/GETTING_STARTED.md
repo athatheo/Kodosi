@@ -329,6 +329,11 @@ L’agente apre Codice solo quando glielo chiedi. Può evidenziare le righe con
 `kodosi ide file src/retry.ts --lines 16-18`, mostrare le modifiche con `kodosi ide diff` o aprire
 l’ultimo commit con `kodosi ide commit HEAD`.
 
+Quando leggi codice con la sintassi evidenziata, fai clic con il tasto destro su un nome per
+passare alla definizione o all’implementazione in questa cartella. Durante la modifica, usa F12
+per la definizione o Alt+F12 per l’implementazione. Ogni sessione conserva una bozza nella
+memoria del dispositivo. Salvala prima di chiudere la sessione o uscire da Kodosi.
+
 Per passare a una definizione o a un’implementazione, Kodosi usa gli strumenti del linguaggio
 sul computer della sessione. Se mancano gli strumenti TypeScript, Kodosi ti propone di scaricarli
 su quel computer.

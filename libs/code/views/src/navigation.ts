@@ -17,14 +17,14 @@ export function navigation(
     document.getElementById("find")?.remove();
     const bar = el("div");
     bar.id = "find";
-    let next = -1;
+    let next: number | undefined;
     const run = (delta: number) => {
       if (!field.value) return;
-      next = next === -1 && delta < 0 ? -1 : next + delta;
+      next = next === undefined ? (delta > 0 ? 0 : -1) : next + delta;
       surface.find(field.value, next);
     };
     field.oninput = () => {
-      next = -1;
+      next = undefined;
     };
     field.onkeydown = (e) => {
       if (e.key === "Enter") run(e.shiftKey ? -1 : 1);
@@ -43,11 +43,16 @@ export function navigation(
       results = el("div", "results");
     field.placeholder = say("Search files");
     let timer: number | undefined;
+    let openFirst = false;
     field.oninput = () => {
       clearTimeout(timer);
+      openFirst = false;
+      results.replaceChildren();
       const query = field.value;
+      if (!query.trim()) return;
       timer = window.setTimeout(
         attempt(async () => {
+          if (!field.isConnected) return;
           const answer = await pipe.call("search", { query });
           if (field.value !== query || !field.isConnected) return;
           results.replaceChildren(
@@ -59,6 +64,7 @@ export function navigation(
               ),
             ),
           );
+          if (openFirst) results.querySelector("button")?.click();
           if (!answer.paths.length) results.append(el("p", "quiet", say("No matches")));
           if (answer.truncated) results.append(el("small", "", say("The list is incomplete.")));
         }),
@@ -66,7 +72,10 @@ export function navigation(
       );
     };
     field.onkeydown = (e) => {
-      if (e.key === "Enter") results.querySelector("button")?.click();
+      if (e.key !== "Enter" || e.isComposing) return;
+      const first = results.querySelector("button");
+      if (first) first.click();
+      else openFirst = true;
     };
     modal("Go to file", [field, results]);
     field.focus();
@@ -116,7 +125,7 @@ export function navigation(
         if (token !== state().generation || text !== state().text) return;
         report();
         const openAt = (where: (typeof locations)[number]) => open(where.path, where.line);
-        if (!locations.length) report("No location found.");
+        if (!locations.length) report("No location found in this folder.");
         else if (locations.length === 1) await openAt(locations[0]!);
         else
           modal(

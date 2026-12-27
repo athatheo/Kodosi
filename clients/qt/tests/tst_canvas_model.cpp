@@ -136,8 +136,11 @@ private slots:
         const auto run = test::id(101);
         const QVariantMap draft { { u"root"_s, u"/repo"_s }, { u"path"_s, u"main.cpp"_s }, { u"version"_s, u"base"_s },
             { u"text"_s, u"int main() {}"_s } };
-        const auto onComputer = [&](int computer) {
-            f.commands.list({ test::session(1, true, { { u"hostDeviceId"_s, test::id(computer) } }), test::session(2) });
+        const auto onComputer = [&](int computer, int instance = 101) {
+            f.commands.list({ test::session(1, true,
+                                  { { u"hostDeviceId"_s, test::id(computer) }, { u"ownerUserId"_s, test::id(99) },
+                                      { u"incarnationId"_s, test::id(instance) } }),
+                test::session(2) });
         };
         onComputer(7);
         f.canvas.setCodeEnabled(true);
@@ -161,7 +164,10 @@ private slots:
         QVERIFY(f.canvas.keepCodeDraft(id, run, {}));
         QVERIFY(f.canvas.codeDrafts().isEmpty());
         QVERIFY(f.canvas.keepCodeDraft(id, run, draft));
-        onComputer(8);
+        onComputer(7, 103);
+        QVERIFY(!f.canvas.keepCodeDraft(id, run, {}));
+        QCOMPARE(f.canvas.codeState(id).value(u"draft"_s).toMap(), draft);
+        onComputer(8, 103);
         QVERIFY(f.canvas.codeState(id).isEmpty());
         QVERIFY(f.canvas.codeDrafts().isEmpty());
         f.canvas.reset();

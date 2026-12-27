@@ -16,6 +16,7 @@ LocalWebView {
     required property var target
     readonly property string entryPoint: "kodosi-code://view/index.html"
     readonly property var theme: KodosiTheme.pageTheme(look)
+    readonly property real textScale: KodosiTheme.textScale
     readonly property double stamp: target?.at ?? 0
     property double delivered: 0
     // Base64 length of an 8 MiB frame.
@@ -49,6 +50,7 @@ LocalWebView {
     onStampChanged: present(target, false)
     onRunChanged: if (started) fail()
     onThemeChanged: if (started && live) bridge.restyle(theme)
+    onTextScaleChanged: if (started && live) bridge.rescale(textScale)
     Component.onDestruction: live = false
     Component.onCompleted: {
         const profile = privateProfile.instance();
@@ -89,12 +91,12 @@ LocalWebView {
             return;
         runJavaScript(`
             new QWebChannel(qt.webChannelTransport, ({ objects: { page } }) => {
-              page.launch.connect((theme, language, state, target) => {
+              page.launch.connect((theme, scale, language, state, target) => {
                 const limit = 8 * 1024 * 1024;
                 let latest = target?.at ?? 0;
                 let pending = false;
                 const host = window.codeView.hosted({
-                  theme, language, target: target ?? undefined,
+                  theme, scale, language, target: target ?? undefined,
                   lastDraft: state.draft, lastRoute: state.route,
                   ready: () => page.ready(),
                   draft: value => {
@@ -110,6 +112,7 @@ LocalWebView {
                 page.attached.connect(() => host.attach());
                 page.detached.connect(() => host.detach());
                 page.restyle.connect(theme => host.restyle(theme));
+                page.rescale.connect(scale => host.rescale(scale));
                 page.present.connect((target, force) => { latest = target.at; host.show(target, force); });
                 page.ping.connect(() => { if (host.ping()) page.alive(); });
                 page.started();
@@ -123,11 +126,12 @@ LocalWebView {
 
         WebChannel.id: "page"
 
-        signal launch(var theme, string language, var state, var target)
+        signal launch(var theme, real scale, string language, var state, var target)
         signal attached()
         signal detached()
         signal received(string frame)
         signal restyle(var theme)
+        signal rescale(real scale)
         signal present(var target, bool force)
         signal ping()
 
@@ -137,7 +141,7 @@ LocalWebView {
             const saved = Models.Canvas.codeState(root.sessionId);
             const seen = saved.acceptedAt ?? 0;
             root.delivered = Math.max(seen, root.stamp);
-            launch(root.theme, Models.DesktopSettings.currentLanguage, saved, root.stamp > seen ? root.target : null);
+            launch(root.theme, root.textScale, Models.DesktopSettings.currentLanguage, saved, root.stamp > seen ? root.target : null);
         }
         function started(): void {
             if (!root.live || root.started)

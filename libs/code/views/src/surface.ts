@@ -105,6 +105,24 @@ export function small(text: string) {
   );
 }
 
+// A large diff is shown exactly as Git printed it. Convert a source line
+// on the selected side to a display row without parsing or colouring the file.
+function patchRows(lines: string[], old: boolean, from: number, to: number) {
+  let number = 0,
+    first = -1;
+  for (const [row, line] of lines.entries()) {
+    if (line.startsWith("@@ ")) {
+      const header = /^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(line);
+      number = Number(header?.[old ? 1 : 2] ?? 0);
+      first = -1;
+    } else if (number && (line[0] === " " || line[0] === (old ? "-" : "+"))) {
+      if (number === from) first = row;
+      if (number === to && first >= 0) return [first, row] as const;
+      number++;
+    }
+  }
+}
+
 export class Surface {
   private file?: CodeFile;
   private diff?: FileDiff;
@@ -387,15 +405,25 @@ export class Surface {
     const matches: DOMRect[] = [];
     const side = target.side === "old";
     const pre = this.root.querySelector("pre");
-    if (pre && target.kind === "file") {
+    if (pre) {
       const body = pre.firstChild;
       if (!body) return;
       const range = document.createRange(),
         lines = (body.textContent ?? "").split("\n");
-      if (target.from > lines.length) return;
-      const before = lines.slice(0, target.from - 1).join("\n").length + Number(target.from > 1);
+      const end = target.to ?? target.from;
+      const rows =
+        target.kind === "file"
+          ? ([target.from - 1, end - 1] as const)
+          : patchRows(lines, side, target.from, end);
+      if (!rows || rows[1] >= lines.length) {
+        if (this.center) report("Open the file to see all lines.");
+        this.center = false;
+        return;
+      }
+      const [first, last] = rows;
+      const before = lines.slice(0, first).join("\n").length + Number(first > 0);
       range.setStart(body, before);
-      range.setEnd(body, lines.slice(0, target.to ?? target.from).join("\n").length);
+      range.setEnd(body, before + lines.slice(first, last + 1).join("\n").length);
       matches.push(range.getBoundingClientRect());
     } else {
       for (const node of this.shadow?.querySelectorAll<HTMLElement>("[data-content] [data-line]") ??

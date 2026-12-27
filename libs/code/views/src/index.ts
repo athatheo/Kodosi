@@ -21,6 +21,8 @@ const toolbar = document.querySelector("header")!;
 const review = document.getElementById("review")!;
 const busy = (value: boolean) => workspace.setAttribute("aria-busy", String(value));
 const limit = 1024 * 1024;
+const narrow = matchMedia("(max-width: 409px)");
+const mac = navigator.platform.startsWith("Mac");
 
 // The native client retains one private draft independently of the page. A
 // second file may be reviewed without replacing the unsaved copy.
@@ -231,8 +233,7 @@ function hosted(options: Options, post: (base64: string) => void) {
   }
   async function open(next: Route, push = true, target?: Target) {
     if (writing || !status || !pipe.ready) return;
-    if (document.documentElement.clientWidth < 410 && (next.path || next.kind !== "file"))
-      workspace.classList.add("collapsed");
+    if (narrow.matches && (next.path || next.kind !== "file")) workspace.classList.add("collapsed");
     const token = ++generation;
     panel.close();
     document.getElementById("find")?.remove();
@@ -283,15 +284,31 @@ function hosted(options: Options, post: (base64: string) => void) {
       }
     } catch (error) {
       if (token !== generation) return;
-      sidebar.update(status, previous, revision);
-      report(
-        explain(error),
-        action(
-          "Retry",
-          attempt(() => open(next, push, target)),
-        ),
-      );
-      return;
+      if (
+        current.kind === "file" &&
+        draft &&
+        draft.root === status.root &&
+        draft.path === current.path
+      ) {
+        // The disk copy can disappear while the page is closed. Keep the
+        // private draft readable and copyable without recreating that file.
+        data = { text: "", version: "", editable: false };
+        report(
+          explain(error),
+          action("Copy", () => options.copy?.(draft!.text)),
+          action("Discard draft", discard),
+        );
+      } else {
+        sidebar.update(status, previous, revision);
+        report(
+          explain(error),
+          action(
+            "Retry",
+            attempt(() => open(next, push, target)),
+          ),
+        );
+        return;
+      }
     } finally {
       if (token === generation) busy(false);
     }
@@ -326,10 +343,10 @@ function hosted(options: Options, post: (base64: string) => void) {
         from: corresponding,
         to: corresponding,
       });
-    if (target?.version && target.version !== data?.version)
+    if (target?.version && target.version !== (data?.version ?? delta?.version))
       report("The file changed since the agent pointed here.");
-    else if (target?.from && !hasDraft()) surface.show(target);
-    if (hasDraft() && draft?.version !== source?.version) conflict();
+    else if (target?.from && (!hasDraft() || !target.at)) surface.show(target);
+    if (hasDraft() && source?.version && draft?.version !== source.version) conflict();
     if (draft && draft.root !== status.root) displaced();
   }
   function displaced() {
@@ -560,7 +577,7 @@ function hosted(options: Options, post: (base64: string) => void) {
     }
   }
   async function save() {
-    if (compare || !draft || !hasDraft() || !source || !route.path) return;
+    if (compare || !draft || !hasDraft() || !source?.editable || !route.path) return;
     const saving = draft;
     const current = source;
     if (new TextEncoder().encode(saving.text).length > limit) throw Error("tooLarge");
@@ -701,13 +718,16 @@ function hosted(options: Options, post: (base64: string) => void) {
         action("Go to implementation", () => surface.jump(true)),
       );
     }
-    if (draft && draft.root === status?.root) {
-      entries.push(
-        action(
-          "View draft",
-          attempt(() => open({ kind: "file", path: draft?.path })),
-        ),
-      );
+    if (draft) {
+      if (draft.root !== status?.root)
+        entries.push(action("Copy", () => options.copy?.(draft!.text)));
+      else
+        entries.push(
+          action(
+            "View draft",
+            attempt(() => open({ kind: "file", path: draft?.path })),
+          ),
+        );
       entries.push(action("Discard draft", discard));
     }
     if (!surface.editing) {
@@ -752,6 +772,10 @@ function hosted(options: Options, post: (base64: string) => void) {
   window.addEventListener("keydown", (event) => {
     if (panel.open || event.defaultPrevented) return;
     if (event.key === "Escape") {
+      if (narrow.matches && !workspace.classList.contains("collapsed")) {
+        workspace.classList.add("collapsed");
+        return;
+      }
       document.getElementById("find")?.remove();
       surface.clear();
       report();
@@ -762,7 +786,7 @@ function hosted(options: Options, post: (base64: string) => void) {
       surface.jump(event.altKey);
       return;
     }
-    if (!(event.metaKey || event.ctrlKey)) return;
+    if (!(mac ? event.metaKey : event.ctrlKey)) return;
     const keys: Record<string, () => void> = {
       p: quick,
       b: () => workspace.classList.toggle("collapsed"),
@@ -784,12 +808,38 @@ function hosted(options: Options, post: (base64: string) => void) {
       { passive: true },
     );
   document.querySelector("section")?.addEventListener("click", (event) => {
-    if (event.target === event.currentTarget && workspace.clientWidth < 410)
+    if (event.target === event.currentTarget && narrow.matches)
+      workspace.classList.add("collapsed");
+  });
+  // A second click on the selected row doesn't change Pierre's selection.
+  document.getElementById("list")?.addEventListener("click", (event) => {
+    if (
+      narrow.matches &&
+      event
+        .composedPath()
+        .some(
+          (part) =>
+            part instanceof HTMLElement &&
+            part.dataset.itemType === "file" &&
+            part.dataset.itemPath === route.path,
+        )
+    )
       workspace.classList.add("collapsed");
   });
   const language = options.language || "en";
   document.documentElement.lang = language;
   useLanguage(language);
+  for (const [index, face] of ["Regular", "Medium", "SemiBold", "Bold", "Heavy"].entries()) {
+    document.fonts.add(
+      new FontFace("App UI", `url(fonts/${face}.otf)`, {
+        weight: String(400 + index * 100),
+        display: "swap",
+      }),
+    );
+  }
+  const rescale = (scale: number) =>
+    document.documentElement.style.setProperty("--scale", String(scale));
+  rescale(options.scale ?? 1);
   configure(language);
   surface.theme(options.theme);
   header();
@@ -803,6 +853,7 @@ function hosted(options: Options, post: (base64: string) => void) {
     },
     deliver: (frame: string) => pipe.deliver(frame),
     restyle: (theme: Theme) => surface.theme(theme),
+    rescale,
     show,
     plain,
     ping: () => true,

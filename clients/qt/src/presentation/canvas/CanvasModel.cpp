@@ -30,6 +30,9 @@ const auto codeItem = u"code"_s;
 
 QStringList identityOf(const Session& session)
 {
+    // A reconnect may replace the remote incarnation. writableCode still checks every page's run.
+    if (!session.local() && !session.ownerUserId.isEmpty() && !session.hostDeviceId.isEmpty())
+        return { session.hostDeviceId, session.ownerUserId };
     return { session.hostDeviceId, session.ownerUserId, session.incarnationId };
 }
 

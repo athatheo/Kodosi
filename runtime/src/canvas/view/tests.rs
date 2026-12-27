@@ -102,6 +102,7 @@ fn code_reveals_follow_only_an_enabled_view_and_never_replay_on_connect() {
     let initial = step(waiting.view, observe(Some(3), Some(3), true));
     let restored = step(initial.view, follow());
     assert!(!restored.revealed);
+    assert_eq!(restored.drawn.current.as_deref(), Some(CODE_PIPE));
     let next = step(restored.view, observe(Some(4), Some(4), true));
     let visible = step(next.view, follow());
     assert!(visible.revealed);

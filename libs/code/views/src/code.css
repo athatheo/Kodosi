@@ -1,5 +1,6 @@
 :root {
   color-scheme: dark;
+  --scale: 1;
   --surface: #181411;
   --surface-behind: #110e0c;
   --raised: #251d19;
@@ -19,7 +20,7 @@
   --rim: inset 1px 1px #ffffff0b, 0 1px 3px var(--shadow);
   color: var(--ink);
   font:
-    13px / 1.45 system-ui,
+    calc(13px * var(--scale)) / 1.45 system-ui,
     sans-serif;
   background: var(--surface);
 }
@@ -32,7 +33,7 @@
   --shadow: #40200526;
 }
 :root[data-typeface="app"] {
-  font-family: "Kodosi NF", system-ui, sans-serif;
+  font-family: "App UI", system-ui, sans-serif;
 }
 * {
   box-sizing: border-box;
@@ -150,7 +151,7 @@ small,
 .directory,
 .empty {
   color: var(--ink-faint);
-  font-size: 12px;
+  font-size: 0.923rem;
 }
 strong {
   font-weight: 600;
@@ -178,7 +179,7 @@ nav button {
   flex: 1;
   border-radius: 30px;
   padding: 0 6px;
-  font-size: 12px;
+  font-size: 0.923rem;
   min-height: 24px;
 }
 #repository {
@@ -212,7 +213,7 @@ nav button {
   --trees-icon-width-override: 12px;
   --trees-indent-guide-bg-override: transparent;
   --trees-font-family-override: inherit;
-  --trees-font-size-override: 13px;
+  --trees-font-size-override: 1rem;
   --trees-border-radius-override: 8px;
 }
 details + details {
@@ -246,6 +247,9 @@ details details summary {
 .path {
   padding: 5px 9px 5px 19px;
 }
+.git .directory > .path {
+  padding-left: 24px;
+}
 .current {
   box-shadow:
     inset 3px 0 var(--accent),
@@ -273,7 +277,7 @@ header .directory {
   font-weight: 400;
 }
 header button {
-  font-size: 12px;
+  font-size: 0.923rem;
   max-width: 38%;
 }
 .icon {
@@ -297,7 +301,7 @@ header button {
 #review:not(:empty) {
   padding: 8px 12px;
   color: var(--ink-soft);
-  font-size: 12px;
+  font-size: 0.923rem;
   flex-wrap: wrap;
 }
 #notice {
@@ -316,8 +320,8 @@ header button {
   flex: 1;
   overflow: auto;
   --diffs-font-family: var(--mono);
-  --diffs-font-size: 13px;
-  --diffs-line-height: 22px;
+  --diffs-font-size: 1rem;
+  --diffs-line-height: calc(22px * var(--scale));
   --diffs-fg-number-override: var(--ink-faint);
   --diffs-addition-color-override: var(--ready);
   --diffs-deletion-color-override: var(--danger);
@@ -369,10 +373,10 @@ main[aria-busy="true"] #source {
   display: grid;
   place-items: center;
   height: 90%;
-  font-size: 14px;
+  font-size: 1.08rem;
 }
 .plain {
-  font: 13px / 1.65 var(--mono);
+  font: 1rem / 1.65 var(--mono);
   margin: 0;
   padding: 12px;
   tab-size: 4;
@@ -397,7 +401,7 @@ dialog::backdrop {
   background: #140f0b52;
 }
 dialog .row {
-  font-size: 15px;
+  font-size: 1.15rem;
 }
 dialog > button {
   text-align: left;
@@ -421,8 +425,8 @@ dialog p {
 }
 @media (max-width: 620px) {
   #source {
-    --diffs-font-size: 12px;
-    --diffs-line-height: 20px;
+    --diffs-font-size: 0.923rem;
+    --diffs-line-height: calc(20px * var(--scale));
   }
   .revision small {
     display: none;
@@ -440,8 +444,8 @@ dialog p {
     padding-inline: 6px;
     gap: 2px;
   }
-  .path {
-    padding-left: 13px;
+  .git .path {
+    padding-inline: 16px 3px;
   }
 }
 @media (max-width: 409px) {
@@ -461,7 +465,7 @@ dialog p {
 #staged {
   margin: 8px;
   min-height: 29px;
-  font-size: 12px;
+  font-size: 0.923rem;
 }
 #find {
   display: flex;
@@ -477,7 +481,7 @@ dialog p {
   padding: 5px 8px;
 }
 #find button {
-  font-size: 12px;
+  font-size: 0.923rem;
   max-width: 25%;
 }
 section {
@@ -539,7 +543,7 @@ main[aria-busy="true"] header:after {
   text-overflow: ellipsis;
   white-space: nowrap;
   box-shadow: var(--rim);
-  font-size: 11px;
+  font-size: 0.846rem;
   color: var(--ink);
   padding: 1px 5px;
 }

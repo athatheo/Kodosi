@@ -137,14 +137,16 @@ public:
             job->fail(QWebEngineUrlRequestJob::UrlNotFound);
             return;
         }
+        const bool font = url.path() == "/fonts/"_L1 + url.fileName() && path.endsWith(".otf"_L1);
         if (url.scheme().toLatin1() == codeBundle.scheme) {
             const auto directory = m_root.canonicalPath();
-            if (url.authority() != "view"_L1 || directory.isEmpty() || !QFileInfo(path).canonicalFilePath().startsWith(directory + u'/')) {
+            // App fonts live in Qt resources outside the directory of the bundle.
+            if (url.authority() != "view"_L1 || directory.isEmpty()
+                || (!font && !QFileInfo(path).canonicalFilePath().startsWith(directory + u'/'))) {
                 job->fail(QWebEngineUrlRequestJob::UrlNotFound);
                 return;
             }
         }
-        const bool font = url.path() == "/fonts/"_L1 + url.fileName() && path.endsWith(".otf"_L1);
         auto* file = new QFile(font ? u":/kodosi/fonts/KodosiNF-"_s + url.fileName() : path, job);
         if (!file->open(QIODevice::ReadOnly)) {
             job->fail(QWebEngineUrlRequestJob::UrlNotFound);

@@ -200,7 +200,7 @@ export class Sidebar {
       if (
         this.path === path &&
         this.route?.kind !== "file" &&
-        this.route?.commit === commit &&
+        (this.route?.commit ?? undefined) === commit &&
         !!this.route?.staged === staged
       )
         row.classList.add("current");

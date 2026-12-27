@@ -46,6 +46,30 @@ func canvasTerminal(canvas: JSONValue?, remote: Bool = false, overrides: [String
 
 #if os(macOS)
     @MainActor
+    @Test func `a reconnect retains a remote draft but isolates late edits and changes of host or owner`() throws {
+        let store = canvasStore(commands: CommandSink())
+        func remote(_ run: String, host: String = "computer", owner: String = "owner") throws -> RuntimeSession {
+            try canvasTerminal(canvas: nil, remote: true, overrides: [
+                "incarnationId": .string(run), "hostDeviceId": .string(host), "ownerUserId": .string(owner),
+            ])
+        }
+        let first = try remote("first")
+        store.observe([first])
+        let old = store.codeSession(first)
+        old.draft = ["text": "unsaved"]
+        let again = try remote("again")
+        store.observe([again])
+        old.draft = nil
+        #expect(store.codeSession(again).draft?["text"] == "unsaved")
+        let moved = try remote("again", host: "elsewhere")
+        store.observe([moved])
+        #expect(!store.hasCodeDrafts)
+        store.codeSession(moved).draft = ["text": "private"]
+        try store.observe([remote("again", host: "elsewhere", owner: "another owner")])
+        #expect(!store.hasCodeDrafts)
+    }
+
+    @MainActor
     @Test func `an unsaved code draft survives reopening but cannot follow a new session or account`() throws {
         let commands = CommandSink()
         let store = canvasStore(commands: commands)

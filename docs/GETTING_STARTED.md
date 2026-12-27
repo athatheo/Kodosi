@@ -298,6 +298,11 @@ Your agent opens Code only when you ask. It can highlight lines with
 `kodosi ide file src/retry.ts --lines 16-18`, show changes with `kodosi ide diff` or open the
 latest commit with `kodosi ide commit HEAD`.
 
+While reading highlighted code, right-click a name to go to its definition or implementation in
+this folder. While editing, use F12 for the definition or Alt+F12 for the implementation. Each
+session keeps one draft in memory on this device. Save before closing the session or quitting
+Kodosi.
+
 Jumping to a definition or implementation uses language tools on the session computer. If the
 TypeScript tools are missing, Kodosi offers to download them there.
 

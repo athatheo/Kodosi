@@ -169,8 +169,8 @@ public final class CanvasStore {
         for session in sessions {
             #if os(macOS)
                 let now = Observed(canvas: session.canvas, connected: session.isConnected, code: offersCode(session))
-                if let code = codeSessions[session.id], !code.belongs(to: session, account: commands.account) {
-                    codeSessions[session.id] = nil
+                if let code = codeSessions[session.id] {
+                    codeSessions[session.id] = code.continuing(session, account: commands.account)
                 }
             #else
                 let now = Observed(canvas: session.canvas, connected: session.isConnected)

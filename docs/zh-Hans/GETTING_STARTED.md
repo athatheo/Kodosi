@@ -150,6 +150,8 @@ Claude Code、Copilot CLI 和 Antigravity CLI 即使由你手动启动也了解�
 
 只有在你提出要求时，Agent 才会打开代码。它可以用 `kodosi ide file src/retry.ts --lines 16-18` 高亮显示指定行，用 `kodosi ide diff` 展示更改，或用 `kodosi ide commit HEAD` 打开最近一次提交。
 
+阅读带语法高亮的代码时，右键单击名称即可跳转到此文件夹中的定义或实现。编辑时，按 F12 跳转到定义，按 Alt+F12 跳转到实现。每个会话会在此设备的内存中保留一份草稿。请在关闭会话或退出 Kodosi 前保存。
+
 跳转到定义或实现时，Kodosi 会使用运行会话的电脑上的语言工具。如果缺少 TypeScript 工具，Kodosi 会询问是否要在该电脑上下载。
 
 ### 实时文档与页面

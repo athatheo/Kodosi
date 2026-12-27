@@ -10,7 +10,6 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text
 export function button(text: string, fn: () => void, cls = "") {
   const node = el("button", cls, text);
   node.type = "button";
-  node.title = text;
   node.addEventListener("click", fn);
   return node;
 }
@@ -19,6 +18,7 @@ export function action(label: Word, fn: () => void, cls = "") {
 }
 export function icon(name: keyof typeof icons, label: Word, fn: () => void) {
   const node = action(label, fn, "icon");
+  node.title = say(label);
   node.setAttribute("aria-label", say(label));
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", "0 0 24 24");

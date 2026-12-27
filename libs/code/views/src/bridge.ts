@@ -21,6 +21,7 @@ export interface Draft {
 }
 export interface Options {
   theme: Theme;
+  scale?: number;
   language: string;
   ready(): void;
   target?: Target;

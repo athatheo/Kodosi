@@ -25,6 +25,8 @@
     @MainActor
     @Observable
     public final class CanvasCodeSession {
+        private let sessionID: String
+        private let remote: Bool
         private let owner: String?
         private let host: String?
         private let incarnation: String
@@ -38,14 +40,27 @@
         @ObservationIgnored public var routeJSON: String?
 
         init(session: RuntimeSession, account: CommandSink.Account) {
+            sessionID = session.id
+            remote = session.kind == .remote
             owner = session.ownerUserId
             host = session.hostDeviceId
             incarnation = session.incarnationId
             viewer = account
         }
 
-        func belongs(to session: RuntimeSession, account: CommandSink.Account) -> Bool {
-            account == viewer && session.ownerUserId == owner && session.hostDeviceId == host && session.incarnationId == incarnation
+        /// A remote connection can get a new incarnation. Keep its private copy but retire
+        /// the old page and pipe, so a late reply cannot write into the next connection.
+        func continuing(_ session: RuntimeSession, account: CommandSink.Account) -> CanvasCodeSession? {
+            guard account == viewer, session.id == sessionID, session.ownerUserId == owner, session.hostDeviceId == host,
+                  remote == (session.kind == .remote), !session.isDosi, session.connectionState != .blocked else { return nil }
+            if session.incarnationId == incarnation { return self }
+            guard remote, host?.isEmpty == false, owner?.isEmpty == false else { return nil }
+            let next = CanvasCodeSession(session: session, account: account)
+            next.draft = draft
+            next.routeJSON = routeJSON
+            next.handled = handled
+            next.pending = pending
+            return next
         }
 
         /// A recovered draft or route takes precedence over an agent location already seen here.
@@ -77,7 +92,7 @@
         }
 
         func offersCode(_ session: RuntimeSession) -> Bool {
-            codeEnabled && !session.isDosi
+            codeEnabled && !session.isDosi && session.connectionState != .blocked
         }
 
         func hasCode(_ session: RuntimeSession) -> Bool {
@@ -91,10 +106,8 @@
         }
 
         func codeSession(_ session: RuntimeSession) -> CanvasCodeSession {
-            if let code = codeSessions[session.id], code.belongs(to: session, account: commands.account) {
-                return code
-            }
-            let code = CanvasCodeSession(session: session, account: commands.account)
+            let code = codeSessions[session.id]?.continuing(session, account: commands.account)
+                ?? CanvasCodeSession(session: session, account: commands.account)
             codeSessions[session.id] = code
             return code
         }

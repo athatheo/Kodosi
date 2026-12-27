@@ -287,7 +287,12 @@ impl View {
         match &self.picked {
             Some(Picked::EmptyFiles) => None,
             Some(Picked::Item(key)) if self.held.changed(key).is_some() => Some(key),
-            _ => self.held.newest(None),
+            // An older Code pointer never replaces another section. When
+            // it is the only item, manually opening Canvas should show it.
+            _ => self
+                .held
+                .newest(None)
+                .or_else(|| self.held.newest(Some(Kind::Code))),
         }
     }
 

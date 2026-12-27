@@ -24,7 +24,7 @@
     /// The canvas header, recovery controls and last copy of the text stay outside the web content process.
     struct CanvasCodeView: View {
         @Environment(\.theme) private var theme
-        @Environment(\.self) private var environment
+        private var dress = PageDress()
         @Environment(\.onScreen) private var onScreen
         @State private var page: CodePage?
         @State private var restarted = false
@@ -33,8 +33,6 @@
         let session: RuntimeSession
         let store: CanvasStore
         let code: CanvasCodeSession
-
-        private var look: [String: String] { theme.look(in: environment) }
 
         var body: some View {
             ZStack {
@@ -72,7 +70,8 @@
                 page?.close()
                 page = nil
             }
-            .onChange(of: look) { _, look in page?.restyle(look) }
+            .onChange(of: dress.look) { _, look in page?.restyle(look) }
+            .onChange(of: dress.scale) { _, scale in page?.rescale(scale) }
             .onChange(of: session.canvas?.code) { _, target in
                 store.saw(.code, in: session.id)
                 page?.show(target)
@@ -87,7 +86,7 @@
             page?.close()
             plain = false
             page = CodePage(link: store.codeLink(session.id), code: code, target: session.canvas?.code,
-                            look: look, scale: theme.textScale, preview: preview)
+                            look: dress.look, scale: dress.scale, preview: preview)
         }
 
         @ContentBuilder

@@ -18,6 +18,10 @@ struct SessionBar: ToolbarContent {
         wide ? .infinity : max(60, keys - 88)
     }
 
+    private var hasCanvas: Bool {
+        session.canvas?.sections.isEmpty == false
+    }
+
     private var twoFaces: Bool {
         session.face != nil || controller.chatting
     }
@@ -29,7 +33,7 @@ struct SessionBar: ToolbarContent {
                 // visitors stand below the name there, so it keeps its room, and no key moves when somebody comes.
                 SessionTitle(session: session, system: system, sign: session.sign, here: wide ? [] : viewers,
                              rename: session.isOwner ? { controller.prompt = .rename(session) } : nil,
-                             changes: wide || !twoFaces || session.canvas == nil ? session.changes : nil,
+                             changes: wide || !twoFaces || !hasCanvas ? session.changes : nil,
                              showChanges: controller.showChanges)
             }
         }
@@ -42,7 +46,7 @@ struct SessionBar: ToolbarContent {
                 if wide {
                     Visitors(here: viewers, size: 22)
                 }
-                if session.canvas != nil {
+                if hasCanvas {
                     CanvasKey(session: session, canvas: canvas, identifier: "terminal.canvas") { controller.openCanvas() }
                 }
                 SessionMenu(controller: controller, session: session)

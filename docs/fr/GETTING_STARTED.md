@@ -341,6 +341,11 @@ L’agent n’ouvre Code qu’à votre demande. Il peut surligner des lignes ave
 `kodosi ide file src/retry.ts --lines 16-18`, afficher les modifications avec `kodosi ide diff`
 ou ouvrir le dernier commit avec `kodosi ide commit HEAD`.
 
+Dans le code avec coloration syntaxique, faites un clic droit sur un nom pour accéder à sa
+définition ou à son implémentation dans ce dossier. Pendant la modification, utilisez F12 pour
+la définition ou Alt+F12 pour l’implémentation. Chaque session conserve un brouillon en mémoire
+sur cet appareil. Enregistrez-le avant de fermer la session ou de quitter Kodosi.
+
 Pour accéder à une définition ou à une implémentation, Kodosi utilise les outils du langage sur
 l’ordinateur de la session. Si les outils TypeScript manquent, Kodosi vous propose de les
 télécharger sur cet ordinateur.
