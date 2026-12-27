@@ -14,13 +14,19 @@ test("reattach drops a lost commit response and makes a fresh read the first mes
   const commit = bridge
     .call("commitStaged", { index: "reviewed", message: "Save change" })
     .catch((e: Error) => e.message);
-  const queued = bridge
-    .call("save", { path: "file", version: "old", text: "pending" })
-    .catch((e: Error) => e.message);
+  await expect(
+    bridge.call("save", { path: "file", version: "old", text: "pending" }),
+  ).rejects.toThrow("committing");
+  const queued = bridge.call("read", { path: "file" }).catch((e: Error) => e.message);
   const reconnected = bridge.start();
   expect(await commit).toBe("offline");
   expect(await queued).toBe("offline");
-  expect(frames.map((f) => JSON.parse(atob(f)).op)).toEqual(["status", "commitStaged", "status"]);
+  expect(frames.map((f) => JSON.parse(atob(f)).op)).toEqual([
+    "status",
+    "commitStaged",
+    "read",
+    "status",
+  ]);
   reply(2, "late");
   expect(bridge.ready).toBe(false);
   await expect(bridge.call("jump", { text: "unsaved" })).rejects.toThrow("offline");
@@ -68,4 +74,26 @@ test("a reconnect between a status reply and its continuation keeps the write ga
   reply(2);
   await current;
   expect(bridge.ready).toBe(true);
+});
+
+test("a commit permits reading but the file queue cannot start a second mutation", async () => {
+  const ops: string[] = [];
+  const bridge = new Bridge((frame) => ops.push(JSON.parse(atob(frame)).op));
+  const reply = (id: number, result: unknown) =>
+    bridge.deliver(btoa(JSON.stringify({ id, result })));
+  const startup = bridge.start();
+  reply(1, {});
+  await startup;
+  const commit = bridge.call("commitStaged", { message: "first" });
+  const read = bridge.call("read", { path: "file" });
+  expect(ops).toEqual(["status", "commitStaged", "read"]);
+  reply(3, { text: "temporary", committing: true });
+  expect((await read).committing).toBe(true);
+  for (const op of ["save", "stage", "unstage", "commitStaged"] as const)
+    await expect(bridge.call(op)).rejects.toThrow("committing");
+  reply(2, { head: "new" });
+  expect((await commit).head).toBe("new");
+  const post = bridge.call("status");
+  reply(4, { index: "ready" });
+  expect((await post).index).toBe("ready");
 });

@@ -732,3 +732,16 @@ main[aria-busy="true"] header:after {
   opacity: 0;
   pointer-events: none;
 }
+
+.operation {
+  background: var(--surface);
+  color: var(--ink-soft);
+  border-top: 1px solid var(--line);
+  padding: 6px 12px;
+  min-height: 32px;
+  flex: none;
+  font-size: 0.923rem;
+}
+.operation button {
+  font-size: inherit;
+}

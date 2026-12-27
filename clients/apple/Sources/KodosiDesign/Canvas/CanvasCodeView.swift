@@ -41,6 +41,7 @@
                     if page.failed {
                         if restarted {
                             recovery(page)
+                                .onAppear { page.keys?.cancel() }
                         } else {
                             Spinner(size: 20)
                                 .task(id: onScreen) {
@@ -81,7 +82,14 @@
                         }
                 }
             }
+            .background {
+                PageKeyReturn(scheme: HostedPage.Kind.code.scheme, ready: page?.ready == true && page?.failed == false) { page?.keys = $0 }
+            }
+            .onChange(of: onScreen) { _, visible in
+                if !visible { page?.keys?.cancel() }
+            }
             .onDisappear {
+                page?.keys?.cancel()
                 store.flushCodeDrafts()
                 page?.close()
                 page = nil
@@ -89,6 +97,7 @@
             .onChange(of: dress.look) { _, look in page?.restyle(look) }
             .onChange(of: dress.scale) { _, scale in page?.rescale(scale) }
             .onChange(of: session.canvas?.code) { _, target in
+                page?.keys?.cancel()
                 store.saw(.code, in: session.id)
                 page?.show(target)
             }
@@ -155,6 +164,7 @@
         private let link: PipeLink
         private let code: CanvasCodeSession
         private let store: CanvasStore
+        @ObservationIgnored weak var keys: PageKeyReturn.Holder?
         @ObservationIgnored private var target: CanvasCodeTarget?
         @ObservationIgnored private var initialTarget: CanvasCodeTarget?
         @ObservationIgnored private var closed = false
@@ -231,6 +241,7 @@
 
         private func fail() {
             guard !closed else { return }
+            if !code.pending { keys?.hold(scheme) }
             failed = true
             close()
         }

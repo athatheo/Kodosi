@@ -342,6 +342,11 @@ Mit Cmd+S auf dem Mac oder Strg+S unter Linux und Windows speicherst du die Date
 pro Session eine private Wiederherstellungskopie eines Entwurfs auf diesem Gerät ab. Beim
 Speichern oder Verwerfen des Entwurfs wird sie gelöscht.
 
+Wenn das Speichern auf eine Verbindung oder einen Commit wartet, lass Code geöffnet. Kodosi
+prüft die Datei erneut und speichert den Text vom Zeitpunkt deiner Anfrage. Spätere Eingaben
+bleiben im Entwurf. Bricht die Verbindung bei einem Commit ab, prüfe Git vor einem neuen
+Versuch.
+
 Klicke in farbig hervorgehobenem Code mit der rechten Maustaste auf einen Namen, um zu seiner
 Definition oder Implementierung in diesem Ordner zu springen. Beim Bearbeiten führt F12 zur
 Definition und Alt+F12 zur Implementierung. Für alle Sprachen nutzt Kodosi die Werkzeuge auf dem

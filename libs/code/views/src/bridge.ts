@@ -39,6 +39,7 @@ export interface Options {
 }
 
 export interface Status {
+  committing?: boolean;
   name: string;
   root: string;
   git: boolean;
@@ -57,11 +58,13 @@ export interface Commit {
 }
 export type Revision = Commit & { files: { path: string; status: string }[]; truncated: boolean };
 export interface Source {
+  committing?: boolean;
   text: string;
   version: string;
   editable: boolean;
 }
 export interface Patch {
+  committing?: boolean;
   patch: string;
   version: string;
   truncated: boolean;
@@ -81,7 +84,7 @@ type Methods = {
   list: Listing;
   history: { commits: Commit[]; more: boolean };
   read: Source;
-  version: { version: string };
+  version: { version: string; committing?: boolean };
   diff: Patch;
   commit: Revision;
   save: { version: string };
@@ -94,6 +97,7 @@ type Methods = {
 
 interface Job {
   id: number;
+  writes: boolean;
   frame: string;
   accept: (result: never) => void;
   reject: (err: Error) => void;
@@ -114,6 +118,8 @@ export class Bridge {
   private next = 0;
   private queue: Job[] = [];
   private navigation: Job[] = [];
+  private commit: Job[] = [];
+  private lanes = [this.queue, this.navigation, this.commit];
   private send: (frame: string) => void;
   private connected = false;
   private connecting = false;
@@ -137,10 +143,14 @@ export class Bridge {
     return new Promise((accept, reject) => {
       if (!this.connected || (this.connecting && (op !== "status" || this.queue.length > 0)))
         throw Error("offline");
-      const queue = op === "jump" ? this.navigation : this.queue;
-      if (this.queue.length + this.navigation.length >= 12) throw Error("busy");
+      const writes = op === "save" || op === "stage" || op === "unstage";
+      if (this.commit.length && (writes || op === "commitStaged")) throw Error("committing");
+      if (op === "commitStaged" && this.queue.some((job) => job.writes)) throw Error("busy");
+      const queue =
+        op === "jump" ? this.navigation : op === "commitStaged" ? this.commit : this.queue;
+      if (this.lanes.reduce((size, lane) => size + lane.length, 0) >= 12) throw Error("busy");
       const id = ++this.next;
-      const job = { id, frame: encode({ ...args, id, op }), accept, reject };
+      const job = { id, writes, frame: encode({ ...args, id, op }), accept, reject };
       queue.push(job);
       if (queue.length === 1) this.send(job.frame);
     });
@@ -150,10 +160,10 @@ export class Bridge {
       const reply = JSON.parse(
         new TextDecoder().decode(Uint8Array.from(atob(frame), (c) => c.charCodeAt(0))),
       );
-      const queue = this.navigation[0]?.id === reply.id ? this.navigation : this.queue;
-      const job = queue[0];
-      if (!job || job.id !== reply.id) return;
-      queue.shift();
+      const queue = this.lanes.find((lane) => lane[0]?.id === reply.id);
+      if (!queue) return;
+      const job = queue.shift();
+      if (!job) return;
       if (reply.error)
         job.reject(
           new Error(reply.error, {
@@ -168,7 +178,6 @@ export class Bridge {
   }
   detach() {
     this.connected = false;
-    for (const queue of [this.queue, this.navigation])
-      for (const job of queue.splice(0)) job.reject(Error("offline"));
+    for (const queue of this.lanes) for (const job of queue.splice(0)) job.reject(Error("offline"));
   }
 }

@@ -333,6 +333,10 @@ Premi Cmd+S su Mac o Ctrl+S su Linux e Windows per salvare il file. Kodosi conse
 dispositivo una copia privata di ripristino di una bozza per sessione. La copia viene eliminata
 quando salvi o scarti la bozza.
 
+Se il salvataggio è in attesa di una connessione o di un commit, tieni Codice aperto. Kodosi
+ricontrolla il file prima di salvare il testo inviato. Ciò che scrivi dopo rimane nella bozza.
+Se la connessione si interrompe durante un commit, controlla Git prima di riprovare.
+
 Fai clic con il tasto destro su un nome nel codice con la sintassi evidenziata per passare alla
 definizione o all’implementazione in questa cartella. Durante la modifica, usa F12 per la
 definizione o Alt+F12 per l’implementazione. Tutti i linguaggi utilizzano gli strumenti

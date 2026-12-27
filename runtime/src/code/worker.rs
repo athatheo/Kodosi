@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
 use super::{
-    MAX_FRAME,
+    DURING_COMMIT, MAX_FRAME, Operation,
     language::{Jump, Languages},
 };
 use crate::{Error, canvas::CodeTarget};
@@ -314,20 +314,21 @@ fn reveal_error(code: &str) -> Error {
     Error::Invalid(message.to_owned())
 }
 
-fn receive() -> crate::Result<Option<Vec<u8>>> {
+fn receive() -> crate::Result<Option<(Vec<u8>, bool)>> {
     let mut input = io::stdin().lock();
     let mut count = [0; 4];
     if input.read(&mut count[..1])? == 0 {
         return Ok(None);
     }
     input.read_exact(&mut count[1..])?;
-    let len = u32::from_le_bytes(count) as usize;
+    let header = u32::from_le_bytes(count);
+    let len = (header & !DURING_COMMIT) as usize;
     if !(1..=MAX_FRAME).contains(&len) {
         return Err(Error::Invalid("Invalid Code frame length.".into()));
     }
     let mut bytes = vec![0; len];
     input.read_exact(&mut bytes)?;
-    Ok(Some(bytes))
+    Ok(Some((bytes, header & DURING_COMMIT != 0)))
 }
 
 fn answer(id: u64, result: Answer) -> crate::Result<()> {
@@ -367,14 +368,17 @@ pub(super) async fn serve(root: PathBuf) -> crate::Result<()> {
         Ok(())
     });
     let mut languages = Languages::default();
-    while let Some(bytes) = languages.while_idle(inbox.recv()).await {
+    while let Some((bytes, committing)) = languages.while_idle(inbox.recv()).await {
         let request: Value = serde_json::from_slice(&bytes)?;
         let Some(id) = request["id"].as_u64() else {
             answer(0, Err("invalid".into()))?;
             continue;
         };
         let reply = folder.request(&mut languages, &request);
-        let result = if request["op"].as_str().is_some_and(super::git_write) {
+        let mut result = if request["op"]
+            .as_str()
+            .is_some_and(|op| Operation::of(op).git_write())
+        {
             reply.await
         } else {
             // Navigation has its own 90 s deadline. Give it time to close
@@ -388,6 +392,16 @@ pub(super) async fn serve(root: PathBuf) -> crate::Result<()> {
         };
         if folder.host_gone.is_cancelled() {
             break;
+        }
+        // Hooks can temporarily put away unstaged changes. These reads
+        // are for viewing only and cannot authorize a future write.
+        if committing && let Ok(value) = &mut result {
+            match request["op"].as_str() {
+                Some("status") => value["index"] = json!(""),
+                Some("read") => value["editable"] = json!(false),
+                _ => (),
+            }
+            value["committing"] = json!(true);
         }
         answer(id, result)?;
     }

@@ -105,9 +105,13 @@ export function small(text: string) {
   );
 }
 
-// A large diff is shown exactly as Git printed it. Convert a source line
-// on the selected side to a display row without parsing or colouring the file.
-function patchRows(lines: string[], old: boolean, from: number, to: number) {
+// A plain diff retains Git's hunk headers. Walk one side to convert source
+// numbers to display rows (or a visible row back into a file location).
+function patchRows(
+  lines: string[],
+  old: boolean,
+  at: { row: number } | { from: number; to: number },
+) {
   let number = 0,
     first = -1;
   for (const [row, line] of lines.entries()) {
@@ -116,10 +120,15 @@ function patchRows(lines: string[], old: boolean, from: number, to: number) {
       number = Number(header?.[old ? 1 : 2] ?? 0);
       first = -1;
     } else if (number && (line[0] === " " || line[0] === (old ? "-" : "+"))) {
-      if (number === from) first = row;
-      if (number === to && first >= 0) return [first, row] as const;
+      if ("row" in at) {
+        if (row === at.row) return { first: row, last: row, number };
+      } else {
+        if (number === at.from) first = row;
+        if (number === at.to && first >= 0) return { first, last: row, number };
+      }
       number++;
     }
+    if ("row" in at && row === at.row) return;
   }
 }
 
@@ -143,6 +152,64 @@ function phrase(node: Node, start: number, end: number) {
   return [];
 }
 
+// Keep a real row in view across wrap, split and edit changes. Only numbers
+// travel in navigation history, never snapshots of the files.
+export interface ScrollAnchor {
+  top: number;
+  line?: number;
+  old?: boolean;
+  offset?: number;
+  left?: number;
+}
+
+function countLines(text: string, end: number) {
+  let total = 0;
+  for (let i = 0; i < end; i++) if (text.charCodeAt(i) === 10) total++;
+  return total;
+}
+
+// Prefer an unchanged suffix. If both ends changed, use a unique stretch of
+// nearby text. Work on the strings directly to bound memory on large files.
+function moved(before: string, after: string, line: number) {
+  let at = 0;
+  for (let i = 1; i < line; i++) {
+    at = before.indexOf("\n", at) + 1;
+    if (!at) return line;
+  }
+  if (at >= before.length) return line;
+  let next = after.length - (before.length - at);
+  if (!after.endsWith(before.slice(at))) {
+    const sample = before.slice(at, at + 128);
+    next = after.indexOf(sample);
+    if (next < 0 || after.indexOf(sample, next + 1) >= 0) return line;
+  }
+  return countLines(after, next) + 1;
+}
+
+function oldSide(node: HTMLElement) {
+  return node.dataset.lineType === "change-deletion" || !!node.closest("[data-deletions]");
+}
+
+// In a unified context row data-line is the new number and data-alt-line
+// the old one. Split columns each have their own data-line.
+function sourceLine(node: HTMLElement, old: boolean) {
+  if (oldSide(node) === old) return Number(node.dataset.line);
+  if (node.dataset.altLine && node.closest("[data-unified]")) return Number(node.dataset.altLine);
+  return 0;
+}
+
+function plainMetrics(pre: HTMLElement) {
+  const box = pre.getBoundingClientRect();
+  const css = getComputedStyle(pre);
+  const padding = parseFloat(css.paddingTop);
+  const text = pre.textContent ?? "";
+  const lines = countLines(text, text.length) + Number(!text.endsWith("\n"));
+  // Browsers round fractional line heights internally. Measure the actual
+  // block so a distant line doesn't drift by pixels on every round trip.
+  const height = (box.height - padding - parseFloat(css.paddingBottom)) / Math.max(1, lines);
+  return { start: box.top + padding, height: height || parseFloat(css.lineHeight) };
+}
+
 export class Surface {
   private file?: CodeFile;
   private diff?: FileDiff;
@@ -154,20 +221,64 @@ export class Surface {
   private marker?: HTMLElement;
   private dark = true;
   private location?: Target;
-  private pendingScroll?: number;
+  private pendingScroll?: ScrollAnchor;
+  private shown?: { path: string; text: string };
+  private previousText?: string;
+  private plainPatch = false;
   private center = false;
   private waitForMount?: () => void;
   split = false;
   wrap = true;
   onToken?: (line: number, column: number, implementation?: boolean) => void;
   onEdit?: (text: string) => void;
-  topLine() {
+  capture(): ScrollAnchor {
+    if (this.pendingScroll) return this.pendingScroll;
     const top = this.root.getBoundingClientRect().top;
-    for (const node of this.shadow?.querySelectorAll<HTMLElement>("[data-content] [data-line]") ??
-      []) {
-      if (node.dataset.lineType !== "change-deletion" && node.getBoundingClientRect().bottom >= top)
-        return Number(node.dataset.line);
+    const result: ScrollAnchor = { top: this.root.scrollTop, left: this.root.scrollLeft };
+    const plain = [...this.root.querySelectorAll("pre.plain")];
+    const pre = plain.find((p) => p.getBoundingClientRect().bottom > top);
+    if (pre instanceof HTMLElement) {
+      const { start, height } = plainMetrics(pre);
+      const row = Math.max(0, Math.floor((top - start) / height));
+      result.offset = start + row * height - top;
+      if (this.plainPatch) {
+        const lines = (pre.textContent ?? "").split("\n", row + 1);
+        result.old = lines[row]?.startsWith("-");
+        result.line = patchRows(lines, !!result.old, { row })?.number;
+      } else {
+        result.line = row + 1;
+        result.old = plain.length > 1 && pre === plain[0];
+      }
+      return result;
     }
+    // A long split hunk may show blank space on one side. Prefer the
+    // earliest visible row across both columns, with the new side winning ties.
+    for (const column of this.shadow?.querySelectorAll("[data-content]") ?? []) {
+      const rows = column.querySelectorAll<HTMLElement>("[data-line]");
+      let first = 0,
+        end = rows.length;
+      while (first < end) {
+        const mid = (first + end) >>> 1;
+        if (rows[mid]!.getBoundingClientRect().bottom <= top) first = mid + 1;
+        else end = mid;
+      }
+      const node = rows[first];
+      if (!node) continue;
+      const offset = node.getBoundingClientRect().top - top;
+      if (
+        result.offset == null ||
+        offset < result.offset ||
+        (offset === result.offset && !oldSide(node))
+      ) {
+        result.line = Number(node.dataset.line);
+        result.old = oldSide(node);
+        result.offset = offset;
+      }
+    }
+    return result;
+  }
+  topLine() {
+    return this.capture().line;
   }
   get editing() {
     return this.editor != null;
@@ -208,7 +319,7 @@ export class Surface {
       },
       true,
     );
-    new ResizeObserver(() => this.point()).observe(this.root);
+    new ResizeObserver(() => this.position()).observe(this.root);
   }
   theme(theme: Theme) {
     const style = document.documentElement;
@@ -227,6 +338,9 @@ export class Surface {
     this.waitForMount?.();
     this.waitForMount = undefined;
     this.pendingScroll = undefined;
+    this.shown = undefined;
+    this.previousText = undefined;
+    this.plainPatch = false;
     this.clear();
     this.finish?.();
     this.finish = undefined;
@@ -258,12 +372,33 @@ export class Surface {
     };
   }
   fileView(path: string, text: string, plain = false) {
-    this.reset();
-    if (plain || !small(text)) {
+    const previous = this.shown?.path === path ? this.shown.text : undefined;
+    const simple = plain || !small(text);
+    const reuse = previous != null && !simple && this.file;
+    if (!reuse) this.reset();
+    else {
+      this.generation++;
+      this.pendingScroll = undefined;
+      this.clear();
+    }
+    this.shown = { path, text };
+    this.previousText = previous !== text ? previous : undefined;
+    if (simple) {
       this.root.append(el("pre", "plain", text));
       return;
     }
     try {
+      // The old rows remain visible until Pierre has the new tokens. Clearing
+      // the renderer here briefly shows the start of the file during refresh.
+      if (reuse) {
+        reuse.setOptions({ ...reuse.options, ...this.options() });
+        reuse.render({
+          file: { name: path, contents: text },
+          containerWrapper: this.root,
+          forceRender: true,
+        });
+        return;
+      }
       this.file = new CodeFile({
         ...this.options(),
         onTokenClick: (token, event) => {
@@ -304,6 +439,7 @@ export class Surface {
         this.reset();
       }
     }
+    this.plainPatch = true;
     this.root.append(el("pre", "plain", patch));
   }
   async edit(path: string, text: string) {
@@ -324,11 +460,8 @@ export class Surface {
     const generation = this.generation;
     const { Editor } = await import("@pierre/diffs/edit");
     if (generation !== this.generation) return;
-    const top = this.root.scrollTop;
-    const pre = this.root.querySelector("pre");
-    const firstLine = pre
-      ? 1 + Math.floor(Math.max(0, top - 12) / parseFloat(getComputedStyle(pre).lineHeight))
-      : (this.topLine() ?? 1);
+    const place = this.capture();
+    const firstLine = place.line ?? 1;
     this.reset();
     const current = this.generation;
     const options = { ...this.options(), useTokenTransformer: true };
@@ -369,7 +502,8 @@ export class Surface {
           file.scrollToLine(firstLine, "start", () => resolve()),
         );
         if (this.generation !== current) return;
-      } else this.root.scrollTop = top;
+      }
+      this.restore(place);
       this.editor = editor;
       if (input.value) {
         const anchor = { line: firstLine - 1, character: 0 };
@@ -401,14 +535,48 @@ export class Surface {
   private get shadow() {
     return this.root.querySelector("diffs-container")?.shadowRoot;
   }
-  restore(top: number) {
-    this.pendingScroll = top;
-    requestAnimationFrame(() => this.position());
+  restore(saved: number | ScrollAnchor) {
+    const anchor = typeof saved === "number" ? { top: saved } : { ...saved };
+    if (anchor.line && this.shown && this.previousText != null)
+      anchor.line = moved(this.previousText, this.shown.text, anchor.line);
+    this.previousText = undefined;
+    this.pendingScroll = anchor;
+    this.position();
   }
   private position() {
-    if (this.pendingScroll !== undefined && this.root.scrollHeight > this.root.clientHeight) {
-      this.root.scrollTop = this.pendingScroll;
-      this.pendingScroll = undefined;
+    const saved = this.pendingScroll;
+    if (saved && this.root.clientHeight) {
+      const pres = this.root.querySelectorAll<HTMLElement>("pre.plain");
+      const pre = pres[saved.old ? 0 : pres.length - 1];
+      const shadow = this.shadow;
+      if (pre || shadow?.querySelector("[data-content] [data-line]")) {
+        this.pendingScroll = undefined;
+        let y: number | undefined;
+        if (saved.line && pre) {
+          const { start, height } = plainMetrics(pre);
+          const row = this.plainPatch
+            ? patchRows((pre.textContent ?? "").split("\n"), !!saved.old, {
+                from: saved.line,
+                to: saved.line,
+              })?.first
+            : saved.line - 1;
+          if (row != null) y = start + row * height;
+        } else if (saved.line && shadow) {
+          const nodes = shadow.querySelectorAll<HTMLElement>(
+            `[data-content] [data-line="${saved.line}"], [data-content] [data-alt-line="${saved.line}"]`,
+          );
+          for (const node of nodes) {
+            if (sourceLine(node, !!saved.old) !== saved.line && this.diff) continue;
+            y = node.getBoundingClientRect().top;
+            break;
+          }
+        }
+        this.root.scrollTop =
+          y == null
+            ? saved.top
+            : this.root.scrollTop + y - this.root.getBoundingClientRect().top - (saved.offset ?? 0);
+        this.root.scrollLeft = saved.left ?? 0;
+      }
     }
     this.point();
   }
@@ -435,14 +603,14 @@ export class Surface {
       const end = target.to ?? target.from;
       const rows =
         target.kind === "file"
-          ? ([target.from - 1, end - 1] as const)
-          : patchRows(lines, side, target.from, end);
-      if (!rows || rows[1] >= lines.length) {
+          ? { first: target.from - 1, last: end - 1 }
+          : patchRows(lines, side, { from: target.from, to: end });
+      if (!rows || rows.last >= lines.length) {
         if (this.center) report("Open the file to see all lines.");
         this.center = false;
         return;
       }
-      const [first, last] = rows;
+      const { first, last } = rows;
       const before = lines.slice(0, first).join("\n").length + Number(first > 0);
       range.setStart(body, before);
       range.setEnd(body, before + lines.slice(first, last + 1).join("\n").length);
@@ -452,13 +620,7 @@ export class Surface {
     } else {
       for (const node of this.shadow?.querySelectorAll<HTMLElement>("[data-content] [data-line]") ??
         []) {
-        const type = node.dataset.lineType;
-        if (side ? type === "change-addition" : type === "change-deletion") continue;
-        const line = Number(
-          side && type === "context"
-            ? (node.dataset.altLine ?? node.dataset.line)
-            : node.dataset.line,
-        );
+        const line = sourceLine(node, side);
         if (line >= target.from && line <= (target.to ?? target.from)) {
           matches.push(node.getBoundingClientRect());
           if (startColumn != null && endColumn != null)

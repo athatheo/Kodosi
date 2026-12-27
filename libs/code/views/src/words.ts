@@ -14,6 +14,46 @@ type Translation = [
 ];
 
 const words = {
+  "Committing changes…": [
+    "Änderungen werden committet…",
+    "Γίνεται υποβολή αλλαγών…",
+    "Creando el commit…",
+    "Validation des modifications…",
+    "Commit delle modifiche in corso…",
+    "変更をコミット中…",
+    "변경 사항 커밋 중…",
+    "正在提交更改…",
+  ],
+  "Waiting to save. Keep Code open.": [
+    "Speichern ausstehend. Lass Code geöffnet.",
+    "Αναμονή για αποθήκευση. Αφήστε τον Κώδικα ανοιχτό.",
+    "Guardado pendiente. Mantén Código abierto.",
+    "Enregistrement en attente. Laissez Code ouvert.",
+    "Salvataggio in attesa. Tieni Codice aperto.",
+    "保存待ちです。コードを開いたままにしてください。",
+    "저장 대기 중입니다. 코드를 열어 두세요.",
+    "正在等待保存。请保持代码视图打开。",
+  ],
+  "The commit result is unknown. Check Git before trying again.": [
+    "Commit-Ergebnis unbekannt. Prüfe Git, bevor du es erneut versuchst.",
+    "Άγνωστο αποτέλεσμα υποβολής. Ελέγξτε το Git πριν δοκιμάσετε ξανά.",
+    "Se desconoce el resultado del commit. Comprueba Git antes de volver a intentarlo.",
+    "Résultat du commit inconnu. Vérifiez Git avant de réessayer.",
+    "Esito del commit sconosciuto. Controlla Git prima di riprovare.",
+    "コミットの結果が不明です。再試行する前に Git を確認してください。",
+    "커밋 결과를 알 수 없습니다. 다시 시도하기 전에 Git을 확인하세요.",
+    "提交结果未知。请先检查 Git 再重试。",
+  ],
+  "Changes committed": [
+    "Änderungen committet",
+    "Οι αλλαγές υποβλήθηκαν",
+    "Commit creado",
+    "Modifications validées",
+    "Commit eseguito",
+    "変更をコミットしました",
+    "변경 사항을 커밋했습니다",
+    "更改已提交",
+  ],
   "Draft from a closed session": [
     "Entwurf aus einer geschlossenen Session",
     "Πρόχειρο από κλειστή συνεδρία",

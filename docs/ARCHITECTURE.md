@@ -460,11 +460,13 @@ and reviews one file at a time. Ordinary files keep their selection while scroll
 sources fall back to plain text. The editor loads when the person chooses Edit.
 
 A [Code pipe](../runtime/src/code.rs) carries bounded requests over the existing session link.
-Each of at most eight active checkouts has one worker for files and Git. Operations in
-that worker run in order. Only an explicit lookup starts a second worker for navigation.
-It can return a result while the file worker is busy, and a slow language server cannot
-delay a save. Replies carry request IDs. Leaving the checkout cancels pending requests.
-A Git write already in progress finishes on the original checkout while the host is alive.
+Each of at most eight active checkouts has a worker for files and Git. A lookup starts a
+separate navigation worker on demand. A read during a commit can start a temporary worker
+so other viewers can browse while hooks run. The host serializes every write across all
+viewers of a checkout. During a commit, file views are read-only and temporary Git results
+cannot authorize staging. Replies carry request IDs. Leaving the checkout cancels pending
+requests. A Git write already in progress finishes on the original checkout while the host
+is alive.
 
 The navigation worker uses installed tools from the session computer’s shell path. It
 keeps one server warm for one viewer, closes the document after a lookup and drops the
@@ -477,9 +479,14 @@ session. The app writes a private recovery copy on the viewing device, scoped to
 account, session and host. Only the local app can read it. Save and Discard remove it.
 After the session ends the copy is recoverable for 30 days in the same checkout.
 The app offers the name first and waits for the person to open or discard the draft.
-The app watches the visible renderer and attempts one automatic restart. A repeated
-failure offers a read-only fallback. Reattaching reads again and never resends an
-uncertain save or commit.
+The app watches the visible renderer and attempts one automatic restart. Only a pane
+that still owns the keyboard regains focus. A repeated failure offers a read-only fallback.
+
+While the page stays open, an explicit Save can wait through a disconnect or a commit.
+The page remembers the exact text submitted and its original checkout, path and version.
+On reconnect it reads the file again. If the requested text is already there, the save is
+complete. Otherwise the worker must still verify the original contents before writing.
+Later typing stays in the draft. An uncertain Git operation is never replayed.
 
 ### Live documents
 

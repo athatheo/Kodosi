@@ -123,6 +123,7 @@ panel.addEventListener("click", (event) => {
 });
 
 const failures: Record<string, Word> = {
+  committing: "Committing changes…",
   missing: "The file is missing.",
   changed: "The repository changed. Refresh and try again.",
   tooLarge: "This file is too large to open.",

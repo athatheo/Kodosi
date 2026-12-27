@@ -345,6 +345,11 @@ Appuyez sur Cmd+S sur Mac ou Ctrl+S sous Linux et Windows pour enregistrer le fi
 conserve sur cet appareil une copie de récupération privée d’un brouillon par session. Elle est
 supprimée quand vous enregistrez ou abandonnez le brouillon.
 
+Si l’enregistrement attend une connexion ou la fin d’un commit, laissez Code ouvert. Kodosi
+vérifie à nouveau le fichier avant d’enregistrer le texte envoyé. La suite de votre saisie reste
+dans le brouillon. Si la connexion est perdue pendant un commit, vérifiez Git avant de
+réessayer.
+
 Dans le code avec coloration syntaxique, faites un clic droit sur un nom pour accéder à sa
 définition ou à son implémentation dans ce dossier. Pendant la modification, utilisez F12 pour
 la définition ou Alt+F12 pour l’implémentation. Tous les langages utilisent les outils installés

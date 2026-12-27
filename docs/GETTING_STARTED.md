@@ -301,6 +301,10 @@ latest commit with `kodosi ide commit HEAD`.
 Cmd+S on Mac or Ctrl+S on Linux and Windows writes the file. Kodosi keeps a private recovery
 copy of one draft per session on this device. Save or discard the draft to clear that copy.
 
+If Save is waiting for a connection or a commit, keep Code open. Kodosi checks the file again
+before saving the text you submitted. Later typing stays in your draft. If a commit loses its
+connection, check Git before trying again.
+
 Right-click a name in highlighted code to jump to its definition or implementation in this
 folder. While editing, press F12 for the definition or Alt+F12 for the implementation. All
 languages use tools installed on the session computer. If a tool is missing, Code names it when

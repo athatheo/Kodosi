@@ -333,6 +333,11 @@ Pulsa Cmd+S en Mac o Ctrl+S en Linux y Windows para guardar el archivo. Kodosi c
 dispositivo una copia privada de recuperación de un borrador por sesión. La copia se elimina al
 guardar o descartar el borrador.
 
+Si el guardado está esperando una conexión o un commit, mantén Código abierto. Kodosi vuelve a
+comprobar el archivo antes de guardar el texto que enviaste. Lo que escribas después se queda en
+el borrador. Si se pierde la conexión durante un commit, comprueba Git antes de volver a
+intentarlo.
+
 Haz clic con el botón derecho en un nombre en el código con resaltado de sintaxis para ir a su
 definición o implementación en esta carpeta. Al editar, usa F12 para la definición o Alt+F12
 para la implementación. Todos los lenguajes usan herramientas instaladas en el ordenador de la

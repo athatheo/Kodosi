@@ -109,6 +109,7 @@ export class Sidebar {
   }
   reset() {
     this.historyHead = undefined;
+    this.route = undefined;
     this.folded.clear();
     this.expandedCommit = undefined;
     this.expanded = [];
@@ -120,7 +121,12 @@ export class Sidebar {
   }
   update(status: Status, route: Route, revision?: Revision, force = false) {
     const path = route.path;
-    const git = status.git && route.kind !== "file";
+    const same =
+      this.status?.root === status.root &&
+      this.route?.kind === route.kind &&
+      this.path === path &&
+      this.route.commit === route.commit;
+    const git = status.git && (same ? this.git : route.kind !== "file");
     const reuse = !force && this.status?.root === status.root && this.git === git && this.tree;
     this.revealGitRow =
       git &&

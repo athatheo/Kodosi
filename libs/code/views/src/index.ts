@@ -10,9 +10,11 @@ import {
   type Target,
   type Theme,
 } from "./bridge";
+import { CommitDialog } from "./commit";
 import { navigation } from "./navigation";
+import { reconcile, sameDraft, sameVersion } from "./save";
 import { type Route, Sidebar } from "./sidebar";
-import { configure, Surface, small } from "./surface";
+import { configure, type ScrollAnchor, Surface, small } from "./surface";
 import {
   action,
   attempt,
@@ -60,7 +62,8 @@ function hosted(options: Options, post: (base64: string) => void) {
     writing = false,
     compare = false;
   const history: Route[] = [];
-  const offsets = new Map<string, number>();
+  const offsets = new Map<string, ScrollAnchor>();
+  let beforeCompare: ScrollAnchor | undefined;
   const keyOf = ({ kind, path, commit, staged }: Route) =>
     JSON.stringify([kind, path, commit, !!staged]);
   let scrollTimer: number | undefined;
@@ -82,7 +85,94 @@ function hosted(options: Options, post: (base64: string) => void) {
   );
   let attaching: Promise<void> | undefined;
   let recovery: { root: string; id: string; path: string } | undefined;
-  let commitMessage = "";
+  let commits = new CommitDialog();
+  let deferred: Draft | undefined;
+  let unknownWrite = false;
+  let afterHook: Target | undefined;
+  const committing = () => commits.running || !!status?.committing;
+  const operation = el("div", "operation row");
+  operation.setAttribute("role", "status");
+  operation.hidden = true;
+  surface.root.after(operation);
+  let poll: number | undefined;
+  function progress() {
+    const button = document.getElementById("staged");
+    if (button instanceof HTMLButtonElement) button.disabled = committing();
+    const label = commits.uncertain
+      ? "The commit result is unknown. Check Git before trying again."
+      : unknownWrite
+        ? "The connection was lost. Check the result before trying again."
+        : deferred
+          ? "Waiting to save. Keep Code open."
+          : committing()
+            ? "Committing changes…"
+            : undefined;
+    operation.hidden = !label;
+    if (label) {
+      operation.replaceChildren(el("span", "grow", say(label)));
+      if (commits.uncertain || unknownWrite)
+        operation.append(
+          icon("close", "Close", () => {
+            commits.uncertain = unknownWrite = false;
+            progress();
+          }),
+        );
+      else if (deferred) {
+        const cancel = action("Cancel", () => {
+          deferred = undefined;
+          progress();
+        });
+        // Keep typing in the editor after dismissing a pending save.
+        cancel.onmousedown = (event) => event.preventDefault();
+        operation.append(cancel);
+      }
+    }
+    if (status?.committing && !commits.running && poll === undefined && pipe.ready) {
+      poll = window.setTimeout(async () => {
+        const root = status?.root;
+        try {
+          if (!status?.committing || !pipe.ready || document.hidden) return;
+          const next = await pipe.call("status");
+          if (next.root === root && status?.root === root && !next.committing)
+            await finishCommit(next, false);
+        } catch {
+          /* Reattach will request a fresh status. */
+        } finally {
+          poll = undefined;
+          progress();
+        }
+      }, 1500);
+    }
+  }
+  function temporary() {
+    if (status) status = { ...status, committing: true, index: "" };
+    progress();
+    header();
+  }
+  function later(file: Draft) {
+    if (!status || !sameDraft(file, draft, status.root)) return;
+    deferred = file;
+    report();
+    progress();
+  }
+  async function resumeSave() {
+    const file = deferred;
+    if (!file || !status || writing || !pipe.ready || committing()) return;
+    deferred = undefined;
+    progress();
+    if (!sameDraft(file, draft, status.root) || !hasDraft() || compare) {
+      if (draft && !hasDraft())
+        report(
+          "You have unsaved changes.",
+          action(
+            "View draft",
+            attempt(() => open({ kind: "file", path: draft?.path })),
+          ),
+        );
+      return;
+    }
+    await save(false, file);
+  }
   let reviewedIndex: string | undefined;
   let checking = false;
   let pos = -1;
@@ -95,6 +185,10 @@ function hosted(options: Options, post: (base64: string) => void) {
   const activeText = () => (hasDraft() ? draft!.text : (source?.text ?? ""));
   const keep = (value?: Draft) => {
     draft = value;
+    if (deferred && (!value || !sameDraft(deferred, value, value.root))) {
+      deferred = undefined;
+      progress();
+    }
     options.draft(value ?? null);
   };
   function hold(target?: Target) {
@@ -205,7 +299,9 @@ function hosted(options: Options, post: (base64: string) => void) {
         hold();
         panel.close();
         history.length = 0;
-        commitMessage = "";
+        commits = new CommitDialog();
+        unknownWrite = false;
+        afterHook = deferred = undefined;
         recovery = undefined;
         offsets.clear();
         pos = -1;
@@ -215,11 +311,13 @@ function hosted(options: Options, post: (base64: string) => void) {
       }
       if (first && options.lastRoute?.root === next.root) {
         const { top, ...saved } = options.lastRoute;
-        if (top) offsets.set(keyOf(saved), top);
+        if (top) offsets.set(keyOf(saved), { top });
         route = saved;
       }
+      const initial = first;
       first = false;
       status = next;
+      progress();
       if (requested?.kind === "open") show(requested);
       const target = requested;
       requested = undefined;
@@ -229,9 +327,9 @@ function hosted(options: Options, post: (base64: string) => void) {
         report();
         return;
       }
-      if (draft?.root === next.root) {
+      if (draft?.root === next.root && (initial || hasDraft() || !route.path)) {
         if (target && target.at > stamp) hold(target);
-        await open({ kind: "file", path: draft.path });
+        await open({ kind: "file", path: draft.path }, initial);
         if (pending)
           report(
             "An agent pointed here.",
@@ -242,6 +340,8 @@ function hosted(options: Options, post: (base64: string) => void) {
       if (!draft) attempt(() => offer(next.root))();
     } finally {
       busy(false);
+      progress();
+      if (pipe.ready) await resumeSave();
     }
   }
   // Observe only the visible view. An agent's writes may update its contents,
@@ -250,6 +350,7 @@ function hosted(options: Options, post: (base64: string) => void) {
     if (
       !status ||
       checking ||
+      committing() ||
       attaching ||
       writing ||
       !pipe.ready ||
@@ -266,6 +367,10 @@ function hosted(options: Options, post: (base64: string) => void) {
       if (status.git && (!workspace.classList.contains("collapsed") || route.kind === "diff")) {
         const current = await pipe.call("status");
         if (token !== generation || writing) return;
+        if (current.committing) {
+          temporary();
+          return;
+        }
         if (JSON.stringify(current) !== JSON.stringify(status)) {
           status = current;
           await sidebar.refresh(current);
@@ -278,6 +383,10 @@ function hosted(options: Options, post: (base64: string) => void) {
       const version = patch?.version ?? source?.version;
       if (!version) return;
       const now = await pipe.call("version", { path: route.path, staged: !!route.staged });
+      if (token === generation && now.committing) {
+        temporary();
+        return;
+      }
       if (
         token !== generation ||
         writing ||
@@ -310,6 +419,7 @@ function hosted(options: Options, post: (base64: string) => void) {
       return;
     }
     status = next;
+    progress();
     if (surface.editing) {
       sidebar.update(next, route, revision, true);
       return;
@@ -332,7 +442,7 @@ function hosted(options: Options, post: (base64: string) => void) {
     const prevKey = keyOf(route);
     if (source || patch) {
       offsets.delete(prevKey);
-      offsets.set(prevKey, surface.root.scrollTop);
+      offsets.set(prevKey, compare && beforeCompare ? beforeCompare : surface.capture());
     }
     if (offsets.size > 60) offsets.delete(offsets.keys().next().value!);
     const corresponding = currentLine(next);
@@ -410,7 +520,11 @@ function hosted(options: Options, post: (base64: string) => void) {
       hold();
     }
     route = current;
-    options.visited?.({ root: status.root, ...current, top: offsets.get(keyOf(current)) ?? 0 });
+    options.visited?.({
+      root: status.root,
+      ...current,
+      top: offsets.get(keyOf(current))?.top ?? 0,
+    });
     revision = selected;
     source = data;
     patch = delta;
@@ -421,6 +535,16 @@ function hosted(options: Options, post: (base64: string) => void) {
       history.push(current);
       if (history.length > 60) history.shift();
       pos = history.length - 1;
+    }
+    const transient = !!(data?.committing || delta?.committing || committing());
+    afterHook = transient ? target : undefined;
+    if (transient && !current.commit) {
+      if (data) {
+        data.committing = true;
+        data.editable = false;
+      }
+      if (delta) delta.committing = true;
+      temporary();
     }
     sidebar.update(status, current, selected, !push);
     draw();
@@ -434,14 +558,11 @@ function hosted(options: Options, post: (base64: string) => void) {
         from: corresponding,
         to: corresponding,
       });
+    if (transient && !current.commit) return;
     if (target?.version && target.version !== (data?.version ?? delta?.version))
       report("The file changed since the agent pointed here.");
     else if (target?.from && (!hasDraft() || !target.at)) surface.show(target);
-    if (
-      hasDraft() &&
-      source?.version &&
-      draft?.version.split(".")[0] !== source.version.split(".")[0]
-    )
+    if (hasDraft() && source?.version && draft && !sameVersion(draft.version, source.version))
       conflict();
     if (draft && draft.root !== status.root) displaced();
   }
@@ -451,6 +572,10 @@ function hosted(options: Options, post: (base64: string) => void) {
       action("Copy", () => options.copy?.(draft!.text)),
       action("Discard draft", discard),
     );
+  }
+  function redraw(anchor = surface.capture()) {
+    draw();
+    surface.restore(anchor);
   }
   function draw() {
     const path = route.path;
@@ -482,7 +607,7 @@ function hosted(options: Options, post: (base64: string) => void) {
         review.append(
           action(surface.split ? "Unified" : "Split", () => {
             surface.split = !surface.split;
-            draw();
+            redraw();
           }),
         );
       }
@@ -529,14 +654,14 @@ function hosted(options: Options, post: (base64: string) => void) {
       toolbar.append(
         action("Back", () => {
           compare = false;
-          draw();
+          redraw(beforeCompare);
           conflict();
         }),
       );
     } else if (path && surface.editing) {
       toolbar.append(
         action("Done", () => {
-          draw();
+          redraw();
           if (hasDraft()) draftActions();
         }),
         action("Save", attempt(save), "primary"),
@@ -547,6 +672,7 @@ function hosted(options: Options, post: (base64: string) => void) {
     } else if (path && patch) {
       if (
         !route.commit &&
+        !committing() &&
         !patch.truncated &&
         status?.index &&
         status.index === reviewedIndex &&
@@ -588,8 +714,9 @@ function hosted(options: Options, post: (base64: string) => void) {
             panel.close();
             keep();
             report();
+            const place = compare ? beforeCompare : surface.capture();
             compare = false;
-            draw();
+            redraw(place);
             attempt(refresh)();
           },
           "primary",
@@ -618,8 +745,14 @@ function hosted(options: Options, post: (base64: string) => void) {
           const token = generation;
           const disk = await pipe.call("read", { path: route.path });
           if (token !== generation || !draft) return;
+          if (disk.committing) {
+            temporary();
+            return;
+          }
           source = disk;
+          beforeCompare = surface.capture();
           surface.compare(route.path, disk.text, draft.text);
+          surface.restore(beforeCompare);
           compare = true;
           header();
           report(
@@ -629,7 +762,7 @@ function hosted(options: Options, post: (base64: string) => void) {
               if (!draft) return;
               keep({ ...draft, version: disk.version });
               compare = false;
-              draw();
+              redraw(beforeCompare);
               draftActions();
             }),
           );
@@ -702,7 +835,7 @@ function hosted(options: Options, post: (base64: string) => void) {
   }
   type Save = { source: Source; requested?: string };
   let pendingSave: Save | undefined;
-  async function save(recreate = false) {
+  async function save(recreate = false, resume?: Draft) {
     // The first keystrokes may be in the handoff buffer until Pierre attaches.
     // Honour the shortcut only for the document that received it.
     if (attaching) {
@@ -718,33 +851,55 @@ function hosted(options: Options, post: (base64: string) => void) {
       return;
     }
     if (writing || compare || !draft || !hasDraft() || !source || !route.path) return;
+    const file = resume ?? draft;
+    if (!status || !sameDraft(file, draft, status.root)) return;
+    if (!pipe.ready || committing()) {
+      if (recreate) {
+        missingDraft();
+        return;
+      }
+      later(file);
+      return;
+    }
     if (!source.editable && !recreate) {
       if (!source.version) missingDraft();
       return;
     }
     const current = source;
-    const file = draft;
     const token = generation;
     await mutation(async () => {
       const job: Save = { source: current };
       pendingSave = job;
       let saving = file;
+      let confirmed = false;
       try {
+        let written: Source | undefined;
+        if (resume) {
+          const disk = await pipe.call("read", { path: file.path });
+          if (!sameDraft(file, draft, status?.root ?? "") || token !== generation) return;
+          written = reconcile(file, current, disk);
+        }
         for (;;) {
-          job.requested = undefined;
+          confirmed = false;
           if (new TextEncoder().encode(saving.text).length > limit) throw Error("tooLarge");
-          const reply = await pipe.call("save", {
-            path: saving.path,
-            text: saving.text,
-            version: saving.version,
-            recreate,
-          });
+          if (!recreate && !written && !sameVersion(saving.version, current.version))
+            throw Error("changed");
+          const reply =
+            written ??
+            (await pipe.call("save", {
+              path: saving.path,
+              text: saving.text,
+              version: saving.version,
+              recreate,
+            }));
+          written = undefined;
+          confirmed = true;
           if (current !== source || token !== generation) return;
           if (recreate) current.editable = true;
           recreate = false;
           current.text = saving.text;
           current.version = reply.version;
-          const after = surface.content ?? saving.text;
+          const after = surface.content ?? draft?.text ?? saving.text;
           keep(
             after === saving.text ? undefined : { ...saving, version: reply.version, text: after },
           );
@@ -754,10 +909,12 @@ function hosted(options: Options, post: (base64: string) => void) {
             const next = await pipe.call("status");
             if (current !== source || token !== generation || next.root !== file.root) return;
             status = next;
+            progress();
             sidebar.update(status, route, revision);
           }
           if (job.requested === undefined || job.requested === current.text) break;
           saving = { ...file, version: reply.version, text: job.requested };
+          job.requested = undefined;
         }
         if (!draft) {
           const done = el("small", "saved", say("Saved"));
@@ -769,6 +926,24 @@ function hosted(options: Options, post: (base64: string) => void) {
           }, 0);
         }
       } catch (error) {
+        if (
+          error instanceof Error &&
+          (error.message === "offline" || error.message === "committing")
+        ) {
+          if (error.message === "offline" && pipe.ready && token === generation) {
+            unknownWrite = true;
+            progress();
+            return;
+          }
+          if (error.message === "committing") temporary();
+          if (recreate) {
+            missingDraft();
+            return;
+          }
+          if (job.requested !== undefined && draft) later({ ...draft, text: job.requested });
+          else if (!confirmed) later(saving);
+          return;
+        }
         if (error instanceof Error && error.message === "missing") {
           missingDraft();
           return;
@@ -782,6 +957,7 @@ function hosted(options: Options, post: (base64: string) => void) {
         pendingSave = undefined;
       }
     });
+    if (pipe.ready && deferred && !committing()) await resumeSave();
   }
   async function stage() {
     if (status?.index !== reviewedIndex) {
@@ -793,76 +969,79 @@ function hosted(options: Options, post: (base64: string) => void) {
       return;
     }
     await mutation(async () => {
-      status = await pipe.call(route.staged ? "unstage" : "stage", {
-        path: route.path,
-        index: reviewedIndex,
-        version: patch!.version,
-      });
+      try {
+        status = await pipe.call(route.staged ? "unstage" : "stage", {
+          path: route.path,
+          index: reviewedIndex,
+          version: patch!.version,
+        });
+      } catch (error) {
+        if (error instanceof Error && error.message === "offline") {
+          unknownWrite = true;
+          progress();
+        }
+        if (error instanceof Error && error.message === "committing") temporary();
+        throw error;
+      }
     });
     await open({ ...route, staged: !route.staged });
   }
+  async function finishCommit(next: Status | undefined, follow: boolean) {
+    if (next && next.root === status?.root) status = next;
+    progress();
+    header();
+    if (!status || !next || !pipe.ready || next.root !== status.root || next.committing) return;
+    if (follow && !draft && !surface.editing) {
+      await open({ kind: "commit", commit: next.head });
+      return;
+    }
+    if (follow) report("Changes committed");
+    sidebar.update(status, route, revision);
+    if (!surface.editing && (source?.committing || patch?.committing)) {
+      if (panel.open) {
+        const token = generation;
+        panel.addEventListener(
+          "close",
+          () => {
+            if (token === generation && !panel.open && pipe.ready && !committing())
+              attempt(refresh)();
+          },
+          { once: true },
+        );
+        return;
+      }
+      const target = afterHook;
+      afterHook = undefined;
+      await open(route, false, target);
+    }
+    await resumeSave();
+  }
   function commit() {
-    if (writing) return;
-    if (status?.files.some((f) => f.unstaged === "U")) {
-      report("Resolve conflicts before committing.");
-      return;
-    }
-    if (!status?.index || status.truncated) {
-      report("Too many changes to commit safely.");
-      return;
-    }
-    const paths = status.files.filter((f) => f.staged).map((f) => el("div", "filename", f.path));
-    if (!paths.length) {
-      report("No changes");
-      return;
-    }
-    const stamp = status.index;
-    const entry = el("textarea");
-    entry.placeholder = say("Commit message");
-    entry.maxLength = 2000;
-    const list = el("div", "results");
-    list.append(...paths);
-    entry.value = commitMessage;
-    const problem = el("pre", "error");
-    problem.hidden = true;
-    const submit = action(
-      "Commit staged",
-      attempt(async () => {
-        const message = entry.value.trim();
-        if (!message || writing) return;
-        submit.disabled = true;
-        entry.readOnly = true;
+    if (writing || committing() || !status || !pipe.ready) return;
+    const dialog = commits;
+    const token = generation;
+    dialog.show(
+      status,
+      async (index, message) => {
+        progress();
+        header();
         try {
-          await mutation(async () => {
-            status = await pipe.call("commitStaged", { index: stamp, message });
-          });
-          commitMessage = "";
-          panel.close();
-          await open({ kind: "commit", commit: status?.head });
+          return await pipe.call("commitStaged", { index, message });
         } catch (error) {
-          const detail =
-            error instanceof Error && typeof error.cause === "string" ? error.cause : "";
-          problem.textContent = [say(explain(error)), detail].filter(Boolean).join("\n");
-          problem.hidden = false;
-          if (!panel.open) report("Commit failed");
-          entry.readOnly = false;
-          // Never repeat a write after an uncertain result or a changed index.
-          submit.disabled = !(error instanceof Error && error.message === "git");
+          if (error instanceof Error && error.message === "committing") temporary();
+          throw error;
         }
-      }),
-      "primary",
+      },
+      async (result, here) => {
+        if (dialog !== commits) return;
+        // A rejecting hook can restore a temporary stash too. Re-read Git
+        // before continuing a Save that waited for this commit to finish.
+        if (!result && !dialog.uncertain && pipe.ready) {
+          const latest = await pipe.call("status");
+          if (dialog === commits) await finishCommit(latest, false);
+        } else await finishCommit(result, here && token === generation);
+      },
     );
-    submit.disabled = !entry.value.trim();
-    entry.oninput = () => {
-      commitMessage = entry.value;
-      if (problem.hidden) submit.disabled = !commitMessage.trim();
-    };
-    modal(
-      "Commit",
-      [el("p", "", say("All staged files will go into this commit.")), list, entry, problem],
-      [submit],
-    );
-    entry.focus();
   }
   const { find, quick } = navigation(
     pipe,
@@ -900,12 +1079,16 @@ function hosted(options: Options, post: (base64: string) => void) {
       entries.push(
         action("Wrap lines", () => {
           surface.wrap = !surface.wrap;
-          draw();
+          redraw();
         }),
       );
       if (source && route.path)
         entries.push(
-          action("Open in plain text", () => surface.fileView(route.path!, activeText(), true)),
+          action("Open in plain text", () => {
+            const anchor = surface.capture();
+            surface.fileView(route.path!, activeText(), true);
+            surface.restore(anchor);
+          }),
         );
     }
     if (route.path)
@@ -919,7 +1102,12 @@ function hosted(options: Options, post: (base64: string) => void) {
           }),
         ),
       );
-    if (status?.git && status.files.some((f) => f.staged) && !document.getElementById("staged"))
+    if (
+      !committing() &&
+      status?.git &&
+      status.files.some((f) => f.staged) &&
+      !document.getElementById("staged")
+    )
       entries.push(action("Commit staged", commit));
     for (const node of entries)
       node.addEventListener("click", () => panel.close(), { capture: true });
@@ -977,6 +1165,7 @@ function hosted(options: Options, post: (base64: string) => void) {
       key,
       () => {
         lastInteraction = performance.now();
+        afterHook = undefined;
       },
       { passive: true },
     );
@@ -1022,7 +1211,8 @@ function hosted(options: Options, post: (base64: string) => void) {
     detach() {
       pipe.detach();
       generation++;
-      report("The connection was lost. Check the result before trying again.");
+      if (!commits.running && !deferred)
+        report("The connection was lost. Check the result before trying again.");
     },
     deliver: (frame: string) => pipe.deliver(frame),
     restyle: (theme: Theme) => surface.theme(theme),

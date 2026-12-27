@@ -33,6 +33,10 @@ Rectangle {
     }
 
     function stopped(): void {
+        if (!tried && !pending && visible && Window.active && page?.activeFocus)
+            keyHolder.forceActiveFocus();
+        else
+            keyHolder.focus = false;
         draft = Models.Canvas.codeState(sessionId).draft ?? null;
         pending = null;
         restarting = !tried;
@@ -44,6 +48,16 @@ Rectangle {
         draft = null;
         failed = false;
         restarting = false;
+    }
+
+    // Keep focus through an automatic retry only if nobody took it in between.
+    Item {
+        id: keyHolder
+
+        readonly property double reveal: root.target?.at ?? 0
+        onRevealChanged: focus = false
+        onActiveFocusChanged: if (!activeFocus) focus = false
+        onVisibleChanged: if (!visible) focus = false
     }
 
     Timer {
@@ -64,6 +78,10 @@ Rectangle {
             onPending: target => root.pending = target
             onPreview: text => root.preview = text
             onStopped: root.stopped()
+            onReadyChanged: {
+                if (ready && visible && keyHolder.activeFocus)
+                    forceActiveFocus();
+            }
         }
     }
     Spinner {
