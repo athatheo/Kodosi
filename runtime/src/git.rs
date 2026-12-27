@@ -7,6 +7,7 @@ use tokio::io::AsyncReadExt as _;
 use crate::{Error, Result};
 
 const COMMAND_BYTES: usize = 64 * 1024;
+const PIECE: usize = 64 * 1024;
 
 pub(crate) async fn origin(folder: &Path) -> Option<String> {
     tokio::time::timeout(
@@ -51,6 +52,46 @@ pub(crate) async fn inspect_globs(directory: &Path, args: &[&str], most: usize) 
 
 /// Return one extra byte on overflow so callers can distinguish a partial preview.
 pub(crate) async fn read(directory: &Path, args: &[&str], most: usize) -> Result<Vec<u8>> {
+    let mut output = Vec::new();
+    pieces(directory, args, most, |piece| {
+        output.extend_from_slice(piece)
+    })
+    .await?;
+    Ok(output)
+}
+
+/// Hands over each record of a NUL-separated listing as it arrives, so the
+/// names of a large checkout are never held at once. Paths are literal, as in
+/// `inspect`. Returns whether Git had more than `most` bytes to say.
+pub(crate) async fn inspect_records(
+    directory: &Path,
+    args: &[&str],
+    most: usize,
+    mut each: impl FnMut(&[u8]),
+) -> Result<bool> {
+    let args = [&["--literal-pathspecs"][..], PREVIEW, args].concat();
+    let mut held = Vec::new();
+    let seen = pieces(directory, &args, most, |piece| {
+        held.extend_from_slice(piece);
+        let mut start = 0;
+        while let Some(end) = held[start..].iter().position(|&byte| byte == 0) {
+            each(&held[start..start + end]);
+            start += end + 1;
+        }
+        held.drain(..start);
+    })
+    .await?;
+    Ok(seen > most)
+}
+
+/// Runs Git and passes on what it says, at most `most` bytes and one more.
+/// Returns how many bytes that was.
+async fn pieces(
+    directory: &Path,
+    args: &[&str],
+    most: usize,
+    mut take: impl FnMut(&[u8]),
+) -> Result<usize> {
     let unavailable = || Error::Refused(text!("Git is not available on this computer."));
     let mut git = kodosi_os::process::spawn_helper(
         tokio::process::Command::new("git")
@@ -66,16 +107,22 @@ pub(crate) async fn read(directory: &Path, args: &[&str], most: usize) -> Result
     .map_err(|_| unavailable())?;
     let stdout = git.child.stdout.take().ok_or_else(unavailable)?;
     let mut stderr = git.child.stderr.take().ok_or_else(unavailable)?;
-    let mut output = Vec::new();
+    let mut seen = 0;
     let mut complaint = Vec::new();
     // Drain both pipes in the lifetime of this command, including when cancelled.
     tokio::try_join!(
         async {
-            stdout
-                .take(most as u64 + 1)
-                .read_to_end(&mut output)
-                .await?;
-            if output.len() > most {
+            let mut stdout = stdout.take(most as u64 + 1);
+            let mut piece = vec![0; PIECE];
+            loop {
+                let size = stdout.read(&mut piece).await?;
+                if size == 0 {
+                    break;
+                }
+                seen += size;
+                take(&piece[..size]);
+            }
+            if seen > most {
                 drop(git.start_kill());
             }
             Ok::<_, std::io::Error>(())
@@ -89,8 +136,8 @@ pub(crate) async fn read(directory: &Path, args: &[&str], most: usize) -> Result
         }
     )?;
     let status = git.wait().await?;
-    if status.success() || output.len() > most {
-        return Ok(output);
+    if status.success() || seen > most {
+        return Ok(seen);
     }
     let message = String::from_utf8_lossy(&complaint);
     Err(Error::Invalid(

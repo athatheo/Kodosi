@@ -188,6 +188,25 @@ impl Folder {
         .map_err(|_| "git")
     }
 
+    /// The answers of a listing one at a time. True when the listing was cut.
+    pub(super) async fn git_records(
+        &self,
+        arguments: &[&str],
+        most: usize,
+        each: impl FnMut(&[u8]),
+    ) -> Reply<bool> {
+        if !self.is_git() {
+            return Err("git");
+        }
+        tokio::time::timeout(
+            Duration::from_secs(12),
+            git::inspect_records(&self.root, arguments, most, each),
+        )
+        .await
+        .map_err(|_| "busy")?
+        .map_err(|_| "git")
+    }
+
     async fn oid(&self, value: &str) -> Reply<String> {
         if !(4..=64).contains(&value.len()) || !value.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Err("invalid");

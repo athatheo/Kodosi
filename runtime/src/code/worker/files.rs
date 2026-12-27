@@ -16,7 +16,12 @@ use crate::hex::sha256_hex;
 pub(super) const FILE_BYTES: usize = 2 * 1024 * 1024;
 const EDIT_BYTES: usize = 1024 * 1024;
 const DIRECTORY_ENTRIES: usize = 2_000;
+/// What is read of one folder before its first entries are chosen.
+const DIRECTORY_READ: usize = 100_000;
 const SEARCH_ENTRIES: usize = 20_000;
+/// How much of a checkout's file names one search reads: about a million
+/// files. They pass through one at a time and only the best matches are kept.
+const NAMES_BYTES: usize = 64 * 1024 * 1024;
 const MATCHES: usize = 200;
 const BOM: &[u8] = b"\xef\xbb\xbf";
 
@@ -291,16 +296,19 @@ impl Folder {
         Ok(entries)
     }
 
+    /// A folder with more entries than the list shows gives its first ones in
+    /// order, not the ones the disk happened to return first.
     pub(super) fn list(&self, path: &str) -> Reply {
-        let mut remaining = DIRECTORY_ENTRIES + 1;
+        let mut remaining = DIRECTORY_READ;
         let mut entries = self.children(path, &mut remaining)?;
-        entries.truncate(DIRECTORY_ENTRIES);
         entries.sort_by(|a, b| {
             b.directory
                 .cmp(&a.directory)
                 .then_with(|| a.path.cmp(&b.path))
         });
-        Ok(json!({"entries": entries, "truncated": remaining == 0}))
+        let truncated = remaining == 0 || entries.len() > DIRECTORY_ENTRIES;
+        entries.truncate(DIRECTORY_ENTRIES);
+        Ok(json!({"entries": entries, "truncated": truncated}))
     }
 
     pub(super) async fn search(&self, query: &str) -> Reply {
@@ -312,8 +320,21 @@ impl Folder {
         // unsorted directory. Retain only the best page while scanning.
         let mut paths = BTreeSet::new();
         let mut overflow = false;
+        // A checkout can have a million names and a query runs on every
+        // pause in typing: one buffer for all of them, and the path rule
+        // only for the few that match.
+        let mut plain = String::new();
         let mut consider = |path: &str| {
-            let lower = path.to_lowercase();
+            let folded;
+            let lower = if path.is_ascii() {
+                plain.clear();
+                plain.push_str(path);
+                plain.make_ascii_lowercase();
+                plain.as_str()
+            } else {
+                folded = path.to_lowercase();
+                folded.as_str()
+            };
             let name = lower.rsplit('/').next().unwrap_or_default();
             let rank = if name == needle || lower == needle {
                 0
@@ -326,6 +347,9 @@ impl Folder {
             } else {
                 return;
             };
+            if check_path(path).is_err() {
+                return;
+            }
             paths.insert((rank, path.to_owned()));
             if paths.len() > MATCHES {
                 paths.pop_last();
@@ -333,28 +357,22 @@ impl Folder {
             }
         };
         let truncated = if self.is_git() {
-            let names = self
-                .git(
-                    &[
-                        "ls-files",
-                        "-z",
-                        "--cached",
-                        "--others",
-                        "--exclude-standard",
-                    ],
-                    FILE_BYTES,
-                )
-                .await?;
-            for record in names.split_inclusive(|&b| b == 0) {
-                if let Some(name) = record
-                    .strip_suffix(&[0])
-                    .and_then(|s| str::from_utf8(s).ok())
-                    && check_path(name).is_ok()
-                {
-                    consider(name);
-                }
-            }
-            names.len() > FILE_BYTES
+            self.git_records(
+                &[
+                    "ls-files",
+                    "-z",
+                    "--cached",
+                    "--others",
+                    "--exclude-standard",
+                ],
+                NAMES_BYTES,
+                |record| {
+                    if let Ok(name) = str::from_utf8(record) {
+                        consider(name);
+                    }
+                },
+            )
+            .await?
         } else {
             let mut queue = vec![String::new()];
             let mut remaining = SEARCH_ENTRIES;
