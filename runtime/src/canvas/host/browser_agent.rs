@@ -162,7 +162,7 @@ impl History {
             push_line(
                 &mut text,
                 &format!(
-                    "The browser is on the canvas of {session}. The people in this session see it there and can use it too."
+                    "The browser is on the canvas of {session}. The user can take over there."
                 ),
             );
         }

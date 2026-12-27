@@ -66,15 +66,15 @@ pub(super) enum Action {
         about = "Print the skill that lets an agent work with the people and agents in Kodosi, or another part of it."
     )]
     Skill {
-        /// context: the short note for an agent; canvas: show files, URLs, or a remote desktop and use the shared browser; desktop: operate local or remote app windows; documents: co-edit files; meeting: record a call or meeting and write notes; drawing: sketch in Notes; pencil: the drawing module; page: the canvas page template.
+        /// context: the short note for an agent; canvas: show files, URLs or a remote desktop and use the canvas browser; desktop: operate local or remote app windows; documents: co-edit files; meeting: record a call or meeting and write notes; drawing: sketch in Notes; pencil: the drawing module; page: the canvas page template.
         #[arg(value_enum)]
         topic: Option<SkillTopic>,
     },
     #[command(
-        about = "Show files, a web address, the shared browser or this computer's screen to the people of this session on its canvas, which opens for them: pages, pictures, documents, sheets, presentations, PDFs and web apps."
+        about = "Open files, a website, the browser or this computer's screen on the current session's canvas."
     )]
     Show {
-        /// Files, and at most one address (http, https or file) for the shared browser. The word browser shows the shared browser as it is, without a new load of its page. The word screen shows this computer's screen, and window followed by words shows the window whose app or title holds them; only the devices of this computer's owner see it, when the person at the computer allowed it.
+        /// Files and at most one address (http, https or file). Use browser to show the current page without reloading. Use screen for this computer's screen or window followed by an app name or title for a matching window. Only the owner's devices can view the stream when screen sharing is enabled.
         #[arg(required = true)]
         things: Vec<PathBuf>,
     },
@@ -87,7 +87,7 @@ pub(super) enum Action {
     #[command(subcommand)]
     Desktop(desktop::Action),
     #[command(
-        about = "Run an agent-browser command on the shared browser of this session.",
+        about = "Run an agent-browser command in the canvas browser.",
         disable_help_flag = true
     )]
     Browser {

@@ -84,8 +84,8 @@ on all of their devices, and nobody else ever does.
   in a file in your directory and run `kodosi show <file>`, then summarize it briefly in chat.
   `kodosi skill page` prints a page template. Overwrite the file when you revise it, and take what
   is done off with `kodosi canvas remove <name>`.
-- `kodosi show <address>` opens a website in your shared browser, which has the user's own
-  sign-ins, and `kodosi browser <command>` drives it while the user watches and can take over.
+- `kodosi show <address>` opens a website in your canvas browser. It uses the user's sign-ins.
+  `kodosi browser <command>` drives it. The user can watch or take over.
   When a page needs a sign-in, ask the user to sign in on the canvas.
 - `kodosi doc` reads and edits Word, Excel, PowerPoint, PDF, and text files live with the user.
 - `kodosi show screen` puts this computer's screen there for the user's other devices.
