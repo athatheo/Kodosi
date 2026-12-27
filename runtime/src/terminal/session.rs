@@ -42,6 +42,7 @@ pub(crate) use launch::NewSession;
 
 use size::Controller;
 use task::{Completion, Step, Task};
+pub(crate) use typing::Enter;
 use typing::{Done, PendingWrite};
 
 const STOP_TIMEOUT: Duration = Duration::from_secs(10);
@@ -190,11 +191,18 @@ impl TerminalSession {
         self.ask(move |task| Box::pin(ready(task.run_line(&line))))
     }
 
-    /// Types this line as soon as the new shell waits at its prompt. Without a line it only says
-    /// that one comes.
-    pub(crate) fn start(&self, line: Option<String>) -> Result<()> {
+    /// Types this line as soon as the new shell waits at its prompt.
+    pub(crate) fn start(&self, line: String, enter: Enter) -> Result<()> {
+        self.step(move |task| {
+            task.typing.starts_with(line, enter);
+            done()
+        })
+    }
+
+    /// What the first line starts is prepared, so it can run.
+    pub(crate) fn start_is_prepared(&self) -> Result<()> {
         self.step(|task| {
-            task.typing.starts_with(line);
+            task.typing.start_is_prepared();
             done()
         })
     }

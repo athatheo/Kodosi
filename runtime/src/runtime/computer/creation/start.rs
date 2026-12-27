@@ -22,7 +22,7 @@ use crate::{
         local::{StartedSession, canvas_folder},
         restore,
     },
-    terminal::{NewSession, SessionChange, TerminalLook, TerminalSession},
+    terminal::{Enter, NewSession, SessionChange, TerminalLook, TerminalSession},
     worktree,
 };
 
@@ -49,6 +49,8 @@ pub(in crate::runtime::computer) struct Restored {
     pub(in crate::runtime::computer) files: Option<Uuid>,
     pub(in crate::runtime::computer) screen: Option<PathBuf>,
     pub(in crate::runtime::computer) chat: Option<Agent>,
+    /// Its folder is not there, so its agent does not start by itself.
+    pub(in crate::runtime::computer) elsewhere: bool,
 }
 
 impl Start {
@@ -110,6 +112,7 @@ impl Start {
                 cleanup,
                 terminal: None,
                 opens_chat: false,
+                elsewhere: restored.elsewhere,
                 directory: worktree.as_ref().map_or(&folder, |tree| &tree.path).clone(),
                 worktree,
             };
@@ -143,10 +146,15 @@ impl Start {
             // The session is there at once. What the line needs can take its time.
             let terminal = started.terminal.clone().ok_or(Error::Stopped)?;
             let folder = Some(started.directory.clone());
-            terminal.start(None)?;
+            let enter = if started.elsewhere {
+                Enter::Person
+            } else {
+                Enter::Prepared
+            };
+            terminal.start(line.line.clone(), enter)?;
             tokio::spawn(async move {
                 launcher.prepare(&line, folder).await;
-                drop(terminal.start(Some(line.line)));
+                drop(terminal.start_is_prepared());
             });
         }
         Ok(started)

@@ -116,6 +116,7 @@
 "Kodosi could not keep the files of this message. Send it again.": "Kodosi konnte die Dateien dieser Nachricht nicht speichern. Sende sie erneut.",
 "Kodosi could not reach the connection service.": "Kodosi konnte den Verbindungsdienst nicht erreichen.",
 "Kodosi could not reopen every session. Reopen the app to try again.": "Kodosi konnte nicht alle Sitzungen wieder öffnen. Öffne die App erneut, um es noch einmal zu versuchen.",
+"Kodosi did not start every agent, because a folder is missing. Reopen Kodosi when the folder is back, or press Return in the terminal to start the agent anyway.": "Kodosi hat nicht alle Agents gestartet, weil ein Ordner fehlt. Öffne Kodosi erneut, wenn der Ordner wieder da ist, oder drück im Terminal die Eingabetaste, um den Agent trotzdem zu starten.",
 "Kodosi could not restore this document's edit history.": "Kodosi konnte den Bearbeitungsverlauf dieses Dokuments nicht wiederherstellen.",
 "Kodosi could not sign you in": "Kodosi konnte dich nicht anmelden",
 "Kodosi could not trust this device after the reset.": "Kodosi konnte diesem Gerät nach dem Zurücksetzen nicht vertrauen.",

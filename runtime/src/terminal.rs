@@ -52,7 +52,7 @@ pub use types::{
 #[cfg(feature = "host")]
 pub(crate) use {
     canvas_only::CanvasOnly,
-    session::{NewSession, TerminalSession},
+    session::{Enter, NewSession, TerminalSession},
 };
 
 #[cfg(feature = "host")]

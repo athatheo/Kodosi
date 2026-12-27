@@ -136,6 +136,7 @@ async fn the_files_sent_to_a_session_stay_where_its_agent_read_them_while_it_com
         sharing: None,
         owner: None,
         line: None,
+        conversation: None,
         worktree: None,
         files: (n == 0).then_some(first),
         on_canvas: SavedCanvas {
@@ -147,6 +148,7 @@ async fn the_files_sent_to_a_session_stay_where_its_agent_read_them_while_it_com
         },
         chat: None,
         busy: false,
+        lacks_folder: false,
     });
     host.save(sessions.collect());
     host.finish(false).await;
@@ -255,9 +257,11 @@ async fn a_session_is_shared_again_only_when_its_owner_is_back_after_the_sign_in
 async fn a_session_whose_agent_does_not_come_up_comes_back_with_it_the_next_time() {
     let (mut runtime, storage) = registry_fixture();
     let (id, _terminal) = session_here(&mut runtime, &[], storage.path(), json!({})).await;
-    let line = "codex resume 019f0000-0000-7000-8000-000000000001";
+    let conversation = "019f0000-0000-7000-8000-000000000001";
     let saved: restore::Saved = serde_json::from_value(json!({
-        "id": id, "name": "Build", "line": line, "chat": "codex", "busy": true
+        "id": id, "name": "Build", "folder": "/Volumes/missing/project",
+        "line": format!("codex resume {conversation}"), "conversation": conversation,
+        "chat": "codex", "busy": true
     }))
     .unwrap();
     let list = crate::agents::AgentLine {
@@ -266,7 +270,7 @@ async fn a_session_whose_agent_does_not_come_up_comes_back_with_it_the_next_time
     };
     let now = tokio::time::Instant::now();
     let local = runtime.here.local.get_mut(&id).unwrap();
-    local.conversation.returns_with(saved.returning());
+    local.conversation.returns_with(saved.clone());
     local.conversation.program_changed(false, now);
     local.conversation.found(Some(list));
     local.conversation.program_changed(true, now);
@@ -276,8 +280,20 @@ async fn a_session_whose_agent_does_not_come_up_comes_back_with_it_the_next_time
     let mut next = restore::Restore::load(&runtime.here.config.data_root);
     let back = next.take().remove(0);
     assert_eq!(
-        (back.line, back.chat, back.busy),
-        (saved.line, saved.chat, true)
+        (
+            back.folder,
+            back.line,
+            back.conversation,
+            back.chat,
+            back.busy
+        ),
+        (
+            saved.folder,
+            saved.line,
+            saved.conversation,
+            saved.chat,
+            saved.busy
+        )
     );
 }
 

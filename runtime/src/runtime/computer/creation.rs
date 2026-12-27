@@ -190,7 +190,20 @@ impl Runtime {
         local.record.look = self.here.look.now();
         let mut unfinished = None;
         if let Some(saved) = self.here.restore.came_back(id) {
-            unfinished = self.here.restore.unfinished(&saved);
+            let elsewhere = started.elsewhere;
+            unfinished = self.here.restore.unfinished(&saved).filter(|_| !elsewhere);
+            if elsewhere
+                && !saved.lacks_folder
+                && let Some(message) = self.here.restore.lacks_folder()
+            {
+                self.tell_apps(&EventBody::SessionNotice { message });
+            }
+            if elsewhere || saved.conversation.is_some() {
+                local.conversation.returns_with(Saved {
+                    lacks_folder: elsewhere,
+                    ..saved.clone()
+                });
+            }
             bring_back(saved, &mut local, folder);
         } else {
             self.here.recent.remember(&folder.to_string_lossy());
@@ -220,7 +233,6 @@ impl Runtime {
 /// What the session had before this computer stopped.
 fn bring_back(saved: Saved, local: &mut Local, folder: &Path) {
     local.restored_from = Some(saved.earlier());
-    local.conversation.returns_with(saved.returning());
     local.terminal.canvas.restore(saved.on_canvas, saved.id);
     local.wanted = saved.sharing;
     let tree = saved.worktree.filter(|tree| folder.starts_with(&tree.path));

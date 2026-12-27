@@ -26,7 +26,7 @@ use crate::{
 mod conversation;
 mod screens;
 
-pub(super) use conversation::{Conversation, Returning};
+pub(super) use conversation::Conversation;
 use screens::Screens;
 pub(super) use screens::earlier_screen;
 
@@ -51,6 +51,9 @@ pub(super) struct Saved {
     pub owner: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line: Option<String>,
+    /// The conversation that the line brings back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub worktree: Option<Worktree>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -61,21 +64,37 @@ pub(super) struct Saved {
     pub chat: Option<Agent>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub busy: bool,
+    /// Its folder was missing the last time too, and the person has heard of it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub lacks_folder: bool,
 }
 
 impl Saved {
+    /// Whether an agent would start in another folder than its own. A drive can still be missing
+    /// after a restart.
+    fn starts_elsewhere(&self) -> bool {
+        self.line.is_some() && nearest_folder(self.folder.as_deref()) != self.folder
+    }
+
+    /// This session as it is `now`, with the agent that it had before and that is not up yet.
+    fn again(&self, now: Self) -> Self {
+        let before = self.clone();
+        Self {
+            folder: before.folder,
+            line: before.line,
+            conversation: before.conversation,
+            worktree: before.worktree,
+            chat: before.chat,
+            busy: before.busy,
+            lacks_folder: before.lacks_folder,
+            ..now
+        }
+    }
+
     pub(super) fn earlier(&self) -> Earlier {
         Earlier {
             id: self.id,
             run: self.run,
-        }
-    }
-
-    pub(super) fn returning(&self) -> Returning {
-        Returning {
-            line: self.line.clone(),
-            chat: self.chat,
-            busy: self.busy,
         }
     }
 }
@@ -120,6 +139,7 @@ pub(super) struct Restore {
     starting: BTreeMap<Uuid, Saved>,
     requested: Vec<Saved>,
     save_rejected: bool,
+    told_of_folder: bool,
     saver: Saver,
 }
 
@@ -157,6 +177,7 @@ impl Restore {
             // A failed read prevents pruning. Leave that list untouched while
             // idle. Only an unsaved change can hold up an update.
             save_rejected: false,
+            told_of_folder: false,
             unasked: !pending.is_empty(),
             pending,
             waiting: VecDeque::new(),
@@ -279,6 +300,12 @@ impl Restore {
         self.pending.push(saved);
         (self.pending.len() == 1)
             .then(|| text!("Kodosi could not reopen every session. Reopen the app to try again."))
+    }
+
+    /// The session came back, but its agent waits for its folder. The person hears of it once.
+    pub(super) fn lacks_folder(&mut self) -> Option<Text> {
+        let told = std::mem::replace(&mut self.told_of_folder, true);
+        (!told).then(|| text!("Kodosi did not start every agent, because a folder is missing. Reopen Kodosi when the folder is back, or press Return in the terminal to start the agent anyway."))
     }
 
     pub(super) fn owner(&self) -> Option<String> {
@@ -450,34 +477,33 @@ impl Runtime {
             .map(|id| {
                 let local = &self.here.local[&id];
                 let fresh = lines.remove(&id);
-                let returning = local.conversation.still_returning(fresh.as_ref()).cloned();
-                let Returning { line, chat, busy } = returning.unwrap_or_else(|| {
-                    let agent = local.agent();
-                    let line = match local.conversation.line_back(fresh, now) {
-                        Some(back) => Some(back.line),
-                        None => agent.and_then(|agent| agent.usual_line_back(&notes)),
-                    };
-                    let in_chat = local.record.face == Some(crate::agents::SessionFace::Chat);
-                    Returning {
-                        chat: agent.filter(|_| in_chat && line.is_some()),
-                        line,
-                        busy: agent.is_some()
-                            && self.local_entry(id).as_ref().is_some_and(restart::busy),
-                    }
-                });
-                Saved {
+                let before = local.conversation.still_returning(fresh.as_ref());
+                let agent = local.agent();
+                let (line, conversation) = match local.conversation.line_back(fresh, now) {
+                    Some(back) => (Some(back.line), back.conversation),
+                    None => (agent.and_then(|agent| agent.usual_line_back(&notes)), None),
+                };
+                let in_chat = local.record.face == Some(crate::agents::SessionFace::Chat);
+                let saved = Saved {
                     id,
                     run: local.terminal.incarnation_id,
                     name: local.name.clone(),
                     folder: local.record.directory.clone(),
                     sharing: local.sharing(self.scope.user.as_deref()),
                     owner: self.here.terminals_owner.clone(),
+                    chat: agent.filter(|_| in_chat && line.is_some()),
                     line,
+                    conversation,
                     worktree: local.branch.as_ref().map(|branch| branch.tree.clone()),
                     files: (local.files.0 != id).then_some(local.files.0),
                     on_canvas: local.terminal.canvas.saved(),
-                    chat,
-                    busy,
+                    busy: agent.is_some()
+                        && self.local_entry(id).as_ref().is_some_and(restart::busy),
+                    lacks_folder: false,
+                };
+                match before {
+                    Some(before) => before.again(saved),
+                    None => saved,
                 }
             })
             .collect();
@@ -518,6 +544,7 @@ impl Runtime {
                     files: Some(saved.files.unwrap_or(saved.id)),
                     screen: Some(self.here.restore.screens.file(saved.id)),
                     chat: saved.chat,
+                    elsewhere: saved.starts_elsewhere(),
                 },
             ) {
                 Ok(id) => self.here.restore.starts(id, saved),

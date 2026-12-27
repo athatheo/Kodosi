@@ -312,6 +312,7 @@ pub(super) struct StartedSession {
     pub(super) cleanup: tokio_util::task::TaskTracker,
     pub(super) terminal: Option<TerminalSession>,
     pub(super) opens_chat: bool,
+    pub(super) elsewhere: bool,
     pub(super) directory: PathBuf,
     pub(super) worktree: Option<crate::worktree::Worktree>,
 }

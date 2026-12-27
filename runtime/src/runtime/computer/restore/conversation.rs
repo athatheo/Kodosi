@@ -4,7 +4,8 @@ use std::time::Duration;
 
 use tokio::time::Instant;
 
-use crate::agents::{Agent, AgentLine};
+use super::Saved;
+use crate::agents::AgentLine;
 
 const ENDED_GRACE: Duration = Duration::from_secs(10);
 
@@ -14,9 +15,9 @@ const ASK_AGAIN_KNOWN: Duration = Duration::from_secs(30);
 
 #[derive(Debug, Default)]
 pub(in crate::runtime::computer) struct Conversation {
-    /// What the session came back with, until its agent has come up. One that does not come up is
-    /// not forgotten: the session comes back with it the next time too.
-    returning: Option<Returning>,
+    /// What the session came back with, until its agent shows a conversation here. One that does not
+    /// come up is not forgotten: the session comes back with it the next time too.
+    returning: Option<Saved>,
     /// The last line that named a conversation, also for a moment after its agent ended.
     line: Option<AgentLine>,
     listing: Option<AgentLine>,
@@ -25,29 +26,16 @@ pub(in crate::runtime::computer) struct Conversation {
     asked: Option<Instant>,
 }
 
-/// How an agent comes back.
-#[derive(Debug, Clone, Default)]
-pub(in crate::runtime::computer) struct Returning {
-    pub(in crate::runtime::computer) line: Option<String>,
-    pub(in crate::runtime::computer) chat: Option<Agent>,
-    pub(in crate::runtime::computer) busy: bool,
-}
-
 impl Conversation {
-    pub(in crate::runtime) fn returns_with(&mut self, returning: Returning) {
-        self.returning = Some(returning).filter(|returning| returning.line.is_some());
-    }
-
-    /// The agent runs and tells of itself.
-    pub(in crate::runtime) fn came_up(&mut self) {
-        self.returning = None;
+    pub(in crate::runtime::computer) fn returns_with(&mut self, saved: Saved) {
+        self.returning = Some(saved);
     }
 
     /// What the session came back with, if not even this `fresh` line tells that its agent is up.
-    pub(in crate::runtime) fn still_returning(
+    pub(in crate::runtime::computer) fn still_returning(
         &self,
         fresh: Option<&AgentLine>,
-    ) -> Option<&Returning> {
+    ) -> Option<&Saved> {
         let up = fresh.is_some_and(|fresh| fresh.conversation.is_some());
         self.returning.as_ref().filter(|_| !up)
     }
@@ -76,7 +64,7 @@ impl Conversation {
             Some(line) if line.conversation.is_some() => {
                 self.line = Some(line);
                 self.ended = None;
-                self.came_up();
+                self.returning = None;
             }
             Some(line) => self.listing = Some(line),
             None => {}
