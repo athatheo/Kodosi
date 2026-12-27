@@ -291,6 +291,31 @@ private slots:
         QCOMPARE(projects.page()->message()->text(), u"Keep me"_s);
     }
 
+    void aPageReadBeforeAHistoryResetCannotSkipSurvivingMessages()
+    {
+        Fixture f;
+        auto& projects = f.workspace.projects();
+        const auto id = test::id(11);
+        projects.open(id);
+        const auto page = [&](const QString& event, int position, int purge, bool more) {
+            const QJsonObject message { { u"id"_s, test::id(position) }, { u"position"_s, position } };
+            const QJsonObject content { { u"projectId"_s, id }, { u"lastMessagePurgeSequence"_s, purge },
+                { u"messages"_s, QJsonArray { message } }, { u"hasOlder"_s, more } };
+            f.commands.say(event, { { u"content"_s, content } });
+        };
+        page(u"project.snapshot"_s, 101, 0, true);
+        projects.act({ { u"type"_s, u"read"_s }, { u"before"_s, 101 } });
+        const auto first = f.commands.last(u"project.act"_s);
+        page(u"project.snapshot"_s, 201, 301, true);
+        page(u"project.earlier"_s, 1, 301, false);
+        f.commands.answer(first, {});
+        QVERIFY(projects.content().value(u"hasOlder"_s).toBool());
+        QCOMPARE(projects.messages().size(), 1);
+        projects.act({ { u"type"_s, u"read"_s }, { u"before"_s, 201 } });
+        page(u"project.earlier"_s, 101, 301, true);
+        QCOMPARE(projects.messages().size(), 2);
+    }
+
     void eachSharingQuestionWaitsForItsOwnAnswer()
     {
         Fixture f;

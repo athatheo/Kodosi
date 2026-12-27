@@ -24,8 +24,8 @@ public final class ProjectStore {
     @ObservationIgnored private var views: [String: ProjectViewState] = [:]
     /// Rejoining the same project starts a new membership. Earlier reads belong to the old one.
     private final class Membership {
-        /// Waits for older messages. Those that were asked for in an earlier membership would leave a gap here.
-        var readsEarlier = false
+        /// A history reset can move the first message while an earlier page is in flight.
+        var readingBefore: UInt64?
     }
 
     @ObservationIgnored private var memberships: [String: Membership] = [:]
@@ -134,7 +134,9 @@ public final class ProjectStore {
             try take(event.value("content"))
         case "project.earlier":
             let earlier: ProjectSnapshot = try event.value("content")
-            if memberships[earlier.projectId]?.readsEarlier == true { take(earlier) }
+            guard let before = memberships[earlier.projectId]?.readingBefore,
+                  before == snapshots[earlier.projectId]?.messages.first?.position else { return }
+            take(earlier)
         default:
             throw UntakenEvent()
         }
@@ -165,9 +167,9 @@ public final class ProjectStore {
         let state = view(projectId)
         guard !state.loading else { return }
         state.loading = true
-        member.readsEarlier = before != nil
+        member.readingBefore = before
         defer {
-            member.readsEarlier = false
+            member.readingBefore = nil
             if memberships[projectId] === member { state.loading = false }
         }
         try await act(projectId, ProjectAction.read(before: before))

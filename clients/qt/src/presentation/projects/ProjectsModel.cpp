@@ -40,7 +40,9 @@ ProjectsModel::ProjectsModel(
     commands.hear("project.snapshot"_L1, this, [this](const QJsonObject& event) { take(event["content"_L1].toObject().toVariantMap()); });
     commands.hear("project.earlier"_L1, this, [this](const QJsonObject& event) {
         const auto earlier = event["content"_L1].toObject().toVariantMap();
-        if (m_memberships.value(earlier.value(u"projectId"_s).toString()).readsEarlier)
+        const auto member = m_memberships.value(earlier.value(u"projectId"_s).toString());
+        const auto first = member.content.value(u"messages"_s).toList().value(0).toMap();
+        if (member.readingBefore && member.readingBefore == first.value(u"position"_s).toULongLong())
             take(earlier);
     });
     commands.hear("project.show"_L1, this, [this](const QJsonObject& event) {

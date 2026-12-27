@@ -150,10 +150,12 @@ void ProjectsModel::read(quint64 before)
 
 void ProjectsModel::readEarlier(quint64 before)
 {
-    if (std::exchange(m_memberships[m_selectedId].readsEarlier, true))
+    auto& member = m_memberships[m_selectedId];
+    if (member.readingBefore)
         return;
+    member.readingBefore = before;
     askAct({ { u"type"_s, u"read"_s }, { u"before"_s, before } }, [this, id = m_selectedId](const CommandSink::Answer& answer) {
-        m_memberships[id].readsEarlier = false;
+        m_memberships[id].readingBefore = 0;
         if (!answer)
             m_commands.report(answer.error());
     });

@@ -102,8 +102,8 @@ signals:
 private:
     struct Membership {
         QVariantMap content;
-        /// Waits for older messages. Those that were asked for in an earlier membership would leave a gap here.
-        bool readsEarlier = false;
+        /// A history reset can move the first message while an earlier page is in flight.
+        quint64 readingBefore = 0;
     };
 
     CommandSink& m_commands;

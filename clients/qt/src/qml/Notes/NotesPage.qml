@@ -68,6 +68,8 @@ EditorWebView {
 
     Component.onCompleted: root.notebook = Models.Notes.notebook
     onUpChanged: {
+        if (!root.up)
+            reportSheet.active = false;
         if (!root.attached)
             return;
         if (root.up)
@@ -109,7 +111,6 @@ EditorWebView {
         function reportSketch(): void {
             if (!root.current || Models.Windows.modalOpen)
                 return;
-            Models.Windows.bringToFront();
             (reportSheet.made() as ReportDialog).ask({ kind: "sketch" }, "", "");
         }
         function newSession(): void {

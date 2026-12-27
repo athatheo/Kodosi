@@ -41,6 +41,34 @@ class ProjectStoreTest {
     }
 
     @Test
+    fun aPurgeWhilePagingCannotSkipTheSurvivingMiddlePage() = runTest {
+        val sent = SentCommands()
+        val projects = ProjectStore(sent.sink, backgroundScope)
+        fun page(position: Long, purge: Long, more: Boolean) = """
+            "content":{"projectId":"team","lastMessagePurgeSequence":$purge,"hasOlder":$more,
+            "messages":[{"id":"m$position","authorId":"a","authorName":"Jo","position":$position,
+            "text":"Kept","createdAt":"2026-12-15T09:30:00Z"}]}
+        """
+        fun history() = projects.state.value.snapshots.getValue("team")
+        projects.receive(event("project.snapshot", page(101, 0, true)))
+        launch { projects.read("team", 101) }
+        testScheduler.runCurrent()
+        projects.receive(event("project.snapshot", page(201, 301, true)))
+        // The reply was read after the purge, but at the old position.
+        projects.receive(event("project.earlier", page(1, 301, false)))
+        sent.reply("project.act", "")
+        testScheduler.runCurrent()
+        assertTrue(history().hasOlder)
+        assertEquals(listOf(201L), history().messages.map { it.position })
+        launch { projects.read("team", 201) }
+        testScheduler.runCurrent()
+        projects.receive(event("project.earlier", page(101, 301, true)))
+        sent.reply("project.act", "")
+        testScheduler.runCurrent()
+        assertEquals(listOf(101L, 201L), history().messages.map { it.position })
+    }
+
+    @Test
     fun anEchoAndALateReplyCannotClearTheNextPost() = runTest {
         val sent = SentCommands()
         val projects = ProjectStore(sent.sink, backgroundScope)

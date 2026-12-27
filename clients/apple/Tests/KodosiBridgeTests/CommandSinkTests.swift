@@ -22,6 +22,39 @@ import Testing
 }
 
 @MainActor
+@Test func `an earlier page at a superseded position cannot skip surviving messages`() async throws {
+    UnsentWords.rule = draftRule
+    let log = ProjectCommandLog()
+    let commands = CommandSink { data in
+        log.append(data)
+        return 0
+    }
+    let project = UUIDv7.generate()
+    let projects = ProjectStore(commands: commands)
+    func page(_ type: String, _ position: Int, purge: Int, more: Bool) throws {
+        let message: [String: Any] = [
+            "position": position, "id": "m\(position)", "authorId": "owner", "authorName": "Jo",
+            "text": "Kept", "createdAt": "2026-12-15T09:30:00Z", "deleted": false,
+        ]
+        let content: [String: Any] = [
+            "projectId": project, "lastMessagePurgeSequence": purge, "messages": [message],
+            "replacements": [], "clearedPosition": 0, "hasOlder": more, "historyTrimmed": false, "tasks": [], "repositories": [],
+        ]
+        try projects.receive(pipeEvent(type, ["content": content]))
+    }
+    try page("project.snapshot", 101, purge: 0, more: true)
+    let read = Task { try await projects.read(project, before: 101) }
+    let request = try await log.next("project.act")
+    try page("project.snapshot", 201, purge: 301, more: true)
+    try page("project.earlier", 1, purge: 301, more: false)
+    try commands.receive(pipeEvent("command.done", ["requestId": #require(request["requestId"] as? String), "operation": "project.act"]))
+    try await read.value
+    let result = try #require(projects.snapshots[project])
+    #expect(result.messages.map(\.position) == [201])
+    #expect(result.hasOlder)
+}
+
+@MainActor
 @Test func `a project post stays one message beside the draft that follows it, whether it arrives or is refused`() throws {
     UnsentWords.rule = draftRule
     let log = ProjectCommandLog()

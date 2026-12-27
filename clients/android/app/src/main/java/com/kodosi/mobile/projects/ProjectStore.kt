@@ -20,8 +20,8 @@ import kotlinx.serialization.json.JsonObject
 class ProjectStore(private val commands: CommandSink, private val scope: CoroutineScope) {
     // An answer belongs to the membership that asked, even if the person later rejoins.
     private class Membership {
-        /** Waits for older messages. Those that were asked for in an earlier membership would leave a gap here. */
-        var readsEarlier = false
+        /** A history reset can move the first message while an earlier page is in flight. */
+        var readingBefore: Long? = null
     }
 
     val state: StateFlow<ProjectsState>
@@ -69,7 +69,8 @@ class ProjectStore(private val commands: CommandSink, private val scope: Corouti
 
             "project.earlier" -> {
                 val earlier = event.value<ProjectSnapshot>("content")
-                if (memberships[earlier.projectId]?.readsEarlier == true) take(earlier)
+                val before = memberships[earlier.projectId]?.readingBefore ?: return
+                if (state.value.snapshots[earlier.projectId]?.messages?.firstOrNull()?.position == before) take(earlier)
             }
 
             else -> event.untaken()
@@ -106,12 +107,12 @@ class ProjectStore(private val commands: CommandSink, private val scope: Corouti
             act(id, fields("type" to "read"))
             return
         }
-        if (membership.readsEarlier) return
-        membership.readsEarlier = true
+        if (membership.readingBefore != null) return
+        membership.readingBefore = before
         try {
             act(id, fields("type" to "read", "before" to before))
         } finally {
-            membership.readsEarlier = false
+            membership.readingBefore = null
         }
     }
 
