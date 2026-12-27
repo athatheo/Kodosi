@@ -111,7 +111,7 @@ impl Start {
             let mut started = StartedSession {
                 cleanup,
                 terminal: None,
-                opens_chat: false,
+                launch: None,
                 elsewhere: restored.elsewhere,
                 directory: worktree.as_ref().map_or(&folder, |tree| &tree.path).clone(),
                 worktree,
@@ -137,25 +137,19 @@ impl Start {
         let (line, opened) = tokio::join!(line, opened);
         let (mut started, line) = (opened?, line?);
 
-        let opens_in = line.as_ref().and_then(|line| line.opens_in);
-        if let Some(agent) = opens_in.or(restored.chat) {
-            its_chat.opens_in(Some(agent)).await;
-            started.opens_chat = true;
-        }
-        if let Some(line) = line {
-            // The session is there at once. What the line needs can take its time.
-            let terminal = started.terminal.clone().ok_or(Error::Stopped)?;
-            let folder = Some(started.directory.clone());
+        if let Some(mut line) = line {
+            line.opens_in = line.opens_in.or(restored.chat);
+            if line.opens_in.is_some() {
+                its_chat.opens_in(line.opens_in).await;
+            }
+            let terminal = started.terminal.as_ref().ok_or(Error::Stopped)?;
             let enter = if started.elsewhere {
                 Enter::Person
             } else {
                 Enter::Prepared
             };
             terminal.start(line.line.clone(), enter)?;
-            tokio::spawn(async move {
-                launcher.prepare(&line, folder).await;
-                drop(terminal.start_is_prepared());
-            });
+            started.launch = Some(line);
         }
         Ok(started)
     }

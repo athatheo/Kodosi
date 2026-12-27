@@ -237,7 +237,9 @@ impl Runtime {
         for id in shown {
             if let Some(starting) = self.remotes.starting.remove(&id) {
                 if starting.opens_chat {
-                    self.faces.start_chat(&id.to_string());
+                    let session = id.to_string();
+                    self.faces.prepare_chat(&session);
+                    self.faces.prepared(&session);
                     self.publish_catalog();
                 }
                 self.emit(starting.answer);

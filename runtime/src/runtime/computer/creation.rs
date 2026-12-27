@@ -15,7 +15,7 @@ use super::{
 };
 use crate::{
     Command, Error, EventBody, Result, agents::RunningAgent, ids::parse_id, protocol::Reply,
-    provider::ConversationIdentity,
+    provider::ConversationIdentity, terminal::SessionChange,
 };
 
 mod start;
@@ -179,8 +179,21 @@ impl Runtime {
                 "The process exited before its terminal was ready."
             )));
         }
-        if started.opens_chat {
-            self.faces.start_chat(&id.to_string());
+        if let Some(line) = started.launch.take() {
+            if line.opens_in.is_some() {
+                self.faces.prepare_chat(&id.to_string());
+            }
+            let launcher = Arc::clone(&self.here.launcher);
+            let session = terminal.clone();
+            let folder = started.directory.clone();
+            let changes = self.changes.clone();
+            tokio::spawn(async move {
+                launcher.prepare(&line, Some(folder)).await;
+                drop(session.start_is_prepared());
+                if line.opens_in.is_some() {
+                    drop(changes.send(SessionChange::Prepared(id)).await);
+                }
+            });
         }
         let folder = &started.directory;
         let mut local = Local::new(terminal, command.clone(), files);

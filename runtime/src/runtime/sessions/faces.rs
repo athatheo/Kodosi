@@ -44,7 +44,7 @@ pub(in crate::runtime) struct Faces {
 
 /// What a session shows while it starts or closes.
 struct Transition {
-    until: Instant,
+    until: Option<Instant>,
     face: SessionFace,
     closing: bool,
 }
@@ -62,23 +62,32 @@ impl Faces {
         }
     }
 
-    pub(in crate::runtime) fn start_chat(&mut self, id: &str) {
-        // A provider that cannot load its chat link may need a response in the terminal.
+    pub(in crate::runtime) fn prepare_chat(&mut self, id: &str) {
         self.transitions.insert(
             id.to_owned(),
             Transition {
-                until: Instant::now() + Duration::from_secs(8),
+                until: None,
                 face: SessionFace::Chat,
                 closing: false,
             },
         );
     }
 
+    /// Give the chat time to connect once the command can run. A provider that cannot
+    /// open its chat may need an answer in the terminal.
+    pub(in crate::runtime) fn prepared(&mut self, id: &str) {
+        if let Some(step) = self.transitions.get_mut(id)
+            && !step.closing
+        {
+            step.until = Some(Instant::now() + Duration::from_secs(8));
+        }
+    }
+
     pub(in crate::runtime) fn close(&mut self, id: &str, face: SessionFace) {
         self.transitions.insert(
             id.to_owned(),
             Transition {
-                until: Instant::now() + Duration::from_secs(10),
+                until: Some(Instant::now() + Duration::from_secs(10)),
                 face,
                 closing: true,
             },
@@ -94,12 +103,16 @@ impl Faces {
     }
 
     pub(in crate::runtime) fn due(&self) -> Option<Instant> {
-        self.transitions.values().map(|step| step.until).min()
+        self.transitions
+            .values()
+            .filter_map(|step| step.until)
+            .min()
     }
 
     pub(in crate::runtime) fn expire(&mut self, now: Instant) -> bool {
         let before = self.transitions.len();
-        self.transitions.retain(|_, step| step.until > now);
+        self.transitions
+            .retain(|_, step| step.until.is_none_or(|until| until > now));
         before != self.transitions.len()
     }
 

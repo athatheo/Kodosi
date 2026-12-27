@@ -16,7 +16,7 @@ use super::{
 };
 use crate::{
     Command,
-    agents::{Agent, AgentSettings, Launcher},
+    agents::{Agent, AgentSettings, Launch, Launcher},
     chat::ChatAgent,
     network::{Earlier, LocalPublication, TerminalStatus, ToPublish},
     protocol::{Joined, SessionEntry, SessionStatus},
@@ -311,7 +311,7 @@ impl Local {
 pub(super) struct StartedSession {
     pub(super) cleanup: tokio_util::task::TaskTracker,
     pub(super) terminal: Option<TerminalSession>,
-    pub(super) opens_chat: bool,
+    pub(super) launch: Option<Launch>,
     pub(super) elsewhere: bool,
     pub(super) directory: PathBuf,
     pub(super) worktree: Option<crate::worktree::Worktree>,
@@ -384,6 +384,7 @@ impl Runtime {
 
     pub(super) fn ended(&mut self, id: Uuid) {
         self.here.links.retire(id);
+        self.faces.finish(&id.to_string());
         self.drafts.forget(&id.to_string());
         self.here.mentions.forget(id);
         self.here.agent_changes.forget(id);

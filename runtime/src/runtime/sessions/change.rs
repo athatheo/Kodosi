@@ -14,6 +14,8 @@ impl Runtime {
         match change {
             #[cfg(feature = "host")]
             SessionChange::Here { id, said } => self.terminal_said(id, said),
+            #[cfg(feature = "host")]
+            SessionChange::Prepared(id) => self.faces.prepared(&id.to_string()),
             SessionChange::There { id, instance, told } => {
                 let view = self.views.get(id).and_then(View::instance);
                 if view == Some(instance) {

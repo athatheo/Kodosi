@@ -93,6 +93,8 @@ pub(crate) trait Board: Send + Sync {
 }
 
 pub(crate) enum SessionChange {
+    #[cfg(feature = "host")]
+    Prepared(Uuid),
     /// What a terminal here says. Dosi's canvas also says that it has news.
     #[cfg(feature = "host")]
     Here { id: Uuid, said: Said },
