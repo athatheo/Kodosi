@@ -26,7 +26,7 @@ function hosted(options: Options, post: (base64: string) => void) {
   const pipe = new Bridge(post),
     surface = new Surface(),
     drafts = new Drafts(options);
-  const reveals = new Reveals(options);
+  const reveals = new Reveals(options, (target) => show(target, true));
   let page: Page = { route: { kind: "file" } },
     status: Status | undefined;
   let locations = new Locations(),
@@ -270,9 +270,16 @@ function hosted(options: Options, post: (base64: string) => void) {
       watch();
       paint(target ? undefined : position);
       if (!transient) {
-        if (!target && kind === "file" && old.kind === "diff" && old.path === path && anchor.line)
+        const same = !target && old.path === path && !!anchor.line && !old.commit && !commit;
+        if (same && kind === "file" && old.kind === "diff")
           surface.show({ kind, at: 0, root: status.root, from: anchor.line, to: anchor.line });
-        else point(target);
+        else if (same && kind === "diff" && old.kind === "file" && page.diff) {
+          // The same code stays where it was. A line the changes leave out
+          // gives way to the first change below it.
+          const line = shownFrom(page.diff.patch, anchor.line!);
+          if (line)
+            surface.restore({ top: 0, line, offset: line === anchor.line ? anchor.offset : 44 });
+        } else point(target);
       }
     } catch (error) {
       if (token !== generation) return;
@@ -341,6 +348,7 @@ function hosted(options: Options, post: (base64: string) => void) {
     else if (surface.editing) bar.append(action("Done", redraw), tagged("Save", save));
     else if (path && file) {
       bar.append(icon("search", "Find", nav.find));
+      if (changed(path)) bar.append(changesKey(path, false));
       if (file.editable && !stale() && !committing()) bar.append(tagged("Edit", edit));
     } else if (path && diff) {
       if (
@@ -352,18 +360,40 @@ function hosted(options: Options, post: (base64: string) => void) {
         (diff.patch || status.files.some((f) => f.path === path && f.unstaged === "U"))
       )
         bar.append(action(route.staged ? "Unstage" : "Stage", attempt(stage), "raised"));
-      const label = route.commit ? "Working tree" : "Open file";
-      const fileKey = icon(
-        "doc",
-        label,
-        attempt(() => open({ kind: "file", path })),
-      );
-      fileKey.classList.add("open-file");
-      fileKey.append(el("span", "cut", say(label)));
-      bar.append(fileKey);
+      if (route.commit) {
+        const fileKey = icon(
+          "doc",
+          "Working tree",
+          attempt(() => open({ kind: "file", path })),
+        );
+        fileKey.classList.add("open-file");
+        fileKey.append(el("span", "cut", say("Working tree")));
+        bar.append(fileKey);
+      } else if (changed(path) !== "D") bar.append(changesKey(path, true));
     }
     bar.append(icon("more", "More", more));
     for (const node of bar.querySelectorAll("button")) node.disabled = writing;
+  }
+
+  // What Git says about a path in the working tree, or nothing when it is unchanged.
+  function changed(path: string) {
+    const entry = status?.files.find((f) => f.path === path);
+    return entry && (entry.unstaged || entry.staged);
+  }
+  // One key turns a file's changes on and off, in the same place in both
+  // views. It is pressed while the changes show.
+  function changesKey(path: string, on: boolean) {
+    const staged = !status?.files.find((f) => f.path === path)?.unstaged;
+    const key = icon(
+      "diff",
+      "Changes",
+      attempt(() => open(on ? { kind: "file", path } : { kind: "diff", path, staged })),
+    );
+    key.classList.add("open-file");
+    key.classList.toggle("chosen", on);
+    key.setAttribute("aria-pressed", String(on));
+    key.append(el("span", "cut", say("Changes")));
+    return key;
   }
 
   function displaced() {
@@ -411,7 +441,7 @@ function hosted(options: Options, post: (base64: string) => void) {
   function discard() {
     modal(
       "Discard draft",
-      [el("p", "", say("Save a copy of your draft before discarding it."))],
+      [el("p", "", say("The text you typed will be lost."))],
       [
         action("Cancel", () => panel.close()),
         action(
@@ -665,12 +695,14 @@ function hosted(options: Options, post: (base64: string) => void) {
       entries.push(action("Copy draft", copyDraft), action("Discard draft", discard));
     }
     if (!surface.editing && !beforeCompare) {
-      entries.push(
-        action("Wrap lines", () => {
+      if (surface.wraps) {
+        const wrap = action("Wrap lines", () => {
           surface.wrap = !surface.wrap;
           redraw();
-        }),
-      );
+        });
+        wrap.setAttribute("aria-pressed", String(surface.wrap));
+        entries.push(wrap);
+      }
       if (page.file && page.route.path)
         entries.push(
           action("Open in plain text", () => {
@@ -724,6 +756,16 @@ function hosted(options: Options, post: (base64: string) => void) {
     plain,
     ping: () => true,
   };
+}
+
+// The first line at or below `line` that a patch shows on its new side.
+function shownFrom(patch: string, line: number) {
+  for (const [, start, count = "1"] of patch.matchAll(
+    /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/gm,
+  )) {
+    const first = Number(start);
+    if (first + Number(count) > line) return Math.max(first, line);
+  }
 }
 
 function sameStatus(a: Status, b: Status) {

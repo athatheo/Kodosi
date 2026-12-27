@@ -34,7 +34,7 @@ export default defineConfig({
           const licenses = files["licenses.md"];
           if (!licenses || licenses.type !== "asset") this.error("Missing code library notices");
           licenses.source +=
-            "\n## Adapted Diffs selection and filename changes from T3 Code\n\n" +
+            "\n## Adapted Diffs selection, find and filename changes from T3 Code\n\n" +
             readFileSync("patches/T3_LICENSE.txt", "utf8") +
             "\n" +
             readFileSync("node_modules/@pierre/trees/NOTICE.md", "utf8");

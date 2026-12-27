@@ -45,6 +45,10 @@ export class Surface extends Viewport {
   get editing() {
     return this.editor != null;
   }
+  // Plain text is one block with no rows to wrap.
+  get wraps() {
+    return !!(this.file || this.diff);
+  }
   goTo(place: Place) {
     const start = { line: place.line - 1, character: place.column - 1 };
     this.editor?.setSelections([{ start, end: start, direction: "none" }], { align: "center" });

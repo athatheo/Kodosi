@@ -35,7 +35,7 @@ function entry(place: Place, open: () => void, confirmed: boolean) {
     el("span", "", ":" + place.line),
   );
   body.append(path);
-  row.append(sheet(place.path), body);
+  row.append(sheet(), body);
   return row;
 }
 

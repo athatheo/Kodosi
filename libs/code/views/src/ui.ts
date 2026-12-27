@@ -35,27 +35,9 @@ export function glyph(name: keyof typeof icons) {
   return svg;
 }
 
-const tints = {
-  source: "var(--source-blue)",
-  script: "var(--script)",
-  config: "var(--config)",
-  doc: "var(--document)",
-  test: "var(--ready)",
-  plain: "var(--ink-soft)",
-};
-function kind(path: string): keyof typeof tints {
-  if (/(^|[.\/_-])(spec|test|tests)[.\/_-]/i.test(path)) return "test";
-  if (/\.(md|mdx|txt|rst|pdf)$/i.test(path)) return "doc";
-  if (/\.(json|toml|xml|ya?ml|env|ini|lock)$/i.test(path)) return "config";
-  if (/\.(sh|bash|js|mjs|jsx|py|rb|swift|rs|kt)$/i.test(path)) return "script";
-  return /\.(ts|tsx|mts|c|h|hh|cpp|hpp|cc|go|cs|java|qml|css|html|vue)$/i.test(path)
-    ? "source"
-    : "plain";
-}
-export function sheet(path: string) {
-  const symbol = glyph("file");
-  symbol.style.color = tints[kind(path)];
-  return symbol;
+// File symbols are one quiet color. The Git letter beside a name carries the meaning.
+export function sheet() {
+  return glyph("file");
 }
 
 // Only the three Kodosi symbols used by the virtual tree enter its shadow root.
@@ -74,21 +56,16 @@ export const treeAppearance = {
         .join("") +
       "</svg>",
   },
-  getRowAttributes: (row: { path: string; kind: string }) => ({
-    "data-kind": row.kind === "file" ? kind(row.path) : "directory",
+  getRowAttributes: (row: { kind: string }) => ({
+    "data-kind": row.kind === "file" ? "file" : "directory",
   }),
   unsafeCSS: `
     [data-item-section="spacing-item"]{opacity:.6}
     [data-item-section="spacing-item"] + [data-item-section="spacing-item"]{margin-left:7px}
     [data-kind="directory"] [data-item-section="icon"] svg{color:var(--folder)}
     [data-kind="directory"] [data-item-section="content"]{font-weight:500}
-    ${Object.entries(tints)
-      .map(
-        ([name, value]) =>
-          `[data-kind="${name}"] [data-item-section="icon"] svg{color:${value}!important}`,
-      )
-      .join("")}
-    [data-item-selected="true"] {box-shadow:inset 3px 0 var(--trees-accent),0 1px 3px #0001}
+    [data-kind="file"] [data-item-section="icon"] svg{color:var(--ink-soft)!important}
+    [data-item-selected="true"] {box-shadow:inset 3px 0 var(--trees-accent),0 1px 3px var(--shadow)}
     [data-item-git-status] > [data-item-section="content"]{color:var(--ink)}
     [data-item-git-status] [data-item-section="git"]>span{font-size:0;width:5px;height:5px;border-radius:50%;background:currentColor}
   `,
@@ -139,16 +116,25 @@ export function explain(error: unknown): Word {
   return (error instanceof Error && failures[error.message]) || "Could not complete the action.";
 }
 const notice = document.querySelector<HTMLElement>("#notice")!;
+// A sentence, what can be done about it, and a close mark. One choice sits
+// beside the sentence. Several go below it, so a long sentence is never
+// pressed into a column of words.
+export function line(holder: HTMLElement, text: string, close: () => void, keys: HTMLElement[]) {
+  const [only, ...rest] = keys;
+  const beside = only && !rest.length ? [only] : [];
+  holder.replaceChildren(el("span", "grow", text), ...beside, icon("close", "Close", close));
+  if (rest.length) {
+    const below = el("div", "choices");
+    below.append(...keys);
+    holder.append(below);
+  }
+}
 export function report(message?: Word, ...buttons: HTMLButtonElement[]) {
   notice.hidden = !message;
   const clear = () => {
     notice.hidden = true;
   };
-  notice.replaceChildren(
-    el("span", "grow", message ? say(message) : ""),
-    ...buttons,
-    icon("close", "Close", clear),
-  );
+  line(notice, message ? say(message) : "", clear, buttons);
 }
 export function attempt(job: () => Promise<unknown>) {
   return () => void job().catch((error) => report(explain(error)));

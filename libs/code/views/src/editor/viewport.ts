@@ -366,6 +366,13 @@ export class Viewport {
     }
     const node = hits[((next % hits.length) + hits.length) % hits.length]!;
     node.scrollIntoView({ block: "center" });
-    node.animate([{ backgroundColor: "#e29b5666" }, { backgroundColor: "transparent" }], 900);
+    const accent = getComputedStyle(this.root).getPropertyValue("--accent").trim();
+    node.animate(
+      [
+        { backgroundColor: `color-mix(in srgb, ${accent} 40%, transparent)` },
+        { backgroundColor: "transparent" },
+      ],
+      900,
+    );
   }
 }

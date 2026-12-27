@@ -1,6 +1,6 @@
 import type { FileTree, GitStatus, GitStatusEntry } from "@pierre/trees";
 import type { Bridge, Commit, Listing, Revision, Route, Status } from "../bridge";
-import { action, attempt, button, el, glyph, nameOf, report, sheet, treeAppearance } from "../ui";
+import { action, attempt, button, el, glyph, nameOf, sheet, treeAppearance } from "../ui";
 import { say, treeLabels } from "../words";
 import { commitGraph } from "./graph";
 
@@ -8,8 +8,13 @@ const list = document.getElementById("list")!;
 const tabs = document.querySelector("nav")!;
 const repository = document.getElementById("repository")!;
 
+// A folder too large to list in full says so under the list, where it is cut.
+const partial = el("small", "partial", say("The list is incomplete."));
+partial.hidden = true;
+list.after(partial);
+
 function children(result: Listing) {
-  if (result.truncated) report("The list is incomplete.");
+  if (result.truncated) partial.hidden = false;
   const paths = result.entries.map((e) => e.path + (e.directory ? "/" : ""));
   return { paths, unloadedDirectories: paths.filter((p) => p.endsWith("/")) };
 }
@@ -88,6 +93,47 @@ export class Sidebar {
     private watch: () => void,
   ) {
     new ResizeObserver(() => this.reveal()).observe(list);
+    list.addEventListener("keydown", (event) => this.step(event));
+    list.addEventListener("focusin", (event) => {
+      if (event.target instanceof HTMLElement && event.target.dataset.nav) this.stop(event.target);
+    });
+  }
+  // The Git list is one Tab stop. Arrow keys move between its rows and open
+  // or close a folder, as in a tree.
+  private stop(row?: HTMLElement) {
+    if (!this.git) return;
+    const rows = list.querySelectorAll<HTMLElement>("[data-nav]");
+    const keep = row ?? list.querySelector<HTMLElement>(".current") ?? rows[0];
+    for (const each of rows) each.tabIndex = each === keep ? 0 : -1;
+  }
+  private step(event: KeyboardEvent) {
+    const from = event.target;
+    if (!this.git || !(from instanceof HTMLElement) || !from.dataset.nav) return;
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    const holder = from.parentElement instanceof HTMLDetailsElement ? from.parentElement : null;
+    const fold = from.tagName === "SUMMARY" ? holder : null;
+    // A row inside a closed folder has no box.
+    const rows = [...list.querySelectorAll<HTMLElement>("[data-nav]")].filter(
+      (row) => row.getClientRects().length,
+    );
+    const at = rows.indexOf(from);
+    let to: HTMLElement | null | undefined;
+    if (event.key === "ArrowDown") to = rows[at + 1];
+    else if (event.key === "ArrowUp") to = rows[at - 1];
+    else if (event.key === "Home") to = rows[0];
+    else if (event.key === "End") to = rows.at(-1);
+    else if (event.key === "ArrowRight" && fold) {
+      if (fold.open) to = rows[at + 1];
+      else fold.open = true;
+    } else if (event.key === "ArrowLeft") {
+      if (fold?.open) fold.open = false;
+      else to = from.parentElement?.closest("details")?.querySelector<HTMLElement>("summary");
+      if (to === from) to = holder?.parentElement?.closest("details")?.querySelector("summary");
+    } else return;
+    event.preventDefault();
+    if (!to) return;
+    to.focus();
+    to.scrollIntoView({ block: "nearest" });
   }
   private toggle(git: boolean) {
     if (git === this.git) return;
@@ -140,7 +186,14 @@ export class Sidebar {
       this.route?.kind === route.kind &&
       this.path === path &&
       this.route.commit === route.commit;
-    const git = status.git && (same ? this.git : route.kind !== "file");
+    // Turning a file's changes on or off leaves the list as the person had it.
+    const toggled =
+      this.status?.root === status.root &&
+      !!path &&
+      this.path === path &&
+      !route.commit &&
+      !this.route?.commit;
+    const git = status.git && (same || toggled ? this.git : route.kind !== "file");
     const changed = status !== this.status;
     const reuse = !force && this.status?.root === status.root && this.git === git && this.tree;
     this.revealGitRow =
@@ -233,6 +286,7 @@ export class Sidebar {
     }
     list.className = this.git ? "git" : "files";
     list.replaceChildren();
+    partial.hidden = true;
     if (!this.git) {
       attempt(() => this.browse(generation))();
       return;
@@ -249,6 +303,7 @@ export class Sidebar {
     if (staged.length)
       changes.push(this.section("Staged", this.groups(staged, true), staged.length));
     list.append(this.section("Changes", changes, unstaged.length));
+    this.stop();
     if (!this.revision) this.reveal();
     if (this.historyHead === status.head) this.fillHistory();
     else attempt(() => this.history(0, generation))();
@@ -379,7 +434,7 @@ export class Sidebar {
         badge.title =
           status === "U" ? say("Resolve conflicts before committing.") : titles[gitStatus(status)];
         badge.setAttribute("aria-label", badge.title);
-        row.append(sheet(path), el("span", "cut grow", nameOf(path)), badge);
+        row.append(sheet(), el("span", "cut grow", nameOf(path)), badge);
         if (
           this.path === path &&
           this.route?.kind !== "file" &&
@@ -455,5 +510,7 @@ export class Sidebar {
     group.id = "history";
     list.append(group);
     if (this.revision) this.reveal();
+    const held = document.activeElement;
+    this.stop(held instanceof HTMLElement && list.contains(held) ? held : undefined);
   }
 }

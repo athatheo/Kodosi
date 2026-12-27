@@ -1,14 +1,16 @@
 import type { Options, Route, Target } from "./bridge";
 import { type Surface, small } from "./editor/surface";
 import type { Locations, Page } from "./repository/files";
-import { action, attempt, el, glyph, icon, nameOf, panel, report, sheet } from "./ui";
+import { action, attempt, el, glyph, icon, line, nameOf, panel, report, sheet } from "./ui";
 import { say } from "./words";
 
 export const workspace = document.querySelector("main")!;
-export const narrow = matchMedia("(max-width: 409px)");
+// Up to this width the code has the whole page and the list opens over it.
+export const narrow = matchMedia("(max-width: 620px)");
 const mac = navigator.platform.startsWith("Mac");
 const header = document.querySelector("header")!;
 const review = document.getElementById("review")!;
+const waiting = document.getElementById("waiting")!;
 
 export function title(
   route: Route,
@@ -25,7 +27,7 @@ export function title(
   text.title = path ?? "";
   if (path?.includes("/"))
     text.prepend(el("span", "directory", path.slice(0, path.lastIndexOf("/") + 1)));
-  if (path) header.append(sheet(path));
+  if (path) header.append(sheet());
   header.append(text);
   return header;
 }
@@ -167,7 +169,10 @@ export class Reveals {
   private away?: { target: Target; since: number };
   private seen = 0;
   private notify?: Options["pending"];
-  constructor(options: Options) {
+  constructor(
+    options: Options,
+    private take: (target: Target) => void,
+  ) {
     this.requested = options.target;
     this.notify = options.pending;
   }
@@ -187,10 +192,23 @@ export class Reveals {
     this.requested =
       kept ?? (target?.root === root && performance.now() - since < 5000 ? target : undefined);
   }
+  // A request that waits says so in the page, where the person is looking,
+  // and can be taken or dismissed there. The app marks the Code tab as well.
   hold(target?: Target) {
     this.requested = undefined;
     this.pending = target;
     this.notify?.(target ?? null);
+    waiting.hidden = !target;
+    if (!target) return;
+    const item = target.path
+      ? nameOf(target.path) + (target.from ? ":" + target.from : "")
+      : (target.commit?.slice(0, 8) ?? "");
+    const text = say(
+      target.agent ? "{agent} wants to show {item}" : "An agent wants to show {item}",
+    )
+      .replace("{agent}", () => target.agent ?? "")
+      .replace("{item}", () => item);
+    line(waiting, text, () => this.hold(), [action("Show", () => this.take(target))]);
   }
   shown(target: Target) {
     if (target.at === 0) return;

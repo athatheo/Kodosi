@@ -16,10 +16,7 @@
   --ready: #7dbb99;
   --danger: #e77a75;
   --shadow: #0007;
-  --source-blue: #79aada;
-  --script: #d98b71;
-  --config: #c89a56;
-  --document: #9c92cc;
+  --changed: #79aada;
   --folder: color-mix(in srgb, var(--accent) 54%, var(--ink-soft));
   --indent: 12px;
   --mono: ui-monospace, "JetBrains Mono", "Cascadia Mono", Menlo, Consolas, monospace;
@@ -37,10 +34,7 @@
   --danger: #b23a32;
   --on: #fffaf3;
   --shadow: #40200526;
-  --source-blue: #3876ac;
-  --script: #ae4c35;
-  --config: #9d7028;
-  --document: #7763a9;
+  --changed: #3876ac;
 }
 :root[data-typeface="app"] {
   --ui: "App UI", system-ui, sans-serif;
@@ -63,7 +57,6 @@ body {
 main,
 nav,
 header,
-#notice,
 #repository,
 #review,
 .row,
@@ -251,7 +244,7 @@ header button:not(.icon) .symbol {
   --trees-item-row-gap-override: 4px;
   --trees-icon-width-override: 16px;
   --trees-git-lane-width-override: 8px;
-  --trees-git-modified-color-override: var(--source-blue);
+  --trees-git-modified-color-override: var(--changed);
   --trees-git-added-color-override: var(--ready);
   --trees-git-untracked-color-override: var(--ready);
   --trees-git-deleted-color-override: var(--danger);
@@ -333,7 +326,7 @@ summary,
 .badge {
   flex: none;
   font: 500 0.78rem / 1 var(--mono);
-  color: var(--source-blue);
+  color: var(--changed);
   background: color-mix(in srgb, currentColor 10%, transparent);
   min-width: 16px;
   border-radius: 5px;
@@ -414,7 +407,7 @@ header button {
 .deletions {
   color: var(--danger);
 }
-@media (min-width: 621px) {
+@media (min-width: 480px) {
   header .open-file {
     display: flex;
     width: auto;
@@ -423,38 +416,56 @@ header button {
     color: var(--ink);
   }
 }
-@media (max-width: 620px) {
+@media (max-width: 479px) {
   header .open-file span {
     display: none;
   }
-  .revision-files .path {
-    padding-left: 9px;
-  }
-  .revision-files .badge {
-    font-size: 0.72rem;
-    min-width: 12px;
-    padding: 2px;
-  }
-  #review small.cut:not(:only-child) {
-    max-width: 28%;
-  }
+}
+header .open-file[aria-pressed="true"] .symbol {
+  color: var(--accent);
 }
 .draft {
   color: var(--accent);
 }
-#notice,
 #review:not(:empty) {
   padding: 8px 12px;
   color: var(--ink-soft);
   font-size: 0.923rem;
   flex-wrap: wrap;
 }
-#notice {
+/* A sentence with its close mark, and below it what can be done about it. */
+#notice,
+#waiting {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0 4px;
+  padding: 5px 8px 5px 12px;
+  font-size: 0.923rem;
   background: var(--raised);
   border-bottom: 1px solid var(--line);
 }
-#notice button:not(.icon) {
+#notice > button:not(.icon),
+#waiting > button:not(.icon) {
   color: var(--accent);
+  font-weight: 600;
+}
+.choices {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 2px;
+  margin-left: -8px;
+}
+.choices button {
+  color: var(--accent);
+}
+.choices button:first-child {
+  font-weight: 600;
+}
+.partial {
+  flex: none;
+  padding: 4px 14px 8px;
 }
 #review:empty {
   display: none;
@@ -468,12 +479,20 @@ header button {
   --diffs-font-size: 1rem;
   --diffs-line-height: calc(22px * var(--scale));
   --diffs-fg-number-override: var(--ink-faint);
+  --diffs-fg-number-addition-override: color-mix(in srgb, var(--ready) 72%, var(--ink));
+  --diffs-fg-number-deletion-override: color-mix(in srgb, var(--danger) 72%, var(--ink));
   --diffs-addition-color-override: var(--ready);
   --diffs-deletion-color-override: var(--danger);
+  --diffs-modified-color-override: var(--accent);
+  --diffs-bg-caret-override: var(--accent);
   --diffs-bg-context-override: var(--page);
   --diffs-bg-context-gutter-override: var(--page);
   --diffs-bg-buffer-override: var(--page);
   --diffs-bg-separator-override: var(--surface);
+}
+/* The caret and the selection wear the app's one accent. */
+#source diffs-container {
+  --diffs-editor-selection-bg: color-mix(in srgb, var(--accent) 27%, transparent);
 }
 .phrase {
   position: absolute;
@@ -620,13 +639,21 @@ dialog[open] {
   gap: 6px;
 }
 dialog::backdrop {
-  background: #140f0b52;
+  background: var(--shadow);
 }
 dialog .row {
   font-size: 1.15rem;
 }
 dialog > button {
   text-align: left;
+}
+dialog > button[aria-pressed] {
+  display: flex;
+  justify-content: space-between;
+}
+dialog > button[aria-pressed="true"]::after {
+  content: "✓";
+  color: var(--accent);
 }
 dialog p {
   margin: 4px;
@@ -646,73 +673,27 @@ dialog p {
   margin-top: 8px;
 }
 @media (max-width: 620px) {
-  #source {
-    --diffs-font-size: 0.923rem;
-    --diffs-line-height: calc(20px * var(--scale));
-  }
-  .revision small {
-    display: none;
-  }
-  header button.draft {
-    flex: none;
-    padding: 0;
-    width: 24px;
-    font-size: 0;
-    gap: 0;
-  }
-  header .draft::before {
-    content: "";
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: currentColor;
-  }
   header {
     padding-inline: 6px;
     gap: 2px;
-  }
-  :root {
-    --indent: 9px;
-  }
-  .git .path {
-    padding-inline: 17px 4px;
-  }
-  summary {
-    padding-inline: 2px;
-  }
-  .git .path,
-  summary {
-    gap: 4px;
-  }
-  nav button {
-    padding-inline: 3px;
   }
   header button:not(.icon) {
     gap: 3px;
   }
   aside {
-    width: clamp(166px, 35vw, 196px);
-  }
-  .files {
-    --trees-item-padding-x-override: 3px;
-    --trees-padding-inline-override: 2px;
-    --trees-item-row-gap-override: 3px;
-  }
-  .revision-files .children .children {
-    margin-left: 4px;
-  }
-}
-@media (max-width: 409px) {
-  aside {
-    width: min(230px, 80vw);
+    width: min(320px, 86vw);
     position: absolute;
     top: 0;
     bottom: 0;
     z-index: 5;
     box-shadow: 8px 0 22px var(--shadow);
   }
-  .collapsed aside {
-    display: none;
+  main:not(.collapsed) section:after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--shadow);
+    z-index: 4;
   }
 }
 
@@ -775,15 +756,6 @@ main[aria-busy="true"] header:after {
 [data-motion="reduce"] main[aria-busy="true"] header:after {
   animation: none;
   opacity: 1;
-}
-@media (max-width: 409px) {
-  main:not(.collapsed) section:after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: #0003;
-    z-index: 4;
-  }
 }
 .error {
   font: 12px / 1.5 var(--mono);
