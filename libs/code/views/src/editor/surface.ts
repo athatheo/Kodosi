@@ -182,6 +182,19 @@ export class Surface extends Viewport {
       },
       true,
     );
+    // In the Mac app a click that brings the keyboard into the page changes
+    // the selection before the code hears `focus`. Pierre reads the selection
+    // only while the code has focus, so that click left no caret and the keys
+    // after it went nowhere. Pierre hears of the selection once more when it
+    // has seen the focus.
+    this.root.addEventListener(
+      "focus",
+      (event) => {
+        if (event.composedPath()[0] === this.code)
+          setTimeout(() => document.dispatchEvent(new Event("selectionchange")));
+      },
+      true,
+    );
   }
   // The text has another size. Pierre lays the open file out by the new row.
   rescaled() {
