@@ -37,7 +37,9 @@ public:
     void setCodeEnabled(bool enabled);
     /// Where the person last was in Code. It survives closing the page, outside its renderer.
     Q_INVOKABLE [[nodiscard]] QVariantMap codeState(const QString& sessionId) const;
-    Q_INVOKABLE void visitedCode(const QString& sessionId, const QString& run, const QVariantMap& route, double acceptedAt);
+    Q_INVOKABLE void visitedCode(const QString& sessionId, const QString& run, const QVariantMap& route);
+    /// The person saw an agent's request, or sent it away. The next page is not offered it again.
+    Q_INVOKABLE void handledCode(const QString& sessionId, const QString& run, double at);
 
     Q_INVOKABLE void pick(const QString& sessionId, const QString& key);
     [[nodiscard]] bool showsSomething(const QString& sessionId) const;

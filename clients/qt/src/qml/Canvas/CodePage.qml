@@ -28,6 +28,8 @@ LocalWebView {
     property bool live: true
     property bool started: false
     property bool ready: false
+    /// The app waits for this page before it ends.
+    property bool awaited: false
 
     signal stopped()
     signal pending(var target)
@@ -36,12 +38,20 @@ LocalWebView {
         if (!live)
             return;
         live = false;
+        answered();
         pipe.close();
         settled();
         Qt.callLater(() => {
             if (root)
                 root.stopped();
         });
+    }
+    /// The app hears once that it need not wait for this page, however the page ends.
+    function answered(): void {
+        if (!awaited)
+            return;
+        awaited = false;
+        --Models.ApplicationLifecycle.writing;
     }
     /// The file has what was typed last, or nothing more comes from the page.
     function settled(): void {
@@ -74,7 +84,10 @@ LocalWebView {
     onThemeChanged: if (started && live) bridge.restyle(theme)
     onTextScaleChanged: if (started && live) bridge.rescale(textScale)
     onServersChanged: if (started && live) bridge.serve(servers)
-    Component.onDestruction: live = false
+    Component.onDestruction: {
+        live = false;
+        answered();
+    }
     Component.onCompleted: {
         const profile = privateProfile.instance();
         if (!Models.CanvasWeb.prepareCode(profile)) {
@@ -115,14 +128,13 @@ LocalWebView {
         runJavaScript(`
             new QWebChannel(qt.webChannelTransport, ({ objects: { page } }) => {
               page.launch.connect((theme, scale, language, servers, state, target) => {
-                let latest = target?.at ?? 0;
-                let pending = false;
                 const host = window.codeView.hosted({
                   theme, scale, language, servers, target: target ?? undefined,
                   lastRoute: state.route,
                   ready: () => page.ready(),
-                  pending: value => { pending = !!value; page.waiting(value ?? null); },
-                  visited: route => page.visited(route, pending ? 0 : latest),
+                  pending: value => page.waiting(value ?? null),
+                  visited: route => page.visited(route),
+                  handled: at => page.handled(at),
                   copy: text => page.copy(text),
                 }, frame => page.sent(frame));
                 page.received.connect(frame => host.deliver(frame));
@@ -131,7 +143,7 @@ LocalWebView {
                 page.restyle.connect(theme => host.restyle(theme));
                 page.rescale.connect(scale => host.rescale(scale));
                 page.serve.connect(on => host.serve(on));
-                page.present.connect((target, force) => { latest = target.at; host.show(target, force); });
+                page.present.connect((target, force) => host.show(target, force));
                 page.ping.connect(() => { if (host.ping()) page.alive(); });
                 page.leaving.connect(() => host.leave().finally(() => page.left()));
                 page.finishing.connect(() => host.leave().finally(() => page.finished()));
@@ -173,7 +185,7 @@ LocalWebView {
             root.settled();
         }
         function finished(): void {
-            --Models.ApplicationLifecycle.writing;
+            root.answered();
         }
         function started(): void {
             if (!root.live || root.started)
@@ -200,9 +212,13 @@ LocalWebView {
             else
                 pipe.send(frame);
         }
-        function visited(route: var, acceptedAt: double): void {
+        function visited(route: var): void {
             if (root.live)
-                Models.Canvas.visitedCode(root.sessionId, root.run, route, acceptedAt);
+                Models.Canvas.visitedCode(root.sessionId, root.run, route);
+        }
+        function handled(at: double): void {
+            if (root.live)
+                Models.Canvas.handledCode(root.sessionId, root.run, at);
         }
         function waiting(value: var): void {
             if (root.live)
@@ -236,8 +252,9 @@ LocalWebView {
 
     Connections {
         function onFinishing(): void {
-            if (!root.live || !root.started)
+            if (!root.live || !root.started || root.awaited)
                 return;
+            root.awaited = true;
             ++Models.ApplicationLifecycle.writing;
             bridge.finishing();
         }

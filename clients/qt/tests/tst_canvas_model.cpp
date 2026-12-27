@@ -144,14 +144,17 @@ private slots:
         f.canvas.setCodeEnabled(true);
         f.canvas.show(id, u"code"_s);
         QVERIFY(f.canvas.showsSomething(id));
-        f.canvas.visitedCode(id, run,
-            { { u"root"_s, u"/repo"_s }, { u"path"_s, u"later.cpp"_s }, { u"kind"_s, u"file"_s } }, 12);
+        f.canvas.visitedCode(id, run, { { u"root"_s, u"/repo"_s }, { u"path"_s, u"later.cpp"_s }, { u"kind"_s, u"file"_s } });
+        // A place in the code says nothing about an agent's request: only seeing it or sending it away does.
+        QVERIFY(!f.canvas.codeState(id).contains(u"acceptedAt"_s));
+        f.canvas.handledCode(id, run, 12);
+        f.canvas.handledCode(id, test::id(102), 13);
         f.canvas.closeCanvas(id);
         const auto restored = f.canvas.codeState(id);
         QCOMPARE(restored.value(u"acceptedAt"_s).toDouble(), 12.);
         QCOMPARE(restored.value(u"route"_s).toMap().value(u"path"_s).toString(), u"later.cpp"_s);
         QVERIFY(f.canvas.codeState(test::id(2)).isEmpty());
-        f.canvas.visitedCode(id, test::id(102), { { u"root"_s, u"/repo"_s }, { u"path"_s, u"other.cpp"_s }, { u"kind"_s, u"file"_s } }, 13);
+        f.canvas.visitedCode(id, test::id(102), { { u"root"_s, u"/repo"_s }, { u"path"_s, u"other.cpp"_s }, { u"kind"_s, u"file"_s } });
         QCOMPARE(f.canvas.codeState(id).value(u"route"_s).toMap().value(u"path"_s).toString(), u"later.cpp"_s);
         onComputer(8, 103);
         QVERIFY(f.canvas.codeState(id).isEmpty());
@@ -170,7 +173,7 @@ private slots:
         f.canvas.setCodeEnabled(true);
         QCOMPARE(f.commands.last(u"code.show"_s)["enabled"_L1].toBool(), true);
         f.canvas.show(id, u"code"_s);
-        f.canvas.visitedCode(id, run, { { u"root"_s, u"/repo"_s }, { u"path"_s, u"main.cpp"_s }, { u"kind"_s, u"file"_s } }, 1);
+        f.canvas.visitedCode(id, run, { { u"root"_s, u"/repo"_s }, { u"path"_s, u"main.cpp"_s }, { u"kind"_s, u"file"_s } });
         QVERIFY(!f.canvas.codeState(id).isEmpty());
         f.canvas.setCodeEnabled(false);
         QCOMPARE(f.commands.last(u"code.show"_s)["enabled"_L1].toBool(), false);

@@ -23,8 +23,19 @@ async fn saving_preserves_bom_and_crlf_and_rejects_changed_contents() {
     let unchanged = json!({"path":"fn.ts","knownVersion":current["version"]});
     assert_eq!(
         folder.request(Operation::Read, &unchanged).await.unwrap(),
-        json!({"unchanged":true,"version":saved["version"]})
+        json!({"unchanged":true,"version":saved["version"],"editable":true})
     );
+    // The same bytes with another mode: the page hears that it cannot write them.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o444)).unwrap();
+        assert_eq!(
+            folder.request(Operation::Read, &unchanged).await.unwrap(),
+            json!({"unchanged":true,"version":saved["version"],"editable":false})
+        );
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
+    }
     assert_eq!(
         folder.request(Operation::Save, &edit).await,
         Err("changed".into())

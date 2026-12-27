@@ -48,6 +48,11 @@ const BARS =
 // Pierre draws a box around the line the caret is on. The caret says enough.
 const LINE = "[data-line][data-editor-active-line]:after{box-shadow:none!important}";
 
+// The worker writes a file of at most this many bytes (`EDIT_BYTES` in
+// `runtime/src/code/worker/files.rs`).
+const MAX_SAVE = 1024 * 1024;
+const encoder = new TextEncoder();
+
 const surrogate = (unit: number, low: boolean) =>
   low ? unit >= 0xdc00 && unit <= 0xdfff : unit >= 0xd800 && unit <= 0xdbff;
 
@@ -86,6 +91,10 @@ export class Surface extends Viewport {
   }
   get content() {
     return this.editor?.getText();
+  }
+  /** Undo starts again from the text the editor holds now. */
+  clearUndo() {
+    this.editor?.getEditState()?.document?.clearHistory();
   }
   private get code() {
     return this.root
@@ -161,26 +170,22 @@ export class Surface extends Viewport {
     this.root.addEventListener(
       "paste",
       (e) => {
-        if (!this.editing || !e.clipboardData) return;
-        const addition = e.clipboardData.getData("text/plain");
-        if (addition.length + (this.content?.length ?? 0) > 2 * 1024 * 1024) {
+        const document = this.editor?.getEditState()?.document;
+        if (!document || !e.clipboardData) return;
+        // Text that the worker would refuse to write never enters the editor.
+        // The paste goes to every caret and takes the place of what is selected.
+        const pasted = e.clipboardData.getData("text/plain");
+        const selections = this.editor?.getViewState().selections ?? [];
+        const carets = Math.max(1, selections.length);
+        const text = document.getText();
+        if ((text.length + carets * pasted.length) * 3 <= MAX_SAVE) return;
+        const bytes = (part: string) => encoder.encode(part).length;
+        const replaced = selections.reduce((sum, range) => sum + bytes(document.getText(range)), 0);
+        if (bytes(text) + carets * bytes(pasted) - replaced > MAX_SAVE) {
           e.stopImmediatePropagation();
           e.preventDefault();
-          report("This file is too large to open.");
+          report("The file would be too large to save.");
         }
-      },
-      true,
-    );
-    // In the Mac app a click that brings the keyboard into the page changes
-    // the selection before the code hears `focus`. Pierre reads the selection
-    // only while the code has focus, so that click left no caret and the keys
-    // after it went nowhere. Pierre hears of the selection once more when it
-    // has seen the focus.
-    this.root.addEventListener(
-      "focus",
-      (event) => {
-        if (event.composedPath()[0] === this.code)
-          setTimeout(() => document.dispatchEvent(new Event("selectionchange")));
       },
       true,
     );
@@ -401,7 +406,9 @@ export class Surface extends Viewport {
   // The file changed on disk, and the disk always wins. Its text goes into the
   // editor as one edit over the part that differs, so the caret and the rows
   // around it stay where they are. Undo cannot bring back what the disk no
-  // longer holds: the next save would write it over the newer file.
+  // longer holds: the next save would write it over the newer file. The page
+  // clears undo as well when the disk comes to hold the very text that was
+  // typed, where there is nothing to replace here.
   private replace(text: string) {
     const editor = this.editor;
     const shown = this.shown;

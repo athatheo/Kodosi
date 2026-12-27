@@ -498,13 +498,17 @@ Focus and explicit Refresh recheck the view on filesystems that miss native even
 
 Only `kodosi ide` asks the viewer to navigate. Before accepting a reveal, the host rechecks
 the terminal’s folder to account for a command run immediately after `cd`. The caller cannot
-select a different checkout by supplying a path. External writes update the open file in place.
+select a different checkout by supplying a path. The page tells the app which request the
+person saw or sent away, and the next page of that session is not offered it again. External
+writes update the open file in place.
 
 The file is the only copy of the text. The page writes it half a second after the last key,
 one write at a time, and each write names the version that the page read. The worker refuses
 a write against another version, and the page then takes the file as it is, so what an agent
 or another session wrote wins over keys that were not written yet. A write that waits for
-a connection or a commit still names its version. Git writes are never replayed. An app keeps
+a connection or a commit still names its version. A write whose answer the connection took is
+not sent again: the page reads the file first and goes on from it if the file holds that write.
+Git writes are never replayed. An app keeps
 a page that lost its place for the moment in which it writes what was typed last, two seconds
 at the most, and waits the same way before it quits. Keys of the last half second are lost
 only if the session or the connection ends first.

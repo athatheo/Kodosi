@@ -171,6 +171,11 @@ void ApplicationLifecycleModel::requestRestart(bool quiet)
     }
     m_restart = Restart::Checking;
     saveWriting([this] {
+        // The pages took a moment to write. The person may have come back, or turned automatic updates off.
+        if (m_stopping || !m_updatesAutomatically || !m_locallyQuiet()) {
+            m_restart = Restart::Idle;
+            return;
+        }
         m_runtime.stopHostAsync(StopPolicy::QuietUpdate, [this](HostStop result) {
             if (m_stopping)
                 return;

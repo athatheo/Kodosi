@@ -207,11 +207,13 @@ impl Folder {
     pub(super) fn read(&self, path: &str, known: Option<&str>) -> Reply {
         let snapshot = self.snapshot(path)?;
         let version = self.version(path, &snapshot.bytes);
+        // The version is of the bytes alone. The same bytes can become
+        // writable, or stop being so.
+        let can_edit = editable(&snapshot.bytes) && fs::can_write(&self.root.join(path));
         if known == Some(version.as_str()) {
-            return Ok(json!({"unchanged":true, "version": version}));
+            return Ok(json!({"unchanged":true, "version": version, "editable": can_edit}));
         }
         let text = source(&snapshot.bytes)?.replace("\r\n", "\n");
-        let can_edit = editable(&snapshot.bytes) && fs::can_write(&self.root.join(path));
         Ok(json!({"text": text, "version": version, "editable": can_edit}))
     }
 
