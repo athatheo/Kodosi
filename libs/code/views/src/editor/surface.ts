@@ -57,13 +57,13 @@ const surrogate = (unit: number, low: boolean) =>
   low ? unit >= 0xdc00 && unit <= 0xdfff : unit >= 0xd800 && unit <= 0xdbff;
 
 export class Surface extends Viewport {
+  private path?: string;
   private file?: CodeFile;
   private editor?: Editor<"file">;
   private virtualizer?: Virtualizer;
   private finish?: () => void;
   private generation = 0;
   private dark = true;
-  private waitForMount?: () => void;
   private fromDisk = false;
   private reaching = false;
   private searching = false;
@@ -211,10 +211,7 @@ export class Surface extends Viewport {
   }
   reset() {
     this.generation++;
-    this.waitForMount?.();
-    this.waitForMount = undefined;
-    this.shown = undefined;
-    this.previousText = undefined;
+    this.path = undefined;
     this.plainPatch = false;
     this.reaching = false;
     this.clear();
@@ -243,16 +240,14 @@ export class Surface extends Viewport {
     };
   }
   private fileView(path: string, text: string, plain = false) {
-    const previous = this.shown?.path === path ? this.shown.text : undefined;
     const simple = plain || !renderable(text);
-    const reuse = previous != null && !simple && !this.virtualizer ? this.file : undefined;
+    const reuse = this.path === path && !simple && !this.virtualizer ? this.file : undefined;
     if (!reuse) this.reset();
     else {
       this.generation++;
       this.clear();
     }
-    this.shown = { path, text };
-    this.previousText = previous !== text ? previous : undefined;
+    this.path = path;
     if (simple) {
       this.root.append(el("pre", "plain", text));
       return;
@@ -319,7 +314,7 @@ export class Surface extends Viewport {
   // the disk's text, and what the disk changes later goes into it.
   source(path: string, text: string, editable: boolean) {
     if (!editable || !renderable(text, true)) this.fileView(path, text);
-    else if (!this.editor || this.shown?.path !== path) void this.begin(path, text);
+    else if (!this.editor || this.path !== path) void this.begin(path, text);
     else if (this.file?.options.overflow === (this.wrap ? "wrap" : "scroll")) this.replace(text);
     // Wrapping lays the rows out again. What was typed stays in them.
     else void this.begin(path, this.editor.getText());
@@ -327,7 +322,7 @@ export class Surface extends Viewport {
   private async begin(path: string, text: string) {
     this.reset();
     const current = this.generation;
-    this.shown = { path, text };
+    this.path = path;
     // Only the rows near the screen are in the page, so a key costs the same
     // in a long file as in a short one. Pierre watches the holder to learn the
     // height of the rows it has measured. Without one it clamps a far line to
@@ -375,24 +370,19 @@ export class Surface extends Viewport {
         file.prepareForEditing(),
       ]);
       if (this.generation !== current) return;
-      const attached = new Promise<void>((ready, reject) => {
-        const timer = window.setTimeout(() => reject(Error("busy")), 8000);
-        this.waitForMount = () => {
-          clearTimeout(timer);
-          ready();
-        };
+      // WebKit can pause rendering in a covered window. Pierre reports when
+      // the rows are ready.
+      const editor = await new Promise<Editor<"file">>((ready) => {
+        const editing = new Editor("file", {
+          onAttach: ready,
+          historyMaxEntries: 60,
+          onChange: () => {
+            if (this.editor === editing && !this.fromDisk) this.onEdit?.();
+          },
+        });
+        this.finish = editing.edit(file);
       });
-      const editor = new Editor("file", {
-        onAttach: this.waitForMount,
-        historyMaxEntries: 60,
-        onChange: () => {
-          if (this.editor === editor && !this.fromDisk) this.onEdit?.();
-        },
-      });
-      this.finish = editor.edit(file);
-      await attached;
       if (current !== this.generation) return;
-      this.waitForMount = undefined;
       // The editor keeps one line ending. A text it would change by holding it
       // is only read.
       if (editor.getText() !== text) throw Error("unsupported");
@@ -403,23 +393,17 @@ export class Surface extends Viewport {
       if (current === this.generation) this.fileView(path, text, true);
     }
   }
-  // The file changed on disk, and the disk always wins. Its text goes into the
-  // editor as one edit over the part that differs, so the caret and the rows
-  // around it stay where they are. Undo cannot bring back what the disk no
-  // longer holds: the next save would write it over the newer file. The page
-  // clears undo as well when the disk comes to hold the very text that was
-  // typed, where there is nothing to replace here.
+  // Replace only the changed range to preserve the caret. The caller has
+  // cleared undo for the external revision, even if the visible text matched.
   private replace(text: string) {
     const editor = this.editor;
-    const shown = this.shown;
-    if (!editor || !shown) return;
+    const path = this.path;
+    if (!editor || !path) return;
     const old = editor.getText();
-    this.previousText = old !== text ? old : undefined;
-    shown.text = text;
     if (old === text) return;
     const document = editor.getEditState()?.document;
     if (!document) {
-      void this.begin(shown.path, text);
+      void this.begin(path, text);
       return;
     }
     const most = Math.min(old.length, text.length);
@@ -447,11 +431,10 @@ export class Surface extends Viewport {
         ],
         false,
       );
-      document.clearHistory();
     } finally {
       this.fromDisk = false;
     }
-    if (editor.getText() !== text) void this.begin(shown.path, text);
+    if (editor.getText() !== text) void this.begin(path, text);
   }
   // Only the rows near the screen exist in the editor. A line further away is
   // scrolled to first and then measured like any other.

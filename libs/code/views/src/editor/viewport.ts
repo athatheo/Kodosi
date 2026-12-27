@@ -67,7 +67,7 @@ function countLines(text: string, end: number) {
 
 // Prefer an unchanged suffix. If both ends changed, use a unique stretch of
 // nearby text. Work on the strings directly to bound memory on large files.
-function moved(before: string, after: string, line: number) {
+export function moved(before: string, after: string, line: number) {
   let at = 0;
   for (let i = 1; i < line; i++) {
     at = before.indexOf("\n", at) + 1;
@@ -114,8 +114,6 @@ export class Viewport {
   private marker?: HTMLElement;
   private location?: Target;
   private pendingScroll?: ScrollAnchor;
-  protected shown?: { path: string; text: string };
-  protected previousText?: string;
   protected plainPatch = false;
   protected diff?: import("@pierre/diffs").FileDiff;
   protected center = false;
@@ -143,9 +141,10 @@ export class Viewport {
     this.center = false;
   }
   protected plainToken(event: MouseEvent) {
-    const text = this.shown?.text;
+    if (this.plainPatch) return;
     const pre = this.root.querySelector("pre.plain");
-    if (!text || !pre) return;
+    const text = pre?.firstChild?.textContent;
+    if (!pre || !text) return;
     const hit = document.caretPositionFromPoint(event.clientX, event.clientY);
     if (!hit || hit.offsetNode !== pre.firstChild) return;
     let at = hit.offset;
@@ -215,11 +214,7 @@ export class Viewport {
     return this.root.querySelector("diffs-container")?.shadowRoot;
   }
   restore(saved: ScrollAnchor) {
-    const anchor = { ...saved };
-    if (anchor.line && this.shown && this.previousText != null)
-      anchor.line = moved(this.previousText, this.shown.text, anchor.line);
-    this.previousText = undefined;
-    this.pendingScroll = anchor;
+    this.pendingScroll = { ...saved };
     this.position();
   }
   protected position() {

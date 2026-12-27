@@ -8,19 +8,18 @@ import {
   type Target,
   type Theme,
 } from "./bridge";
-import { narrow, Reveals, saved, shortcuts, showPage, title, workspace } from "./controls";
+import { narrow, Reveals, saved, shortcuts, showPage, toolbar, workspace } from "./controls";
 import { Autosave, type Written } from "./editor/autosave";
 import { jumps } from "./editor/jump";
 import { navigation } from "./editor/navigation";
 import { Surface } from "./editor/surface";
 import { configure, rescale } from "./editor/theme";
-import type { ScrollAnchor } from "./editor/viewport";
+import { moved, type ScrollAnchor } from "./editor/viewport";
 import { CommitDialog } from "./repository/commit";
-import { Locations, type Page, readPage } from "./repository/files";
+import { Locations, type Page, readPage, sameStatus, shownFrom } from "./repository/files";
 import { Live } from "./repository/live";
 import { Sidebar } from "./repository/sidebar";
 import { action, attempt, el, explain, icon, modal, panel, report } from "./ui";
-
 import { say } from "./words";
 
 function hosted(options: Options, post: (base64: string) => void) {
@@ -33,8 +32,7 @@ function hosted(options: Options, post: (base64: string) => void) {
     commits = new CommitDialog();
   let generation = 0,
     loading = false,
-    writing = false,
-    first = true;
+    staging = false;
   let servers = options.servers;
   let afterHook: Target | undefined;
   let lastInteraction = -Infinity,
@@ -54,7 +52,7 @@ function hosted(options: Options, post: (base64: string) => void) {
   const plain = () => surface.content ?? page.file?.text ?? page.diff?.patch ?? "";
   const live = new Live(
     pipe,
-    () => loading || writing || autosave.saving || commits.running,
+    () => loading || staging || autosave.saving || commits.running,
     update,
   );
   const sidebar = new Sidebar(
@@ -134,7 +132,7 @@ function hosted(options: Options, post: (base64: string) => void) {
       panel.open ||
       window.getSelection()?.toString() ||
       performance.now() - lastInteraction < 700;
-    if (writing || (!force && occupied)) {
+    if (staging || (!force && occupied)) {
       reveals.hold(target);
       return;
     }
@@ -166,13 +164,12 @@ function hosted(options: Options, post: (base64: string) => void) {
       surface.reset();
     }
     const last = options.lastRoute;
-    if (first && last?.root === next.root) {
+    const initial = !status;
+    if (initial && last?.root === next.root) {
       const { top = 0, line, offset, root: _, ...route } = last;
       page = { route };
       if (top || line) locations.remember(route, { top, line, offset });
     }
-    const initial = first;
-    first = false;
     status = next;
     const target = reveals.requested;
     if (target && (autosave.typed || target.kind === "open")) {
@@ -188,20 +185,19 @@ function hosted(options: Options, post: (base64: string) => void) {
       sidebar.update(next, page.route, page.revision, true);
       watch();
       report();
-      await update({ file: true });
+      await update({ file: true }, true);
     } else await open(page.route, initial ? undefined : 0);
-    await autosave.save();
   }
 
   // This is the only path from a filesystem notification to the screen.
   // Never gate it on focus, a selection, an open dialog or unsaved keys: the
   // disk always wins.
-  async function update(change: Changes) {
+  async function update(change: Changes, reconnect = false) {
     if (!status || !pipe.ready) return;
     const token = generation;
     const current = () => {
       if (token !== generation) return false;
-      if (!writing && !autosave.saving) return true;
+      if (!staging && !autosave.saving) return true;
       live.changed(change);
       return false;
     };
@@ -237,13 +233,15 @@ function hosted(options: Options, post: (base64: string) => void) {
       // The file was read: what became of a write without an answer is known.
       const sent = unanswered;
       unanswered = undefined;
-      if (unmoved(page, next) || (sent !== undefined && next.file?.text === sent)) {
-        // The same bytes, read again once a commit was over. Or the file has
-        // the write whose answer the connection took. What was typed since is
-        // still owed, now on these bytes.
+      if (sent !== undefined && next.file?.editable && next.file.text === sent) {
+        // The host wrote the text but its reply was lost. Keep newer keystrokes.
         page = next;
       } else if (next !== page) {
         const anchor = surface.capture();
+        if (anchor.line && next.file && page.file) {
+          const before = autosave.typed ? (surface.content ?? page.file.text) : page.file.text;
+          if (before !== next.file.text) anchor.line = moved(before, next.file.text, anchor.line);
+        }
         const target = afterHook;
         afterHook = undefined;
         page = next;
@@ -252,17 +250,16 @@ function hosted(options: Options, post: (base64: string) => void) {
         paint(anchor);
         point(target);
       }
-      if (sent !== undefined) void autosave.save();
+      if (reconnect || wasBusy || sent !== undefined) await autosave.save();
     }
     if (change.tree && sidebar.visible) await sidebar.refreshFolders(change.directories);
-    if (wasBusy) await autosave.save();
   }
 
   async function open(next: Route, step?: number, target?: Target) {
-    if (writing || !status || !pipe.ready) return;
+    if (staging || !status || !pipe.ready) return;
     // What was typed in the file being left is written first. Keys that could
     // not be written keep their file open, and the page says why.
-    if (!(await autosave.settle()) || writing || !status || !pipe.ready) {
+    if (!(await autosave.settle()) || staging || !status || !pipe.ready) {
       stay(target);
       return;
     }
@@ -284,7 +281,7 @@ function hosted(options: Options, post: (base64: string) => void) {
       if (token !== generation) return;
       // Someone who typed meanwhile stays in their file, and an agent's
       // request waits in the page.
-      if (autosave.typed || autosave.saving) {
+      if (autosave.pending) {
         stay(target);
         return;
       }
@@ -363,58 +360,14 @@ function hosted(options: Options, post: (base64: string) => void) {
   }
 
   function header() {
-    const { route, file, diff, index } = page;
-    const { path } = route;
-    const bar = title(
-      route,
-      status?.name ?? "",
-      locations,
-      (step) => {
-        const item = locations.adjacent(step);
-        if (item) attempt(() => open(item, step))();
-      },
+    toolbar(page, status, locations, {
+      open,
       toggle,
-    );
-    const entry = path ? status?.files.find((item) => item.path === path) : undefined;
-    if (path && file) {
-      bar.append(icon("search", "Find", find));
-      if (entry) bar.append(changesKey(path, false, !entry.unstaged));
-    } else if (path && diff) {
-      if (
-        !route.commit &&
-        !committing() &&
-        !diff.truncated &&
-        index &&
-        index === status?.index &&
-        (diff.patch || entry?.unstaged === "U")
-      )
-        bar.append(action(route.staged ? "Unstage" : "Stage", attempt(stage), "raised"));
-      if (route.commit) {
-        const fileKey = icon(
-          "doc",
-          "Working tree",
-          attempt(() => open({ kind: "file", path })),
-        );
-        fileKey.classList.add("open-file");
-        fileKey.append(el("span", "cut", say("Working tree")));
-        bar.append(fileKey);
-      } else if ((entry?.unstaged || entry?.staged) !== "D") bar.append(changesKey(path, true));
-    }
-    bar.append(icon("more", "More", more));
-    for (const node of bar.querySelectorAll("button")) node.disabled = writing;
-  }
-
-  function changesKey(path: string, on: boolean, staged = false) {
-    const key = icon(
-      "diff",
-      "Changes",
-      attempt(() => open(on ? { kind: "file", path } : { kind: "diff", path, staged })),
-    );
-    key.classList.add("open-file");
-    key.classList.toggle("chosen", on);
-    key.setAttribute("aria-pressed", String(on));
-    key.append(el("span", "cut", say("Changes")));
-    return key;
+      find,
+      more,
+      stage: committing() ? undefined : stage,
+      staging,
+    });
   }
 
   function copy(text: string) {
@@ -473,6 +426,9 @@ function hosted(options: Options, post: (base64: string) => void) {
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
       if (code === "changed" || code === "missing") {
+        // Even if a hook restored the old bytes, the refused edit is still
+        // visible. Force a full read before another key can use its version.
+        if (page.file === file) page = { route };
         live.changed({ file: true });
         return "lost";
       }
@@ -519,39 +475,31 @@ function hosted(options: Options, post: (base64: string) => void) {
     progress();
     header();
   }
-  async function change(job: () => Promise<void>) {
-    if (writing) return;
-    writing = true;
+  async function stage() {
+    const { route, diff, index } = page;
+    if (staging || !diff || !index || index !== status?.index || committing()) return;
+    staging = true;
     header();
     try {
-      await job();
+      status = await pipe.call(route.staged ? "unstage" : "stage", {
+        path: route.path,
+        index,
+        version: diff.version,
+      });
+    } catch (error) {
+      if (error instanceof Error && error.message === "offline") unknownWrite = true;
+      if (error instanceof Error && error.message === "committing") temporary();
+      throw error;
     } finally {
-      writing = false;
+      staging = false;
       header();
       progress();
       void live.flush();
     }
-  }
-  async function stage() {
-    const { route, diff, index } = page;
-    if (!diff || !index || index !== status?.index || committing()) return;
-    await change(async () => {
-      try {
-        status = await pipe.call(route.staged ? "unstage" : "stage", {
-          path: route.path,
-          index,
-          version: diff.version,
-        });
-      } catch (error) {
-        if (error instanceof Error && error.message === "offline") unknownWrite = true;
-        if (error instanceof Error && error.message === "committing") temporary();
-        throw error;
-      }
-    });
     await open({ ...route, staged: !route.staged });
   }
   function commit() {
-    if (!status || writing || committing() || !pipe.ready) return;
+    if (!status || staging || committing() || !pipe.ready) return;
     const dialog = commits;
     const token = generation;
     dialog.show(
@@ -610,8 +558,7 @@ function hosted(options: Options, post: (base64: string) => void) {
   shortcuts(surface, {
     // "Saved" answers the shortcut only when the file has the editor's text.
     save: async () => {
-      await autosave.save();
-      if (!autosave.typed && page.file && surface.content === page.file.text) saved();
+      if ((await autosave.settle()) && page.file && surface.editing) saved();
     },
     quick: nav.quick,
     find: () => {
@@ -659,44 +606,6 @@ function hosted(options: Options, post: (base64: string) => void) {
   };
 }
 
-// The first line at or below `line` that a patch shows on its new side.
-function shownFrom(patch: string, line: number) {
-  for (const [, start, count = "1"] of patch.matchAll(
-    /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/gm,
-  )) {
-    const first = Number(start);
-    if (first + Number(count) > line) return Math.max(first, line);
-  }
-}
-
-// Two reads of a file that found the same bytes, to be written or not as before.
-function unmoved(a: Page, b: Page) {
-  return (
-    a !== b &&
-    !!a.file &&
-    a.file.version === b.file?.version &&
-    a.file.editable === b.file.editable &&
-    a.route.path === b.route.path
-  );
-}
-
-function sameStatus(a: Status, b: Status) {
-  return (
-    a.index === b.index &&
-    a.head === b.head &&
-    a.branch === b.branch &&
-    a.git === b.git &&
-    !!a.committing === !!b.committing &&
-    a.truncated === b.truncated &&
-    a.files.length === b.files.length &&
-    a.files.every(
-      (f, i) =>
-        f.path === b.files[i]?.path &&
-        f.staged === b.files[i]?.staged &&
-        f.unstaged === b.files[i]?.unstaged,
-    )
-  );
-}
 declare global {
   interface Window {
     codeView: { hosted: typeof hosted };

@@ -50,6 +50,9 @@ export async function readPage(
           });
     if ("unchanged" in value) {
       if (!previous) throw Error("invalid");
+      // A hook can temporarily change the working file or its permissions.
+      if (value.committing && previous.file)
+        return { ...previous, file: { ...previous.file, committing: true } };
       // The same bytes can become writable, or stop being so.
       const file = previous.file;
       if (file && value.editable !== undefined && value.editable !== file.editable)
@@ -66,6 +69,34 @@ export async function readPage(
       return { route: { kind, path, commit, staged }, revision, error: explain(error) };
     throw error;
   }
+}
+
+// The first line at or below `line` that a patch shows on its new side.
+export function shownFrom(patch: string, line: number) {
+  for (const [, start, count = "1"] of patch.matchAll(
+    /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/gm,
+  )) {
+    const first = Number(start);
+    if (first + Number(count) > line) return Math.max(first, line);
+  }
+}
+
+export function sameStatus(a: Status, b: Status) {
+  return (
+    a.index === b.index &&
+    a.head === b.head &&
+    a.branch === b.branch &&
+    a.git === b.git &&
+    !!a.committing === !!b.committing &&
+    a.truncated === b.truncated &&
+    a.files.length === b.files.length &&
+    a.files.every(
+      (f, i) =>
+        f.path === b.files[i]?.path &&
+        f.staged === b.files[i]?.staged &&
+        f.unstaged === b.files[i]?.unstaged,
+    )
+  );
 }
 
 function key(route: Route) {

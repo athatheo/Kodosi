@@ -1,4 +1,4 @@
-import type { Options, Route, Target } from "./bridge";
+import type { Options, Route, Status, Target } from "./bridge";
 import type { Surface } from "./editor/surface";
 import type { Locations, Page } from "./repository/files";
 import { action, attempt, el, icon, line, mac, nameOf, panel, report, sheet } from "./ui";
@@ -12,24 +12,72 @@ const review = document.getElementById("review")!;
 const waiting = document.getElementById("waiting")!;
 const notice = document.getElementById("notice")!;
 
-export function title(
-  route: Route,
-  name: string,
+export function toolbar(
+  page: Page,
+  status: Status | undefined,
   history: Locations,
-  back: (step: number) => void,
-  toggle: () => void,
+  actions: {
+    open(route: Route, step?: number): Promise<void>;
+    toggle(): void;
+    find(): void;
+    more(): void;
+    stage?: () => Promise<void>;
+    staging: boolean;
+  },
 ) {
-  header.replaceChildren(icon("sidebar", "Files and changes", toggle));
-  if (history.adjacent(-1)) header.append(icon("back", "Back", () => back(-1)));
-  if (history.adjacent(1)) header.append(icon("forward", "Forward", () => back(1)));
-  const path = route.path;
-  const text = el("strong", "cut grow", path ? nameOf(path) : name);
+  const { route, file, diff, index } = page;
+  const { path } = route;
+  header.replaceChildren(icon("sidebar", "Files and changes", actions.toggle));
+  for (const step of [-1, 1]) {
+    const item = history.adjacent(step);
+    if (!item) continue;
+    const go = attempt(() => actions.open(item, step));
+    header.append(step < 0 ? icon("back", "Back", go) : icon("forward", "Forward", go));
+  }
+
+  const text = el("strong", "cut grow", path ? nameOf(path) : status?.name);
   text.title = path ?? "";
   if (path?.includes("/"))
     text.prepend(el("span", "directory", path.slice(0, path.lastIndexOf("/") + 1)));
   if (path) header.append(sheet());
   header.append(text);
-  return header;
+
+  if (path) {
+    const entry = status?.files.find((item) => item.path === path);
+    if (file) header.append(icon("search", "Find", actions.find));
+    if (
+      diff &&
+      !route.commit &&
+      actions.stage &&
+      !diff.truncated &&
+      index &&
+      index === status?.index &&
+      (diff.patch || entry?.unstaged === "U")
+    )
+      header.append(action(route.staged ? "Unstage" : "Stage", attempt(actions.stage), "raised"));
+
+    const deleted = (entry?.unstaged || entry?.staged) === "D";
+    if ((file && entry) || (diff && (route.commit || !deleted))) {
+      const next: Route = diff
+        ? { kind: "file", path }
+        : { kind: "diff", path, staged: !entry?.unstaged };
+      const label = route.commit ? "Working tree" : "Changes";
+      const key = icon(
+        route.commit ? "doc" : "diff",
+        label,
+        attempt(() => actions.open(next)),
+      );
+      key.classList.add("open-file");
+      if (!route.commit) {
+        key.classList.toggle("chosen", !!diff);
+        key.setAttribute("aria-pressed", String(!!diff));
+      }
+      key.append(el("span", "cut", say(label)));
+      header.append(key);
+    }
+  }
+  header.append(icon("more", "More", actions.more));
+  if (actions.staging) for (const node of header.querySelectorAll("button")) node.disabled = true;
 }
 
 // The answer to the save shortcut. What is typed is written without it.
