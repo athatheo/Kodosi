@@ -43,12 +43,16 @@ impl Runtime {
             Command::CanvasShow {
                 code: Some(target), ..
             } => {
-                if self.here.dosi_canvas.is(id) {
+                let Some(local) = self.here.local.get(&id) else {
                     return Err(Error::Invalid("Code needs a terminal session.".into()));
-                }
+                };
+                let directory = local.terminal.refresh_directory();
                 let mut target = target.clone();
                 target.agent = agent;
-                self.canvas_job(command, async move { Ok(canvas.show_code(target).await?) });
+                self.canvas_job(command, async move {
+                    directory.await?;
+                    Ok(canvas.show_code(target).await?)
+                });
             }
             Command::CanvasShow {
                 paths,

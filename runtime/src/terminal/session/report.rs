@@ -72,13 +72,17 @@ impl Task {
         self.record.set_stopped(true);
     }
 
-    /// Asks the system for what no event tells: the folder and the program in front.
-    pub(super) fn observe_foreground(&mut self) {
+    pub(super) fn observe_directory(&mut self) {
         if let Some(path) = self.pty.working_directory()
             && self.program.moved_to(&path)
         {
             self.set_working_directory(path);
         }
+    }
+
+    /// Ask the system for the folder and program in front.
+    pub(super) fn observe_foreground(&mut self) {
+        self.observe_directory();
         let group = self.pty.foreground_process_group();
         self.check_reporter(group);
         self.see_program(group);
