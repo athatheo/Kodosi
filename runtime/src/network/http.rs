@@ -10,7 +10,9 @@ use serde_json::{Value, json};
 use tokio::sync::Mutex;
 use zeroize::Zeroizing;
 
-use super::{Error, Identity, Result, backend_client::Account, invalid, proofs, wire};
+use super::{
+    Error, Identity, Result, backend_client::Account, invalid, names::Names, proofs, wire,
+};
 use crate::{
     identity::{crypto, keys::DeviceKeys},
     text::Text,
@@ -23,6 +25,7 @@ pub(crate) use refusals::message;
 pub(crate) struct Http {
     pub(crate) client: Client,
     pub(crate) websocket_tls: Arc<rustls::ClientConfig>,
+    pub(super) names: Names,
     base: Url,
     compatibility: Mutex<Option<tokio::time::Instant>>,
     device_session: Mutex<Option<DeviceSession>>,
@@ -61,7 +64,7 @@ enum Role {
 }
 
 impl Http {
-    pub(crate) fn new(mut base: Url) -> Result<Self> {
+    pub(crate) fn new(mut base: Url, names: Names) -> Result<Self> {
         validate_url(&base)?;
         if !base.path().ends_with('/') {
             base.set_path(&format!("{}/", base.path()));
@@ -69,6 +72,7 @@ impl Http {
         let client = Client::builder()
             .timeout(Duration::from_secs(20))
             .connect_timeout(Duration::from_secs(5))
+            .dns_resolver(Arc::new(names.clone()))
             .redirect(reqwest::redirect::Policy::none())
             .build()?;
         let websocket_tls = rustls::ClientConfig::builder_with_provider(Arc::new(
@@ -81,6 +85,7 @@ impl Http {
         Ok(Self {
             client,
             websocket_tls: Arc::new(websocket_tls),
+            names,
             base,
             compatibility: Mutex::new(None),
             device_session: Mutex::new(None),

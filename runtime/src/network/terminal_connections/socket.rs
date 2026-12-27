@@ -75,8 +75,8 @@ async fn admitted(
 }
 
 async fn open(http: &Http, token: Zeroizing<String>) -> Result<Socket> {
-    let mut request = http
-        .websocket_url("ws/device")?
+    let url = http.websocket_url("ws/device")?;
+    let mut request = url
         .as_str()
         .into_client_request()
         .map_err(|_| invalid("Invalid terminal connection service address."))?;
@@ -90,8 +90,11 @@ async fn open(http: &Http, token: Zeroizing<String>) -> Result<Socket> {
         .max_message_size(Some(MESSAGE_LIMIT))
         .max_frame_size(Some(MESSAGE_LIMIT));
     let tls = Connector::Rustls(Arc::clone(&http.websocket_tls));
-    let opening =
-        tokio_tungstenite::connect_async_tls_with_config(request, Some(settings), true, Some(tls));
+    let opening = async {
+        let stream = http.names.connect(&url).await?;
+        tokio_tungstenite::client_async_tls_with_config(request, stream, Some(settings), Some(tls))
+            .await
+    };
     let opened = tokio::time::timeout(Duration::from_secs(10), opening)
         .await
         .map_err(|_| out_of_reach())?;

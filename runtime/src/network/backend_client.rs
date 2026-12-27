@@ -10,7 +10,7 @@ use std::{
     time::Duration,
 };
 
-use reqwest::Method;
+use reqwest::{Method, Url};
 use serde_json::json;
 use tokio::sync::{Mutex, RwLock as AsyncRwLock, RwLockReadGuard, mpsc};
 use tokio_util::sync::CancellationToken;
@@ -19,7 +19,9 @@ use uuid::Uuid;
 use super::{
     BackendConfig, BackendEvent, Error, NetworkEvent, RemoteConnection, Result, TypingLine,
     http::{Credentials, Http},
-    invalid, terminal_connections,
+    invalid,
+    names::Names,
+    terminal_connections,
     wire::{self, SessionDto},
 };
 use crate::{
@@ -91,7 +93,12 @@ impl BackendClient {
     }
 
     pub(crate) fn new(config: BackendConfig) -> Result<Self> {
-        let http = Arc::new(Http::new(config.api_url.clone())?);
+        let issuer = Url::parse(&config.issuer).ok();
+        let names = Names::load(
+            config.data_root.join("network/names.json"),
+            [&config.api_url].into_iter().chain(&issuer),
+        );
+        let http = Arc::new(Http::new(config.api_url.clone(), names)?);
         let oidc = Oidc::new(
             http.client.clone(),
             &config.issuer,

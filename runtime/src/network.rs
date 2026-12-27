@@ -17,6 +17,7 @@ mod backend_client;
 #[cfg(test)]
 pub(crate) mod fake_backend;
 mod http;
+mod names;
 mod pace;
 mod proofs;
 mod remote;
