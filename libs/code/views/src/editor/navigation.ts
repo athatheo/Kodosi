@@ -1,16 +1,9 @@
 import type { Bridge } from "../bridge";
-import { action, attempt, button, el, icon, modal, panel, report } from "../ui";
+import { action, attempt, button, el, icon, modal } from "../ui";
 import { say } from "../words";
 import type { Surface } from "./surface";
 
-// Navigation is deliberately on demand. A reply is only useful for the
-// generation and buffer the person invoked it from.
-export function navigation(
-  pipe: Bridge,
-  surface: Surface,
-  state: () => { path?: string; text: string; generation: number },
-  open: (path: string, line?: number) => Promise<void>,
-) {
+export function navigation(pipe: Bridge, surface: Surface, open: (path: string) => Promise<void>) {
   function find() {
     const field = el("input");
     field.placeholder = say("Find in file");
@@ -80,91 +73,5 @@ export function navigation(
     modal("Go to file", [field, results]);
     field.focus();
   }
-  surface.onToken = (line, column, choice) => {
-    const { path, generation: token } = state();
-    async function jump(implementation: boolean) {
-      if (!path || token !== state().generation || !pipe.ready) return;
-      panel.close();
-      report("Loading…");
-      try {
-        const { text } = state();
-        const { locations } = await pipe.call("jump", {
-          path,
-          line,
-          column,
-          implementation,
-          text,
-        });
-        if (token !== state().generation) return;
-        if (text !== state().text) {
-          report();
-          return;
-        }
-        report();
-        const openAt = (where: (typeof locations)[number]) => open(where.path, where.line);
-        if (!locations.length) report("No location found in this folder.");
-        else if (locations.length === 1) await openAt(locations[0]!);
-        else
-          modal(
-            "Code navigation",
-            locations.map((place) =>
-              button(
-                place.path + ":" + place.line,
-                attempt(() => openAt(place)),
-                "path",
-              ),
-            ),
-          );
-      } catch (error) {
-        if (token !== state().generation) return;
-        report();
-        if (
-          error instanceof Error &&
-          (error.message === "noServer" || error.message === "serverStart") &&
-          typeof error.cause === "string"
-        ) {
-          modal(
-            "Code navigation",
-            [
-              el(
-                "p",
-                "",
-                say(
-                  error.message === "serverStart"
-                    ? "{tool} could not start on the session computer. Check its setup and try again."
-                    : "To jump to code, install {tool} on the session computer and make it available in the shell.",
-                ).replace("{tool}", error.cause),
-              ),
-            ],
-            [
-              action(
-                "Retry",
-                attempt(() => jump(implementation)),
-                "raised",
-              ),
-            ],
-          );
-        } else throw error;
-      }
-    }
-    if (choice !== undefined) {
-      attempt(() => jump(choice))();
-      return;
-    }
-    modal(
-      "Code navigation",
-      [],
-      [
-        action(
-          "Go to definition",
-          attempt(() => jump(false)),
-        ),
-        action(
-          "Go to implementation",
-          attempt(() => jump(true)),
-        ),
-      ],
-    );
-  };
   return { find, quick };
 }

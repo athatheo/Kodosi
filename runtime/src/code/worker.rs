@@ -113,7 +113,6 @@ enum Request<'a> {
         index: &'a str,
         message: &'a str,
     },
-    Jump(#[serde(borrow)] Jump<'a>),
 }
 
 impl Folder {
@@ -127,7 +126,7 @@ impl Folder {
         })
     }
 
-    fn check(&self) -> Reply<()> {
+    pub(super) fn check(&self) -> Reply<()> {
         if std::fs::symlink_metadata(&self.root).is_ok_and(|m| m.is_dir())
             && Handle::from_path(&self.root).is_ok_and(|dir| dir == self.directory)
         {
@@ -137,7 +136,7 @@ impl Folder {
         }
     }
 
-    async fn request(&self, languages: &mut Languages, input: &Value) -> Answer {
+    async fn request(&self, input: &Value) -> Answer {
         self.check()?;
         let request = Request::deserialize(input).map_err(|_| "invalid")?;
         match request {
@@ -170,7 +169,6 @@ impl Folder {
             Request::CommitStaged { index, message } => {
                 return self.commit_staged(index, message).await;
             }
-            Request::Jump(jump) => return languages.request(self, jump).await,
         }
         .map_err(Failure::from)
     }
@@ -185,7 +183,7 @@ fn receive() -> crate::Result<Option<(Vec<u8>, bool)>> {
     input.read_exact(&mut count[1..])?;
     let header = u32::from_le_bytes(count);
     let len = (header & !DURING_COMMIT) as usize;
-    if !(1..=MAX_FRAME).contains(&len) {
+    if len > MAX_FRAME {
         return Err(Error::Invalid("Invalid Code frame length.".into()));
     }
     let mut bytes = vec![0; len];
@@ -194,18 +192,23 @@ fn receive() -> crate::Result<Option<(Vec<u8>, bool)>> {
 }
 
 fn answer(id: u64, result: Answer) -> crate::Result<()> {
-    let mut bytes = match result {
-        Ok(value) => serde_json::to_vec(&json!({"id": id, "result": value}))?,
+    let mut packet = json!({"id":id});
+    match result {
+        Ok(value) => packet["result"] = value,
         Err(Failure { code, detail }) => {
-            let mut reply = json!({"id": id, "error": code});
+            packet["error"] = json!(code);
             if !detail.is_empty() {
-                reply["detail"] = Value::String(detail);
+                packet["detail"] = Value::String(detail);
             }
-            serde_json::to_vec(&reply)?
         }
-    };
+    }
+    send(&packet)
+}
+
+pub(super) fn send(packet: &Value) -> crate::Result<()> {
+    let mut bytes = serde_json::to_vec(packet)?;
     if bytes.len() > MAX_FRAME {
-        bytes = serde_json::to_vec(&json!({"id": id, "error": "tooLarge"}))?;
+        bytes = serde_json::to_vec(&json!({"id": packet["id"], "error": "tooLarge"}))?;
     }
     let mut output = io::stdout().lock();
     output.write_all(&(bytes.len() as u32).to_le_bytes())?;
@@ -222,30 +225,41 @@ pub(super) async fn serve(root: PathBuf) -> crate::Result<()> {
     let (sender, mut inbox) = tokio::sync::mpsc::channel(1);
     let reader = tokio::task::spawn_blocking(move || -> crate::Result<()> {
         let _on_exit = gone.drop_guard();
-        while let Some(bytes) = receive()? {
-            if sender.blocking_send(bytes).is_err() {
+        let (stop, _) = tokio::sync::watch::channel(());
+        while let Some((bytes, committing)) = receive()? {
+            if bytes.is_empty() {
+                stop.send_replace(());
+            } else if sender
+                .blocking_send((bytes, committing, stop.subscribe()))
+                .is_err()
+            {
                 break;
             }
         }
         Ok(())
     });
     let mut languages = Languages::default();
-    while let Some((bytes, committing)) = languages.while_idle(inbox.recv()).await {
+    while let Some((bytes, committing, stop)) = languages.while_idle(inbox.recv()).await {
         let request: Value = serde_json::from_slice(&bytes)?;
         let Some(id) = request["id"].as_u64() else {
             answer(0, Err("invalid".into()))?;
             continue;
         };
-        let reply = folder.request(&mut languages, &request);
-        let mut result = if request["op"]
-            .as_str()
-            .is_some_and(|op| Operation::of(op).git_write())
-        {
-            reply.await
+        let op = Operation::of(request["op"].as_str().unwrap_or_default());
+        let mut result = if op.git_write() {
+            folder.request(&request).await
         } else {
-            // Navigation has its own 90 s deadline. Give it time to close
-            // the document and keep its index before abandoning a stuck pipe.
-            let seconds = if request["op"] == "jump" { 105 } else { 30 };
+            let reply = async {
+                if op == Operation::Jump {
+                    folder.check()?;
+                    let jump = Jump::deserialize(&request).map_err(|_| "invalid")?;
+                    languages.request(&folder, jump, stop).await
+                } else {
+                    folder.request(&request).await
+                }
+            };
+            // Allow time to close the document before abandoning a stuck pipe.
+            let seconds = if op == Operation::Jump { 105 } else { 30 };
             tokio::select! {
                 () = folder.host_gone.cancelled() => break,
                 result = tokio::time::timeout(Duration::from_secs(seconds), reply) =>

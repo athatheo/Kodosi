@@ -181,6 +181,16 @@ impl Folder {
         Ok(version)
     }
 
+    // The viewer already has this text. Reconstruct it beside the language
+    // server instead of sending a whole file over the session link per jump.
+    pub(in crate::code) fn document(&self, path: &str, version: &str) -> Reply<String> {
+        let snapshot = self.snapshot(path)?;
+        if self.version(path, &snapshot.bytes) != version {
+            return Err("changed");
+        }
+        Ok(source(&snapshot.bytes)?.replace("\r\n", "\n"))
+    }
+
     pub(super) fn read(&self, path: &str, known: Option<&str>) -> Reply {
         let snapshot = self.snapshot(path)?;
         let version = self.version(path, &snapshot.bytes);

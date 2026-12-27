@@ -130,6 +130,29 @@ export class Viewport {
     this.marker?.remove();
     this.marker = undefined;
   }
+  protected plainToken(event: MouseEvent) {
+    const text = this.shown?.text;
+    const pre = this.root.querySelector("pre.plain");
+    if (!text || !pre) return;
+    const hit = document.caretPositionFromPoint(event.clientX, event.clientY);
+    if (!hit || hit.offsetNode !== pre.firstChild) return;
+    let at = hit.offset;
+    const word = /[\p{L}\p{N}_$]/u;
+    if (!word.test(text[at] ?? "")) at--;
+    if (at < 0 || !word.test(text[at] ?? "")) return;
+    return { line: countLines(text, at) + 1, column: at - text.lastIndexOf("\n", at) };
+  }
+  lineBounds(line: number) {
+    const pre = this.root.querySelector<HTMLElement>("pre.plain");
+    if (pre) {
+      const { start, height } = plainMetrics(pre);
+      const top = start + (line - 1) * height;
+      return { top, bottom: top + height };
+    }
+    return this.shadow
+      ?.querySelector(`[data-content] [data-line="${line}"]`)
+      ?.getBoundingClientRect();
+  }
   capture(): ScrollAnchor {
     if (this.pendingScroll) return this.pendingScroll;
     const top = this.root.getBoundingClientRect().top;
@@ -283,7 +306,8 @@ export class Viewport {
     const y = Math.min(...bounds.map((r) => r.top)) - host.top + this.root.scrollTop;
     const height = Math.max(...bounds.map((r) => r.bottom)) - Math.min(...bounds.map((r) => r.top));
     const marker = (this.marker ??= el("div", "pointer"));
-    marker.title = target.agent || say("An agent pointed here.");
+    marker.title = target.agent || say(target.at ? "An agent pointed here." : "Code navigation");
+    marker.classList.toggle("navigation", !target.at);
     marker.setAttribute("aria-label", marker.title);
     if (target.agent) marker.dataset.agent = target.agent.slice(0, 32);
     marker.style.top = y - 2 + "px";

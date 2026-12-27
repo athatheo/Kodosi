@@ -9,6 +9,7 @@ import {
   type Theme,
 } from "./bridge";
 import { narrow, Reveals, saved, shortcuts, showPage, tagged, title, workspace } from "./controls";
+import { jumps } from "./editor/jump";
 import { navigation } from "./editor/navigation";
 import { Drafts } from "./editor/save";
 import { Surface } from "./editor/surface";
@@ -52,16 +53,21 @@ function hosted(options: Options, post: (base64: string) => void) {
     () => live.changed({ git: true }),
     watch,
   );
-  const nav = navigation(
+  const nav = navigation(pipe, surface, (path) => open({ kind: "file", path }));
+  const stopJump = jumps(
     pipe,
     surface,
-    () => ({ path: page.route.path, text: plain(), generation }),
-    (path, line) =>
-      open(
-        { kind: "file", path },
-        undefined,
-        line ? { kind: "file", at: 0, root: status!.root, from: line, to: line } : undefined,
-      ),
+    () => ({ path: page.route.path, file: page.file, generation }),
+    ({ path, line, column, endColumn }) =>
+      open({ kind: "file", path }, undefined, {
+        kind: "file",
+        at: 0,
+        root: status!.root,
+        from: line,
+        to: line,
+        startColumn: column - 1,
+        endColumn: endColumn === undefined ? undefined : endColumn - 1,
+      }),
   );
 
   function watch() {
@@ -126,6 +132,7 @@ function hosted(options: Options, post: (base64: string) => void) {
   async function connect() {
     const token = ++generation;
     live.disconnect();
+    stopJump();
     const next = await pipe.start();
     if (token !== generation) return;
     if (status && status.root !== next.root) {
@@ -226,6 +233,7 @@ function hosted(options: Options, post: (base64: string) => void) {
 
   async function open(next: Route, step?: number, target?: Target) {
     if (writing || !status || !pipe.ready) return;
+    stopJump();
     const token = ++generation;
     loading = true;
     workspace.setAttribute("aria-busy", "true");
@@ -296,6 +304,7 @@ function hosted(options: Options, post: (base64: string) => void) {
   }
   function paint(anchor?: ScrollAnchor) {
     // Outside explicit edit/compare mode the screen always shows the disk.
+    stopJump();
     showPage(surface, page, beforeCompare ? draft()?.text : undefined);
     if (anchor) surface.restore(anchor);
     header();
@@ -460,6 +469,7 @@ function hosted(options: Options, post: (base64: string) => void) {
   }
   surface.onEdit = (text) => {
     if (!status || !page.file || !page.route.path) return;
+    stopJump();
     const had = !!draft();
     document.querySelector("header .saved")?.remove();
     drafts.change(status.root, page.route.path, page.file, text);
@@ -683,6 +693,7 @@ function hosted(options: Options, post: (base64: string) => void) {
   return {
     attach: attempt(connect),
     detach() {
+      stopJump();
       pipe.detach();
       live.disconnect();
       generation++;

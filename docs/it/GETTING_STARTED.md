@@ -342,11 +342,12 @@ Se il salvataggio è in attesa di una connessione o di un commit, tieni Codice a
 ricontrolla il file prima di salvare il testo inviato. Ciò che scrivi dopo rimane nella bozza.
 Se la connessione si interrompe durante un commit, controlla Git prima di riprovare.
 
-Fai clic con il tasto destro su un nome nel codice con la sintassi evidenziata per passare alla
-definizione o all’implementazione in questa cartella. Durante la modifica, usa F12 per la
-definizione o Alt+F12 per l’implementazione. Tutti i linguaggi utilizzano gli strumenti
-installati sul computer della sessione. Se ne manca uno, Codice ne indica il nome al primo
-tentativo di navigazione.
+Fai clic con il tasto destro su un nome per trovarne la definizione o l’implementazione
+in questa cartella. Durante la modifica, usa F12 per la definizione o Alt+F12 per
+l’implementazione. Per risultati precisi, Codice usa uno strumento per il linguaggio sul
+computer della sessione. Mentre si carica o se manca, puoi scegliere una possibile
+corrispondenza per nome. Premi Esc per annullare. Se installi lo strumento suggerito,
+scegli **Riprova** senza uscire da Codice.
 
 ### Documenti dal vivo e pagine
 

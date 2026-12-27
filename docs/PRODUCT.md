@@ -127,8 +127,11 @@ the open view follows that change, even while someone is typing. Unsaved edits s
 draft for comparison, copying or discard. An older draft cannot overwrite or recreate the file.
 The draft survives a restart of the same session and is removed when the session ends.
 
-Jumping to a definition or implementation uses language tools on the session computer. They
-are optional and reading a file never installs them.
+Jumping to a definition or implementation uses an optional language tool on the session
+computer. Only a single result from that tool opens automatically. While it starts, or if it
+is missing, Code can suggest declarations with the same name. The person chooses whether to
+open one. Choosing, dismissing or moving on cancels the lookup. Reading a file starts no
+language tools and installs nothing.
 
 ### Native apps
 

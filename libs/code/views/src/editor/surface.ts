@@ -6,7 +6,7 @@ import {
   Virtualizer,
 } from "@pierre/diffs";
 import type { Editor } from "@pierre/diffs/edit";
-import type { Theme } from "../bridge";
+import type { Place, Theme } from "../bridge";
 import { el, report } from "../ui";
 import { say } from "../words";
 import { themes } from "./theme";
@@ -38,6 +38,10 @@ export class Surface extends Viewport {
   get editing() {
     return this.editor != null;
   }
+  goTo(place: Place) {
+    const start = { line: place.line - 1, character: place.column - 1 };
+    this.editor?.setSelections([{ start, end: start, direction: "none" }], { align: "center" });
+  }
   jump(implementation: boolean) {
     const selection = this.editor?.getViewState().selections?.at(-1);
     if (!selection) return;
@@ -49,8 +53,30 @@ export class Surface extends Viewport {
   }
   constructor() {
     super();
-    this.root.addEventListener("contextmenu", (event) => {
-      if (!this.file || this.editing || window.getSelection()?.toString()) return;
+    // WebKit selects a word before dispatching contextmenu. Preserve its
+    // Copy menu only for text the reader had already selected.
+    let selected = false;
+    this.root.addEventListener(
+      "pointerdown",
+      () => {
+        selected = !!window.getSelection()?.toString();
+      },
+      true,
+    );
+    const pick = (event: MouseEvent) => {
+      const menu = event.type === "contextmenu";
+      // Pierre handles clicks on highlighted read-only files. Also support
+      // keyboard-modified clicks in the editor and on large plain sources.
+      if (!menu && ((!event.metaKey && !event.ctrlKey) || (this.file && !this.editing))) return;
+      if (menu ? selected : window.getSelection()?.toString()) return;
+      if (!this.file) {
+        const hit = this.plainToken(event);
+        if (hit) {
+          event.preventDefault();
+          this.onToken?.(hit.line, hit.column, menu ? undefined : event.altKey);
+        }
+        return;
+      }
       const token = event
         .composedPath()
         .find((part) => part instanceof HTMLElement && part.hasAttribute("data-char"));
@@ -59,8 +85,10 @@ export class Surface extends Viewport {
       const column = Number(token.dataset.char) + 1;
       if (!line || !column) return;
       event.preventDefault();
-      this.onToken?.(line, column);
-    });
+      this.onToken?.(line, column, menu ? undefined : event.altKey);
+    };
+    this.root.addEventListener("contextmenu", pick, true);
+    this.root.addEventListener("click", pick, true);
     this.root.addEventListener(
       "paste",
       (e) => {

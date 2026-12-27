@@ -80,6 +80,8 @@ export interface Place {
   path: string;
   line: number;
   column: number;
+  endColumn?: number;
+  text?: string;
 }
 export interface Listing {
   entries: { path: string; directory: boolean }[];
@@ -108,6 +110,7 @@ interface Job {
   frame: string;
   accept: (result: never) => void;
   reject: (err: Error) => void;
+  preview?: (places: Place[]) => void;
 }
 
 const encoder = new TextEncoder();
@@ -147,7 +150,11 @@ export class Bridge {
   watch(subscription: { paused?: boolean; path?: string; directories?: string[]; git?: boolean }) {
     if (this.ready) this.send(encode({ op: "watch", ...subscription }));
   }
-  call<K extends keyof Methods>(op: K, args: Record<string, unknown> = {}): Promise<Methods[K]> {
+  call<K extends keyof Methods>(
+    op: K,
+    args: Record<string, unknown> = {},
+    navigation?: { signal: AbortSignal; preview: (places: Place[]) => void },
+  ): Promise<Methods[K]> {
     return new Promise((accept, reject) => {
       if (!this.connected || (this.connecting && (op !== "status" || this.queue.length > 0)))
         throw Error("offline");
@@ -158,7 +165,24 @@ export class Bridge {
         op === "jump" ? this.navigation : op === "commitStaged" ? this.commit : this.queue;
       if (this.lanes.reduce((size, lane) => size + lane.length, 0) >= 12) throw Error("busy");
       const id = ++this.next;
-      const job = { id, writes, frame: encode({ ...args, id, op }), accept, reject };
+      const job: Job = { id, writes, frame: encode({ ...args, id, op }), accept, reject };
+      if (op === "jump" && navigation) {
+        navigation.signal.throwIfAborted();
+        job.preview = navigation.preview;
+        navigation.signal.addEventListener(
+          "abort",
+          () => {
+            job.preview = undefined;
+            const index = queue.indexOf(job);
+            if (index === 0) this.send(encode({ op: "cancelJump", id }));
+            if (index > 0) {
+              queue.splice(index, 1);
+              job.reject(Error("cancelled"));
+            }
+          },
+          { once: true },
+        );
+      }
       queue.push(job);
       if (queue.length === 1) this.send(job.frame);
     });
@@ -166,6 +190,11 @@ export class Bridge {
   deliver(frame: string) {
     try {
       const reply = JSON.parse(decoder.decode(Uint8Array.fromBase64(frame)));
+      if (reply.event === "matches") {
+        const job = this.navigation[0];
+        if (job && this.ready && job.id === reply.id) job.preview?.(reply.locations);
+        return;
+      }
       if (reply.event === "changed") {
         if (this.ready) this.onChange?.(reply);
         return;

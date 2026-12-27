@@ -93,6 +93,7 @@ aside {
   background: var(--surface);
 }
 section {
+  position: relative;
   flex: 1;
   background: var(--page);
 }
@@ -508,7 +509,7 @@ main[aria-busy="true"] #source {
     2px 11px;
   background-repeat: no-repeat;
 }
-.pointer:before {
+.pointer:not(.navigation):before {
   content: "";
   position: absolute;
   right: 4px;
@@ -531,7 +532,8 @@ main[aria-busy="true"] #source {
   tab-size: 4;
   white-space: pre;
 }
-dialog {
+dialog,
+.jump {
   background: var(--raised);
   color: var(--ink);
   border: 1px solid var(--line);
@@ -540,6 +542,50 @@ dialog {
   max-height: 88%;
   padding: 14px;
   box-shadow: 0 8px 25px var(--shadow);
+}
+.jump {
+  position: absolute;
+  z-index: 5;
+  top: 42px;
+  right: 8px;
+  display: flex;
+  flex-direction: column;
+  width: min(390px, calc(100% - 16px));
+  max-height: calc(100% - 54px);
+  overflow: auto;
+  padding: 6px;
+  border-radius: 12px;
+}
+.jump > .row {
+  padding-left: 8px;
+}
+.jump .path {
+  gap: 9px;
+}
+.jump .path span,
+.jump .path small {
+  display: block;
+  font-family: var(--mono);
+  font-size: 0.923rem;
+}
+.jump .path small {
+  margin-top: 2px;
+  color: var(--ink-soft);
+  font-size: 0.85rem;
+}
+.jump .path.confirmed {
+  box-shadow: inset 3px 0 var(--ready);
+}
+.jump-foot:not(:empty) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-top: 1px solid var(--line);
+  padding: 8px 8px 4px;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+  color: var(--ink-soft);
+  font-size: 0.923rem;
 }
 dialog[open] {
   display: flex;

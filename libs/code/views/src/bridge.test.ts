@@ -63,6 +63,45 @@ test("navigation can finish out of order without advancing a pending write", asy
   expect((await again).head).toBe("restored");
 });
 
+test("a jump preview can neither acknowledge a save nor route late matches to a newer jump", async () => {
+  const sent: { op: string; id: number }[] = [];
+  const bridge = new Bridge((frame) => sent.push(JSON.parse(atob(frame))));
+  const deliver = (msg: unknown) => bridge.deliver(btoa(JSON.stringify(msg)));
+  const start = bridge.start();
+  deliver({ id: 1, result: {} });
+  await start;
+  const seen: string[] = [];
+  const watching = (abort: AbortController) => ({
+    signal: abort.signal,
+    preview: (places: { path: string }[]) => seen.push(...places.map((p) => p.path)),
+  });
+  const first = new AbortController();
+  const jump = bridge.call("jump", {}, watching(first)).catch((e: Error) => e.message);
+  const save = bridge.call("save");
+  const ignored = new AbortController();
+  const queued = bridge.call("jump", {}, watching(ignored)).catch((e: Error) => e.message);
+  ignored.abort();
+  expect(await queued).toBe("cancelled");
+  const next = bridge.call("jump", {}, watching(new AbortController()));
+  const matches = (id: number, path: string) =>
+    deliver({ event: "matches", id, locations: [{ path }] });
+  matches(3, "bad-id");
+  matches(2, "useful");
+  first.abort();
+  matches(2, "late");
+  expect(sent.map((f) => f.op)).toEqual(["status", "jump", "save", "cancelJump"]);
+  expect(sent.at(-1)?.id).toBe(2);
+  deliver({ id: 2, error: "cancelled" });
+  expect(await jump).toBe("cancelled");
+  matches(2, "stale");
+  matches(5, "next");
+  expect(seen).toEqual(["useful", "next"]);
+  deliver({ id: 3, result: { version: "saved" } });
+  deliver({ id: 5, result: { locations: [] } });
+  expect(await save).toEqual({ version: "saved" });
+  expect(await next).toEqual({ locations: [] });
+});
+
 test("a reconnect between a status reply and its continuation keeps the write gate closed", async () => {
   const bridge = new Bridge(() => {});
   const reply = (id: number) => bridge.deliver(btoa(JSON.stringify({ id, result: {} })));

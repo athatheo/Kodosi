@@ -309,10 +309,11 @@ If Save is waiting for a connection or a commit, keep Code open. Kodosi checks t
 before saving the text you submitted. Later typing stays in your draft. If a commit loses its
 connection, check Git before trying again.
 
-Right-click a name in highlighted code to jump to its definition or implementation in this
-folder. While editing, press F12 for the definition or Alt+F12 for the implementation. All
-languages use tools installed on the session computer. If a tool is missing, Code names it when
-you first try to jump.
+Right-click a name to find its definition or implementation in this folder. While editing,
+press F12 for the definition or Alt+F12 for the implementation. Code uses a language tool
+on the session computer for exact results. While it loads or if it’s missing, you can choose
+a possible match by name. Press Escape to cancel. If you install the suggested tool, choose
+**Retry** without leaving Code.
 
 ### Live documents and pages
 

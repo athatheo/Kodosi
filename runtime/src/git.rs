@@ -36,16 +36,16 @@ pub(crate) async fn run(directory: &Path, args: &[&str]) -> Result<String> {
 
 /// Read-only previews must not start a checkout's configured monitor.
 pub(crate) async fn inspect(directory: &Path, args: &[&str], most: usize) -> Result<Vec<u8>> {
-    let args = [
-        &[
-            "--literal-pathspecs",
-            "--no-pager",
-            "-c",
-            "core.fsmonitor=false",
-        ][..],
-        args,
-    ]
-    .concat();
+    let args = [&["--literal-pathspecs"][..], PREVIEW, args].concat();
+    read(directory, &args, most).await
+}
+
+const PREVIEW: &[&str] = &["--no-pager", "-c", "core.fsmonitor=false"];
+
+/// Only for path patterns supplied by Kodosi. Paths from a viewer or a
+/// checkout go through `inspect`, which treats them literally.
+pub(crate) async fn inspect_globs(directory: &Path, args: &[&str], most: usize) -> Result<Vec<u8>> {
+    let args = [PREVIEW, args].concat();
     read(directory, &args, most).await
 }
 

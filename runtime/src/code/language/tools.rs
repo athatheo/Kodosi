@@ -9,7 +9,7 @@ use std::{
 
 #[cfg(windows)]
 pub(super) use kodosi_os::process::Helper as ServerProcess;
-use kodosi_os::process::find_executable;
+use kodosi_os::process::find_executables_in;
 #[cfg(windows)]
 use kodosi_os::process::spawn_helper as spawn_server;
 use serde_json::{Value, json};
@@ -17,27 +17,54 @@ use tokio::{io::AsyncReadExt as _, process::Command, time::timeout};
 
 use super::super::worker::{Failure, Reply};
 
+// One table selects both the protocol language and the search scope.
+// Related dialects (e.g. TSX and JavaScript) share a server and definitions.
+const LANGUAGES: &[(&str, &str, &[&str])] = &[
+    (
+        "typescript-language-server",
+        "typescript",
+        &["ts", "cts", "mts"],
+    ),
+    ("typescript-language-server", "typescriptreact", &["tsx"]),
+    (
+        "typescript-language-server",
+        "javascript",
+        &["js", "cjs", "mjs"],
+    ),
+    ("typescript-language-server", "javascriptreact", &["jsx"]),
+    ("rust-analyzer", "rust", &["rs"]),
+    ("clangd", "c", &["c"]),
+    (
+        "clangd",
+        "cpp",
+        &["cc", "cpp", "cxx", "h", "hpp", "hh", "hxx"],
+    ),
+    ("sourcekit-lsp", "swift", &["swift"]),
+    ("gopls", "go", &["go"]),
+    ("pyright-langserver", "python", &["py", "pyi"]),
+    ("csharp-ls", "csharp", &["cs"]),
+    ("qmlls", "qml", &["qml"]),
+    ("kotlin-language-server", "kotlin", &["kt", "kts"]),
+];
+
 pub(super) fn for_file(path: &str) -> Reply<(&'static str, &'static str)> {
-    let extension = Path::new(path)
+    let ext = Path::new(path)
         .extension()
         .and_then(|s| s.to_str())
-        .unwrap_or_default();
-    Ok(match extension.to_ascii_lowercase().as_str() {
-        "ts" | "cts" | "mts" => ("typescript-language-server", "typescript"),
-        "tsx" => ("typescript-language-server", "typescriptreact"),
-        "js" | "cjs" | "mjs" => ("typescript-language-server", "javascript"),
-        "jsx" => ("typescript-language-server", "javascriptreact"),
-        "rs" => ("rust-analyzer", "rust"),
-        "c" => ("clangd", "c"),
-        "cc" | "cpp" | "cxx" | "h" | "hpp" | "hh" | "hxx" => ("clangd", "cpp"),
-        "swift" => ("sourcekit-lsp", "swift"),
-        "go" => ("gopls", "go"),
-        "py" | "pyi" => ("pyright-langserver", "python"),
-        "cs" => ("csharp-ls", "csharp"),
-        "qml" => ("qmlls", "qml"),
-        "kt" | "kts" => ("kotlin-language-server", "kotlin"),
-        _ => return Err("unsupported"),
-    })
+        .ok_or("unsupported")?;
+    LANGUAGES
+        .iter()
+        .find(|(_, _, extensions)| extensions.iter().any(|e| ext.eq_ignore_ascii_case(e)))
+        .map(|&(tool, language, _)| (tool, language))
+        .ok_or("unsupported")
+}
+
+pub(super) fn patterns(tool: &str) -> Vec<String> {
+    LANGUAGES
+        .iter()
+        .filter(|(server, _, _)| *server == tool)
+        .flat_map(|(_, _, extensions)| extensions.iter().map(|ext| format!("*.{ext}")))
+        .collect()
 }
 
 /// A repository can contain several independent Rust workspaces. Starting
@@ -57,7 +84,7 @@ pub(super) fn project(root: &Path, path: &str, tool: &str) -> PathBuf {
 /// Cargo understands explicit and implicit workspace membership. This
 /// subcommand only locates a manifest, without building or fetching packages.
 pub(super) async fn rust_workspace(root: &Path, package: &Path) -> Option<PathBuf> {
-    let mut cargo = command("cargo")?;
+    let mut cargo = command(root, "cargo")?;
     let mut helper = spawn_server(
         cargo
             .args(["locate-project", "--workspace", "--message-format", "plain"])
@@ -87,36 +114,51 @@ pub(super) async fn rust_workspace(root: &Path, package: &Path) -> Option<PathBu
     timeout(Duration::from_secs(3), output).await.ok()?
 }
 
-/// Never allow a missing or invalid tool to fall back to the checkout's
-/// node_modules. Support a global npm bin directory and a separate PATH entry.
-fn typescript(root: &Path, program: &Path) -> Option<PathBuf> {
-    let adjacent = program
+// A shell can add the project's bin directory to PATH. Never pick up
+// an application from the checkout just because somebody clicked a name.
+fn installed(root: &Path, name: &str) -> Option<PathBuf> {
+    let path = std::env::var_os("PATH")?;
+    find_executables_in(name, &path)
+        .filter_map(|file| kodosi_os::fs::canonicalize(&file).ok())
+        .find(|file| file.is_absolute() && !file.starts_with(root))
+}
+
+fn typescript(root: &Path, entry: &Path, script: &str) -> Option<(PathBuf, semver::Version)> {
+    let adjacent = entry
         .ancestors()
         .find(|dir| dir.ends_with("node_modules"))
         .map(|modules| modules.join("typescript"));
-    let shim = program.parent()?.join("node_modules/typescript");
-    let from_path =
-        find_executable("tsserver").and_then(|path| Some(path.parent()?.parent()?.to_owned()));
-    [adjacent, Some(shim), from_path]
+    let shim = entry.parent()?.join("node_modules/typescript");
+    let direct = entry.parent()?.parent()?.to_owned();
+    [Some(direct), adjacent, Some(shim)]
         .into_iter()
         .flatten()
         .find_map(|dir| {
-            let script = kodosi_os::fs::canonicalize(&dir.join("lib/tsserver.js")).ok()?;
-            if script.starts_with(root) || !script.is_file() || !script.ends_with("lib/tsserver.js")
-            {
+            let file = kodosi_os::fs::canonicalize(&dir.join(script)).ok()?;
+            if file.starts_with(root) || !file.is_file() || !file.ends_with(script) {
                 return None;
             }
-            let package = script.parent()?.parent()?.join("package.json");
-            let file = std::fs::File::open(package).ok()?;
-            let info: Value = serde_json::from_reader(std::io::Read::take(file, 64 * 1024)).ok()?;
-            let version = info["version"].as_str()?;
-            (info["name"] == "typescript" && semver::Version::parse(version).is_ok())
-                .then_some(script)
+            let package = file.parent()?.parent()?.join("package.json");
+            let info: Value = serde_json::from_reader(std::io::Read::take(
+                std::fs::File::open(package).ok()?,
+                64 * 1024,
+            ))
+            .ok()?;
+            let version = semver::Version::parse(info["version"].as_str()?).ok()?;
+            (info["name"] == "typescript").then_some((file, version))
         })
 }
 
-fn command(tool: &'static str) -> Option<Command> {
-    let program = find_executable(tool).filter(|path| path.is_absolute())?;
+// TypeScript 7 ships an LSP server. Check package metadata without
+// executing a version probe or inspecting the checkout's node_modules.
+fn native_typescript(root: &Path) -> Option<Command> {
+    let tsc = installed(root, "tsc")?;
+    let (_, version) = typescript(root, &tsc, "bin/tsc")?;
+    (version.major >= 7).then(|| Command::new(tsc))
+}
+
+fn command(root: &Path, tool: &'static str) -> Option<Command> {
+    let program = installed(root, tool)?;
     let mut command = Command::new(program);
     #[cfg(unix)]
     if matches!(tool, "cargo" | "rust-analyzer") {
@@ -136,30 +178,49 @@ pub(super) fn failure(tool: &'static str, code: &'static str) -> Failure {
             code,
             match tool {
                 "pyright-langserver" => "pyright",
-                "typescript-language-server" => "typescript-language-server + typescript",
+                "typescript-language-server" => "TypeScript 7",
                 _ => tool,
             },
         ),
-        "noTypeScript" => Failure::tool("noServer", "typescript"),
+        "noTypeScript" => Failure::tool("noServer", "TypeScript 7"),
+        "serverStart" if tool == "typescript-language-server" => Failure::tool(code, "TypeScript"),
         "serverStart" => Failure::tool(code, tool),
         _ => code.into(),
     }
 }
 
-pub(super) fn launch(root: &Path, tool: &'static str) -> Reply<(ServerProcess, Value)> {
-    let mut command = command(tool).ok_or("noServer")?;
+pub(super) fn launch(
+    root: &Path,
+    workspace: &Path,
+    tool: &'static str,
+) -> Reply<(ServerProcess, Value)> {
+    let native = (tool == "typescript-language-server")
+        .then(|| native_typescript(root))
+        .flatten();
+    let builtin = native.is_some();
+    let mut command = if let Some(mut tsc) = native {
+        tsc.arg("--lsp");
+        tsc
+    } else {
+        command(root, tool).ok_or("noServer")?
+    };
     let options = match tool {
         "rust-analyzer" => {
             json!({
                 "cargo": {"buildScripts": {"enable": false}},
                 "procMacro": {"enable": false},
                 "checkOnSave": false,
-                "cachePriming": {"enable": false}
+                "cachePriming": {"enable": true, "numThreads": std::thread::available_parallelism().map_or(2, |n| n.get().min(4))}
             })
         }
-        "typescript-language-server" => {
-            let script = typescript(root, Path::new(command.as_std().get_program()))
-                .ok_or("noTypeScript")?;
+        "typescript-language-server" if !builtin => {
+            let (script, _) = typescript(
+                root,
+                Path::new(command.as_std().get_program()),
+                "lib/tsserver.js",
+            )
+            .or_else(|| typescript(root, &installed(root, "tsserver")?, "lib/tsserver.js"))
+            .ok_or("noTypeScript")?;
             json!({
                 "tsserver": {"path": script, "useSyntaxServer": "never"},
                 "disableAutomaticTypingAcquisition": true
@@ -175,7 +236,7 @@ pub(super) fn launch(root: &Path, tool: &'static str) -> Reply<(ServerProcess, V
     let helper = spawn_server(
         command
             .args(args)
-            .current_dir(root)
+            .current_dir(workspace)
             .env("GOTOOLCHAIN", "local")
             .env("GOPROXY", "off")
             .stdin(Stdio::piped())

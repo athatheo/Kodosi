@@ -66,6 +66,7 @@ pub(crate) async fn serve() -> crate::Result<()> {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Operation {
     Watch,
+    CancelJump,
     Read,
     Save,
     Stage,
@@ -77,6 +78,7 @@ impl Operation {
     fn of(op: &str) -> Self {
         match op {
             "watch" => Self::Watch,
+            "cancelJump" => Self::CancelJump,
             "save" => Self::Save,
             "stage" | "unstage" => Self::Stage,
             "commitStaged" => Self::Commit,
@@ -153,6 +155,7 @@ impl Checkout {
             slot,
             answers,
             leaving: CancellationToken::new(),
+            cancelled: watch::Sender::default(),
         };
         let mut jobs = FuturesUnordered::new();
         let route = async {
@@ -165,6 +168,10 @@ impl Checkout {
                         let Some(request) = next.and_then(Request::parse) else { break };
                         if request.op == Operation::Watch {
                             view.slot.changes.update(&view.answers, &request.frame);
+                            continue;
+                        }
+                        if request.op == Operation::CancelJump {
+                            view.cancelled.send_replace(request.id);
                             continue;
                         }
                         let lane = request.op.lane();
@@ -202,6 +209,7 @@ struct Request {
     frame: Vec<u8>,
     id: u64,
     op: Operation,
+    retry: bool,
 }
 
 impl Request {
@@ -210,15 +218,18 @@ impl Request {
         struct Header<'a> {
             id: Option<u64>,
             op: &'a str,
+            #[serde(default)]
+            retry: bool,
         }
         if !(1..=MAX_FRAME).contains(&frame.len()) {
             return None;
         }
-        let Header { id, op } = serde_json::from_slice(&frame).ok()?;
+        let Header { id, op, retry } = serde_json::from_slice(&frame).ok()?;
         let op = Operation::of(op);
         Some(Self {
             id: if op == Operation::Watch { 0 } else { id? },
             op,
+            retry,
             frame,
         })
     }
@@ -230,6 +241,7 @@ struct Viewer {
     slot: Arc<Slot>,
     answers: mpsc::Sender<Vec<u8>>,
     leaving: CancellationToken,
+    cancelled: watch::Sender<u64>,
 }
 
 impl Viewer {
@@ -247,7 +259,7 @@ impl Viewer {
             // A server can cache an unsaved overlay. Only its original viewer
             // may reuse it, even when two people share the same checkout.
             if jump {
-                held.take_if(|worker| !worker.viewer.ptr_eq(&viewer));
+                held.take_if(|worker| request.retry || !worker.viewer.ptr_eq(&viewer));
             }
             // The ordinary lock serializes the start of every mutation.
             // Move its worker into the commit slot while a hook runs. The
@@ -270,7 +282,7 @@ impl Viewer {
                 }
             }
             let path = if held.is_none() {
-                crate::agents::tool_path(false).await
+                crate::agents::tool_path(jump && request.retry).await
             } else {
                 None
             };
@@ -293,7 +305,7 @@ impl Viewer {
                 Some(worker) => worker,
                 None => Worker::start(&self.path, path, viewer)?,
             };
-            let answer = worker.exchange(&self.path, &request, committing).await?;
+            let answer = worker.exchange(self, &request, committing).await?;
             if !commit {
                 *held = Some(worker);
             } else if let Ok(mut home) = self.slot.worker.try_lock()

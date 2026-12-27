@@ -171,7 +171,7 @@ fn changed_paths(output: &[u8]) -> (Vec<(&str, &str)>, bool) {
 }
 
 impl Folder {
-    pub(super) fn is_git(&self) -> bool {
+    pub(in crate::code) fn is_git(&self) -> bool {
         std::fs::symlink_metadata(self.root.join(".git")).is_ok_and(|m| m.is_dir() || m.is_file())
     }
 

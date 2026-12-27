@@ -352,10 +352,12 @@ prüft die Datei erneut und speichert den Text vom Zeitpunkt deiner Anfrage. Sp�
 bleiben im Entwurf. Bricht die Verbindung bei einem Commit ab, prüfe Git vor einem neuen
 Versuch.
 
-Klicke in farbig hervorgehobenem Code mit der rechten Maustaste auf einen Namen, um zu seiner
-Definition oder Implementierung in diesem Ordner zu springen. Beim Bearbeiten führt F12 zur
-Definition und Alt+F12 zur Implementierung. Für alle Sprachen nutzt Kodosi die Werkzeuge auf dem
-Computer der Session. Fehlt ein Werkzeug, zeigt Code beim ersten Sprung dessen Namen an.
+Klicke mit der rechten Maustaste auf einen Namen, um in diesem Ordner seine Definition
+oder Implementierung zu finden. Beim Bearbeiten führt F12 zur Definition und Alt+F12 zur
+Implementierung. Für genaue Ergebnisse nutzt Code ein Sprachwerkzeug auf dem Computer der
+Session. Während es lädt oder falls es fehlt, kannst du einen möglichen Treffer nach Namen
+auswählen. Mit Esc brichst du ab. Nach der Installation des vorgeschlagenen Werkzeugs
+klicke in Code auf **Erneut versuchen**.
 
 ### Live-Dokumente und Seiten
 

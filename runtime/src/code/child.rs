@@ -9,7 +9,7 @@ use tokio::{
     process::{ChildStdin, ChildStdout, Command},
 };
 
-use super::{DURING_COMMIT, MAX_FRAME, Operation, Request};
+use super::{DURING_COMMIT, MAX_FRAME, Operation, Request, Viewer};
 
 // A runtime shutdown can drop the worker before a Git hook finishes.
 // On Unix the closed input pipe must reach its write cleanup path first.
@@ -41,7 +41,6 @@ impl Drop for Process {
 pub(super) struct Worker {
     _process: Process,
     pub(super) viewer: Weak<()>,
-    search_path: Option<OsString>,
     input: ChildStdin,
     output: ChildStdout,
 }
@@ -71,18 +70,17 @@ impl Worker {
             output: process.child.stdout.take().ok_or_else(missing)?,
             _process: process,
             viewer,
-            search_path,
         })
     }
 
     pub(super) async fn exchange(
         &mut self,
-        root: &Path,
+        viewer: &Viewer,
         request: &Request,
         committing: bool,
     ) -> io::Result<Vec<u8>> {
         if request.op == Operation::Jump {
-            tokio::time::timeout(Duration::from_secs(150), self.jump(root, &request.frame)).await?
+            tokio::time::timeout(Duration::from_secs(110), self.jump(viewer, request)).await?
         } else if request.op.git_write() {
             #[cfg(unix)]
             {
@@ -103,33 +101,53 @@ impl Worker {
         }
     }
 
-    async fn jump(&mut self, path: &Path, frame: &[u8]) -> io::Result<Vec<u8>> {
+    async fn jump(&mut self, viewer: &Viewer, request: &Request) -> io::Result<Vec<u8>> {
         #[derive(Deserialize)]
         struct Answer<'a> {
             #[serde(borrow)]
-            error: Option<&'a str>,
+            event: Option<&'a str>,
         }
-        let reply = self.transfer(frame, false).await?;
-        if serde_json::from_slice::<Answer>(&reply)?.error == Some("noServer") {
-            let fresh = crate::agents::tool_path(true).await;
-            if fresh != self.search_path {
-                *self = Self::start(path, fresh, self.viewer.clone())?;
-                return self.transfer(frame, false).await;
+        let mut stop = viewer.cancelled.subscribe();
+        self.write(&request.frame, false).await?;
+        // A provisional list never releases the navigation lane. Consume the
+        // terminal reply even after cancellation, preserving frame boundaries.
+        let replies = async {
+            let first = Self::read(&mut self.output).await?;
+            if serde_json::from_slice::<Answer>(&first)?.event != Some("matches") {
+                return Ok(first);
+            }
+            drop(viewer.answers.try_send(first));
+            Self::read(&mut self.output).await
+        };
+        tokio::pin!(replies);
+        tokio::select! {
+            reply = &mut replies => reply,
+            () = async { drop(stop.wait_for(|id| *id == request.id).await) } => {
+                // Zero is reserved for cancellation on this private pipe.
+                self.input.write_u32_le(0).await?;
+                replies.await
             }
         }
-        Ok(reply)
     }
 
     async fn transfer(&mut self, frame: &[u8], committing: bool) -> io::Result<Vec<u8>> {
+        self.write(frame, committing).await?;
+        Self::read(&mut self.output).await
+    }
+
+    async fn write(&mut self, frame: &[u8], committing: bool) -> io::Result<()> {
         let flags = if committing { DURING_COMMIT } else { 0 };
         self.input.write_u32_le(frame.len() as u32 | flags).await?;
-        self.input.write_all(frame).await?;
-        let size = self.output.read_u32_le().await? as usize;
+        self.input.write_all(frame).await
+    }
+
+    async fn read(output: &mut ChildStdout) -> io::Result<Vec<u8>> {
+        let size = output.read_u32_le().await? as usize;
         if !(1..=MAX_FRAME).contains(&size) {
             return Err(io::ErrorKind::InvalidData.into());
         }
         let mut bytes = vec![0; size];
-        self.output.read_exact(&mut bytes).await?;
+        output.read_exact(&mut bytes).await?;
         Ok(bytes)
     }
 }

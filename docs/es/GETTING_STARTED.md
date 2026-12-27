@@ -343,10 +343,12 @@ comprobar el archivo antes de guardar el texto que enviaste. Lo que escribas des
 el borrador. Si se pierde la conexión durante un commit, comprueba Git antes de volver a
 intentarlo.
 
-Haz clic con el botón derecho en un nombre en el código con resaltado de sintaxis para ir a su
-definición o implementación en esta carpeta. Al editar, usa F12 para la definición o Alt+F12
-para la implementación. Todos los lenguajes usan herramientas instaladas en el ordenador de la
-sesión. Si falta alguna, Código indica su nombre la primera vez que intentas saltar.
+Haz clic con el botón derecho en un nombre para buscar su definición o implementación
+en esta carpeta. Al editar, usa F12 para la definición o Alt+F12 para la implementación.
+Para obtener resultados precisos, Código usa una herramienta de lenguaje en el ordenador de la
+sesión. Mientras se carga o si falta, puedes elegir una posible coincidencia por nombre.
+Pulsa Esc para cancelar. Si instalas la herramienta sugerida, elige **Reintentar** sin
+salir de Código.
 
 ### Documentos en directo y páginas
 

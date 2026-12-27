@@ -468,10 +468,21 @@ cannot authorize staging. Replies carry request IDs. Leaving the checkout cancel
 requests. A Git write already in progress finishes on the original checkout while the host
 is alive.
 
-The navigation worker uses installed tools from the session computer’s shell path. It
-keeps one server warm for one viewer, closes the document after a lookup and drops the
-server when switching viewers, when the viewer leaves or after a minute of inactivity.
-On Unix a private pipe closes the language server’s process group if the worker crashes.
+The [navigation worker](../runtime/src/code/language.rs) uses installed tools from the
+session computer’s shell path. A request names the file version and includes text only
+for an unsaved edit. The worker rechecks that version before opening a private buffer.
+It closes the buffer after each lookup, including cancellation. The current viewer can keep
+two language servers warm per checkout, so switching between a frontend and backend does
+not reload both projects. A third tool evicts the least recently used one. Each server
+expires independently after two minutes without a lookup. Switching viewers or leaving
+closes both. On Unix a private pipe closes a server’s process group if its worker crashes.
+
+An exact answer can finish before any search starts. Otherwise the worker can send a
+single list of [possible matches](../runtime/src/code/language/matches.rs) using the
+current buffer and one bounded Git search. This list carries the request ID and cannot
+complete a request or navigate by itself. A cancelled request drains its final reply
+before the next one uses the pipe. A late reply cannot replace another viewer’s result
+or move the reader after a file change.
 
 The [checkout watcher](../runtime/src/code/changes.rs) shares native filesystem notifications
 across open Code panes. It watches the open file’s parent, expanded folders and Git metadata.

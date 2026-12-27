@@ -355,11 +355,12 @@ vérifie à nouveau le fichier avant d’enregistrer le texte envoyé. La suite 
 dans le brouillon. Si la connexion est perdue pendant un commit, vérifiez Git avant de
 réessayer.
 
-Dans le code avec coloration syntaxique, faites un clic droit sur un nom pour accéder à sa
-définition ou à son implémentation dans ce dossier. Pendant la modification, utilisez F12 pour
-la définition ou Alt+F12 pour l’implémentation. Tous les langages utilisent les outils installés
-sur l’ordinateur de la session. Si un outil manque, Code indique son nom dès la première
-tentative de navigation.
+Faites un clic droit sur un nom pour trouver sa définition ou son implémentation dans ce
+dossier. Pendant la modification, utilisez F12 pour la définition ou Alt+F12 pour
+l’implémentation. Pour des résultats précis, Code utilise un outil de langage sur
+l’ordinateur de la session. Pendant son chargement ou en son absence, vous pouvez choisir
+une correspondance possible par nom. Appuyez sur Échap pour annuler. Si vous installez
+l’outil proposé, choisissez **Réessayer** sans quitter Code.
 
 ### Documents en direct et pages
 
