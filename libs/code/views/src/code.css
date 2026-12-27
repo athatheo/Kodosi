@@ -771,6 +771,14 @@ main[aria-busy="true"] header:after {
     opacity: 1;
   }
 }
+/* The app's own Reduce motion setting, which the system setting may not follow. */
+[data-motion="reduce"] {
+  --caret-blinks: 0;
+}
+[data-motion="reduce"] main[aria-busy="true"] header:after {
+  animation: none;
+  opacity: 1;
+}
 @media (max-width: 409px) {
   main:not(.collapsed) section:after {
     content: "";

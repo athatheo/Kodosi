@@ -23,6 +23,13 @@ export function small(text: string) {
   );
 }
 
+// Pierre fades its caret, which draws the page again on every frame while the
+// editor has focus. This one steps like a native caret and rests once it has
+// blinked for half a minute. Moving it starts it again. The editor's own rules
+// sit outside Pierre's layers, so only an important declaration reaches them.
+const CARET =
+  "[data-caret]{animation-timing-function:steps(1,end)!important;animation-iteration-count:var(--caret-blinks,25)!important}";
+
 export class Surface extends Viewport {
   private file?: CodeFile;
   private editor?: Editor<"file">;
@@ -108,6 +115,7 @@ export class Surface extends Viewport {
     this.dark = theme.scheme !== "light";
     style.dataset.scheme = this.dark ? "dark" : "light";
     style.dataset.typeface = theme.typeface ?? "system";
+    style.dataset.motion = theme.motion === "reduce" ? "reduce" : "full";
     for (const [name, value] of Object.entries(theme)) {
       if (/^[a-z-]+$/.test(name) && typeof value === "string")
         style.style.setProperty("--" + name, value);
@@ -137,6 +145,7 @@ export class Surface extends Viewport {
   }
   private options() {
     return {
+      unsafeCSS: CARET,
       preferredHighlighter: "highlights" as const,
       theme: themes,
       themeType: this.dark ? ("dark" as const) : ("light" as const),
