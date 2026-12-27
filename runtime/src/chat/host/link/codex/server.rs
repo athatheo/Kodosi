@@ -29,6 +29,8 @@ pub(in super::super) async fn end_left_servers(folder: &Path) {
     let Ok(entries) = std::fs::read_dir(folder) else {
         return;
     };
+    // One that takes its time does not hold up the others, nor the start of this host for long.
+    let mut ending = tokio::task::JoinSet::new();
     for socket in entries.flatten().map(|entry| entry.path()) {
         let left = socket.extension().is_some_and(|kind| kind == "sock")
             && socket
@@ -38,15 +40,18 @@ pub(in super::super) async fn end_left_servers(folder: &Path) {
         if !left {
             continue;
         }
-        if let Ok(stream) = kodosi_os::ipc::connect_file(&socket).await
-            && let Some(server) = kodosi_os::ipc::peer_pid(&stream)
-        {
-            drop(stream);
-            tracing::info!(server, "a server of Codex that an earlier host left ends");
-            end_left(server, &socket).await;
-        }
-        drop(std::fs::remove_file(&socket));
+        ending.spawn(async move {
+            if let Ok(stream) = kodosi_os::ipc::connect_file(&socket).await
+                && let Some(server) = kodosi_os::ipc::peer_pid(&stream)
+            {
+                drop(stream);
+                tracing::info!(server, "a server of Codex that an earlier host left ends");
+                end_left(server, &socket).await;
+            }
+            drop(std::fs::remove_file(&socket));
+        });
     }
+    ending.join_all().await;
 }
 
 #[cfg(unix)]

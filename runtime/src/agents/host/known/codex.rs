@@ -284,7 +284,10 @@ impl Launcher {
             }
             answer.is_ok()
         };
-        answered.get(|_, answered| *answered, first).await;
+        // Who waits already goes on after a failure too. The next one asks again.
+        let asked = std::time::Instant::now();
+        let good = |at, answered: &bool| *answered || at >= asked;
+        answered.get(good, first).await;
     }
 
     async fn first_answer(&self, runner: &Runner) -> Result<(), String> {
