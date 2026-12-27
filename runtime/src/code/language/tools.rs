@@ -47,6 +47,8 @@ const LANGUAGES: &[(&str, &str, &[&str])] = &[
     ("kotlin-language-server", "kotlin", &["kt", "kts"]),
 ];
 
+const RUST_ALLOCATOR: &str = "_RJEM_MALLOC_CONF";
+
 pub(super) fn for_file(path: &str) -> Reply<(&'static str, &'static str)> {
     let ext = Path::new(path)
         .extension()
@@ -228,7 +230,17 @@ pub(super) fn launch(
                 "checkOnSave": false,
                 "cachePriming": {"enable": true, "numThreads": threads}
             });
-            (standard()?, options)
+            let mut command = standard()?;
+            // Hand freed memory back at once and keep two arenas. The index of
+            // a large workspace is what takes the memory. This trims what the
+            // allocator holds on top of it, where the server uses jemalloc.
+            if std::env::var_os(RUST_ALLOCATOR).is_none() {
+                command.env(
+                    RUST_ALLOCATOR,
+                    "dirty_decay_ms:0,muzzy_decay_ms:0,narenas:2",
+                );
+            }
+            (command, options)
         }
         _ => (standard()?, Value::Null),
     };
