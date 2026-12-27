@@ -78,7 +78,7 @@ async fn an_agent_that_never_gets_ready_does_not_get_the_message_later() {
     rig.send("queued");
     rig.until(|rig| rig.engine.desktop_process().is_some())
         .await;
-    rig.engine.tick(Instant::now() + Duration::from_secs(60));
+    rig.engine.tick(Instant::now() + Duration::from_hours(1));
     rig.idle().await;
     assert_eq!(prompts(&rig), ["queued"]);
 }

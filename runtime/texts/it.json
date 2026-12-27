@@ -673,6 +673,7 @@
 "Local folder settings": "Impostazioni locali della cartella",
 "Managed settings": "Impostazioni gestite",
 "Restored": "Ripristinato",
+"{agent} did not start in time. Send your message again.": "{agent} non si è avviato in tempo. Invia di nuovo il messaggio.",
 "The agent did not answer.": "L'agente non ha risposto.",
 "Kodosi could not reach {name}. Try again.": "Kodosi non è riuscito a raggiungere {name}. Riprova.",
 "{name} answered, but the note is gone.": "{name} ha risposto, ma la nota non c'è più.",

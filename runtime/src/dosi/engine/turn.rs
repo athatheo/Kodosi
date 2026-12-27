@@ -128,11 +128,18 @@ impl Engine {
         if ends && let Some(child) = process.and_then(Process::child) {
             child.end();
         }
-        if process
-            .and_then(Process::over_at)
-            .is_some_and(|at| at <= now)
+        if let Some(process) = process
+            && process.over_at().is_some_and(|at| at <= now)
         {
-            self.finish(true, None);
+            // Only a turn still waiting for setup can expire. Its message has not left.
+            let reason = self.turn.as_ref().map(|_| {
+                text!(
+                    "{agent} did not start in time. Send your message again.",
+                    agent = process.key.agent.label()
+                )
+                .to_string()
+            });
+            self.finish(true, reason);
         }
         while self.is_free() && self.begin_next() {}
     }

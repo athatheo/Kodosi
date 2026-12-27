@@ -673,6 +673,7 @@
 "Local folder settings": "로컬 폴더 설정",
 "Managed settings": "관리되는 설정",
 "Restored": "복원됨",
+"{agent} did not start in time. Send your message again.": "{agent}이(가) 제시간에 시작되지 않았습니다. 메시지를 다시 보내세요.",
 "The agent did not answer.": "에이전트가 답하지 않았어요.",
 "Kodosi could not reach {name}. Try again.": "Kodosi가 {name}에 연결하지 못했어요. 다시 시도하세요.",
 "{name} answered, but the note is gone.": "{name}이(가) 답했지만 노트가 더 이상 없어요.",

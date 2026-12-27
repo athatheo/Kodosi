@@ -673,6 +673,7 @@
 "Local folder settings": "Réglages locaux du dossier",
 "Managed settings": "Réglages gérés",
 "Restored": "Restauré",
+"{agent} did not start in time. Send your message again.": "{agent} n’a pas démarré à temps. Renvoyez votre message.",
 "The agent did not answer.": "L'agent n'a pas répondu.",
 "Kodosi could not reach {name}. Try again.": "Kodosi n'a pas pu joindre {name}. Réessayez.",
 "{name} answered, but the note is gone.": "{name} a répondu, mais la note n'existe plus.",

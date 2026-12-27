@@ -673,6 +673,7 @@
 "Local folder settings": "本地文件夹设置",
 "Managed settings": "受管理的设置",
 "Restored": "已恢复",
+"{agent} did not start in time. Send your message again.": "{agent} 启动超时。请重新发送消息。",
 "The agent did not answer.": "Agent 没有回复。",
 "Kodosi could not reach {name}. Try again.": "Kodosi 无法连接到 {name}。请重试。",
 "{name} answered, but the note is gone.": "{name} 已回答，但笔记已不存在。",

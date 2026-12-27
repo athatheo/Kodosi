@@ -53,7 +53,7 @@ use turn::{Check, Turn, effective_effort};
 pub(super) use writing::Writing;
 
 const IDLE_LIFE: Duration = Duration::from_mins(10);
-const SETUP_WAIT: Duration = Duration::from_secs(30);
+const SETUP_WAIT: Duration = Duration::from_mins(2);
 const STOP_GRACE: Duration = Duration::from_secs(6);
 const FLUSH_DELAY: Duration = Duration::from_millis(80);
 const BEAT: Duration = Duration::from_mins(3);

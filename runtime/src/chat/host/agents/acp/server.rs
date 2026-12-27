@@ -11,7 +11,7 @@ use tokio::{
 use super::{END, MOST_LINE};
 use crate::{agents::server::Lines, text::Text};
 
-const START: Duration = Duration::from_secs(60);
+const START: Duration = Duration::from_mins(2);
 
 pub(super) struct Server {
     child: Child,
