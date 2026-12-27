@@ -30,6 +30,12 @@ export function small(text: string) {
 const CARET =
   "[data-caret]{animation-timing-function:steps(1,end)!important;animation-iteration-count:var(--caret-blinks,25)!important}";
 
+// Pierre always draws a horizontal scroll bar under the code. Where bars take
+// room it sits under the last line of a short file. Wrapped lines need none,
+// and unwrapped ones only when a line is longer than the view.
+const BARS =
+  '[data-overflow="wrap"]{--diffs-overflow-override:hidden}[data-overflow="scroll"]{--diffs-overflow-override:auto}';
+
 export class Surface extends Viewport {
   private file?: CodeFile;
   private editor?: Editor<"file">;
@@ -149,7 +155,7 @@ export class Surface extends Viewport {
   }
   private options() {
     return {
-      unsafeCSS: CARET,
+      unsafeCSS: CARET + BARS,
       preferredHighlighter: "highlights" as const,
       theme: themes,
       themeType: this.dark ? ("dark" as const) : ("light" as const),
