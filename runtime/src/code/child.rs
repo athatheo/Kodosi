@@ -7,9 +7,11 @@ use serde::Deserialize;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     process::{ChildStdin, ChildStdout, Command},
+    sync::mpsc,
 };
+use tokio_util::sync::CancellationToken;
 
-use super::{DURING_COMMIT, MAX_FRAME, Operation, Request, Viewer};
+use super::{DURING_COMMIT, MAX_FRAME, Request};
 
 // A runtime shutdown can drop the worker before a Git hook finishes.
 // On Unix the closed input pipe must reach its write cleanup path first.
@@ -75,12 +77,16 @@ impl Worker {
 
     pub(super) async fn exchange(
         &mut self,
-        viewer: &Viewer,
+        answers: &mpsc::Sender<Vec<u8>>,
         request: &Request,
         committing: bool,
     ) -> io::Result<Vec<u8>> {
-        if request.op == Operation::Jump {
-            tokio::time::timeout(Duration::from_secs(110), self.jump(viewer, request)).await?
+        if let Some(cancel) = &request.cancel {
+            tokio::time::timeout(
+                Duration::from_secs(110),
+                self.jump(answers, &request.frame, cancel),
+            )
+            .await?
         } else if request.op.git_write() {
             #[cfg(unix)]
             {
@@ -101,14 +107,18 @@ impl Worker {
         }
     }
 
-    async fn jump(&mut self, viewer: &Viewer, request: &Request) -> io::Result<Vec<u8>> {
+    async fn jump(
+        &mut self,
+        answers: &mpsc::Sender<Vec<u8>>,
+        frame: &[u8],
+        stop: &CancellationToken,
+    ) -> io::Result<Vec<u8>> {
         #[derive(Deserialize)]
         struct Answer<'a> {
             #[serde(borrow)]
             event: Option<&'a str>,
         }
-        let mut stop = viewer.cancelled.subscribe();
-        self.write(&request.frame, false).await?;
+        self.write(frame, false).await?;
         // A provisional list never releases the navigation lane. Consume the
         // terminal reply even after cancellation, preserving frame boundaries.
         let replies = async {
@@ -116,13 +126,13 @@ impl Worker {
             if serde_json::from_slice::<Answer>(&first)?.event != Some("matches") {
                 return Ok(first);
             }
-            drop(viewer.answers.try_send(first));
+            drop(answers.try_send(first));
             Self::read(&mut self.output).await
         };
         tokio::pin!(replies);
         tokio::select! {
             reply = &mut replies => reply,
-            () = async { drop(stop.wait_for(|id| *id == request.id).await) } => {
+            () = stop.cancelled() => {
                 // Zero is reserved for cancellation on this private pipe.
                 self.input.write_u32_le(0).await?;
                 replies.await

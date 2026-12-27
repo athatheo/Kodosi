@@ -147,6 +147,12 @@ export class Bridge {
     return status;
   }
   constructor(private send: (frame: string) => void) {}
+  private dispatch(job: Job) {
+    // A reply is matched by ID. The encoded file or draft is never replayed.
+    const frame = job.frame;
+    job.frame = "";
+    this.send(frame);
+  }
   watch(subscription: { paused?: boolean; path?: string; directories?: string[]; git?: boolean }) {
     if (this.ready) this.send(encode({ op: "watch", ...subscription }));
   }
@@ -184,7 +190,7 @@ export class Bridge {
         );
       }
       queue.push(job);
-      if (queue.length === 1) this.send(job.frame);
+      if (queue.length === 1) this.dispatch(job);
     });
   }
   deliver(frame: string) {
@@ -210,7 +216,7 @@ export class Bridge {
           }),
         );
       else job.accept(reply.result as never);
-      if (queue[0]) this.send(queue[0].frame);
+      if (queue[0]) this.dispatch(queue[0]);
     } catch {
       this.detach();
     }

@@ -11,7 +11,7 @@ use tokio::{
 };
 use url::Url;
 
-use super::{Folder, Query, tools};
+use super::{Folder, Place, Query, tools};
 use crate::{
     agents::server::{encode_frame, read_frame},
     code::worker::Reply,
@@ -209,7 +209,7 @@ impl Server {
         folder: &Folder,
         query: &Query<'_>,
         deadline: Instant,
-    ) -> Reply {
+    ) -> Reply<Vec<Place>> {
         if !self.initialized {
             self.initialize(query, deadline).await?;
         }
@@ -251,11 +251,11 @@ impl Server {
             .filter_map(|v| location(folder, v))
             .take(MAX_LOCATIONS)
             .collect();
-        Ok(json!({"locations":locations}))
+        Ok(locations)
     }
 }
 
-fn location(folder: &Folder, item: &Value) -> Option<Value> {
+fn location(folder: &Folder, item: &Value) -> Option<Place> {
     let uri = Url::parse(
         item.get("uri")
             .or_else(|| item.get("targetUri"))?
@@ -286,16 +286,19 @@ fn location(folder: &Folder, item: &Value) -> Option<Value> {
     let column = u32::try_from(start["character"].as_u64()?)
         .ok()?
         .checked_add(1)?;
-    let mut place = json!({"path":path,"line":line,"column":column});
     let end = &range["end"];
-    if end["line"] == start["line"]
-        && let Some(last) = end["character"].as_u64()
-        && last >= u64::from(column)
-        && last < u64::from(u32::MAX)
-    {
-        place["endColumn"] = json!(last + 1);
-    }
-    Some(place)
+    let end_column = end["character"]
+        .as_u64()
+        .and_then(|n| u32::try_from(n).ok())
+        .filter(|&n| end["line"] == start["line"] && n >= column)
+        .and_then(|n| n.checked_add(1));
+    Some(Place {
+        path,
+        line,
+        column,
+        end_column,
+        text: None,
+    })
 }
 
 #[cfg(test)]
@@ -316,8 +319,8 @@ mod tests {
         let url = Url::from_file_path(target).unwrap();
         let link = json!({"targetUri":url.as_str(),"targetSelectionRange":start});
         assert_eq!(
-            location(&folder, &link),
-            Some(json!({"path":"main file.ts","line":1,"column":3}))
+            json!(location(&folder, &link)),
+            json!({"path":"main file.ts","line":1,"column":3})
         );
         let outside = Url::from_file_path(sibling).unwrap();
         for uri in [

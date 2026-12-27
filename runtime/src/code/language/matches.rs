@@ -3,9 +3,7 @@
 
 use std::{cmp::Reverse, path::Path, time::Duration};
 
-use serde_json::{Value, json};
-
-use super::{Folder, Query, tools};
+use super::{Folder, Place, Query, tools};
 use crate::git;
 
 const OUTPUT: usize = 2 * 1024 * 1024;
@@ -246,7 +244,7 @@ fn consider<'a>(
     }
 }
 
-pub(super) async fn find(folder: &Folder, query: &Query<'_>, line: &str) -> Vec<Value> {
+pub(super) async fn find(folder: &Folder, query: &Query<'_>, line: &str) -> Vec<Place> {
     let jump = &query.jump;
     let Some(symbol) = Symbol::at(line, jump.column, jump.implementation) else {
         return Vec::new();
@@ -283,18 +281,35 @@ pub(super) async fn find(folder: &Folder, query: &Query<'_>, line: &str) -> Vec<
             consider(&mut hits, query, &symbol, path, row, text);
         }
     }
-    let width = symbol.name.encode_utf16().count();
+    // Excerpts and offsets come from the same bounded line, including
+    // when the user has unsaved edits in the source file.
+    let width = symbol.name.encode_utf16().count() as u32;
     hits.into_iter()
-        .filter(|hit|hit.path==jump.path || folder.open(hit.path).is_ok())
+        .filter(|hit| hit.path == jump.path || folder.open(hit.path).is_ok())
         .map(|hit| {
-            let text:String=hit.text.trim().chars().take(180).collect();
-            if hit.kind == Kind::Module && hit.text.trim_end().ends_with(';')
-                && let Some(path) = module(folder, hit.path, symbol.name) {
-                return json!({"path":path,"line":1,"column":1,"text":text});
+            let text = Some(hit.text.trim().chars().take(180).collect());
+            if hit.kind == Kind::Module
+                && hit.text.trim_end().ends_with(';')
+                && let Some(path) = module(folder, hit.path, symbol.name)
+            {
+                return Place {
+                    path,
+                    line: 1,
+                    column: 1,
+                    end_column: None,
+                    text,
+                };
             }
-            let column = hit.text[..hit.byte].encode_utf16().count()+1;
-            json!({"path":hit.path,"line":hit.line,"column":column,"endColumn":column + width,"text":text})
-        }).collect()
+            let column = hit.text[..hit.byte].encode_utf16().count() as u32 + 1;
+            Place {
+                path: hit.path.to_owned(),
+                line: hit.line,
+                column,
+                end_column: Some(column + width),
+                text,
+            }
+        })
+        .collect()
 }
 
 // For `mod name;`, prefer the source over the line that includes it.
@@ -389,7 +404,6 @@ mod tests {
         let (_sender, stop) = tokio::sync::watch::channel(());
         let query = Query {
             jump: Jump {
-                id: 1,
                 path: "main.rs",
                 version: "",
                 text: None,
@@ -404,7 +418,7 @@ mod tests {
         };
         let places = find(&folder, &query, text).await;
         assert_eq!(places.len(), 1);
-        assert_eq!(places[0]["path"], "inside.rs");
+        assert_eq!(places[0].path, "inside.rs");
         assert!(!folder.root.join("ran-helper").exists());
     }
 }

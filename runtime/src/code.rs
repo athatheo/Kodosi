@@ -155,15 +155,20 @@ impl Checkout {
             slot,
             answers,
             leaving: CancellationToken::new(),
-            cancelled: watch::Sender::default(),
         };
         let mut jobs = FuturesUnordered::new();
         let route = async {
             let mut active = [false; LANES];
+            let mut lookup: Option<(u64, CancellationToken)> = None;
             loop {
                 tokio::select! {
                     biased;
-                    Some(lane) = jobs.next(), if !jobs.is_empty() => active[lane] = false,
+                    Some(lane) = jobs.next(), if !jobs.is_empty() => {
+                        active[lane] = false;
+                        if lane == Operation::Jump.lane() {
+                            lookup = None;
+                        }
+                    }
                     next = inbox.recv() => {
                         let Some(request) = next.and_then(Request::parse) else { break };
                         if request.op == Operation::Watch {
@@ -171,7 +176,9 @@ impl Checkout {
                             continue;
                         }
                         if request.op == Operation::CancelJump {
-                            view.cancelled.send_replace(request.id);
+                            if let Some((id, stop)) = &lookup && *id == request.id {
+                                stop.cancel();
+                            }
                             continue;
                         }
                         let lane = request.op.lane();
@@ -179,6 +186,9 @@ impl Checkout {
                             break;
                         }
                         active[lane] = true;
+                        if let Some(stop) = &request.cancel {
+                            lookup = Some((request.id, stop.clone()));
+                        }
                         let view = &view;
                         jobs.push(async move {
                             view.handle(request).await;
@@ -210,6 +220,7 @@ struct Request {
     id: u64,
     op: Operation,
     retry: bool,
+    cancel: Option<CancellationToken>,
 }
 
 impl Request {
@@ -230,8 +241,13 @@ impl Request {
             id: if op == Operation::Watch { 0 } else { id? },
             op,
             retry,
+            cancel: (op == Operation::Jump).then(CancellationToken::new),
             frame,
         })
+    }
+
+    fn error(&self, code: &'static str) -> Vec<u8> {
+        format!(r#"{{"id":{},"error":"{code}"}}"#, self.id).into_bytes()
     }
 }
 
@@ -241,18 +257,24 @@ struct Viewer {
     slot: Arc<Slot>,
     answers: mpsc::Sender<Vec<u8>>,
     leaving: CancellationToken,
-    cancelled: watch::Sender<u64>,
 }
 
 impl Viewer {
     async fn handle(&self, request: Request) {
         let viewer = Arc::downgrade(&self.id);
-        let jump = request.op == Operation::Jump;
+        let jump = request.cancel.is_some();
         let commit = request.op == Operation::Commit;
         let next = async {
             let room = self.answers.reserve().await.ok()?;
-            let mut held = if jump {
-                self.slot.navigation.lock().await
+            let mut held = if let Some(stop) = &request.cancel {
+                tokio::select! {
+                    biased;
+                    () = stop.cancelled() => {
+                        room.send(request.error("cancelled"));
+                        return None;
+                    }
+                    held = self.slot.navigation.lock() => held,
+                }
             } else {
                 self.slot.worker.lock().await
             };
@@ -274,9 +296,7 @@ impl Viewer {
                     Ok(_) => (),
                     Err(_) if request.op == Operation::Read => committing = true,
                     Err(_) => {
-                        room.send(
-                            format!(r#"{{"id":{},"error":"committing"}}"#, request.id).into_bytes(),
-                        );
+                        room.send(request.error("committing"));
                         return None;
                     }
                 }
@@ -305,7 +325,7 @@ impl Viewer {
                 Some(worker) => worker,
                 None => Worker::start(&self.path, path, viewer)?,
             };
-            let answer = worker.exchange(self, &request, committing).await?;
+            let answer = worker.exchange(&self.answers, &request, committing).await?;
             if !commit {
                 *held = Some(worker);
             } else if let Ok(mut home) = self.slot.worker.try_lock()
@@ -324,9 +344,7 @@ impl Viewer {
             // A write can finish after the session has moved elsewhere.
             Ok(_) if self.leaving.is_cancelled() => (),
             Ok(reply) => room.send(reply),
-            Err(_) if jump || committing => {
-                room.send(format!(r#"{{"id":{},"error":"busy"}}"#, request.id).into_bytes())
-            }
+            Err(_) if jump || committing => room.send(request.error("busy")),
             Err(error) => {
                 tracing::warn!(%error, "code worker stopped");
                 self.slot.stopped.cancel();
@@ -387,6 +405,29 @@ mod tests {
         sender.send_replace(other.path().to_owned());
         drop(held);
         assert!(waiting.await.is_none());
+    }
+
+    #[tokio::test]
+    async fn a_viewer_can_cancel_its_queued_jump_without_taking_over_another_viewers_server() {
+        let root = tempfile::tempdir().unwrap();
+        let (_folder, path) = watch::channel(root.path().to_owned());
+        let slot = Arc::new(Slot::default());
+        let _other = slot.navigation.lock().await;
+        let (sender, inbox) = mpsc::channel(LANES);
+        let (answers, mut replies) = mpsc::channel(LANES);
+        let checkout = Checkout::new(path).await.unwrap();
+        let task = tokio::spawn(checkout.run(slot.clone(), inbox, answers));
+        for id in [42, 43] {
+            for op in ["jump", "cancelJump"] {
+                let request = serde_json::json!({"op":op,"id":id});
+                sender.send(request.to_string().into_bytes()).await.unwrap();
+            }
+            let reply: serde_json::Value =
+                serde_json::from_slice(&replies.recv().await.unwrap()).unwrap();
+            assert_eq!(reply, serde_json::json!({"id":id,"error":"cancelled"}));
+        }
+        drop(sender);
+        task.await.unwrap();
     }
 
     #[tokio::test]

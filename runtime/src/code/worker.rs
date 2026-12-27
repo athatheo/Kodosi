@@ -56,7 +56,7 @@ impl Failure {
     }
 }
 
-pub(super) type Answer = Result<Value, Failure>;
+pub(super) type Answer<T = Value> = Result<T, Failure>;
 
 pub(super) struct Folder {
     pub(super) root: PathBuf,
@@ -205,7 +205,7 @@ fn answer(id: u64, result: Answer) -> crate::Result<()> {
     send(&packet)
 }
 
-pub(super) fn send(packet: &Value) -> crate::Result<()> {
+fn send(packet: &Value) -> crate::Result<()> {
     let mut bytes = serde_json::to_vec(packet)?;
     if bytes.len() > MAX_FRAME {
         bytes = serde_json::to_vec(&json!({"id": packet["id"], "error": "tooLarge"}))?;
@@ -253,7 +253,13 @@ pub(super) async fn serve(root: PathBuf) -> crate::Result<()> {
                 if op == Operation::Jump {
                     folder.check()?;
                     let jump = Jump::deserialize(&request).map_err(|_| "invalid")?;
-                    languages.request(&folder, jump, stop).await
+                    let preview = |locations| {
+                        drop(send(
+                            &json!({"event":"matches","id":id,"locations":locations}),
+                        ));
+                    };
+                    let locations = languages.request(&folder, jump, stop, preview).await?;
+                    Ok(json!({"locations":locations}))
                 } else {
                     folder.request(&request).await
                 }

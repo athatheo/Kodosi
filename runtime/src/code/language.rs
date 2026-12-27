@@ -4,8 +4,7 @@
 use std::{path::PathBuf, time::Duration};
 
 use futures_util::{StreamExt as _, stream::FuturesUnordered};
-use serde::Deserialize;
-use serde_json::json;
+use serde::{Deserialize, Serialize};
 use tokio::{
     sync::watch,
     time::{Instant, sleep, timeout_at},
@@ -15,7 +14,7 @@ mod matches;
 mod server;
 mod tools;
 
-use super::worker::{self, Answer, Folder};
+use super::worker::{Answer, Folder};
 use server::Server;
 
 // Mixed-language navigation should not reload Rust after every script.
@@ -36,9 +35,22 @@ struct Active {
     until: Instant,
 }
 
+/// All positions on the canvas are one-based UTF-16. A suggestion can
+/// carry a short excerpt. Only the worker decides which packet to send.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct Place {
+    path: String,
+    line: u32,
+    column: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    end_column: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    text: Option<String>,
+}
+
 #[derive(Deserialize)]
 pub(super) struct Jump<'a> {
-    id: u64,
     path: &'a str,
     version: &'a str,
     text: Option<&'a str>,
@@ -79,7 +91,8 @@ impl Languages {
         folder: &Folder,
         jump: Jump<'_>,
         stop: watch::Receiver<()>,
-    ) -> Answer {
+        preview: impl FnOnce(Vec<Place>),
+    ) -> Answer<Vec<Place>> {
         let (tool, language) = tools::for_file(jump.path)?;
         let saved = folder.document(jump.path, jump.version)?;
         let text = jump.text.unwrap_or(&saved);
@@ -113,9 +126,7 @@ impl Languages {
             }
             let places = matches::find(folder, &lookup, line).await;
             if !places.is_empty() && lookup.pending() {
-                drop(worker::send(
-                    &json!({"event":"matches","id":lookup.jump.id,"locations":places}),
-                ));
+                preview(places);
             }
         };
         tokio::pin!(precise, suggestions);
@@ -123,16 +134,16 @@ impl Languages {
         tokio::select! {
             biased;
             answer = &mut precise => {
-                let located = answer.as_ref().is_ok_and(|value|
-                    value["locations"].as_array().is_some_and(|places| !places.is_empty()));
-                if !located && lookup.pending() { suggestions.await; }
+                if lookup.pending() && !answer.as_ref().is_ok_and(|places| !places.is_empty()) {
+                    suggestions.await;
+                }
                 answer
             }
             () = &mut suggestions => precise.await,
         }
     }
 
-    async fn resolve(&mut self, folder: &Folder, query: &Query<'_>) -> Answer {
+    async fn resolve(&mut self, folder: &Folder, query: &Query<'_>) -> Answer<Vec<Place>> {
         let tool = query.tool;
         let deadline = Instant::now() + LOOKUP;
         let package = tools::project(&folder.root, query.jump.path, tool);
@@ -183,7 +194,7 @@ impl Languages {
                 .await;
             if reused
                 && query.pending()
-                && result == Err("serverStart")
+                && matches!(result, Err("serverStart"))
                 && Instant::now() < deadline
             {
                 // A cached server may have exited between uses. Only retry

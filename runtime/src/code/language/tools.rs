@@ -151,15 +151,39 @@ fn typescript(root: &Path, entry: &Path, script: &str) -> Option<(PathBuf, semve
 
 // TypeScript 7 ships an LSP server. Check package metadata without
 // executing a version probe or inspecting the checkout's node_modules.
-fn native_typescript(root: &Path) -> Option<Command> {
-    let tsc = installed(root, "tsc")?;
-    let (_, version) = typescript(root, &tsc, "bin/tsc")?;
-    (version.major >= 7).then(|| Command::new(tsc))
+fn typescript_server(root: &Path) -> Option<(Command, Value)> {
+    if let Some(mut tsc) = command(root, "tsc")
+        && let Some((_, version)) =
+            typescript(root, Path::new(tsc.as_std().get_program()), "bin/tsc")
+        && version.major >= 7
+    {
+        tsc.arg("--lsp");
+        return Some((tsc, Value::Null));
+    }
+    let server = command(root, "typescript-language-server")?;
+    let (script, _) = typescript(
+        root,
+        Path::new(server.as_std().get_program()),
+        "lib/tsserver.js",
+    )
+    .or_else(|| typescript(root, &installed(root, "tsserver")?, "lib/tsserver.js"))?;
+    Some((
+        server,
+        json!({
+            "tsserver": {"path": script, "useSyntaxServer":"never"},
+            "disableAutomaticTypingAcquisition": true
+        }),
+    ))
 }
 
 fn command(root: &Path, tool: &'static str) -> Option<Command> {
     let program = installed(root, tool)?;
     let mut command = Command::new(program);
+    // Installed launchers can themselves look up node or cargo.
+    let path = std::env::var_os("PATH")?;
+    let tools =
+        std::env::split_paths(&path).filter(|dir| dir.is_absolute() && !dir.starts_with(root));
+    command.env("PATH", std::env::join_paths(tools).ok()?);
     #[cfg(unix)]
     if matches!(tool, "cargo" | "rust-analyzer") {
         // rustup selects its tool from argv[0], even via a resolved symlink.
@@ -182,7 +206,6 @@ pub(super) fn failure(tool: &'static str, code: &'static str) -> Failure {
                 _ => tool,
             },
         ),
-        "noTypeScript" => Failure::tool("noServer", "TypeScript 7"),
         "serverStart" if tool == "typescript-language-server" => Failure::tool(code, "TypeScript"),
         "serverStart" => Failure::tool(code, tool),
         _ => code.into(),
@@ -194,39 +217,20 @@ pub(super) fn launch(
     workspace: &Path,
     tool: &'static str,
 ) -> Reply<(ServerProcess, Value)> {
-    let native = (tool == "typescript-language-server")
-        .then(|| native_typescript(root))
-        .flatten();
-    let builtin = native.is_some();
-    let mut command = if let Some(mut tsc) = native {
-        tsc.arg("--lsp");
-        tsc
-    } else {
-        command(root, tool).ok_or("noServer")?
-    };
-    let options = match tool {
+    let standard = || command(root, tool).ok_or("noServer");
+    let (mut command, options) = match tool {
+        "typescript-language-server" => typescript_server(root).ok_or("noServer")?,
         "rust-analyzer" => {
-            json!({
+            let threads = std::thread::available_parallelism().map_or(2, |n| n.get().min(4));
+            let options = json!({
                 "cargo": {"buildScripts": {"enable": false}},
                 "procMacro": {"enable": false},
                 "checkOnSave": false,
-                "cachePriming": {"enable": true, "numThreads": std::thread::available_parallelism().map_or(2, |n| n.get().min(4))}
-            })
+                "cachePriming": {"enable": true, "numThreads": threads}
+            });
+            (standard()?, options)
         }
-        "typescript-language-server" if !builtin => {
-            let (script, _) = typescript(
-                root,
-                Path::new(command.as_std().get_program()),
-                "lib/tsserver.js",
-            )
-            .or_else(|| typescript(root, &installed(root, "tsserver")?, "lib/tsserver.js"))
-            .ok_or("noTypeScript")?;
-            json!({
-                "tsserver": {"path": script, "useSyntaxServer": "never"},
-                "disableAutomaticTypingAcquisition": true
-            })
-        }
-        _ => Value::Null,
+        _ => (standard()?, Value::Null),
     };
     let args: &[&str] = match tool {
         "typescript-language-server" | "pyright-langserver" => &["--stdio"],
