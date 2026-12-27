@@ -16,6 +16,9 @@ const END_GRACE: Duration = Duration::from_secs(2);
 /// More than any answer needs. Codex tells a page of a conversation with all that its commands printed.
 const MAX_MESSAGE: usize = 64 * 1024 * 1024;
 const MAX_HEADER: u64 = 1024;
+/// Let the server finish loading settings and indexing conversations even if its Codex
+/// client has left. Interrupting an upgrade can block the whole account for fifteen minutes.
+pub(crate) const CODEX_START: Duration = Duration::from_mins(5);
 pub(crate) const COPILOT_SERVER: &[&str] = &["--server", "--stdio", "--no-auto-update"];
 
 pub(crate) fn encode_frame(body: &str) -> String {

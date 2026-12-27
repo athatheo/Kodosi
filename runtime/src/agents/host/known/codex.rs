@@ -1,4 +1,4 @@
-use std::{path::Path, time::Duration};
+use std::path::Path;
 
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD_INDIFFERENT};
 use serde_json::{Value, json};
@@ -11,9 +11,9 @@ use crate::{
         host::{
             CODEX_VARIABLE, CONTEXT_VARIABLE, Front, Launcher, Notes, Runner,
             accounts::read_json,
-            manage::newest_release,
+            manage::{Program, newest_release},
             models::{Cli, MOST_MODELS, every_level, model},
-            server::{Process, in_time},
+            server::{CODEX_START, Process, in_time},
             shell::facts,
             usage::limit,
             variable_word,
@@ -24,9 +24,6 @@ use crate::{
 
 /// Its own server, which answers for its plan and its conversations.
 const SERVER: &[&str] = &["app-server"];
-/// One that is stopped while it reads in the conversations of an earlier version blocks all others
-/// of its account for a quarter of an hour.
-const FIRST_ANSWER: Duration = Duration::from_mins(5);
 
 const SANDBOXES: &[(&str, Permissions)] = &[
     ("read-only", Permissions::Ask),
@@ -274,8 +271,7 @@ impl Launcher {
     /// Waits until a server of Codex has answered once. After an update or for a company the first
     /// one can need long, and a Codex that starts meanwhile gives up on its own after ten seconds.
     pub(in crate::agents::host) async fn until_codex_answers(&self, runner: &Runner) {
-        let changed = std::fs::metadata(&runner.program).and_then(|facts| facts.modified());
-        let version = (runner.program.clone(), changed.ok());
+        let version = Program::of(&runner.program, &self.home, Agent::Codex);
         let answered = self.codex_answered.of((version, runner.variables.clone()));
         let first = async {
             let answer = self.first_answer(runner).await;
@@ -292,7 +288,7 @@ impl Launcher {
 
     async fn first_answer(&self, runner: &Runner) -> Result<(), String> {
         let mut server = Process::start(Agent::Codex, runner, &self.home, SERVER, true)?;
-        let answer = tokio::time::timeout(FIRST_ANSWER, greet(&mut server)).await;
+        let answer = tokio::time::timeout(CODEX_START, greet(&mut server)).await;
         server.finish().await;
         answer.unwrap_or_else(|_| Err("no answer in time".to_owned()))
     }

@@ -33,7 +33,7 @@ const PROBE_RETRY: Duration = Duration::from_mins(1);
 const TASK_TIMEOUT: Duration = Duration::from_mins(5);
 
 /// The file of a program. Another one, or another state of it, can give other answers.
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 pub(super) struct Program {
     file: PathBuf,
     changed: Option<SystemTime>,
@@ -42,7 +42,7 @@ pub(super) struct Program {
 }
 
 impl Program {
-    fn of(found: &Path, home: &Path, agent: Agent) -> Self {
+    pub(super) fn of(found: &Path, home: &Path, agent: Agent) -> Self {
         let file = kodosi_os::fs::canonicalize(found).unwrap_or_else(|_| found.to_owned());
         let facts = std::fs::metadata(&file).ok();
         let packages = (agent == Agent::Copilot).then(|| home.join(".copilot/pkg"));

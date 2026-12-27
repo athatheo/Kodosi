@@ -12,16 +12,12 @@ use std::sync::Arc;
 #[cfg(unix)]
 use super::NAME;
 use super::{END, address};
-use crate::agents::server::Lines;
+use crate::agents::server::{CODEX_START, Lines};
 
 /// Codex gives up on its server after this long.
 #[cfg(target_os = "macos")]
 const CODEX_WAIT: Duration = Duration::from_secs(10);
 const START_STEP: Duration = Duration::from_millis(10);
-/// A server can have much to do before it takes programs: it fetches the settings of a company, and
-/// reads in every conversation after an update. One that is stopped there blocks all others of its
-/// account for a quarter of an hour, so it goes on when its Codex has left.
-const START_LIMIT: Duration = Duration::from_mins(5);
 const MOST_COMPLAINT: usize = 4 * 1024;
 
 #[cfg(unix)]
@@ -241,7 +237,7 @@ impl Server {
                 let why = complaint.await.ok().flatten().unwrap_or_default();
                 return Err(std::io::Error::other(format!("the server ended: {why}")));
             }
-            if begun.elapsed() > START_LIMIT {
+            if begun.elapsed() > CODEX_START {
                 return Err(std::io::Error::other("the server does not take programs"));
             }
             tokio::time::sleep(START_STEP).await;
