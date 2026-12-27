@@ -6,6 +6,8 @@
 
 #include <QCoreApplication>
 #include <QGuiApplication>
+#include <QNetworkInformation>
+#include <QTimer>
 #include <QWindow>
 
 #include <utility>
@@ -101,6 +103,22 @@ void AppDependencies::followPresence()
         if (state == Qt::ApplicationActive)
             m_launcher.lookAgain();
     });
+
+    if (QNetworkInformation::loadDefaultBackend()) {
+        // The link and its transport can change together. As on the phones, let the new route settle.
+        auto* network = QNetworkInformation::instance();
+        auto* settled = new QTimer(this);
+        settled->setSingleShot(true);
+        settled->setInterval(std::chrono::seconds(1));
+        const auto changed = [settled] { settled->start(); };
+        connect(network, &QNetworkInformation::reachabilityChanged, settled, changed);
+        connect(network, &QNetworkInformation::transportMediumChanged, settled, changed);
+        connect(network, &QNetworkInformation::isBehindCaptivePortalChanged, settled, changed);
+        connect(settled, &QTimer::timeout, this, [this] {
+            if (m_runtime.isRunning())
+                (void)m_runtime.send("app.network"_L1);
+        });
+    }
 }
 
 void AppDependencies::followRuntime()
