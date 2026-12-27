@@ -32,7 +32,7 @@ export interface Options {
   servers: boolean;
   ready(): void;
   target?: Target;
-  lastRoute?: Route & { root: string; top?: number };
+  lastRoute?: Route & { root: string; top?: number; line?: number; offset?: number };
   visited?(route: NonNullable<Options["lastRoute"]>): void;
   pending?(target: Target | null): void;
   copy?(text: string): void;

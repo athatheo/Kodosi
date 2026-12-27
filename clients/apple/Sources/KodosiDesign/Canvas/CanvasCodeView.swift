@@ -163,7 +163,8 @@
             return ("""
             servers, target: JSON.parse(targetJSON),
             lastRoute: JSON.parse(routeJSON) ?? undefined,
-            visited: ({root, kind, path, staged, commit, top}) => tell("visited", JSON.stringify({root, kind, path, staged, commit, top})),
+            visited: ({root, kind, path, staged, commit, top, line, offset}) =>
+                tell("visited", JSON.stringify({root, kind, path, staged, commit, top, line, offset})),
             pending: value => tell("pending", !!value), copy: text => tell("copy", text)
             """, ["servers": servers, "targetJSON": targetJSON(code.opening(target)), "routeJSON": code.routeJSON ?? "null"])
         }

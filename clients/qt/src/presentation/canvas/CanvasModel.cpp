@@ -123,6 +123,11 @@ void CanvasModel::visitedCode(const QString& sessionId, const QString& run, cons
         return;
     const int top = route.value(u"top"_s).toInt();
     if (top > 0) location.insert(u"top"_s, top);
+    // In a file the page names the line at the top of its view, and how far above the view that line begins.
+    if (const int line = route.value(u"line"_s).toInt(); line > 0) {
+        location.insert(u"line"_s, line);
+        location.insert(u"offset"_s, route.value(u"offset"_s).toInt());
+    }
     state->page.insert(u"route"_s, location);
     if (acceptedAt > state->page.value(u"acceptedAt"_s).toDouble())
         state->page.insert(u"acceptedAt"_s, acceptedAt);

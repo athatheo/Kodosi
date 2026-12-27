@@ -99,8 +99,13 @@ function hosted(options: Options, post: (base64: string) => void) {
     watch();
   }
   let scrollTimer: number | undefined;
-  function visited(top: number) {
-    if (status) options.visited?.({ root: status.root, ...page.route, top: Math.round(top) });
+  // The app keeps where Code was. In a file that is the line at the top of the
+  // view: when the file opens again the rows above it are not measured, and a
+  // distance in pixels would lead to another line.
+  function visited({ top, line, offset = 0 }: ScrollAnchor = { top: 0 }) {
+    if (!status) return;
+    const place = page.route.kind === "file" && line ? { line, offset: Math.round(offset) } : {};
+    options.visited?.({ root: status.root, ...page.route, top: Math.round(top), ...place });
   }
   surface.root.addEventListener(
     "scroll",
@@ -108,7 +113,7 @@ function hosted(options: Options, post: (base64: string) => void) {
       if (scrollTimer !== undefined) return;
       scrollTimer = window.setTimeout(() => {
         scrollTimer = undefined;
-        if (page.route.path) visited(surface.root.scrollTop);
+        if (page.route.path) visited(surface.capture());
       }, 120);
     },
     { passive: true },
@@ -167,9 +172,9 @@ function hosted(options: Options, post: (base64: string) => void) {
     }
     const last = options.lastRoute;
     if (first && last?.root === next.root) {
-      const { top, root: _, ...route } = last;
+      const { top = 0, line, offset, root: _, ...route } = last;
       page = { route };
-      if (top) locations.remember(route, { top });
+      if (top || line) locations.remember(route, { top, line, offset });
     }
     const initial = first;
     first = false;
@@ -282,7 +287,7 @@ function hosted(options: Options, post: (base64: string) => void) {
       if (target?.at) reveals.shown(target);
       locations.visit(page.route, step);
       const position = locations.position(page.route);
-      visited(position?.top ?? 0);
+      visited(position);
       if (loaded.file?.committing || loaded.diff?.committing) temporary();
       const transient = !commit && committing();
       afterHook = transient ? target : undefined;
