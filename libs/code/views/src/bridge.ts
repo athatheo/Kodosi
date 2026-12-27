@@ -81,7 +81,7 @@ export interface Listing {
   truncated: boolean;
 }
 
-type Unchanged = { unchanged: true; version: string; committing?: boolean };
+type Unchanged = { unchanged: true; version: string; editable?: boolean; committing?: boolean };
 type Methods = {
   status: Status;
   list: Listing;

@@ -49,6 +49,10 @@ export async function readPage(
           });
     if ("unchanged" in value) {
       if (!previous) throw Error("invalid");
+      // The same bytes can become writable, or stop being so.
+      const file = previous.file;
+      if (file && value.editable !== undefined && value.editable !== file.editable)
+        return { ...previous, file: { ...file, editable: value.editable } };
       return previous;
     }
     return "text" in value
