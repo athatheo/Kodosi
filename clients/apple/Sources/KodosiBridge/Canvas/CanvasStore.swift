@@ -62,6 +62,8 @@ public final class CanvasStore {
     @ObservationIgnored private var observed: [String: Observed] = [:]
     #if os(macOS)
         public var codeEnabled = false
+        /// Whether a jump in Code asks the language's server on the session computer.
+        public var codeServers = true
         @ObservationIgnored var codeSessions: [String: CanvasCodeSession] = [:]
     #endif
     private let started: UInt64

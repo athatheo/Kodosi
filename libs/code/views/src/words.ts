@@ -379,6 +379,16 @@ const words = {
     "일치하는 후보",
     "可能的匹配项",
   ],
+  "Ask the language server": [
+    "Sprachserver fragen",
+    "Ερώτηση στον διακομιστή γλώσσας",
+    "Preguntar al servidor de lenguaje",
+    "Demander au serveur de langage",
+    "Chiedi al server di linguaggio",
+    "言語サーバーに問い合わせる",
+    "언어 서버에 문의",
+    "询问语言服务器",
+  ],
   "For exact jumps, install {tool} on the session computer.": [
     "Für genaue Sprungziele installiere {tool} auf dem Computer der Session.",
     "Για ακριβή μετάβαση, εγκαταστήστε το {tool} στον υπολογιστή της συνεδρίας.",

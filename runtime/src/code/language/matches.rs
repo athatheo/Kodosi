@@ -449,6 +449,7 @@ mod tests {
                 line: 1,
                 column: 13,
                 implementation: false,
+                exact: false,
             },
             text,
             tool: "rust-analyzer",

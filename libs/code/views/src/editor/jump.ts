@@ -61,10 +61,13 @@ function failure(foot: HTMLElement, error: unknown, retry: () => void) {
 
 // A request owns its UI and listeners. Changing the buffer, opening another
 // file, choosing a result or pressing Escape also cancels the worker request.
+// Someone who reads without language servers gets the names in the checkout
+// as a list to choose from, and can ask the server for one jump from there.
 export function jumps(
   pipe: Bridge,
   surface: Surface,
   state: () => Current,
+  servers: () => boolean,
   open: (place: Place) => Promise<void>,
 ) {
   let active: AbortController | undefined;
@@ -174,7 +177,7 @@ export function jumps(
       { signal, capture: true },
     );
 
-    const start = (implementation: boolean, retry = false) =>
+    const start = (implementation: boolean, retry = false, exact = servers()) =>
       attempt(async () => {
         if (!current() || !pipe.ready || waiting) return;
         waiting = true;
@@ -204,12 +207,20 @@ export function jumps(
               version: file.version,
               text: text === file.text ? undefined : text,
               retry,
+              exact,
             },
             { signal, preview },
           );
           if (!current()) return;
-          title.textContent = actionName;
-          if (!locations.length) {
+          title.textContent = exact ? actionName : say("Possible matches");
+          if (!exact) {
+            display(locations, false);
+            const none = locations.length ? "" : say("No location found in this folder.");
+            foot.append(
+              el("span", "grow", none),
+              action("Ask the language server", start(implementation, false, true), "raised"),
+            );
+          } else if (!locations.length) {
             list.replaceChildren();
             foot.textContent = say(
               outside
@@ -222,7 +233,7 @@ export function jumps(
           } else display(locations, true);
         } catch (error) {
           if (!current()) return;
-          failure(foot, error, start(implementation, true));
+          failure(foot, error, start(implementation, true, exact));
         } finally {
           waiting = false;
           status.remove();

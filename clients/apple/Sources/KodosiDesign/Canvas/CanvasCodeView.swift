@@ -95,6 +95,7 @@
             }
             .onChange(of: dress.look) { _, look in page?.restyle(look) }
             .onChange(of: dress.scale) { _, scale in page?.rescale(scale) }
+            .onChange(of: store.codeServers) { _, on in page?.serve(on) }
             .onChange(of: session.canvas?.code) { _, target in
                 page?.keys?.cancel()
                 store.saw(.code, in: session.id)
@@ -109,7 +110,7 @@
             page?.close()
             plain = false
             page = CodePage(link: store.codeLink(session.id), store: store, code: code, target: session.canvas?.code,
-                            look: dress.look, scale: dress.scale)
+                            look: dress.look, scale: dress.scale, servers: store.codeServers)
         }
 
         @ContentBuilder
@@ -171,13 +172,17 @@
         @ObservationIgnored private var outstanding = 0
         @ObservationIgnored private var frames = 0
         @ObservationIgnored private var missed = 0
+        @ObservationIgnored private var servers: Bool
         private(set) var failed = false
 
-        init(link: PipeLink, store: CanvasStore, code: CanvasCodeSession, target: CanvasCodeTarget?, look: [String: String], scale: Double) {
+        init(link: PipeLink, store: CanvasStore, code: CanvasCodeSession, target: CanvasCodeTarget?, look: [String: String], scale: Double,
+             servers: Bool)
+        {
             self.link = link
             self.code = code
             self.store = store
             self.target = target
+            self.servers = servers
             super.init(.code, look: look, scale: scale)
             link.onFrame = { [weak self] frame in
                 MainActor.assumeIsolated { self?.deliver(frame) }
@@ -196,12 +201,20 @@
         override var options: (script: String, values: [String: any Sendable]) {
             initialTarget = target
             return ("""
-            target: JSON.parse(targetJSON), lastDraft: lastDraft ?? undefined,
+            servers, target: JSON.parse(targetJSON), lastDraft: lastDraft ?? undefined,
             lastRoute: JSON.parse(routeJSON) ?? undefined,
             visited: ({root, kind, path, staged, commit, top}) => tell("visited", JSON.stringify({root, kind, path, staged, commit, top})),
             draft: value => tell("draft", value),
             pending: value => tell("pending", !!value), copy: text => tell("copy", text)
-            """, ["targetJSON": targetJSON(code.opening(target)), "lastDraft": code.draft ?? NSNull(), "routeJSON": code.routeJSON ?? "null"])
+            """, ["servers": servers, "targetJSON": targetJSON(code.opening(target)), "lastDraft": code.draft ?? NSNull(),
+                  "routeJSON": code.routeJSON ?? "null"])
+        }
+
+        /// Whether a jump asks the language's server from now on.
+        func serve(_ on: Bool) {
+            guard on != servers else { return }
+            servers = on
+            call("serve(on)", ["on": on])
         }
 
         private func targetJSON(_ target: CanvasCodeTarget?) -> String {

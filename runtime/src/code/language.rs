@@ -1,5 +1,7 @@
 //! Navigation is opt-in per request. Only one viewer uses this worker. Close
 //! each buffer after a lookup but keep the server and its workspace index warm.
+//! A person can read without language servers: such a jump asks for the names
+//! in the checkout only and starts nothing.
 
 use std::{path::PathBuf, time::Duration};
 
@@ -63,6 +65,8 @@ pub(super) struct Jump<'a> {
     column: u32,
     #[serde(default)]
     implementation: bool,
+    /// Whether to ask the language's server. Otherwise only names are searched.
+    exact: bool,
 }
 
 impl Languages {
@@ -122,6 +126,12 @@ impl Languages {
             language,
             stop,
         };
+        if !lookup.jump.exact {
+            return Ok(Resolution {
+                locations: matches::find(folder, &lookup, line).await,
+                outside: false,
+            });
+        }
         let warm = self.recent.iter().any(|s| s.tool == tool);
         let precise = self.resolve(folder, &lookup);
         let suggestions = async {

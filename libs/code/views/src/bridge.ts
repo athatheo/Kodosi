@@ -34,6 +34,8 @@ export interface Options {
   theme: Theme;
   scale?: number;
   language: string;
+  /** Whether a jump asks the language's server. Otherwise it lists names. */
+  servers: boolean;
   ready(): void;
   target?: Target;
   lastDraft?: Draft;

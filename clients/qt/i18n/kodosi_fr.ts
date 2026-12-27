@@ -2729,6 +2729,18 @@
         <translation>Langue et fenêtre</translation>
     </message>
     <message>
+        <source>Jump with language servers</source>
+        <translation>Naviguer avec les serveurs de langage</translation>
+    </message>
+    <message>
+        <source>Jumps are exact. The server starts at your first jump and can take gigabytes of memory in a large project.</source>
+        <translation>La navigation est précise. Le serveur démarre dès votre première navigation et peut occuper plusieurs gigaoctets de mémoire dans un grand projet.</translation>
+    </message>
+    <message>
+        <source>Jumps list possible matches by name. No server starts.</source>
+        <translation>La navigation propose des correspondances possibles par nom. Aucun serveur ne démarre.</translation>
+    </message>
+    <message>
         <source>This computer</source>
         <translation>Cet ordinateur</translation>
     </message>

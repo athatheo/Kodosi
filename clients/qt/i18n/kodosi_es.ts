@@ -2729,6 +2729,18 @@
         <translation>Idioma y ventana</translation>
     </message>
     <message>
+        <source>Jump with language servers</source>
+        <translation>Saltar con servidores de lenguaje</translation>
+    </message>
+    <message>
+        <source>Jumps are exact. The server starts at your first jump and can take gigabytes of memory in a large project.</source>
+        <translation>Los saltos son precisos. El servidor se inicia con tu primer salto y, en un proyecto grande, puede ocupar varios gigabytes de memoria.</translation>
+    </message>
+    <message>
+        <source>Jumps list possible matches by name. No server starts.</source>
+        <translation>Los saltos muestran posibles coincidencias por nombre. No se inicia ningún servidor.</translation>
+    </message>
+    <message>
         <source>This computer</source>
         <translation>Este ordenador</translation>
     </message>

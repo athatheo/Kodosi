@@ -2714,6 +2714,18 @@
         <translation>언어 및 윈도우</translation>
     </message>
     <message>
+        <source>Jump with language servers</source>
+        <translation>언어 서버로 이동</translation>
+    </message>
+    <message>
+        <source>Jumps are exact. The server starts at your first jump and can take gigabytes of memory in a large project.</source>
+        <translation>정확한 위치로 이동합니다. 서버는 처음 이동할 때 시작되며, 큰 프로젝트에서는 메모리를 몇 기가바이트 사용할 수 있습니다.</translation>
+    </message>
+    <message>
+        <source>Jumps list possible matches by name. No server starts.</source>
+        <translation>이동하면 이름이 일치하는 후보를 나열합니다. 서버는 시작되지 않습니다.</translation>
+    </message>
+    <message>
         <source>This computer</source>
         <translation>이 컴퓨터</translation>
     </message>

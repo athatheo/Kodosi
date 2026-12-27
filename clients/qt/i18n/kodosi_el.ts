@@ -2729,6 +2729,18 @@
         <translation>Γλώσσα και παράθυρο</translation>
     </message>
     <message>
+        <source>Jump with language servers</source>
+        <translation>Μετάβαση με διακομιστές γλώσσας</translation>
+    </message>
+    <message>
+        <source>Jumps are exact. The server starts at your first jump and can take gigabytes of memory in a large project.</source>
+        <translation>Οι μεταβάσεις είναι ακριβείς. Ο διακομιστής ξεκινά στην πρώτη σας μετάβαση και σε ένα μεγάλο έργο μπορεί να πιάσει αρκετά gigabyte μνήμης.</translation>
+    </message>
+    <message>
+        <source>Jumps list possible matches by name. No server starts.</source>
+        <translation>Οι μεταβάσεις δείχνουν πιθανές αντιστοιχίες με βάση το όνομα. Δεν ξεκινά κανένας διακομιστής.</translation>
+    </message>
+    <message>
         <source>This computer</source>
         <translation>Αυτός ο υπολογιστής</translation>
     </message>

@@ -2729,6 +2729,18 @@
         <translation>Sprache und Fenster</translation>
     </message>
     <message>
+        <source>Jump with language servers</source>
+        <translation>Mit Sprachservern springen</translation>
+    </message>
+    <message>
+        <source>Jumps are exact. The server starts at your first jump and can take gigabytes of memory in a large project.</source>
+        <translation>Sprünge sind genau. Der Server startet bei deinem ersten Sprung und kann in einem großen Projekt mehrere Gigabyte Arbeitsspeicher belegen.</translation>
+    </message>
+    <message>
+        <source>Jumps list possible matches by name. No server starts.</source>
+        <translation>Sprünge zeigen mögliche Treffer nach Namen. Es startet kein Server.</translation>
+    </message>
+    <message>
         <source>This computer</source>
         <translation>Dieser Computer</translation>
     </message>

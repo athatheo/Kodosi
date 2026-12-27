@@ -2714,6 +2714,18 @@
         <translation>语言与窗口</translation>
     </message>
     <message>
+        <source>Jump with language servers</source>
+        <translation>使用语言服务器跳转</translation>
+    </message>
+    <message>
+        <source>Jumps are exact. The server starts at your first jump and can take gigabytes of memory in a large project.</source>
+        <translation>跳转结果精确。服务器会在你首次跳转时启动，在大型项目中可能占用数 GB 内存。</translation>
+    </message>
+    <message>
+        <source>Jumps list possible matches by name. No server starts.</source>
+        <translation>跳转会按名称列出可能的匹配项。不会启动服务器。</translation>
+    </message>
+    <message>
         <source>This computer</source>
         <translation>这台电脑</translation>
     </message>

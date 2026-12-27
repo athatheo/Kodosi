@@ -2714,6 +2714,18 @@
         <translation>言語とウインドウ</translation>
     </message>
     <message>
+        <source>Jump with language servers</source>
+        <translation>言語サーバーで移動する</translation>
+    </message>
+    <message>
+        <source>Jumps are exact. The server starts at your first jump and can take gigabytes of memory in a large project.</source>
+        <translation>正確な位置に移動します。サーバーは最初の移動時に起動し、大きなプロジェクトでは数ギガバイトのメモリを使うことがあります。</translation>
+    </message>
+    <message>
+        <source>Jumps list possible matches by name. No server starts.</source>
+        <translation>移動では、名前が一致する候補を一覧表示します。サーバーは起動しません。</translation>
+    </message>
+    <message>
         <source>This computer</source>
         <translation>このコンピュータ</translation>
     </message>

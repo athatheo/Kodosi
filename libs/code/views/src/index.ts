@@ -36,6 +36,7 @@ function hosted(options: Options, post: (base64: string) => void) {
     writing = false,
     first = true;
   let attaching: Promise<void> | undefined;
+  let servers = options.servers;
   let beforeCompare: ScrollAnchor | undefined;
   let afterHook: Target | undefined;
   let lastInteraction = -Infinity,
@@ -58,6 +59,7 @@ function hosted(options: Options, post: (base64: string) => void) {
     pipe,
     surface,
     () => ({ path: page.route.path, file: page.file, generation }),
+    () => servers,
     async ({ path, line, column, endColumn }) => {
       const target: Target = {
         kind: "file",
@@ -752,8 +754,10 @@ function hosted(options: Options, post: (base64: string) => void) {
     deliver: (frame: string) => pipe.deliver(frame),
     restyle: (theme: Theme) => surface.theme(theme),
     rescale,
+    serve(on: boolean) {
+      servers = on;
+    },
     show,
-    plain,
     ping: () => true,
   };
 }

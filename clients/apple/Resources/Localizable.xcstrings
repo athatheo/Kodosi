@@ -18108,6 +18108,162 @@
         }
       }
     },
+    "Jump with language servers" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit Sprachservern springen"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Μετάβαση με διακομιστές γλώσσας"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saltar con servidores de lenguaje"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Naviguer avec les serveurs de langage"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Naviga con i server di linguaggio"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "言語サーバーで移動する"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "언어 서버로 이동"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用语言服务器跳转"
+          }
+        }
+      }
+    },
+    "Jumps are exact. The server starts at your first jump and can take gigabytes of memory in a large project." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sprünge sind genau. Der Server startet bei deinem ersten Sprung und kann in einem großen Projekt mehrere Gigabyte Arbeitsspeicher belegen."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Οι μεταβάσεις είναι ακριβείς. Ο διακομιστής ξεκινά στην πρώτη σας μετάβαση και σε ένα μεγάλο έργο μπορεί να πιάσει αρκετά gigabyte μνήμης."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los saltos son precisos. El servidor se inicia con tu primer salto y, en un proyecto grande, puede ocupar varios gigabytes de memoria."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La navigation est précise. Le serveur démarre dès votre première navigation et peut occuper plusieurs gigaoctets de mémoire dans un grand projet."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La navigazione è precisa. Il server si avvia alla tua prima navigazione e in un progetto grande può occupare diversi gigabyte di memoria."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正確な位置に移動します。サーバーは最初の移動時に起動し、大きなプロジェクトでは数ギガバイトのメモリを使うことがあります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "정확한 위치로 이동합니다. 서버는 처음 이동할 때 시작되며, 큰 프로젝트에서는 메모리를 몇 기가바이트 사용할 수 있습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "跳转结果精确。服务器会在你首次跳转时启动，在大型项目中可能占用数 GB 内存。"
+          }
+        }
+      }
+    },
+    "Jumps list possible matches by name. No server starts." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sprünge zeigen mögliche Treffer nach Namen. Es startet kein Server."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Οι μεταβάσεις δείχνουν πιθανές αντιστοιχίες με βάση το όνομα. Δεν ξεκινά κανένας διακομιστής."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los saltos muestran posibles coincidencias por nombre. No se inicia ningún servidor."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La navigation propose des correspondances possibles par nom. Aucun serveur ne démarre."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La navigazione elenca le possibili corrispondenze per nome. Non si avvia nessun server."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移動では、名前が一致する候補を一覧表示します。サーバーは起動しません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이동하면 이름이 일치하는 후보를 나열합니다. 서버는 시작되지 않습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "跳转会按名称列出可能的匹配项。不会启动服务器。"
+          }
+        }
+      }
+    },
     "Keep Kodosi running when you close the window?" : {
       "localizations" : {
         "de" : {
