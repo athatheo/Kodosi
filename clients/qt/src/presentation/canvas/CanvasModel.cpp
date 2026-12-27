@@ -106,7 +106,7 @@ CanvasModel::CodeState* CanvasModel::writableCode(const QString& sessionId, cons
     return state.identity == identity ? &state : nullptr;
 }
 
-void CanvasModel::visitedCode(const QString& sessionId, const QString& run, const QVariantMap& route, double acceptedAt)
+void CanvasModel::visitedCode(const QString& sessionId, const QString& run, const QVariantMap& route)
 {
     auto* state = writableCode(sessionId, run);
     if (!state)
@@ -129,8 +129,12 @@ void CanvasModel::visitedCode(const QString& sessionId, const QString& run, cons
         location.insert(u"offset"_s, route.value(u"offset"_s).toInt());
     }
     state->page.insert(u"route"_s, location);
-    if (acceptedAt > state->page.value(u"acceptedAt"_s).toDouble())
-        state->page.insert(u"acceptedAt"_s, acceptedAt);
+}
+
+void CanvasModel::handledCode(const QString& sessionId, const QString& run, double at)
+{
+    if (auto* state = writableCode(sessionId, run); state && at > state->page.value(u"acceptedAt"_s).toDouble())
+        state->page.insert(u"acceptedAt"_s, at);
 }
 
 void CanvasModel::observe()

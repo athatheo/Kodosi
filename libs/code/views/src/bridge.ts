@@ -35,6 +35,8 @@ export interface Options {
   lastRoute?: Route & { root: string; top?: number; line?: number; offset?: number };
   visited?(route: NonNullable<Options["lastRoute"]>): void;
   pending?(target: Target | null): void;
+  /** The person saw or dismissed the request with this stamp. The next page is not offered it. */
+  handled?(at: number): void;
   copy?(text: string): void;
 }
 

@@ -165,13 +165,11 @@ export class Reveals {
   private pending?: Target;
   private away?: { target: Target; since: number };
   private seen = 0;
-  private notify?: Options["pending"];
   constructor(
-    options: Options,
+    private options: Options,
     private take: (target: Target) => void,
   ) {
     this.requested = options.target;
-    this.notify = options.pending;
   }
   accept(target: Target, force: boolean) {
     return force || target.at > Math.max(this.seen, this.pending?.at ?? 0);
@@ -194,7 +192,7 @@ export class Reveals {
   hold(target?: Target) {
     this.requested = undefined;
     this.pending = target;
-    this.notify?.(target ?? null);
+    this.options.pending?.(target ?? null);
     waiting.hidden = !target;
     if (!target) return;
     const item = target.path
@@ -205,11 +203,14 @@ export class Reveals {
     )
       .replace("{agent}", () => target.agent ?? "")
       .replace("{item}", () => item);
-    line(waiting, text, () => this.hold(), [action("Show", () => this.take(target))]);
+    line(waiting, text, () => this.shown(target), [action("Show", () => this.take(target))]);
   }
+  // The person saw it or sent it away. Neither this page nor the next one
+  // offers it again.
   shown(target: Target) {
     if (target.at === 0) return;
-    this.seen = target.at;
+    this.seen = Math.max(this.seen, target.at);
+    this.options.handled?.(target.at);
     this.hold();
   }
 }

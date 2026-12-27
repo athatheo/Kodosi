@@ -498,7 +498,9 @@ Focus and explicit Refresh recheck the view on filesystems that miss native even
 
 Only `kodosi ide` asks the viewer to navigate. Before accepting a reveal, the host rechecks
 the terminal’s folder to account for a command run immediately after `cd`. The caller cannot
-select a different checkout by supplying a path. External writes update the open file in place.
+select a different checkout by supplying a path. The page tells the app which request the
+person saw or sent away, and the next page of that session is not offered it again. External
+writes update the open file in place.
 
 The file is the only copy of the text. The page writes it half a second after the last key,
 one write at a time, and each write names the version that the page read. The worker refuses
