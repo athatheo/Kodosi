@@ -22,4 +22,4 @@ side: Side,
 /**
  * Whether an answer should be a sketch.
  */
-sketch: boolean, };
+sketch: boolean, folded: boolean, };

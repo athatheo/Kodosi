@@ -1,4 +1,4 @@
-import type { Asked, Target } from "@notes/contract";
+import type { Asked, Target, Tools } from "@notes/contract";
 import { say } from "@notes/words";
 import { button, composingKey, isOpen, label, make, pickRow, popover, toolButton } from "../dom";
 import { agentMark, glyph, icon, mark } from "../signs";
@@ -14,7 +14,7 @@ interface Hooks {
   done(id: string): void;
   open?: ((ask: Asked) => void) | undefined;
   newSession?: (() => void) | undefined;
-  /** The person wants another kind of answer from now on. */
+  /** The person changed the bar or the kind of answer they want. */
   wished(): void;
   changed(): void;
 }
@@ -68,6 +68,7 @@ export class Dock {
   private readonly openKey = button("dock-k float");
   private readonly subject: Subject;
   private readonly hooks: Hooks;
+  private folded = false;
 
   private targets: readonly Target[] = [];
   private last: string | undefined;
@@ -113,11 +114,11 @@ export class Dock {
       this.hooks.wished();
     });
     const foldKey = toolButton("tool dock-fold", "fold", say("Put away"));
-    foldKey.addEventListener("click", () => this.fold(true));
+    foldKey.addEventListener("click", () => this.chooseFolded(true));
     this.openKey.append(mark());
     this.openKey.hidden = true;
     label(this.openKey, say("Ask an agent"));
-    this.openKey.addEventListener("click", () => this.fold(false));
+    this.openKey.addEventListener("click", () => this.chooseFolded(false));
 
     const bar = make("div", "dock-bar");
     bar.append(this.agentKey, make("span", "sep"), words, this.sketchKey, key, foldKey);
@@ -126,7 +127,30 @@ export class Dock {
     this.draw();
   }
 
-  fold(folded: boolean): void {
+  get kept(): Pick<Tools, "sketch" | "folded"> {
+    return { sketch: this.sketch, folded: this.folded };
+  }
+
+  restore({ sketch, folded }: Tools, focused: boolean): void {
+    this.sketch = sketch;
+    this.folded = folded;
+    this.focusMode(focused);
+  }
+
+  /** Temporarily folding the bar with the other tools leaves the person's choice alone. */
+  focusMode(focused: boolean): void {
+    this.fold(focused || this.folded);
+  }
+
+  private chooseFolded(folded: boolean): void {
+    this.fold(folded);
+    if (this.folded === folded) return;
+    this.folded = folded;
+    this.hooks.wished();
+  }
+
+  private fold(folded: boolean): void {
+    if (this.card.hidden === folded) return;
     this.root.toggleAttribute("data-folded", folded);
     this.openKey.hidden = !folded;
     this.card.hidden = folded;
@@ -136,7 +160,7 @@ export class Dock {
   }
 
   focus(): void {
-    this.fold(false);
+    this.chooseFolded(false);
     this.line.focus();
   }
 
@@ -197,11 +221,11 @@ export class Dock {
   }
 
   /** Whether an answer should be a sketch. */
-  get sketch(): boolean {
+  private get sketch(): boolean {
     return this.sketchKey.getAttribute("aria-pressed") === "true";
   }
 
-  set sketch(on: boolean) {
+  private set sketch(on: boolean) {
     this.sketchKey.setAttribute("aria-pressed", String(on));
   }
 

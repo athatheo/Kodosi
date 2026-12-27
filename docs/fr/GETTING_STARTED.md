@@ -128,6 +128,9 @@ n'appartiennent qu'à vous : elles sont chiffrées de bout en bout, restent sync
 appareils, et aucune des personnes avec qui vous partagez une session ou un projet ne peut les
 voir.
 
+Sur Mac, faites un clic droit sur l'icône de Kodosi dans le Dock et choisissez **Ouvrir Notes**
+pour ramener la fenêtre du carnet au premier plan.
+
 Un ordinateur a son carnet avant que vous vous connectiez, et ce que vous y écrivez rejoint votre
 compte à la connexion. Vos notes s'ouvrent aussi sans connexion réseau et après la déconnexion :
 elles restent sur l'appareil et se synchronisent à nouveau dès que vous êtes connecté.
@@ -161,6 +164,8 @@ elles restent sur l'appareil et se synchronisent à nouveau dès que vous êtes 
   l'une de vos sessions ou **Nouvelle session…**. Activez **Croquis** pour recevoir un dessin en
   réponse. Continuez à écrire pendant que l'agent travaille : la réponse s'ajoute sous votre texte,
   et **Annuler** la retire.
+- Choisissez **Masquer** pour ne garder que le **K**. Cliquez sur le **K** pour rouvrir la barre.
+  Cet appareil mémorise votre choix pour toutes les notes et tous les jours du calendrier.
 - Dans le menu **Plus** d'une note, **Ajouter depuis le canvas** place sur la page un croquis ou une
   image qu'un agent vous a montré. **Remplacer le croquis** conserve vos annotations manuscrites.
   Sur les images, la gomme n'efface que vos traits.

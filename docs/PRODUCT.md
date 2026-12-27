@@ -177,9 +177,10 @@ the note as one line, which opens the words that went along. Dosi gets a long no
 its name. A question can be stopped, and the agent stops with it unless somebody wrote in the chat
 meanwhile. One that fails says why and can be sent again. When its agent is gone, the key says who
 gets the question instead, and nobody gets it without that press. The bar folds into its K, which
-still tells when a question needs the person. A sketch or picture that the person adds from the
-canvas is a block of its own, and **Replace sketch** changes only the sketch's paths, never the
-person's ink.
+still tells when a question needs the person. Each device remembers whether the bar is folded
+across all notes and calendar days. Hiding the tools temporarily leaves this choice alone.
+A sketch or picture that the person adds from the canvas is a block of its own, and
+**Replace sketch** changes only the sketch's paths, never the person's ink.
 
 ### Dosi
 **Use Dosi** in Settings turns it on or off for this device. Until you choose, Dosi appears only

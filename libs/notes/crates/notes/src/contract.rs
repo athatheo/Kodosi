@@ -203,6 +203,9 @@ pub struct Tools {
     pub side: Side,
     /// Whether an answer should be a sketch.
     pub sketch: bool,
+    // Whether the person put the agent bar away.
+    #[serde(default)]
+    pub folded: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]

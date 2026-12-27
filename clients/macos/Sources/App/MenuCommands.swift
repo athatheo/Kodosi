@@ -1,3 +1,4 @@
+import KodosiDesign
 import SwiftUI
 
 struct KodosiCommands: Commands {
@@ -23,6 +24,10 @@ struct KodosiCommands: Commands {
         }
         CommandMenu("Navigate") {
             items([.previousTerminal, .nextTerminal, .leftTerminal, .rightTerminal, .upTerminal, .downTerminal])
+        }
+        CommandGroup(before: .windowList) {
+            Button("Open Notes") { dependencies.openNotes() }
+                .disabled(dependencies.notes.notebook == nil)
         }
         CommandGroup(replacing: .appSettings) {
             items([.settings])

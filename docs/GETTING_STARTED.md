@@ -112,6 +112,9 @@ there and in what order. On an iPad or an Android tablet, it's one of the tabs. 
 alone: they're end-to-end encrypted, stay in sync across your devices, and nobody you share a
 session or a project with can see them.
 
+On a Mac, right-click the Kodosi icon in the Dock and choose **Open Notes** to bring the
+notebook window to the front.
+
 A computer has its notebook before you sign in, and the notes you write there join your account when
 you do. Your notes also open with no connection and after you sign out: they stay on that device and
 sync again once you're signed in.
@@ -140,6 +143,8 @@ sync again once you're signed in.
   name in the bar to pick Dosi, one of your sessions, or **New session…**. Turn on **Sketch** to get
   a drawing for an answer. Keep writing while the agent works: the answer lands below your writing,
   and **Undo** takes it out again.
+- Choose **Put away** to fold the bar into the **K**. Click the **K** to reopen it. This device
+  remembers your choice for all notes and calendar days.
 - In a note's **More** menu, **Add from the canvas** puts a sketch or picture that an agent showed
   you on the page. **Replace sketch** leaves your handwriting in place. On pictures, the eraser
   removes only your marks.

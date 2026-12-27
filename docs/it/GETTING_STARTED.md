@@ -125,6 +125,9 @@ scegli quali luoghi hanno un'icona e in quale ordine. Su un iPad o un tablet And
 schede. Le tue note sono soltanto tue: sono crittografate end-to-end, restano sincronizzate sui tuoi
 dispositivi e nessuna delle persone con cui condividi una sessione o un progetto può vederle.
 
+Sul Mac, fai clic con il tasto destro sull'icona di Kodosi nel Dock e scegli **Apri Note** per
+portare la finestra del taccuino in primo piano.
+
 Un computer ha il suo taccuino prima che tu acceda, e ciò che scrivi lì passa al tuo account quando
 accedi. Le tue note si aprono anche senza connessione e dopo l'uscita: restano sul dispositivo e
 tornano a sincronizzarsi quando hai effettuato l'accesso.
@@ -157,6 +160,8 @@ tornano a sincronizzarsi quando hai effettuato l'accesso.
   quella parte. Fai clic sul nome nella barra per scegliere Dosi, una delle tue sessioni o **Nuova
   sessione…**. Attiva **Schizzo** per avere un disegno come risposta. Continua a scrivere mentre
   l'agente lavora: la risposta arriva sotto ciò che hai scritto, e **Annulla** la toglie.
+- Scegli **Nascondi** per lasciare visibile solo la **K**. Fai clic sulla **K** per riaprire la
+  barra. Il dispositivo ricorda la tua scelta per tutte le note e tutti i giorni del calendario.
 - Nel menu **Altro** di una nota, **Aggiungi dal canvas** mette sulla pagina uno schizzo o
   un'immagine che un agente ti ha mostrato. **Sostituisci schizzo** conserva le annotazioni a mano.
   Sulle immagini la gomma cancella solo i tuoi tratti.

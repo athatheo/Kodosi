@@ -128,6 +128,9 @@ Reihenfolge. Auf einem iPad oder Android-Tablet ist es einer der Tabs. Deine Not
 dir: Sie sind Ende-zu-Ende-verschlüsselt, bleiben auf deinen Geräten synchron, und niemand, mit dem
 du eine Session oder ein Projekt teilst, kann sie sehen.
 
+Um das Notizbuch auf dem Mac in den Vordergrund zu holen, klicke mit der rechten Maustaste
+auf das Kodosi-Symbol im Dock und wähle **Notizen öffnen**.
+
 Ein Computer hat sein Notizbuch schon, bevor du dich anmeldest, und was du dort schreibst, kommt bei
 der Anmeldung zu deinem Konto. Deine Notizen öffnen sich auch ohne Verbindung und nach dem Abmelden:
 Sie bleiben auf dem Gerät und werden wieder synchronisiert, sobald du angemeldet bist.
@@ -162,6 +165,8 @@ Sie bleiben auf dem Gerät und werden wieder synchronisiert, sobald du angemelde
   oder **Neue Session…** zu wählen. Mit **Skizze** bekommst du eine Zeichnung als Antwort. Schreib
   weiter, während der Agent arbeitet: Die Antwort landet unter deinem Text, und **Rückgängig** nimmt
   sie wieder heraus.
+- Mit **Ausblenden** klappst du die Leiste zum **K** zusammen. Klicke auf das **K**, um sie
+  wieder zu öffnen. Dieses Gerät merkt sich deine Wahl für alle Notizen und Kalendertage.
 - Im Menü **Mehr** einer Notiz setzt **Aus dem Canvas hinzufügen** eine Skizze oder ein Bild, das
   dir ein Agent gezeigt hat, auf die Seite. **Skizze ersetzen** lässt deine Handschrift unverändert.
   Auf Bildern entfernt der Radierer nur deine Striche.

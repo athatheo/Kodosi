@@ -96,7 +96,7 @@ export class Sheet {
       asked: (asks) => this.dock.take(asks),
       answered: (answer) => void this.answers.take(answer),
       tools: (tools) => {
-        this.dock.sketch = tools.sketch;
+        this.dock.restore(tools, this.layout.focused);
         this.rail.lay(tools);
       },
       searched: (query, leaves) => this.sidebar.searchResult(query, leaves),
@@ -315,7 +315,7 @@ export class Sheet {
         this.overlayChanged();
       },
       penned: () => this.pen?.refresh(),
-      focused: (on) => this.dock.fold(on),
+      focused: (on) => this.dock.focusMode(on),
     });
     this.front = new Front({
       book: this.book,
@@ -603,7 +603,7 @@ export class Sheet {
 
   /** The person finds the pens and the bar as they left them. */
   private keepTools(): void {
-    this.book.keepTools({ ...this.rail.kept, sketch: this.dock.sketch });
+    this.book.keepTools({ ...this.rail.kept, ...this.dock.kept });
   }
 
   private toggleList(): void {
