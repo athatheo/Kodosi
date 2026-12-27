@@ -83,7 +83,7 @@ impl Access {
 pub(super) struct Program {
     /// It started without the note from Kodosi.
     pub(super) outside: bool,
-    /// Why its chat cannot open.
+    /// Why the agent did not start or its chat cannot open.
     pub(super) note: Option<Text>,
     /// The folder of the account that it uses.
     pub(super) account_folder: Option<PathBuf>,

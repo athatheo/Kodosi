@@ -192,11 +192,16 @@ impl Runtime {
         if let Some(saved) = self.here.restore.came_back(id) {
             let elsewhere = started.elsewhere;
             unfinished = self.here.restore.unfinished(&saved).filter(|_| !elsewhere);
-            if elsewhere
-                && !saved.lacks_folder
-                && let Some(message) = self.here.restore.lacks_folder()
-            {
-                self.tell_apps(&EventBody::SessionNotice { message });
+            if elsewhere && let Some(original) = &saved.folder {
+                local.program.note = Some(text!(
+                    "The folder {folder} is missing. Reopen Kodosi when it's back, or press Return to run the command here.",
+                    folder = crate::paths::name(original)
+                ));
+                if !saved.lacks_folder
+                    && let Some(message) = self.here.restore.lacks_folder()
+                {
+                    self.tell_apps(&EventBody::SessionNotice { message });
+                }
             }
             if elsewhere || saved.conversation.is_some() {
                 local.conversation.returns_with(Saved {

@@ -70,12 +70,6 @@ pub(super) struct Saved {
 }
 
 impl Saved {
-    /// Whether an agent would start in another folder than its own. A drive can still be missing
-    /// after a restart.
-    fn starts_elsewhere(&self) -> bool {
-        self.line.is_some() && nearest_folder(self.folder.as_deref()) != self.folder
-    }
-
     /// This session as it is `now`, with the agent that it had before and that is not up yet.
     fn again(&self, now: Self) -> Self {
         let before = self.clone();
@@ -305,7 +299,7 @@ impl Restore {
     /// The session came back, but its agent waits for its folder. The person hears of it once.
     pub(super) fn lacks_folder(&mut self) -> Option<Text> {
         let told = std::mem::replace(&mut self.told_of_folder, true);
-        (!told).then(|| text!("Kodosi did not start every agent, because a folder is missing. Reopen Kodosi when the folder is back, or press Return in the terminal to start the agent anyway."))
+        (!told).then(|| text!("Kodosi did not start every agent because a folder is missing."))
     }
 
     pub(super) fn owner(&self) -> Option<String> {
@@ -523,10 +517,12 @@ impl Runtime {
             && self.here.has_room()
             && let Some(saved) = self.here.restore.next()
         {
+            let working_dir = nearest_folder(saved.folder.as_deref());
+            let elsewhere = saved.line.is_some() && working_dir != saved.folder;
             let command = Command::CreateSession {
                 request_id: Uuid::now_v7().to_string(),
                 name: saved.name.clone(),
-                working_dir: nearest_folder(saved.folder.as_deref()),
+                working_dir,
                 project_id: None,
                 resume: None,
                 branch: None,
@@ -544,7 +540,7 @@ impl Runtime {
                     files: Some(saved.files.unwrap_or(saved.id)),
                     screen: Some(self.here.restore.screens.file(saved.id)),
                     chat: saved.chat,
-                    elsewhere: saved.starts_elsewhere(),
+                    elsewhere,
                 },
             ) {
                 Ok(id) => self.here.restore.starts(id, saved),

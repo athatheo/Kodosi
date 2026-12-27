@@ -197,7 +197,7 @@ impl Faces {
             return step.face;
         }
         if entry.face.is_none()
-            && entry.program.is_some()
+            && (entry.program.is_some() || entry.program_note.is_some())
             && entry.status == SessionStatus::Running
             && matches!(
                 entry.connection_state,
