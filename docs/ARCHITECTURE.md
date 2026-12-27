@@ -504,7 +504,9 @@ The file is the only copy of the text. The page writes it half a second after th
 one write at a time, and each write names the version that the page read. The worker refuses
 a write against another version, and the page then takes the file as it is, so what an agent
 or another session wrote wins over keys that were not written yet. A write that waits for
-a connection or a commit still names its version. Git writes are never replayed. An app keeps
+a connection or a commit still names its version. A write whose answer the connection took is
+not sent again: the page reads the file first and goes on from it if the file holds that write.
+Git writes are never replayed. An app keeps
 a page that lost its place for the moment in which it writes what was typed last, two seconds
 at the most, and waits the same way before it quits. Keys of the last half second are lost
 only if the session or the connection ends first.

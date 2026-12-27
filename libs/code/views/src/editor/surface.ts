@@ -103,6 +103,10 @@ export class Surface extends Viewport {
   get content() {
     return this.editor?.getText();
   }
+  /** Undo starts again from the text the editor holds now. */
+  clearUndo() {
+    this.editor?.getEditState()?.document?.clearHistory();
+  }
   private get code() {
     return this.root
       .querySelector("diffs-container")
@@ -411,7 +415,9 @@ export class Surface extends Viewport {
   // The file changed on disk, and the disk always wins. Its text goes into the
   // editor as one edit over the part that differs, so the caret and the rows
   // around it stay where they are. Undo cannot bring back what the disk no
-  // longer holds: the next save would write it over the newer file.
+  // longer holds: the next save would write it over the newer file. The page
+  // clears undo as well when the disk comes to hold the very text that was
+  // typed, where there is nothing to replace here.
   private replace(text: string) {
     const editor = this.editor;
     const shown = this.shown;
