@@ -86,7 +86,7 @@ jobs:
           bun=$(python3 scripts/dev/bun.py)
           export PATH="${bun%/*}:$PATH"
           cd libs/code/views
-          bun ci && bun run build && bun run format:check
+          bun ci && bun run build && bun run format:check && bun test
 
   browser:
     name: Browser

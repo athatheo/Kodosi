@@ -424,9 +424,17 @@ dialog p {
     --diffs-font-size: 12px;
     --diffs-line-height: 20px;
   }
-  .revision small,
-  header .draft {
+  .revision small {
     display: none;
+  }
+  header .draft {
+    font-size: 0;
+    display: block;
+    width: 7px;
+    height: 7px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    background: var(--accent);
   }
   header {
     padding-inline: 6px;
@@ -534,4 +542,13 @@ main[aria-busy="true"] header:after {
   font-size: 11px;
   color: var(--ink);
   padding: 1px 5px;
+}
+
+.opening {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  opacity: 0;
+  pointer-events: none;
 }

@@ -10,9 +10,10 @@ import {
   type Target,
   type Theme,
 } from "./bridge";
+import { navigation } from "./navigation";
 import { type Route, Sidebar } from "./sidebar";
 import { configure, Surface, small } from "./surface";
-import { action, attempt, button, el, explain, icon, modal, nameOf, panel, report } from "./ui";
+import { action, attempt, el, explain, icon, modal, nameOf, panel, report } from "./ui";
 import { say, useLanguage } from "./words";
 
 const workspace = document.querySelector("main")!;
@@ -42,7 +43,24 @@ function hosted(options: Options, post: (base64: string) => void) {
   const history: Route[] = [];
   const offsets = new Map<string, number>();
   const keyOf = ({ kind, path, commit, staged }: Route) =>
-    JSON.stringify([kind, path, commit, staged]);
+    JSON.stringify([kind, path, commit, !!staged]);
+  let scrollTimer: number | undefined;
+  surface.root.addEventListener(
+    "scroll",
+    () => {
+      if (!status || !route.path || compare || scrollTimer !== undefined) return;
+      scrollTimer = window.setTimeout(() => {
+        scrollTimer = undefined;
+        if (status && route.path && !compare)
+          options.visited?.({
+            root: status.root,
+            ...route,
+            top: Math.round(surface.root.scrollTop),
+          });
+      }, 120);
+    },
+    { passive: true },
+  );
   let commitMessage = "";
   let reviewedIndex: string | undefined;
   let checking = false;
@@ -63,7 +81,7 @@ function hosted(options: Options, post: (base64: string) => void) {
     options.pending?.(target ?? null);
   }
   function show(target: Target, force = false) {
-    if (!target || (!force && target.at <= stamp)) return;
+    if (!target || (!force && (target.at <= stamp || (pending && pending.at >= target.at)))) return;
     if (!status || !pipe.ready) {
       requested = target;
       return;
@@ -73,7 +91,6 @@ function hosted(options: Options, post: (base64: string) => void) {
       report("The session is in another folder.");
       return;
     }
-    stamp = target.at;
     const occupied =
       writing ||
       surface.editing ||
@@ -81,10 +98,13 @@ function hosted(options: Options, post: (base64: string) => void) {
       window.getSelection()?.toString() ||
       performance.now() - lastInteraction < 700;
     if (writing || (!force && occupied)) {
+      requested = undefined;
       hold(target);
       return;
     }
-    hold();
+    // A worker can disappear during a reveal. Keep the pending read until
+    // the replacement page has an actual destination. Writes never use this path.
+    requested = target;
     attempt(() => open(target, true, target))();
   }
 
@@ -107,7 +127,11 @@ function hosted(options: Options, post: (base64: string) => void) {
         surface.reset();
         source = patch = revision = undefined;
       }
-      if (first && options.lastRoute?.root === next.root) route = options.lastRoute;
+      if (first && options.lastRoute?.root === next.root) {
+        const { top, ...saved } = options.lastRoute;
+        if (top) offsets.set(keyOf(saved), top);
+        route = saved;
+      }
       first = false;
       status = next;
       const target = requested;
@@ -216,8 +240,10 @@ function hosted(options: Options, post: (base64: string) => void) {
     busy(true);
     const previous = route;
     const prevKey = keyOf(route);
-    offsets.delete(prevKey);
-    offsets.set(prevKey, surface.root.scrollTop);
+    if (source || patch) {
+      offsets.delete(prevKey);
+      offsets.set(prevKey, surface.root.scrollTop);
+    }
     if (offsets.size > 60) offsets.delete(offsets.keys().next().value!);
     const corresponding = currentLine(next);
 
@@ -270,8 +296,13 @@ function hosted(options: Options, post: (base64: string) => void) {
       if (token === generation) busy(false);
     }
     if (token !== generation) return;
+    if (target?.at && requested?.at === target.at) {
+      requested = undefined;
+      stamp = target.at;
+      hold();
+    }
     route = current;
-    options.visited?.({ root: status.root, ...current });
+    options.visited?.({ root: status.root, ...current, top: offsets.get(keyOf(current)) ?? 0 });
     revision = selected;
     source = data;
     patch = delta;
@@ -286,7 +317,7 @@ function hosted(options: Options, post: (base64: string) => void) {
     sidebar.update(status, current, selected, !push);
     draw();
     const saved = offsets.get(keyOf(current));
-    if (saved !== undefined && !target && !corresponding) surface.root.scrollTop = saved;
+    if (saved !== undefined && !target && !corresponding) surface.restore(saved);
     if (corresponding && current.path && !target)
       surface.show({
         kind: "file",
@@ -367,7 +398,11 @@ function hosted(options: Options, post: (base64: string) => void) {
       title.prepend(el("span", "directory", path.slice(0, path.lastIndexOf("/") + 1)));
     toolbar.append(title);
 
-    if (path && hasDraft()) toolbar.append(el("small", "draft", say("Draft")));
+    if (path && hasDraft()) {
+      const indicator = el("small", "draft", say("Draft"));
+      indicator.title = say("Draft");
+      toolbar.append(indicator);
+    }
     if (path && compare) {
       toolbar.append(
         action("Back", () => {
@@ -485,8 +520,16 @@ function hosted(options: Options, post: (base64: string) => void) {
     }
     compare = false;
     report();
-    await surface.edit(route.path, activeText());
-    header();
+    const label = toolbar.querySelector<HTMLButtonElement>(".raised");
+    if (label) {
+      label.disabled = true;
+      label.textContent = say("Loading…");
+    }
+    try {
+      await surface.edit(route.path, activeText());
+    } finally {
+      header();
+    }
   }
   surface.onEdit = (text) => {
     if (!status || !source || !route.path) return;
@@ -497,6 +540,7 @@ function hosted(options: Options, post: (base64: string) => void) {
       report("The draft is too large to save. Copy it before closing.");
     }
     const had = hasDraft();
+    toolbar.querySelector(".saved")?.remove();
     keep(
       text === source.text
         ? undefined
@@ -534,7 +578,16 @@ function hosted(options: Options, post: (base64: string) => void) {
           after === saving.text ? undefined : { ...saving, version: reply.version, text: after },
         );
         options.preview(after);
-        if (!draft) report("Saved");
+        report();
+        if (!draft) {
+          const done = el("small", "saved", say("Saved"));
+          setTimeout(() => {
+            if (!draft && source === current) {
+              toolbar.querySelector("strong")?.after(done);
+              setTimeout(() => done.remove(), 1800);
+            }
+          }, 0);
+        }
         if (status) {
           status = await pipe.call("status");
           sidebar.update(status, route, revision);
@@ -629,159 +682,17 @@ function hosted(options: Options, post: (base64: string) => void) {
     );
     entry.focus();
   }
-  function find() {
-    const field = el("input");
-    field.placeholder = say("Find in file");
-    document.getElementById("find")?.remove();
-    const bar = el("div");
-    bar.id = "find";
-    let next = -1;
-    const run = (delta: number) => {
-      if (!field.value) return;
-      next += delta;
-      surface.find(field.value, next);
-    };
-    field.oninput = () => {
-      next = -1;
-    };
-    field.onkeydown = (e) => {
-      if (e.key === "Enter") run(e.shiftKey ? -1 : 1);
-    };
-    bar.append(
-      field,
-      action("Previous", () => run(-1)),
-      action("Next", () => run(1)),
-      icon("close", "Close search", () => bar.remove()),
-    );
-    toolbar.after(bar);
-    field.focus();
-  }
-  function quick() {
-    const field = el("input"),
-      results = el("div", "results");
-    field.placeholder = say("Search files");
-    let timer: number | undefined;
-    field.oninput = () => {
-      clearTimeout(timer);
-      const query = field.value;
-      timer = window.setTimeout(
-        attempt(async () => {
-          const answer = await pipe.call("search", { query });
-          if (field.value !== query || !field.isConnected) return;
-          results.replaceChildren(
-            ...answer.paths.map((path) =>
-              button(
-                path,
-                attempt(() => open({ kind: "file", path })),
-                "path",
-              ),
-            ),
-          );
-          if (!answer.paths.length) results.append(el("p", "quiet", say("No matches")));
-          if (answer.truncated) results.append(el("small", "", say("The list is incomplete.")));
-        }),
-        160,
-      );
-    };
-    field.onkeydown = (e) => {
-      if (e.key === "Enter") results.querySelector("button")?.click();
-    };
-    modal("Go to file", [field, results]);
-    field.focus();
-  }
-  function download(then?: () => Promise<void>) {
-    const get = action(
-      "Download",
-      attempt(async () => {
-        panel.close();
-        report("Downloading…");
-        await pipe.call("installTypescript");
-        report("Installed");
-        await then?.();
-      }),
-      "primary",
-    );
-    modal(
-      "Download TypeScript tools?",
-      [
-        el(
-          "p",
-          "",
-          say(
-            "Install the TypeScript language server on the session computer to jump between files. This requires Node.js and npm.",
-          ),
-        ),
-        el("small", "", "TypeScript 5.9.3 · typescript-language-server 5.1.3 · npm"),
-      ],
-      [action("Not now", () => panel.close()), get],
-    );
-  }
-  surface.onToken = (line, column, choice) => {
-    const path = route.path,
-      token = generation;
-    async function jump(implementation: boolean) {
-      if (!path || token !== generation || !pipe.ready) return;
-      panel.close();
-      report("Loading…");
-      try {
-        const text = activeText();
-        const { locations } = await pipe.call("jump", {
-          path,
-          line,
-          column,
-          implementation,
-          text,
-        });
-        if (token !== generation || text !== activeText()) return;
-        report();
-        const openAt = async (where: (typeof locations)[number]) =>
-          open({ kind: "file", path: where.path }, true, {
-            kind: "file",
-            at: 0,
-            root: status!.root,
-            from: where.line,
-            to: where.line,
-          });
-        if (!locations.length) report("No location found.");
-        else if (locations.length === 1) await openAt(locations[0]!);
-        else
-          modal(
-            "Code navigation",
-            locations.map((place) =>
-              button(
-                place.path + ":" + place.line,
-                attempt(() => openAt(place)),
-                "path",
-              ),
-            ),
-          );
-      } catch (error) {
-        if (token !== generation) return;
-        report();
-        if (error instanceof Error && error.message === "noServer" && /\.[cm]?[jt]sx?$/.test(path))
-          download(() => jump(implementation));
-        else throw error;
-      }
-    }
-    if (choice !== undefined) {
-      attempt(() => jump(choice))();
-      return;
-    }
-    modal(
-      "Code navigation",
-      [],
-      [
-        action(
-          "Go to definition",
-          attempt(() => jump(false)),
-        ),
-        action(
-          "Go to implementation",
-          attempt(() => jump(true)),
-        ),
-      ],
-    );
-  };
+  const { find, quick, download } = navigation(
+    pipe,
+    surface,
+    () => ({ path: route.path, text: activeText(), generation }),
+    (path, line) =>
+      open(
+        { kind: "file", path },
+        true,
+        line ? { kind: "file", at: 0, root: status!.root, from: line, to: line } : undefined,
+      ),
+  );
   function more() {
     const entries = [action("Go to file", quick), action("Refresh", attempt(refresh))];
     if (surface.editing) {

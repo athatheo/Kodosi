@@ -119,6 +119,8 @@ void CanvasModel::visitedCode(const QString& sessionId, const QString& run, cons
     }
     if (!location.contains(u"root"_s))
         return;
+    const int top = route.value(u"top"_s).toInt();
+    if (top > 0) location.insert(u"top"_s, top);
     state->insert(u"route"_s, location);
     if (acceptedAt > state->value(u"acceptedAt"_s).toDouble())
         state->insert(u"acceptedAt"_s, acceptedAt);

@@ -1,0 +1,160 @@
+import type { Bridge } from "./bridge";
+import type { Surface } from "./surface";
+import { action, attempt, button, el, icon, modal, panel, report } from "./ui";
+import { say } from "./words";
+
+// Navigation is deliberately on demand. A reply is only useful for the
+// generation and buffer the person invoked it from.
+export function navigation(
+  pipe: Bridge,
+  surface: Surface,
+  state: () => { path?: string; text: string; generation: number },
+  open: (path: string, line?: number) => Promise<void>,
+) {
+  function find() {
+    const field = el("input");
+    field.placeholder = say("Find in file");
+    document.getElementById("find")?.remove();
+    const bar = el("div");
+    bar.id = "find";
+    let next = -1;
+    const run = (delta: number) => {
+      if (!field.value) return;
+      next = next === -1 && delta < 0 ? -1 : next + delta;
+      surface.find(field.value, next);
+    };
+    field.oninput = () => {
+      next = -1;
+    };
+    field.onkeydown = (e) => {
+      if (e.key === "Enter") run(e.shiftKey ? -1 : 1);
+    };
+    bar.append(
+      field,
+      action("Previous", () => run(-1)),
+      action("Next", () => run(1)),
+      icon("close", "Close search", () => bar.remove()),
+    );
+    document.querySelector("header")!.after(bar);
+    field.focus();
+  }
+  function quick() {
+    const field = el("input"),
+      results = el("div", "results");
+    field.placeholder = say("Search files");
+    let timer: number | undefined;
+    field.oninput = () => {
+      clearTimeout(timer);
+      const query = field.value;
+      timer = window.setTimeout(
+        attempt(async () => {
+          const answer = await pipe.call("search", { query });
+          if (field.value !== query || !field.isConnected) return;
+          results.replaceChildren(
+            ...answer.paths.map((path) =>
+              button(
+                path,
+                attempt(() => open(path)),
+                "path",
+              ),
+            ),
+          );
+          if (!answer.paths.length) results.append(el("p", "quiet", say("No matches")));
+          if (answer.truncated) results.append(el("small", "", say("The list is incomplete.")));
+        }),
+        160,
+      );
+    };
+    field.onkeydown = (e) => {
+      if (e.key === "Enter") results.querySelector("button")?.click();
+    };
+    modal("Go to file", [field, results]);
+    field.focus();
+  }
+  function download(then?: () => Promise<void>) {
+    const get = action(
+      "Download",
+      attempt(async () => {
+        panel.close();
+        report("Downloading…");
+        await pipe.call("installTypescript");
+        report("Installed");
+        await then?.();
+      }),
+      "primary",
+    );
+    modal(
+      "Download TypeScript tools?",
+      [
+        el(
+          "p",
+          "",
+          say(
+            "Install the TypeScript language server on the session computer to jump between files. This requires Node.js and npm.",
+          ),
+        ),
+        el("small", "", "TypeScript 5.9.3 · typescript-language-server 5.1.3 · npm"),
+      ],
+      [action("Not now", () => panel.close()), get],
+    );
+  }
+  surface.onToken = (line, column, choice) => {
+    const { path, generation: token } = state();
+    async function jump(implementation: boolean) {
+      if (!path || token !== state().generation || !pipe.ready) return;
+      panel.close();
+      report("Loading…");
+      try {
+        const { text } = state();
+        const { locations } = await pipe.call("jump", {
+          path,
+          line,
+          column,
+          implementation,
+          text,
+        });
+        if (token !== state().generation || text !== state().text) return;
+        report();
+        const openAt = (where: (typeof locations)[number]) => open(where.path, where.line);
+        if (!locations.length) report("No location found.");
+        else if (locations.length === 1) await openAt(locations[0]!);
+        else
+          modal(
+            "Code navigation",
+            locations.map((place) =>
+              button(
+                place.path + ":" + place.line,
+                attempt(() => openAt(place)),
+                "path",
+              ),
+            ),
+          );
+      } catch (error) {
+        if (token !== state().generation) return;
+        report();
+        if (error instanceof Error && error.message === "noServer" && /\.[cm]?[jt]sx?$/.test(path))
+          download(() => jump(implementation));
+        else throw error;
+      }
+    }
+    if (choice !== undefined) {
+      attempt(() => jump(choice))();
+      return;
+    }
+    modal(
+      "Code navigation",
+      [],
+      [
+        action(
+          "Go to definition",
+          attempt(() => jump(false)),
+        ),
+        action(
+          "Go to implementation",
+          attempt(() => jump(true)),
+        ),
+      ],
+    );
+  };
+  return { find, quick, download };
+}

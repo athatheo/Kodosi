@@ -25,7 +25,7 @@ export interface Options {
   ready(): void;
   target?: Target;
   lastDraft?: Draft;
-  lastRoute?: Pick<Target, "kind" | "path" | "commit" | "staged" | "root">;
+  lastRoute?: Pick<Target, "kind" | "path" | "commit" | "staged" | "root"> & { top?: number };
   visited?(route: NonNullable<Options["lastRoute"]>): void;
   pending?(target: Target | null): void;
   draft(draft: Draft | null): void;

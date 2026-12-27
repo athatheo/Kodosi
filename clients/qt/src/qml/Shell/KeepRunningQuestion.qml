@@ -35,16 +35,9 @@ KDialog {
         }
         PlainLabel {
             color: KodosiTheme.inkMuted
-            text: Models.Dosi.worksHere
-                ? qsTr("If Kodosi quits, your sessions stop, and start again when it opens.") + " " + qsTr("Dosi's work on this computer stops.")
-                : qsTr("If Kodosi quits, your sessions stop, and start again when it opens.")
-            width: parent.width
-            wraps: true
-        }
-        PlainLabel {
-            visible: Models.Canvas.codeDrafts.length > 0
-            color: KodosiTheme.inkMuted
-            text: qsTranslate("QuitDialog", "Unsaved changes in Code will be lost.")
+            text: qsTr("If Kodosi quits, your sessions stop, and start again when it opens.")
+                + (Models.Dosi.worksHere ? " " + qsTr("Dosi's work on this computer stops.") : "")
+                + (Models.Canvas.codeDrafts.length > 0 ? " " + qsTranslate("QuitDialog", "Unsaved changes in Code will be lost.") : "")
             width: parent.width
             wraps: true
         }

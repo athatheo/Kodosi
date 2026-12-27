@@ -173,7 +173,7 @@
             return ("""
             target: JSON.parse(targetJSON), lastDraft: lastDraft ?? undefined,
             lastRoute: JSON.parse(routeJSON) ?? undefined,
-            visited: ({root, kind, path, staged, commit}) => tell("visited", JSON.stringify({root, kind, path, staged, commit})),
+            visited: ({root, kind, path, staged, commit, top}) => tell("visited", JSON.stringify({root, kind, path, staged, commit, top})),
             draft: value => tell("draft", value), preview: value => tell("preview", value),
             pending: value => tell("pending", !!value), copy: text => tell("copy", text)
             """, ["targetJSON": targetJSON(code.opening(target)), "lastDraft": code.draft ?? NSNull(), "routeJSON": code.routeJSON ?? "null"])

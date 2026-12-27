@@ -187,6 +187,9 @@ public struct AccountDeletion: View {
 
 private struct SignOutQuestion: ViewModifier {
     @Environment(AccountStore.self) private var account
+    #if os(macOS)
+        @Environment(SessionStore.self) private var sessions
+    #endif
     @Binding var asking: Bool
 
     func body(content: Content) -> some View {
@@ -195,7 +198,8 @@ private struct SignOutQuestion: ViewModifier {
                 .accessibilityIdentifier("settings.account.confirmSignOut")
         } message: {
             #if os(macOS)
-                Text("Sharing ends. Sessions on this Mac keep running.")
+                let sharing = String(localized: "Sharing ends. Sessions on this Mac keep running.")
+                Text(verbatim: sessions.canvas.hasCodeDrafts ? sharing + " " + String(localized: "Unsaved changes in Code will be lost.") : sharing)
             #else
                 Text("Sessions on your computers keep running. Sign in again to use them here.")
             #endif

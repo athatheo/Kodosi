@@ -116,6 +116,9 @@ export class Surface {
   private marker?: HTMLElement;
   private dark = true;
   private location?: Target;
+  private pendingScroll?: number;
+  private center = false;
+  private waitForMount?: () => void;
   split = false;
   wrap = true;
   onToken?: (line: number, column: number, implementation?: boolean) => void;
@@ -183,6 +186,9 @@ export class Surface {
   }
   reset() {
     this.generation++;
+    this.waitForMount?.();
+    this.waitForMount = undefined;
+    this.pendingScroll = undefined;
     this.clear();
     this.finish?.();
     this.finish = undefined;
@@ -197,6 +203,7 @@ export class Surface {
     this.root.scrollTop = 0;
   }
   clear() {
+    this.center = false;
     this.location = undefined;
     this.marker?.remove();
     this.marker = undefined;
@@ -209,7 +216,7 @@ export class Surface {
       disableFileHeader: true,
       overflow: this.wrap ? ("wrap" as const) : ("scroll" as const),
       disableErrorHandling: true,
-      onPostRender: () => this.point(),
+      onPostRender: () => this.position(),
     };
   }
   fileView(path: string, text: string, plain = false) {
@@ -262,10 +269,28 @@ export class Surface {
     this.root.append(el("pre", "plain", patch));
   }
   async edit(path: string, text: string) {
+    // The edit chunk can still be loading when the first key arrives. Buffer
+    // typing in this view only, and hand it off to the attached document.
+    const input = el("textarea", "opening");
+    input.setAttribute("aria-label", say("Loading…"));
+    input.maxLength = 1024 * 1024;
+    this.root.before(input);
+    input.focus({ preventScroll: true });
+    try {
+      await this.attach(path, text, input);
+    } finally {
+      input.remove();
+    }
+  }
+  private async attach(path: string, text: string, input: HTMLTextAreaElement) {
     const generation = this.generation;
     const { Editor } = await import("@pierre/diffs/edit");
     if (generation !== this.generation) return;
     const top = this.root.scrollTop;
+    const pre = this.root.querySelector("pre");
+    const firstLine = pre
+      ? 1 + Math.floor(Math.max(0, top - 12) / parseFloat(getComputedStyle(pre).lineHeight))
+      : (this.topLine() ?? 1);
     this.reset();
     const current = this.generation;
     const options = { ...this.options(), useTokenTransformer: true };
@@ -279,18 +304,45 @@ export class Surface {
     try {
       await this.file.prepareForEditing();
       if (this.generation !== current) return;
+      // Large files may still have an empty virtual viewport when edit()
+      // returns. Compare the first attached buffer, never a placeholder.
+      const attached = new Promise<void>((ready, reject) => {
+        const timer = window.setTimeout(() => reject(Error("busy")), 8000);
+        this.waitForMount = () => {
+          clearTimeout(timer);
+          ready();
+        };
+      });
       const editor = new Editor("file", {
+        onAttach: this.waitForMount,
         historyMaxEntries: 60,
         onChange: () => {
           if (this.editor === editor) this.onEdit?.(editor.getText());
         },
       });
       this.finish = editor.edit(this.file);
+      await attached;
+      if (current !== this.generation) return;
+      this.waitForMount = undefined;
       if (editor.getText() !== text) throw Error("unsupported");
+      if (this.file instanceof VirtualizedFile && firstLine > 1) {
+        const file = this.file;
+        await new Promise<void>((resolve) =>
+          file.scrollToLine(firstLine, "start", () => resolve()),
+        );
+        if (this.generation !== current) return;
+      } else this.root.scrollTop = top;
       this.editor = editor;
-      this.root.scrollTop = top;
-      editor.focus({ preventScroll: true });
+      if (input.value) {
+        const anchor = { line: firstLine - 1, character: 0 };
+        editor.applyEdits([{ range: { start: anchor, end: anchor }, newText: input.value }]);
+        const lines = input.value.split("\n");
+        editor.focus({ lineNumber: firstLine + lines.length - 1, character: lines.at(-1)!.length });
+      } else if (document.activeElement === input || document.activeElement === document.body) {
+        editor.focus({ preventScroll: true, lineNumber: firstLine });
+      }
     } catch (error) {
+      this.waitForMount?.();
       if (current === this.generation) this.fileView(path, text, true);
       throw error;
     }
@@ -311,11 +363,24 @@ export class Surface {
   private get shadow() {
     return this.root.querySelector("diffs-container")?.shadowRoot;
   }
-  show(target: Target) {
-    this.location = target;
-    requestAnimationFrame(() => this.point(true));
+  restore(top: number) {
+    this.pendingScroll = top;
+    requestAnimationFrame(() => this.position());
   }
-  private point(scroll = false) {
+  private position() {
+    if (this.pendingScroll !== undefined && this.root.scrollHeight > this.root.clientHeight) {
+      this.root.scrollTop = this.pendingScroll;
+      this.pendingScroll = undefined;
+    }
+    this.point();
+  }
+  show(target: Target) {
+    this.pendingScroll = undefined;
+    this.location = target;
+    this.center = true;
+    requestAnimationFrame(() => this.position());
+  }
+  private point() {
     const target = this.location;
     if (!target?.from) return;
     const host = this.root.getBoundingClientRect();
@@ -347,7 +412,10 @@ export class Surface {
       }
     }
     if (!matches.length) {
-      if (scroll && this.diff) report("Open the file to see all lines.");
+      if (this.center && this.diff && this.shadow?.querySelector("[data-content] [data-line]")) {
+        report("Open the file to see all lines.");
+        this.center = false;
+      }
       return;
     }
     const y = Math.min(...matches.map((r) => r.top)) - host.top + this.root.scrollTop;
@@ -360,7 +428,10 @@ export class Surface {
     marker.style.top = y - 2 + "px";
     marker.style.height = height + 4 + "px";
     if (!marker.parentNode) this.root.append(marker);
-    if (scroll) this.root.scrollTop = y - this.root.clientHeight * 0.35;
+    if (this.center && height > 0 && this.root.clientHeight > 0) {
+      this.root.scrollTop = y - this.root.clientHeight * 0.35;
+      this.center = false;
+    }
   }
   find(text: string, next: number) {
     const body = this.root.querySelector("pre")?.firstChild;
