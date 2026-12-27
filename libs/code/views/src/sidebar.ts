@@ -62,10 +62,12 @@ export class Sidebar {
   private folded = new Set<string>();
   private expandedCommit?: string;
   private commitOpen = true;
+  private revealGitRow = false;
   constructor(bridge: Bridge, select: (route: Route) => void, commit: () => void) {
     this.commit = commit;
     this.bridge = bridge;
     this.select = select;
+    new ResizeObserver(() => this.reveal()).observe(list);
   }
   private toggle(git: boolean) {
     if (git === this.git) return;
@@ -112,6 +114,13 @@ export class Sidebar {
     const path = route.path;
     const git = status.git && route.kind !== "file";
     const reuse = !force && this.status?.root === status.root && this.git === git && this.tree;
+    this.revealGitRow =
+      git &&
+      !!path &&
+      (this.path !== path ||
+        this.route?.commit !== route.commit ||
+        this.route?.kind !== route.kind ||
+        !!this.route?.staged !== !!route.staged);
     this.route = route;
     if (this.expandedCommit !== revision?.oid) {
       this.expandedCommit = revision?.oid;
@@ -129,12 +138,37 @@ export class Sidebar {
     }
     this.render();
   }
-  refresh(status: Status) {
+  // An explicit reveal can land in a collapsed folder or far outside a long
+  // list. Open just its ancestors. Background refreshes leave the list alone.
+  private reveal() {
+    if (!this.revealGitRow || !list.clientHeight) return;
+    const row = list.querySelector(".current");
+    if (!row) return;
+    this.revealGitRow = false;
+    for (let parent = row.parentElement; parent && parent !== list; parent = parent.parentElement) {
+      if (parent instanceof HTMLDetailsElement) parent.open = true;
+    }
+    row.scrollIntoView({ block: "nearest" });
+  }
+  async refresh(status: Status) {
     this.status = status;
-    if (this.git) this.render();
-    else {
-      this.header(status);
-      this.tree?.setGitStatus(marks(status));
+    if (this.git) {
+      this.render();
+      return;
+    }
+    this.header(status);
+    const tree = this.tree;
+    if (!tree) return;
+    tree.setGitStatus(marks(status));
+    // Git's changed-path list is not a directory listing. Refresh the loaded
+    // folders in place, including the root, without rebuilding the tree.
+    const dirs = [...tree.getExpandedPaths()].slice(0, 24);
+    for (const dir of ["", ...dirs]) {
+      if (tree !== this.tree) return;
+      if (dir && !tree.getItem(dir)) continue;
+      const listing = await this.bridge.call("list", { path: dir.replace(/\/$/, "") });
+      if (tree !== this.tree || this.status !== status) return;
+      if (!listing.truncated) tree.replaceChildren(dir || null, children(listing));
     }
   }
   private render() {
@@ -171,6 +205,7 @@ export class Sidebar {
     if (staged.length)
       changes.push(this.section("Staged", this.groups(staged, true), staged.length));
     list.append(this.section("Changes", changes, status.files.length));
+    if (!this.revision) this.reveal();
     if (this.historyHead === status.head) this.fillHistory();
     else attempt(() => this.history(0, generation))();
   }
@@ -208,6 +243,7 @@ export class Sidebar {
       ...treeAppearance,
       gitStatus: marks(this.status),
       nameTruncationPriority: "start",
+      stickyFolders: true,
       itemHeight: 28,
       search: false,
       renaming: false,
@@ -375,5 +411,6 @@ export class Sidebar {
     if (list.lastElementChild?.id === "history") list.lastElementChild.remove();
     group.id = "history";
     list.append(group);
+    if (this.revision) this.reveal();
   }
 }

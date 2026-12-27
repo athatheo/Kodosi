@@ -203,7 +203,8 @@ function hosted(options: Options, post: (base64: string) => void) {
         if (token !== generation || writing) return;
         if (JSON.stringify(current) !== JSON.stringify(status)) {
           status = current;
-          sidebar.refresh(current);
+          await sidebar.refresh(current);
+          if (token !== generation || writing) return;
           if (patch && current.index !== reviewedIndex) header();
         }
       }

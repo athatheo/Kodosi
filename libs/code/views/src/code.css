@@ -48,6 +48,7 @@
 * {
   box-sizing: border-box;
   scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--ink) 24%, transparent) transparent;
 }
 html,
 body {
@@ -247,6 +248,12 @@ header button:not(.icon) .symbol {
   --trees-padding-inline-override: 5px;
   --trees-item-row-gap-override: 4px;
   --trees-icon-width-override: 16px;
+  --trees-git-lane-width-override: 8px;
+  --trees-git-modified-color-override: var(--source-blue);
+  --trees-git-added-color-override: var(--ready);
+  --trees-git-untracked-color-override: var(--ready);
+  --trees-git-deleted-color-override: var(--danger);
+  --trees-scrollbar-thumb-override: color-mix(in srgb, var(--ink) 24%, transparent);
   --trees-indent-guide-bg-override: var(--line);
   --trees-font-family-override: inherit;
   --trees-font-size-override: 1rem;
@@ -605,7 +612,12 @@ dialog p {
     gap: 3px;
   }
   aside {
-    width: clamp(166px, 34vw, 196px);
+    width: clamp(166px, 35vw, 196px);
+  }
+  .files {
+    --trees-item-padding-x-override: 3px;
+    --trees-padding-inline-override: 2px;
+    --trees-item-row-gap-override: 3px;
   }
   .revision-files .children .children {
     margin-left: 4px;
