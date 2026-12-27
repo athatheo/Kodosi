@@ -49,6 +49,7 @@ struct MainTabView: View {
     @Environment(\.wideLayout) private var wide
     @AppStorage(BarLayout.storageKey) private var layout = BarLayout()
     @State private var key = BarKey.place(.sessions)
+    @State private var beforeDosi = BarKey.place(.sessions)
     @State private var paths: [BarKey: NavigationPath] = [:]
     @State private var screens = PresentedScreens()
 
@@ -121,6 +122,9 @@ struct MainTabView: View {
         .tabViewStyle(.sidebarAdaptable)
         .tint(theme.colors.accentStrong)
         .background(screens)
+        .onChange(of: key) { previous, next in
+            if next == .place(.dosi) { beforeDosi = previous }
+        }
         .onChange(of: model.notes.raised) { _, raised in
             if raised {
                 model.asked = nil
@@ -224,10 +228,16 @@ struct MainTabView: View {
         switch place {
         case .sessions: SessionsHome()
         case .projects: ProjectsHome()
-        case .dosi: DosiHome { show($0) }
+        case .dosi: DosiHome(back: dosiBack) { show($0) }
         case .machines: MachinesHome()
         case .settings: SettingsHome()
         }
+    }
+
+    /// More already has a navigation stack. On its own tab Dosi can cover the tab bar with the keyboard.
+    private var dosiBack: (() -> Void)? {
+        guard narrow, keyed(.dosi) else { return nil }
+        return { chosen.wrappedValue = keys.contains(beforeDosi) ? beforeDosi : .place(.sessions) }
     }
 
     private func keyed(_ place: MainTab) -> Bool {

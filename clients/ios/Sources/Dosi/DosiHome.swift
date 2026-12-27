@@ -6,11 +6,12 @@ struct DosiHome: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openRoute) private var openRoute
     @Environment(\.openURL) private var openURL
+    let back: (() -> Void)?
     let showTab: (MainTab) -> Void
 
     var body: some View {
         @Bindable var visits = model.visits
-        DosiScreen(openCanvas: $visits.openDosiCanvas)
+        DosiScreen(back: back, openCanvas: $visits.openDosiCanvas)
             .environment(place)
             .navigationDestination(for: SessionRoute.self) { SessionScreen(sessionId: $0.sessionId) }
             .navigationDestination(for: ProjectRoute.self) { ProjectScreen(projectId: $0.projectId) }
@@ -51,8 +52,11 @@ private struct DosiScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
     @BoxFocus private var focus
+    let back: (() -> Void)?
     @Binding var openCanvas: String?
     @State private var finding = false
+    @State private var settings = false
+    @State private var renewing = false
     @State private var width: CGFloat = 0
 
     var body: some View {
@@ -67,6 +71,15 @@ private struct DosiScreen: View {
             .background(theme.colors.ground)
             .tabPage("Dosi", inline: true)
             .toolbar {
+                if let back {
+                    ToolbarItem(placement: .topBarLeading) {
+                        IconButton(title: "Back", symbol: .chevronLeft, identifier: "dosi.back", size: 44) {
+                            focus.lower()
+                            back()
+                        }
+                    }
+                    .sharedBackgroundVisibility(.hidden)
+                }
                 if let canvas, canvas.canvas != nil {
                     ToolbarItem(placement: .topBarTrailing) {
                         CanvasKey(session: canvas, canvas: model.sessions.canvas, identifier: "dosi.canvas") {
@@ -76,21 +89,36 @@ private struct DosiScreen: View {
                     }
                     .sharedBackgroundVisibility(.hidden)
                 }
-                if !model.dosi.items.isEmpty {
-                    ToolbarItem(placement: .primaryAction) { DosiNewChat() }
-                        .sharedBackgroundVisibility(.hidden)
+                ToolbarItem(placement: .topBarTrailing) {
+                    IconButton(title: "Dosi settings", symbol: .settings, identifier: "dosi.settings", size: 32) {
+                        focus.lower()
+                        settings = true
+                    }
+                }
+                .sharedBackgroundVisibility(.hidden)
+                if model.dosi.hasItems {
                     ToolbarItem(placement: .topBarTrailing) {
                         Menu {
                             Button("Find in chat", icon: .search) { finding.toggle() }
                                 .accessibilityIdentifier("dosi.find")
+                            Button("New chat", icon: .compose) { renewing = true }
+                                .accessibilityIdentifier("dosi.new")
                         } label: {
                             ActionsKey().touchTarget()
                         }
                         .accessibilityLabel(Text("More"))
+                        .accessibilityIdentifier("dosi.more")
+                        .confirmationDialog("Start a new chat?", isPresented: $renewing, titleVisibility: .visible) {
+                            Button("Start new chat", role: .destructive) { model.dosi.renew() }
+                                .accessibilityIdentifier("dosi.new.start")
+                        } message: {
+                            Text("Dosi forgets this chat, here and on your other computers.")
+                        }
                     }
                     .sharedBackgroundVisibility(.hidden)
                 }
             }
+            .sheet(isPresented: $settings) { DosiSettingsSheet() }
             .overlay(alignment: .top) {
                 CanvasBanner(session: canvas, seen: model.visits.onDosi && model.inFront, open: Binding {
                     openCanvas != nil && openCanvas == canvas?.id
@@ -113,21 +141,6 @@ private struct DosiScreen: View {
             }
             .onChange(of: openCanvas) { _, open in
                 if open == nil, !model.dosi.draft.isEmpty { focus.take() }
-            }
-    }
-}
-
-private struct DosiNewChat: View {
-    @Environment(DosiStore.self) private var dosi
-    @State private var asking = false
-
-    var body: some View {
-        IconButton(title: "New chat", symbol: .compose, identifier: "dosi.new", size: 32) { asking = true }
-            .confirmationDialog("Start a new chat?", isPresented: $asking, titleVisibility: .visible) {
-                Button("Start new chat", role: .destructive) { dosi.renew() }
-                    .accessibilityIdentifier("dosi.new.start")
-            } message: {
-                Text("Dosi forgets this chat, here and on your other computers.")
             }
     }
 }

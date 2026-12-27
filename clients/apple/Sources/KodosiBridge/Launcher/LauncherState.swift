@@ -12,6 +12,8 @@ public final class LauncherState {
     /// Nil until the computer has said so.
     public private(set) var agents: [AgentInfo]?
     public private(set) var choice = AgentChoice()
+    /// What Dosi uses on this computer, only while its settings are visible.
+    public private(set) var dosi: AgentChoice?
     public private(set) var checkingUpdates = false
     /// The person's own shell finds the `kodosi` command there.
     public private(set) var findsKodosi = true
@@ -31,13 +33,14 @@ public final class LauncherState {
         /// All plans, kept fresh while they show.
         var usage = false
         var updates = false
+        var dosi = false
         /// The person asks for it now, so that the answer waits for it.
         var asked = false
 
         var json: JSONValue {
             [
                 "models": .array(models.map(JSONValue.string)), "plans": .array(plans.map(JSONValue.string)), "usage": .bool(usage),
-                "updates": .bool(updates), "asked": .bool(asked),
+                "updates": .bool(updates), "dosi": .bool(dosi), "asked": .bool(asked),
             ]
         }
     }
@@ -46,6 +49,7 @@ public final class LauncherState {
         var revision: UInt64
         var agents: [AgentInfo]
         var choice: AgentChoice
+        var dosi: AgentChoice?
         var checksUpdates: Bool
         var findsKodosi: Bool
     }
@@ -64,13 +68,15 @@ public final class LauncherState {
     }
 
     /// Keeps what a view shows up to date for as long as this runs.
-    public func look(models: String? = nil, plan: String? = nil, usage: Bool = false, updates: Bool = false) async {
+    public func look(models: String? = nil, plan: String? = nil, usage: Bool = false, updates: Bool = false, dosi: Bool = false) async {
         let view = UUID()
-        looks[view] = Look(models: Set([models].compactMap(\.self)), plans: Set([plan].compactMap(\.self)), usage: usage, updates: updates)
+        looks[view] = Look(models: Set([models].compactMap(\.self)), plans: Set([plan].compactMap(\.self)), usage: usage, updates: updates, dosi: dosi)
         lookAgain()
         await untilCancelled()
         looks[view] = nil
-        if looks.isEmpty { lookAgain() }
+        let leftDosi = dosi && !looks.values.contains(where: \.dosi)
+        if leftDosi { self.dosi = nil }
+        if looks.isEmpty || leftDosi { lookAgain() }
     }
 
     /// Asks anew what the views show, so that the computer reads again what is old.
@@ -88,13 +94,14 @@ public final class LauncherState {
                 wanted.plans.formUnion(look.plans)
                 wanted.usage = wanted.usage || look.usage
                 wanted.updates = wanted.updates || look.updates
+                wanted.dosi = wanted.dosi || look.dosi
             }
             do {
                 seen = try await read(wanted, after: seen) ?? seen
             } catch {
                 guard !Task.isCancelled else { return }
                 seen = nil
-                if agents == nil { failure = error.localizedDescription }
+                if agents == nil || wanted.dosi && dosi == nil { failure = error.localizedDescription }
                 Logger.app.warning("Agents of a computer unknown: \(error.localizedDescription, privacy: .public)")
                 try? await Task.sleep(for: .seconds(2))
             }
@@ -113,6 +120,7 @@ public final class LauncherState {
         failure = nil
         if self.agents != agents { self.agents = agents }
         if choosing == 0, choice != shown.choice { choice = shown.choice }
+        if look.dosi, dosi != shown.dosi { dosi = shown.dosi }
         if checkingUpdates != shown.checksUpdates { checkingUpdates = shown.checksUpdates }
         if findsKodosi != shown.findsKodosi { findsKodosi = shown.findsKodosi }
         return shown.revision

@@ -75,6 +75,10 @@ device that kept a notebook has a **Notes** key on the sign-in pages, which open
 a sheet that stays up when the sign-in comes back.
 
 ### Remote Dosi
+On iPhone, Back returns to the previous tab even when the keyboard covers the bar. If you
+opened Dosi from More, Back returns there. The gear opens **Dosi settings** for the selected
+computer. Settings has the same controls. **Find in chat** and **New chat** share the menu.
+
 Dosi runs on your computers. You pick which of your computers to message, in a key above the
 composer that shows only when you have more than one computer or the chosen one is offline, and can
 attach photos or files to the message. If the selected computer is offline while sending files,

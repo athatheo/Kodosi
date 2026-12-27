@@ -124,7 +124,7 @@ struct DosiComposer: View {
     }
 }
 
-private struct DosiComputerMenu: View {
+struct DosiComputerMenu: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
     let computer: DosiComputer?

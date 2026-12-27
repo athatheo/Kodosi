@@ -8,6 +8,7 @@ struct SettingsHome: View {
     @Environment(\.wideLayout) private var wide
     @AppStorage(BarLayout.storageKey) private var bar = BarLayout()
     @State private var showsDeletionPage = false
+    @State private var showsDosiSettings = false
 
     private var account: AccountStore {
         model.account
@@ -27,7 +28,15 @@ struct SettingsHome: View {
                 }
                 TerminalSection()
                 AgentsSection()
-                DosiSetting(model.dosi)
+                DosiSetting(model.dosi) {
+                    Button { showsDosiSettings = true } label: {
+                        ListRow(String(localized: "Dosi settings"), symbol: .settings, tint: TileTint.graphite) {
+                            Disclosure()
+                        }
+                    }
+                    .buttonStyle(ListRowButtonStyle())
+                    .accessibilityIdentifier("settings.dosi.open")
+                }
                 if account.isReady { SpeechSettings(symbol: .mic).id(account.userId) }
                 VStack(alignment: .leading, spacing: 8) {
                     ListHeader(title: "Documents").padding(.leading, 4)
@@ -62,6 +71,7 @@ struct SettingsHome: View {
                 SafariView(url: page).ignoresSafeArea()
             }
         }
+        .sheet(isPresented: $showsDosiSettings) { DosiSettingsSheet() }
         .onChange(of: account.deletionPage) { _, page in showsDeletionPage = page != nil }
         .task(id: model.power.startable.map(\.deviceId)) { await lookAtAgents() }
         .refreshable { await account.refreshDevices() }
