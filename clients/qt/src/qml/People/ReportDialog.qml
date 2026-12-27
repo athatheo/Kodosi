@@ -12,6 +12,7 @@ KDialog {
     property string fullName: ""
     property string excerpt: ""
     property string failure: ""
+    property bool sending: false
     property string reportId: ""
     property string reporter: ""
     readonly property bool person: subject.kind === "person"
@@ -21,10 +22,10 @@ KDialog {
 
     function ask(target: var, name: string, words: string): void {
         if (!Models.Account.ready) {
-            Qt.openUrlExternally("https://kodosi.com/support#report-abuse");
+            Qt.openUrlExternally("https://kodosi.com/support#report");
             return;
         }
-        if (visible || Models.People.reporting)
+        if (visible || root.sending)
             return;
         reporter = Models.Account.userId;
         subject = target;
@@ -35,7 +36,7 @@ KDialog {
         open();
     }
 
-    closePolicy: Models.People.reporting ? Popup.NoAutoClose : Popup.CloseOnEscape | Popup.CloseOnPressOutside
+    closePolicy: root.sending ? Popup.NoAutoClose : Popup.CloseOnEscape | Popup.CloseOnPressOutside
     contentWidth: 360
     title: person ? qsTr("Report %1").arg(fullName)
         : post ? qsTr("Report message")
@@ -43,6 +44,7 @@ KDialog {
         : subject.kind === "image" ? qsTr("Report image")
         : subject.kind === "dosiReply" ? qsTr("Report Dosi reply") : qsTr("Report reply")
     onClosed: {
+        sending = false;
         note.clear();
         subject = ({});
         excerpt = "";
@@ -60,13 +62,18 @@ KDialog {
 
     Connections {
         target: Models.People
-        enabled: root.opened
+        enabled: root.visible && root.sending
 
-        function onReported() {
+        function onReported(id: string): void {
+            if (root.reportId !== id)
+                return;
             root.close();
             root.receipt.open();
         }
-        function onReportFailed(message: string) {
+        function onReportFailed(id: string, message: string): void {
+            if (root.reportId !== id)
+                return;
+            root.sending = false;
             root.failure = message;
             failureNote.Accessible.announce(message);
         }
@@ -86,9 +93,11 @@ KDialog {
             background: Item {}
 
             onAccepted: {
+                if (!sendReport.enabled || root.reporter !== Models.Account.userId)
+                    return;
                 root.failure = "";
-                if (sendReport.enabled && root.reporter === Models.Account.userId)
-                    Models.People.report(root.reportId, root.subject, note.text);
+                root.sending = true;
+                Models.People.report(root.reportId, root.subject, note.text);
             }
             onRejected: root.close()
 
@@ -96,14 +105,14 @@ KDialog {
                 id: sendReport
 
                 DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
-                enabled: !Models.People.reporting && Models.Account.ready && (root.person || root.post || note.text.trim().length > 0)
-                working: Models.People.reporting
+                enabled: !root.sending && Models.Account.ready && (root.person || root.post || note.text.trim().length > 0)
+                working: root.sending
                 text: qsTr("Send report")
                 variant: KButton.Primary
             }
             KButton {
                 DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
-                enabled: !Models.People.reporting
+                enabled: !root.sending
                 text: qsTr("Cancel")
                 variant: KButton.Ghost
             }
@@ -128,7 +137,7 @@ KDialog {
         }
         KButton {
             visible: root.excerpt.length > 0 && !note.length
-            enabled: !Models.People.reporting
+            enabled: !root.sending
             text: qsTr("Add excerpt")
             onClicked: {
                 note.text = Models.People.clippedNote(root.excerpt);
@@ -147,7 +156,7 @@ KDialog {
 
                 KTextArea {
                     id: note
-                    enabled: !Models.People.reporting
+                    enabled: !root.sending
                     placeholderText: root.person || root.post ? qsTr("What happened (optional)") : qsTr("What happened?")
                     KeyNavigation.priority: KeyNavigation.BeforeItem
                     KeyNavigation.tab: sendReport

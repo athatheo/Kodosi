@@ -9,6 +9,7 @@ namespace Kodosi;
 internal static partial class ReportsEndpoint
 {
     private const int Capacity = 10_000;
+    private const int PerReporter = 100;
 
     public static void MapReports(this IEndpointRouteBuilder app) =>
         app.MapPost("/api/reports", ReceiveAsync).RequireAuthorization().RequireRateLimiting(RateLimits.Report);
@@ -56,6 +57,8 @@ internal static partial class ReportsEndpoint
         await db.Database.ExecuteSqlRawAsync("LOCK TABLE content_reports IN SHARE ROW EXCLUSIVE MODE", ct);
         if (await db.Reports.CountAsync(ct) >= Capacity)
             throw new ApiException(StatusCodes.Status503ServiceUnavailable, "The report inbox is full. Try again later.");
+        if (await db.Reports.CountAsync(x => x.ReporterId == report.ReporterId, ct) >= PerReporter)
+            throw new ApiException(StatusCodes.Status429TooManyRequests, "You have too many reports waiting for review. Try again later.");
         db.Reports.Add(report);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);

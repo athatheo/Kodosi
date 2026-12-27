@@ -76,13 +76,21 @@ public sealed class IntegrationTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.BadRequest, await Send(new { kind = "sketch", username = "other" }, "note"));
         await using var db = PostgresFixture.Context(connection);
         Assert.Empty(await db.Reports.ToListAsync(ct));
-        await db.Database.ExecuteSqlAsync($"""
+        Task<int> Fill(int count) => db.Database.ExecuteSqlAsync($"""
             INSERT INTO content_reports ("ReporterId", "Id", "Kind", "CreatedAt", "Note")
             SELECT {reporter.Fixture.UserId}, gen_random_uuid(), 'image', NOW(), 'private'
-            FROM generate_series(1, 10000)
+            FROM generate_series(1, {count})
             """, ct);
+        await Fill(100);
+        Assert.Equal(HttpStatusCode.TooManyRequests, await Send(image, "new note"));
+        using var other = await app.EnrollAsync("other");
+        using var request = DeviceRequest(other, HttpMethod.Post, "/api/reports",
+            new { reportId = Guid.CreateVersion7(), target = image, note = "another account" });
+        using var response = await other.Client.SendAsync(request, ct);
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        await Fill(9899);
         Assert.Equal(HttpStatusCode.ServiceUnavailable, await Send(image, "new note"));
-        Assert.Equal(10000, await db.Reports.CountAsync(x => x.Note == "private", ct));
+        Assert.Equal(9999, await db.Reports.CountAsync(x => x.Note == "private", ct));
     }
 
     [Fact]

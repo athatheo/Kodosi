@@ -410,6 +410,7 @@
 "Too many of your sessions wait to close on offline computers. Remove the computers that do not come back.": "オフラインのコンピュータで閉じるのを待っているセッションが多すぎます。戻ってこないコンピュータを削除してください。",
 "Too many open views.": "開いているビューが多すぎます。",
 "Too many pending device approvals.": "承認待ちのデバイスが多すぎます。",
+"You have too many reports waiting for review. Try again later.": "確認待ちの報告が多すぎます。しばらくしてからもう一度お試しください。",
 "Too many requests. Wait a minute and try again.": "リクエストが多すぎます。1 分待ってからもう一度お試しください。",
 "Trust": "信頼",
 "Trust it only if they told you that their identity changed.": "相手から ID が変わったと聞いた場合にだけ信頼してください。",

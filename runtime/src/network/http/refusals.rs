@@ -93,6 +93,7 @@ fn refusals() -> Vec<Text> {
         text!("The server has reached its limit of session connections."),
         text!("The sign-in service gave no user name that Kodosi can use."),
         text!("There are too many sessions to list."),
+        text!("You have too many reports waiting for review. Try again later."),
         text!("This Kodosi account was deleted."),
         text!("This account has no recovery key."),
         text!("This device was removed."),

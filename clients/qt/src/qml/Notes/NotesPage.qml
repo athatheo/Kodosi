@@ -50,7 +50,7 @@ EditorWebView {
 
     Later {
         id: reportSheet
-        sourceComponent: ReportDialog {}
+        sourceComponent: ReportDialog { blocksMainWindow: false }
     }
 
     /// Shows the chat of a session, or of Dosi without one. It says whether there is such a chat.
@@ -109,7 +109,7 @@ EditorWebView {
             return opened;
         }
         function reportSketch(): void {
-            if (!root.current || Models.Windows.modalOpen)
+            if (!root.current)
                 return;
             (reportSheet.made() as ReportDialog).ask({ kind: "sketch" }, "", "");
         }

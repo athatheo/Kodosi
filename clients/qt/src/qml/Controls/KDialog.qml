@@ -9,20 +9,22 @@ Dialog {
     id: root
 
     property bool destructive: false
+    /// Notes has its own window and modal overlay.
+    property bool blocksMainWindow: true
+    readonly property bool coversMain: blocksMainWindow && visible && modal
     /// The word on the key that agrees, where OK says too little.
     property string action: ""
 
     onAboutToShow: if (action.length > 0) standardButton(Dialog.Ok).text = action
-    Component.onCompleted: Models.Windows.setModalVisible(root, visible && modal)
-    onVisibleChanged: Models.Windows.setModalVisible(root, visible && modal)
-    onModalChanged: Models.Windows.setModalVisible(root, visible && modal)
+    Component.onCompleted: Models.Windows.setModalVisible(root, coversMain)
+    onCoversMainChanged: Models.Windows.setModalVisible(root, coversMain)
     Component.onDestruction: Models.Windows.setModalVisible(root, false)
 
     readonly property Connections dismissal: Connections {
         target: Models.Windows
 
         function onDialogsDismissed() {
-            if (root.visible && root.modal && (root.closePolicy & Popup.CloseOnEscape))
+            if (root.coversMain && (root.closePolicy & Popup.CloseOnEscape))
                 root.reject()
         }
     }

@@ -35,11 +35,6 @@ void PeopleModel::verify(const QString& username, const QString& invite)
     m_commands.perform("friends.verify"_L1, { { u"username"_s, username }, { u"invite"_s, invite.trimmed() } });
 }
 
-bool PeopleModel::reporting() const
-{
-    return m_commands.asks(this, "reports.submit"_L1);
-}
-
 QString PeopleModel::newReportId() const
 {
     return CommandSink::newId();
@@ -47,18 +42,13 @@ QString PeopleModel::newReportId() const
 
 void PeopleModel::report(const QString& id, const QVariantMap& target, const QString& note)
 {
-    if (reporting())
-        return;
     const QJsonObject fields { { u"reportId"_s, id }, { u"target"_s, QJsonObject::fromVariantMap(target) }, { u"note"_s, note.trimmed() } };
-    m_commands.ask("reports.submit"_L1, fields, this,
-        [this](const CommandSink::Answer& answer) {
-            emit reportingChanged();
-            if (answer)
-                emit reported();
-            else
-                emit reportFailed(answer.error().message);
-        });
-    emit reportingChanged();
+    m_commands.ask("reports.submit"_L1, fields, this, [this, id](const CommandSink::Answer& answer) {
+        if (answer)
+            emit reported(id);
+        else
+            emit reportFailed(id, answer.error().message);
+    });
 }
 
 QString PeopleModel::clippedNote(const QString& note) const

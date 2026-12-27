@@ -13,12 +13,9 @@ class PeopleModel final : public QObject {
     Q_PROPERTY(QVariantList incoming MEMBER m_incoming NOTIFY changed FINAL)
     Q_PROPERTY(QVariantList outgoing MEMBER m_outgoing NOTIFY changed FINAL)
     Q_PROPERTY(QVariantList blocked MEMBER m_blocked NOTIFY changed FINAL)
-    Q_PROPERTY(bool reporting READ reporting NOTIFY reportingChanged FINAL)
 
 public:
     explicit PeopleModel(CommandSink& commands);
-
-    [[nodiscard]] bool reporting() const;
 
     Q_INVOKABLE void befriend(const QString& username) { act("friends.befriend", username.trimmed()); }
     Q_INVOKABLE void accept(const QString& username) { act("friends.request.accept", username); }
@@ -39,9 +36,8 @@ public:
 signals:
     void changed();
     void inviteCopied();
-    void reportingChanged();
-    void reported();
-    void reportFailed(const QString& message);
+    void reported(const QString& id);
+    void reportFailed(const QString& id, const QString& message);
 
 private:
     CommandSink& m_commands;

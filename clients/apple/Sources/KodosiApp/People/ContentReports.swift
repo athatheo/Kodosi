@@ -26,7 +26,7 @@ private struct ContentReports: ViewModifier {
         content
             .environment(\.reportContent, ReportAction { target, text in
                 guard app.account.isReady else {
-                    if let url = URL(string: "https://kodosi.com/support#report-abuse") { openURL(url) }
+                    if let url = URL(string: "https://kodosi.com/support#report") { openURL(url) }
                     return
                 }
                 draft = Draft(epoch: app.accountEpoch, target: target, excerpt: text)

@@ -410,6 +410,7 @@
 "Too many of your sessions wait to close on offline computers. Remove the computers that do not come back.": "你有过多会话正在离线电脑上等待关闭。请移除不会再上线的电脑。",
 "Too many open views.": "打开的视图过多。",
 "Too many pending device approvals.": "等待批准的设备过多。",
+"You have too many reports waiting for review. Try again later.": "你有太多待审核的举报。请稍后再试。",
 "Too many requests. Wait a minute and try again.": "请求过多。请等待一分钟后重试。",
 "Trust": "信任",
 "Trust it only if they told you that their identity changed.": "只有在对方告诉你其身份已更改时才信任它。",

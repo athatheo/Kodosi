@@ -410,6 +410,7 @@
 "Too many of your sessions wait to close on offline computers. Remove the computers that do not come back.": "오프라인 컴퓨터에서 닫히기를 기다리는 세션이 너무 많아요. 돌아오지 않는 컴퓨터를 제거하세요.",
 "Too many open views.": "열린 화면이 너무 많아요.",
 "Too many pending device approvals.": "승인을 기다리는 기기가 너무 많아요.",
+"You have too many reports waiting for review. Try again later.": "검토 대기 중인 신고가 너무 많습니다. 나중에 다시 시도하세요.",
 "Too many requests. Wait a minute and try again.": "요청이 너무 많아요. 1분 기다린 뒤 다시 시도하세요.",
 "Trust": "신뢰",
 "Trust it only if they told you that their identity changed.": "상대가 신원이 바뀌었다고 알려 준 경우에만 신뢰하세요.",

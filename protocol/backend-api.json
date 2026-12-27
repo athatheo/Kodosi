@@ -126,7 +126,7 @@
   "reporting": {
     "report": "POST /api/reports with reportId (UUID), target and note gives 204 after storage or a retry with the same account and reportId. Only an approved device may submit. Logs carry no report data.",
     "target": "kind person with username, projectMessage with projectId and itemId of another member’s message, or agentReply, dosiReply, image or sketch with a required nonempty note. Only the operator can read the report.",
-    "retention": "up to 10000 reports for 30 days, subject to earlier deletion on account or project removal",
+    "retention": "up to 100 reports per account (429) and 10000 in total (503) for 30 days, subject to earlier deletion on account or project removal",
     "lookup": "the server does not look up the user name, so a report answers the same for every user name",
     "limit": "a note has at most 1000 UTF-8 bytes; 10 reports for each account at once, then 1 each 6 minutes; a refusal is status 429"
   },

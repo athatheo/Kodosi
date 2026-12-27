@@ -104,7 +104,8 @@ the fix. Respond through your support channel if the person supplied contact det
 
 After review, remove the row using both `ReporterId` and `Id`. Cleanup expires reports after
 30 days. Deleting the reporter, a referenced project or a linked author also removes those
-reports. At 10,000 entries the server refuses new submissions until space is available.
+reports. One account may have up to 100 reports awaiting review. At 10,000 entries in total,
+the server refuses new submissions until space is available.
 
 ## Push notifications
 

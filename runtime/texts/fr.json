@@ -410,6 +410,7 @@
 "Too many of your sessions wait to close on offline computers. Remove the computers that do not come back.": "Trop de vos sessions attendent d'être fermées sur des ordinateurs hors ligne. Retirez les ordinateurs qui ne reviendront pas.",
 "Too many open views.": "Trop de vues ouvertes.",
 "Too many pending device approvals.": "Trop d'appareils attendent une approbation.",
+"You have too many reports waiting for review. Try again later.": "Trop de vos signalements sont en attente d’examen. Réessayez plus tard.",
 "Too many requests. Wait a minute and try again.": "Trop de demandes. Patientez une minute et réessayez.",
 "Trust": "Faire confiance",
 "Trust it only if they told you that their identity changed.": "Ne lui faites confiance que si cette personne vous a dit que son identité a changé.",
