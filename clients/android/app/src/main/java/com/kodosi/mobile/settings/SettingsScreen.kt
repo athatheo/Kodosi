@@ -37,6 +37,7 @@ import com.kodosi.mobile.R
 import com.kodosi.mobile.RestPlaces
 import com.kodosi.mobile.account.AccountState
 import com.kodosi.mobile.account.AppLock
+import com.kodosi.mobile.dosi.DosiSettings
 import com.kodosi.mobile.notifications.FirebaseConfiguration
 import com.kodosi.mobile.terminal.TerminalPreview
 import com.kodosi.mobile.ui.AppIcon
@@ -82,6 +83,7 @@ internal fun SettingsScreen(
     val account by model.account.state.collectAsStateWithLifecycle()
     val dosi = model.dosi.state.collectAsStateWithLifecycle()
     val dosiOn by remember { derivedStateOf { dosi.value.status.on } }
+    var dosiSettings by remember { mutableStateOf(false) }
     val people by model.people.state.collectAsStateWithLifecycle()
     val preferences by model.preferences.state.collectAsStateWithLifecycle()
     val launchers = account.computers.map { model.launcher(it.deviceId) }
@@ -97,6 +99,7 @@ internal fun SettingsScreen(
     WhileResumed(launchers) { coroutineScope { launchers.forEach { launch { it.look() } } } }
     val deletionPage = account.signIn.deletion?.address
     SideEffect(deletionPage) { if (deletionPage != null && model.account.opens(deletionPage)) links.open(deletionPage) }
+    if (dosiSettings) DosiSettings(model) { dosiSettings = false }
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         PageHeader(stringResource(R.string.settings), back)
         PullToLoad(model.account::refreshDevices, Modifier.weight(1f).widthIn(max = 760.dp)) {
@@ -143,6 +146,13 @@ internal fun SettingsScreen(
                             leading = { IconTile(AppSymbol.DOSI, TileTint.orange) },
                             subtitle = stringResource(R.string.dosi_about)
                         )
+                        if (dosiOn) {
+                            ListButton({ dosiSettings = true }) {
+                                ListLine(stringResource(R.string.dosi_settings), leading = {
+                                    IconTile(AppSymbol.SETTINGS, TileTint.graphite)
+                                }) { RowArrow() }
+                            }
+                        }
                     }
                 }
                 item { LockSettings(model, preferences.lock) }

@@ -188,6 +188,7 @@ impl Conversation {
     pub(super) fn item(&self, id: &str) -> Option<&DosiItem> {
         self.entries
             .iter()
+            .rev()
             .map(|entry| &entry.item)
             .find(|item| item.id == id)
     }

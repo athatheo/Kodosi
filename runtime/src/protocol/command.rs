@@ -1155,6 +1155,7 @@ impl Command {
                 | Self::ListSessionDetails { .. }
                 | Self::DosiLive { .. }
                 | Self::DosiWarm { .. }
+                | Self::DosiConfigure { .. }
                 | Self::CreateSession { resume: None, .. }
                 | Self::ShareSession { .. }
                 | Self::Sleep { .. }

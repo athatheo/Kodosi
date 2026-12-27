@@ -139,6 +139,11 @@ computer, or the one that answered last, which is the default). The picker shows
 only when you have more than one computer or the chosen one is not connected. Messages for an
 offline computer queue until it returns, and you can stop a turn from the composer, cancel a queued
 message, or start a new chat.
+
+The back arrow stays in reach when the keyboard covers the bar and returns to the previous
+page. The gear opens **Dosi settings** for the selected computer. Settings has the same
+controls. **Find in chat** and **New chat** share the menu.
+
 Pictures and files use the same picker, previews, and remove keys as session chat. A message with
 attachments waits in the composer until its computer is online. Share text, links, photos or
 files to Kodosi from another Android app, edit the message and review or remove attachments.

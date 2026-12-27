@@ -43,7 +43,7 @@ pub struct Launcher {
     /// Counts what is new in the fields below that the apps see.
     pub(super) news: News,
     pub(super) catalog: Kept<(AgentCatalog, Installed)>,
-    pub(super) models: KeptBy<Agent, AgentModels>,
+    pub(super) models: KeptBy<Agent, Arc<AgentModels>>,
     pub(super) plans: KeptBy<(Agent, AgentAccount), Option<PlanUsage>>,
     pub(super) updates: Kept<HashMap<Agent, AgentUpdate>>,
     /// The installs and updates that run, and those that failed.
@@ -212,7 +212,7 @@ impl Launcher {
     }
 
     /// The models that the agent named last, read again when `named` is not among them.
-    pub(super) async fn known_models(&self, agent: Agent, named: Option<&str>) -> AgentModels {
+    pub(super) async fn known_models(&self, agent: Agent, named: Option<&str>) -> Arc<AgentModels> {
         let asked = Instant::now();
         let is_listed = |known: &AgentModels| {
             named.is_none_or(|id| id.is_empty() || known.models.iter().any(|own| own.id == id))
@@ -225,16 +225,19 @@ impl Launcher {
         &self,
         agent: Agent,
         good: impl FnOnce(Instant, &AgentModels) -> bool,
-    ) -> AgentModels {
+    ) -> Arc<AgentModels> {
         let reading = async {
             let facts = shell::facts(&self.shell, false).await;
-            models::models(&facts, &self.home, agent).await
+            Arc::new(models::models(&facts, &self.home, agent).await)
         };
-        self.models.of(agent).get(good, reading).await
+        self.models
+            .of(agent)
+            .get(|at, models| good(at, models), reading)
+            .await
     }
 
     /// Without a sign-in Antigravity CLI names no models, and that says nothing about them.
-    pub(super) fn said_models(&self, agent: Agent) -> Option<AgentModels> {
+    pub(super) fn said_models(&self, agent: Agent) -> Option<Arc<AgentModels>> {
         let (_, said) = self.models.last(&agent)?;
         (agent != Agent::Antigravity || !said.models.is_empty()).then_some(said)
     }
@@ -256,6 +259,11 @@ impl Launcher {
         change(&mut saved);
         self.saver.save_json(&*saved);
         drop(saved);
+        self.choices_changed();
+    }
+
+    /// Both the launcher and Dosi report choices through the same list of agents.
+    pub(crate) fn choices_changed(&self) {
         self.news.tell();
     }
 

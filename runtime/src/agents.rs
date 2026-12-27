@@ -88,6 +88,8 @@ pub(crate) fn is_agent_name(name: &str) -> bool {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct AgentsLook {
+    /// Dosi's settings and the models of the agent it uses on this computer.
+    pub dosi: bool,
     /// The models of these agents.
     pub models: Vec<Agent>,
     /// The plans of the accounts of these agents.
@@ -108,6 +110,8 @@ pub struct AgentsShown {
     pub revision: u64,
     pub agents: Vec<AgentInfo>,
     pub choice: AgentChoice,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dosi: Option<AgentChoice>,
     pub checks_updates: bool,
     /// The person's own shell finds the `kodosi` command.
     pub finds_kodosi: bool,

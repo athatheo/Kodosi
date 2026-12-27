@@ -649,11 +649,12 @@
       "latestVersion": "string | null",
       "updateAvailable": "boolean"
     },
-    "AgentsLook": {"asked":"boolean","models":"[Agent]","plans":"[Agent]","updates":"boolean","usage":"boolean"},
+    "AgentsLook": {"asked":"boolean","dosi":"boolean","models":"[Agent]","plans":"[Agent]","updates":"boolean","usage":"boolean"},
     "AgentsShown": {
       "agents": "[AgentInfo]",
       "checksUpdates": "boolean",
       "choice": "AgentChoice",
+      "dosi?": "AgentChoice | null",
       "findsKodosi": "boolean",
       "revision": "u64"
     },
@@ -1136,7 +1137,7 @@
     "DosiFileText": {"edited":"boolean","revision":"string","text":"string"},
     "DosiFound": {"at":"i64","id":"string","person":"boolean","text":"string"},
     "DosiItem": {"at":"i64","body":"DosiBody","computer?":"string | null","id":"string","turn":"string"},
-    "DosiLive": {"items":"[DosiLiveItem]","turn":"string"},
+    "DosiLive": {"items":"[DosiLiveItem]","retracted?":"[string]","turn":"string"},
     "DosiLiveItem": {"from?":"u32 | null","item":"DosiItem"},
     "DosiMood": "'off' | 'resting' | 'asking' | 'stuck' | 'stopping' | 'thinking' | 'talking' | 'reading' | 'working'",
     "DosiPage": {"earlier":"boolean","items":"[DosiItem]"},

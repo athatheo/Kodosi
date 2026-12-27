@@ -19,8 +19,8 @@ fn hash(value: impl Hash) -> u64 {
     hasher.finish()
 }
 
-pub(super) fn version(turn: &str, items: &[&DosiItem]) -> u64 {
-    hash((turn, items))
+pub(super) fn version(turn: &str, items: &[&DosiItem], retracted: &[String]) -> u64 {
+    hash((turn, items, retracted))
 }
 
 /// How far a text was at a version.
@@ -100,6 +100,7 @@ mod tests {
     fn live(items: Vec<DosiItem>) -> DosiLive {
         DosiLive {
             turn: "turn".to_owned(),
+            retracted: Vec::new(),
             items: items
                 .into_iter()
                 .map(|item| DosiLiveItem { item, from: None })
@@ -111,10 +112,12 @@ mod tests {
     fn a_device_that_names_a_version_gets_only_the_words_after_it_and_shows_the_full_text() {
         let mut book = Told::default();
         let first = live(vec![text("a", "Two of your ")]);
-        let version = version(&first.turn, &[&first.items[0].item]);
+        let version = version(&first.turn, &[&first.items[0].item], &first.retracted);
         book.note(version, &first);
         let mut shown = Vec::new();
-        assert_eq!(take(&mut shown, book.since(None, first)).unwrap().len(), 1);
+        let (changed, removed) = take(&mut shown, book.since(None, first)).unwrap();
+        assert_eq!(changed.len(), 1);
+        assert!(!removed);
 
         let second = live(vec![text("a", "Two of your sessions wait. Ναι.")]);
         let part = book.since(Some(version), second);
@@ -127,9 +130,22 @@ mod tests {
                 emotion: None,
             }
         );
-        let changed = take(&mut shown, part).unwrap();
+        let (changed, removed) = take(&mut shown, part).unwrap();
+        assert!(!removed);
         assert_eq!(changed, vec![text("a", "Two of your sessions wait. Ναι.")]);
         assert_eq!(shown, vec![text("a", "Two of your sessions wait. Ναι.")]);
+    }
+
+    #[test]
+    fn a_retracted_message_disappears_but_a_finished_message_waits_for_the_log() {
+        let mut shown = vec![text("a", "Withdrawn"), text("b", "Finished")];
+        let mut update = live(vec![text("c", "Still writing")]);
+        update.retracted.push("a".to_owned());
+        let (changed, removed) = take(&mut shown, update.clone()).unwrap();
+        assert!(removed);
+        assert_eq!(changed, [text("c", "Still writing")]);
+        assert_eq!(shown, [text("b", "Finished"), text("c", "Still writing")]);
+        assert_eq!(take(&mut shown, update), Some((Vec::new(), false)));
     }
 
     #[test]
@@ -151,6 +167,13 @@ mod tests {
         assert_eq!(shown, before);
         let repeated = live(vec![text("a", "Updated"), text("a", "Repeated")]);
         assert!(take(&mut shown, repeated).is_none());
+        let mut bad = live(vec![text("b", " more")]);
+        bad.retracted.push("a".to_owned());
+        bad.items[0].from = Some(2);
+        assert!(take(&mut shown, bad.clone()).is_none());
+        bad.retracted.push("b".to_owned());
+        bad.items[0].from = Some(5);
+        assert!(take(&mut shown, bad).is_none());
         assert_eq!(shown, before);
     }
 }

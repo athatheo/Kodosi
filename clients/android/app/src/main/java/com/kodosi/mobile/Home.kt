@@ -298,22 +298,22 @@ private fun PlacePages(
                         start = start
                     )
 
-                    Place.PROJECTS -> ProjectsScreen(model, pages.toList) { pages.open(Page.Project(it)) }
+                    Place.PROJECTS -> ProjectsScreen(model, pages.backFromRoot) { pages.open(Page.Project(it)) }
 
                     Place.DOSI -> DosiScreen(
                         model,
-                        pages.toList,
+                        pages.backFromRoot,
                         canvas = { canvas, item -> openCanvas(canvas.id, item) },
                         target = ::open
                     )
 
-                    Place.MACHINES -> MachinesScreen(model, pages.toList, openSession, openComputer)
+                    Place.MACHINES -> MachinesScreen(model, pages.backFromRoot, openSession, openComputer)
 
                     Place.NOTES -> NotesScreen(model, visit) { pages.show(Place.SESSIONS) }
 
                     Place.SETTINGS -> SettingsScreen(
                         model,
-                        back = pages.toList.takeIf { pages.place == Place.SETTINGS },
+                        back = pages.backFromRoot.takeIf { pages.place == Place.SETTINGS },
                         narrow = compact,
                         rest = pages.rest.takeIf { pages.keys.last() == Place.SETTINGS }.orEmpty(),
                         count = count,

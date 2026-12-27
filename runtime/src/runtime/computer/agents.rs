@@ -34,12 +34,26 @@ impl Runtime {
         look: &AgentsLook,
     ) -> Result<()> {
         self.job_capacity()?;
-        let (launcher, reported) = (Arc::clone(&self.here.launcher), self.here.reported_plans());
-        let (look, wanted) = (look.clone(), look.clone());
+        let launcher = Arc::clone(&self.here.launcher);
+        let reported = if look.usage || !look.plans.is_empty() {
+            self.here.reported_plans()
+        } else {
+            Vec::new()
+        };
+        let (look, mut wanted) = (look.clone(), look.clone());
+        if look.dosi
+            && let Some(agent) = self.dosi.agent()
+            && !wanted.models.contains(&agent)
+        {
+            wanted.models.push(agent);
+        }
         let looking = async move { Ok(launcher.look(wanted, after, reported).await) };
         self.spawn_for(command, looking, move |runtime, command, has_news| {
             // It is put together here, so that of two answers the later one is the newer one.
-            let agents = has_news.then(|| runtime.here.launcher.shown(&look));
+            let agents = has_news.then(|| {
+                let dosi = look.dosi.then(|| runtime.dosi.setup());
+                runtime.here.launcher.shown(&look, dosi)
+            });
             runtime.reply(command, Reply::Agents { agents });
             Ok(())
         });

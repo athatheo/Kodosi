@@ -258,8 +258,8 @@ public final class DosiStore {
         commands.perform("dosi.new")
     }
 
-    public func choose(_ change: AgentChoiceChange) async throws {
-        _ = try await commands.request("dosi.setup", ["change": change.json])
+    public func choose(_ change: AgentChoiceChange, on computer: DosiComputer? = nil) async throws {
+        _ = try await commands.request("dosi.setup", ["change": change.json, "computer": computer.map { .string($0.device) }])
     }
 
     public func read(_ file: DosiFile.Kind) async throws -> DosiFile {

@@ -1,9 +1,6 @@
 //! What the agent writes in a turn, as items of the conversation.
 
-use std::{
-    collections::{HashMap, hash_map::Entry},
-    time::Instant,
-};
+use std::{collections::HashMap, time::Instant};
 
 use super::expression::Cues;
 use crate::{
@@ -22,7 +19,8 @@ const MAX_OUTPUT_BYTES: usize = 4 * 1024;
 pub(in crate::dosi) struct Writing {
     turn: String,
     voice: Option<DosiVoice>,
-    blocks: HashMap<String, Block>,
+    /// A withdrawn name remains here without a block so even a late first delta is ignored.
+    blocks: HashMap<String, Option<Block>>,
     tools: HashMap<String, String>,
 }
 
@@ -30,6 +28,7 @@ pub(in crate::dosi) struct Writing {
 struct Block {
     item: String,
     clipped: bool,
+    visible: bool,
     /// When its first piece came.
     began: Option<Instant>,
     /// Words for this voice can hold cues, which nobody reads.
@@ -95,34 +94,36 @@ impl Writing {
         chat.push(self.turn.clone(), body)
     }
 
-    /// Takes the next words of a text or a thought or, when it is `done`, all of them. Returns its
-    /// item, if that shows something.
-    pub(in crate::dosi) fn words<'a>(
+    /// Returns the ID and whether these are the first visible words, after stripping voice cues.
+    pub(in crate::dosi) fn words(
         &mut self,
-        chat: &'a mut Conversation,
+        chat: &mut Conversation,
         name: &str,
         words: &str,
         thought: bool,
         done: bool,
-    ) -> Option<&'a DosiItem> {
-        let block = match self.blocks.entry(name.to_owned()) {
-            Entry::Occupied(known) => known.into_mut(),
-            Entry::Vacant(new) => new.insert(Block {
-                item: chat.push(self.turn.clone(), empty(thought)).id,
-                clipped: false,
-                began: (!done).then(Instant::now),
-                cues: (self.voice == Some(DosiVoice::Soniox)).then(Cues::default),
-            }),
-        };
-        let id = block.item.clone();
-        let body = &mut chat.item_mut(&id)?.body;
+    ) -> Option<(&str, bool)> {
+        if !self.blocks.contains_key(name) {
+            self.blocks.insert(
+                name.to_owned(),
+                Some(Block {
+                    item: chat.push(self.turn.clone(), empty(thought)).id,
+                    clipped: false,
+                    visible: false,
+                    began: (!done).then(Instant::now),
+                    cues: (self.voice == Some(DosiVoice::Soniox)).then(Cues::default),
+                }),
+            );
+        }
+        let block = self.blocks.get_mut(name)?.as_mut()?;
+        let body = &mut chat.item_mut(&block.item)?.body;
+        if !live::unfinished(body) || (block.clipped && !done) {
+            return None;
+        }
         if done && !words.is_empty() {
             *body = empty(thought);
             block.clipped = false;
             block.cues = block.cues.as_ref().map(|_| Cues::default());
-        }
-        if block.clipped && !done {
-            return None;
         }
         block.append(body, words, done);
         let blank = match body {
@@ -142,11 +143,30 @@ impl Writing {
             }
             _ => return None,
         };
-        if blank && done {
-            self.blocks.remove(name);
-            chat.remove(&id);
+        if blank {
+            if done {
+                chat.remove(&block.item);
+            }
+            return None;
         }
-        chat.item(&id).filter(|_| !blank)
+        let first = !block.visible;
+        block.visible = true;
+        Some((&block.item, first))
+    }
+
+    pub(in crate::dosi) fn retract(
+        &mut self,
+        chat: &mut Conversation,
+        name: &str,
+    ) -> Option<String> {
+        let block = self.blocks.insert(name.to_owned(), None)??;
+        if let Some(item) = chat.item(&block.item) {
+            if !live::unfinished(&item.body) {
+                return None;
+            }
+            chat.remove(&block.item);
+        }
+        block.visible.then_some(block.item)
     }
 
     pub(in crate::dosi) fn tool_start(
@@ -215,15 +235,15 @@ impl Writing {
         Some(item.clone())
     }
 
-    pub(in crate::dosi) fn unfinished<'a>(&self, chat: &'a Conversation) -> Vec<&'a DosiItem> {
-        let mut items = chat
-            .written_here(&self.turn)
+    /// Newest first. The status needs only the latest item.
+    pub(super) fn unfinished<'a>(
+        &'a self,
+        chat: &'a Conversation,
+    ) -> impl Iterator<Item = &'a DosiItem> {
+        chat.written_here(&self.turn)
             .rev()
             .filter(|item| live::unfinished(&item.body))
             .take(live::MAX_LIVE_ITEMS)
-            .collect::<Vec<_>>();
-        items.reverse();
-        items
     }
 
     /// Ends what the agent left open, and returns it.
@@ -233,7 +253,7 @@ impl Writing {
         interrupted: bool,
     ) -> Vec<DosiItem> {
         // An agent that stops need not say that a text is over.
-        for block in self.blocks.values_mut() {
+        for block in self.blocks.values_mut().flatten() {
             if let Some(item) = chat.item_mut(&block.item)
                 && live::unfinished(&item.body)
             {

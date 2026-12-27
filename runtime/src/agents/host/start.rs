@@ -126,7 +126,7 @@ impl Launcher {
         {
             self.known_models(agent, start.model.as_deref()).await
         } else {
-            AgentModels::default()
+            Arc::default()
         };
         let (account, pick) = picked(here, &models, &saved, start)?;
         let in_chat = start.chat.unwrap_or(saved.chat);

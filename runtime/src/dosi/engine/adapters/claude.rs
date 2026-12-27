@@ -3,7 +3,7 @@
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use super::{Adapter, Choice, Event, Framing, Input, Launch, owned, some_text, text};
+use super::{Adapter, Choice, Event, Framing, Launch, owned, some_text, text};
 use crate::dosi::conversation::clip;
 
 #[derive(Default)]
@@ -28,12 +28,8 @@ impl Block {
     }
 }
 
-fn user_message(text: &str) -> String {
-    json!({"type":"user","message":{"role":"user","content":text}}).to_string()
-}
-
 impl Adapter for Claude {
-    fn launch(&mut self, choice: &Choice<'_>, message: Option<&str>) -> Launch {
+    fn launch(&mut self, choice: &Choice<'_>) -> Launch {
         let mut arguments = owned(&[
             "-p",
             "--input-format",
@@ -75,12 +71,12 @@ impl Adapter for Claude {
             arguments,
             framing: Framing::Lines,
             variables: Vec::new(),
-            input: Input::Lines(message.map(user_message)),
+            first: None,
         }
     }
 
     fn message(&mut self, text: &str) -> Option<String> {
-        Some(user_message(text))
+        Some(json!({"type":"user","message":{"role":"user","content":text}}).to_string())
     }
 
     fn interrupt(&mut self) -> Option<String> {

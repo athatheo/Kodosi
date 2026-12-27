@@ -569,6 +569,8 @@
     <string name="agent_effort_high">高</string>
     <string name="agent_effort_xhigh">超高</string>
     <string name="agent_effort_max">最大</string>
+    <string name="agent_effort_ultra">ウルトラ</string>
+    <string name="agent_effort_persistent">持続</string>
     <string name="terminal">ターミナル</string>
     <string name="chat">チャット</string>
     <string name="chat_message_agent">%1$s にメッセージ</string>
@@ -747,5 +749,9 @@
     <string name="marks_wait">マークアップがあります</string>
     <string name="use_dosi">Dosi を使う</string>
     <string name="dosi_about">あなたのパーソナルアシスタントです。どのデバイスからでも何でも頼めます。セッションやプロジェクトを確認し、代わりに作業します。お使いのコンピュータの 1 台でフルアクセスで動き、選んだエージェントのプランを使います。</string>
+    <string name="dosi_settings">Dosi の設定</string>
+    <string name="agent">エージェント</string>
+    <string name="no_dosi_agents">このコンピュータには Dosi に対応するエージェントがありません。</string>
+    <string name="dosi_next_message">次のメッセージから Dosi に反映されます。</string>
     <string name="dosi_enable_computer">コンピュータのいずれかで Kodosi の設定から Dosi をオンにしてください。</string>
 </resources>

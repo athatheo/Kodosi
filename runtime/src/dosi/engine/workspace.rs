@@ -252,13 +252,20 @@ impl Engine {
         Ok(())
     }
 
+    /// Remember the skill list that goes into this agent's instructions. Opening the folder
+    /// or saving a setting must not replace the list that a running agent knows.
+    pub(super) fn prepare_agent_folder(&mut self) -> std::io::Result<()> {
+        self.prepare_folder(&[])?;
+        self.skills_text = Some(folder::listed_skills(&self.folder));
+        Ok(())
+    }
+
     pub(super) fn prepare_folder(&mut self, replace: &[DosiFile]) -> std::io::Result<()> {
         let texts = PerFile::of(|file| {
             (replace.contains(&file) || self.can_mirror(file))
                 .then(|| mirrored_text(self.text(file)))
         });
         folder::prepare(&self.folder, &texts)?;
-        self.skills_text = Some(folder::listed_skills(&self.folder));
         let user = self.chat.book_user();
         let mut changed = false;
         for file in DosiFile::ALL {
@@ -299,6 +306,15 @@ impl Engine {
 
     pub(super) fn sync_local_files(&mut self) {
         self.sync_files(false);
+        // Check for new or edited skills before reusing an idle agent. A fresh launch reads
+        // them after installing the bundled skills, and a turn in progress keeps its prompt.
+        if self.turn.is_none()
+            && self.process.is_some()
+            && let Some(known) = &self.skills_text
+            && folder::listed_skills(&self.folder) != *known
+        {
+            self.renew_agent();
+        }
     }
 
     /// Takes over edits in the folder. What Dosi's agent may have written itself needs no new one.
@@ -336,13 +352,6 @@ impl Engine {
             }
             *self.saved.mirrored(file) = Some(hash);
             self.save();
-        }
-        if let Some(known) = &self.skills_text {
-            let skills = folder::listed_skills(&self.folder);
-            if skills != *known {
-                self.skills_text = Some(skills);
-                self.renew_agent();
-            }
         }
     }
 

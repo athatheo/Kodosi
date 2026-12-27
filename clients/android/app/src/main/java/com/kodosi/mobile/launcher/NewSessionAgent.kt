@@ -22,6 +22,27 @@ import com.kodosi.mobile.ui.TileTint
 import com.kodosi.mobile.ui.percentWords
 import com.kodosi.mobile.ui.tint
 
+@Composable
+internal fun AgentAccountPicker(
+    pick: AgentPick,
+    agent: AgentInfo,
+    enabled: Boolean,
+    choose: (AgentPick) -> Unit,
+    leading: @Composable (Int) -> Unit = { AgentMark(agent.kind, 28.dp, account = it) }
+) {
+    if (agent.accounts.size > 1 || (agent.addsAccounts && agent.accounts.isNotEmpty())) {
+        val account = agent.accounts.indexOfFirst { it.name == pick.account }.coerceAtLeast(0)
+        MenuPicker(
+            stringResource(R.string.account),
+            agent.accounts[account].title,
+            agent.accounts.map { it.name to it.title },
+            leading = { leading(account) },
+            enabled = enabled,
+            subtitle = agent.accounts[account].identity ?: stringResource(R.string.account_signs_in_later)
+        ) { choose(pick.copy(account = it)) }
+    }
+}
+
 /** What the chosen agent starts with, as rows. */
 @Composable
 internal fun AgentOptions(
@@ -34,17 +55,7 @@ internal fun AgentOptions(
 ) {
     val permissions = pick.permissions ?: agent.defaultPermissions
     fun choose(next: AgentPick) = model.act { launcher.choose(next) }
-    if (agent.accounts.size > 1 || (agent.addsAccounts && agent.accounts.isNotEmpty())) {
-        val account = agent.accounts.indexOfFirst { it.name == pick.account }.coerceAtLeast(0)
-        MenuPicker(
-            stringResource(R.string.account),
-            agent.accounts[account].title,
-            agent.accounts.map { it.name to it.title },
-            leading = { AgentMark(agent.kind, 28.dp, account = account) },
-            enabled = enabled,
-            subtitle = agent.accounts[account].identity ?: stringResource(R.string.account_signs_in_later)
-        ) { choose(pick.copy(account = it)) }
-    }
+    AgentAccountPicker(pick, agent, enabled, ::choose)
     val settings = pick.settings.copy(permissions = permissions)
     val rows = AgentRows(agent.kind, agent.models, settings, waiting = null, enabled) { choose(pick.with(it)) }
     rows.Model(agent.picker(model, launcher).onOpen)

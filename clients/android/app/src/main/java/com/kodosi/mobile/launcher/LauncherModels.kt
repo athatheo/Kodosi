@@ -37,6 +37,7 @@ data class AgentInfo(
     val fast: Boolean = false,
     val chat: Boolean = false,
     val ownChat: Boolean = false,
+    val dosi: Boolean = false,
     /** Null until it said so, and while no page asks. */
     val models: AgentModels? = null,
     /** It is asked for its models now. */
@@ -144,6 +145,8 @@ data class LauncherState(
     /** What the computer can run. Null until it has said so. */
     private val shown: List<AgentInfo>? = null,
     val choice: AgentChoice = AgentChoice(),
+    /** Only present while Dosi settings are open on this computer. */
+    val dosi: AgentChoice? = null,
     val checkingUpdates: Boolean = false,
     val folders: FolderList? = null,
     /** Why nothing shows yet. */
@@ -166,6 +169,7 @@ data class LauncherState(
             info.copy(models = info.models ?: allAgents.firstOrNull { it.agent == info.agent }?.models)
         },
         choice = if (keepsChoice) choice else answer.choice,
+        dosi = answer.dosi ?: dosi,
         checkingUpdates = answer.checksUpdates,
         failure = null
     )
@@ -176,5 +180,6 @@ internal data class AgentsShown(
     val revision: Long,
     val agents: List<AgentInfo>,
     val choice: AgentChoice,
-    val checksUpdates: Boolean
+    val checksUpdates: Boolean,
+    val dosi: AgentChoice? = null
 )

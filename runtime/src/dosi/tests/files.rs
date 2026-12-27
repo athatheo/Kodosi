@@ -179,6 +179,20 @@ async fn the_agent_and_the_other_computers_get_every_edit() {
     ] {
         assert!(launch.contains(words), "{words}");
     }
+    // Looking at the workspace must not make an idle provider appear to know the new skill.
+    let updated = header.replace("Friday summaries", "Monday updates");
+    std::fs::write(skill.join("SKILL.md"), updated).unwrap();
+    studio.engine.folder().unwrap();
+    studio.send("Third");
+    studio.idle().await;
+    assert!(
+        studio
+            .file("arguments")
+            .lines()
+            .last()
+            .unwrap()
+            .contains("Monday updates")
+    );
     laptop.nudge();
     assert_eq!(laptop.text(SOUL), "Speak plainly.");
     assert_eq!(laptop.on_disk(MEMORY), "# Memory\n\nLives in Athens.\n");

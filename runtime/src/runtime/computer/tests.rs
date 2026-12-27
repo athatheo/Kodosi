@@ -200,7 +200,56 @@ async fn a_host_with_data_of_its_own_writes_nothing_into_the_home_of_the_person(
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn another_device_gets_answers_only_to_the_choices_of_a_new_terminal() {
+async fn another_device_can_change_dosi_choices_but_cannot_read_its_files() {
+    let runtime = TestRuntime::new().await;
+    let caller = runtime.handle.command_client(Origin::Device);
+    let read = |dosi| json!({"type":"agents.read","requestId":Uuid::now_v7(),"look":{"dosi":dosi}});
+    let setup =
+        |change: Value| json!({"type":"dosi.setup","requestId":Uuid::now_v7(),"change":change});
+    let before = caller.answer_call(read(false)).await;
+    assert_eq!(before["type"], "command.result", "{before}");
+    assert!(before["agents"].get("dosi").is_none());
+    let saved = caller
+        .answer_call(setup(json!({
+            "type":"pick","agent":"codex","model":"gpt-6.3-astra","effort":"high"
+        })))
+        .await;
+    assert_eq!(saved["type"], "command.done", "{saved}");
+    let mut follow = read(true);
+    follow["after"] = before["agents"]["revision"].clone();
+    let answer = caller.answer_call(follow).await;
+    let agents = &answer["agents"];
+    assert_eq!(
+        agents["choice"]["picks"],
+        before["agents"]["choice"]["picks"]
+    );
+    let codex = agents["dosi"]["picks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|pick| pick["agent"] == "codex")
+        .unwrap();
+    assert_eq!(codex["model"], "gpt-6.3-astra");
+    assert_eq!(codex["effort"], "high");
+    for change in [
+        json!({"type":"tab","agent":"cursor"}),
+        json!({"type":"view","chat":true}),
+        json!({"type":"pick","agent":"codex","model":"bad\nname"}),
+    ] {
+        let answer = caller.answer_call(setup(change)).await;
+        assert_eq!(answer["type"], "command.error", "{answer}");
+    }
+    let answer = caller
+        .answer_call(json!({
+            "type":"dosi.file.read","requestId":Uuid::now_v7(),"file":"memory"
+        }))
+        .await;
+    assert_eq!(answer["type"], "command.error", "{answer}");
+    runtime.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn another_device_can_list_folders_for_a_new_terminal() {
     let runtime = TestRuntime::new().await;
     runtime.create().await;
     let caller = runtime.handle.command_client(Origin::Device);

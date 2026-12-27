@@ -73,6 +73,7 @@ impl Runtime {
                     }
                     change => change,
                 })?;
+                self.here.launcher.choices_changed();
                 return Ok(None);
             }
             Command::DosiReadFile { file, .. } => Reply::DosiFile {

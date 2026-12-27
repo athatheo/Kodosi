@@ -36,7 +36,7 @@ async fn antigravity_runs_for_its_models_only_when_the_person_asks() {
         ..AgentsLook::default()
     };
     let models = |look: &AgentsLook| {
-        let mut agents = launcher.shown(look).agents.into_iter();
+        let mut agents = launcher.shown(look, None).agents.into_iter();
         agents
             .find_map(|info| info.models)
             .unwrap_or_default()

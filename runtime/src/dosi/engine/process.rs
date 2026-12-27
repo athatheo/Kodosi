@@ -25,15 +25,6 @@ pub(in crate::dosi) enum Framing {
     ContentLength,
 }
 
-/// What the agent reads.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(in crate::dosi) enum Input {
-    /// One text, and nothing after it.
-    Whole(String),
-    /// A line now, if there is one, and others as long as it runs.
-    Lines(Option<String>),
-}
-
 pub(in crate::dosi) struct Spawn<'a> {
     pub program: &'a Path,
     pub arguments: &'a [String],
@@ -41,7 +32,7 @@ pub(in crate::dosi) struct Spawn<'a> {
     pub path: Option<OsString>,
     pub variables: Vec<(String, OsString)>,
     pub framing: Framing,
-    pub input: Input,
+    pub first: Option<String>,
 }
 
 pub(in crate::dosi) enum Said {
@@ -107,17 +98,10 @@ pub(in crate::dosi) fn spawn(spawn: Spawn<'_>) -> std::io::Result<Child> {
     let end = CancellationToken::new();
     let (input, lines) = mpsc::channel(LINES);
     if let Some(stdin) = child.stdin.take() {
-        match spawn.input {
-            Input::Whole(text) => {
-                tokio::spawn(write_whole(stdin, text));
-            }
-            Input::Lines(first) => {
-                if let Some(first) = first {
-                    drop(input.try_send(first));
-                }
-                tokio::spawn(write_lines(stdin, spawn.framing, lines, end.clone()));
-            }
+        if let Some(first) = spawn.first {
+            drop(input.try_send(first));
         }
+        tokio::spawn(write_lines(stdin, spawn.framing, lines, end.clone()));
     }
     let (say, said) = mpsc::channel(LINES);
     let (stdout, stderr) = (child.stdout.take(), child.stderr.take());
@@ -136,11 +120,6 @@ pub(in crate::dosi) fn spawn(spawn: Spawn<'_>) -> std::io::Result<Child> {
         said,
         end,
     })
-}
-
-async fn write_whole(mut stdin: ChildStdin, text: String) {
-    drop(stdin.write_all(text.as_bytes()).await);
-    drop(stdin.shutdown().await);
 }
 
 async fn write_lines(

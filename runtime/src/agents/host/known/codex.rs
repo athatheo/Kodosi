@@ -13,7 +13,7 @@ use crate::{
             accounts::read_json,
             manage::{Program, newest_release},
             models::{Cli, MOST_MODELS, every_level, model},
-            server::{CODEX_START, Process, in_time},
+            server::{CODEX_SERVER, CODEX_START, Process, codex_hello, in_time},
             shell::facts,
             usage::limit,
             variable_word,
@@ -21,9 +21,6 @@ use crate::{
     },
     provider::{codex_keeps, codex_shown},
 };
-
-/// Its own server, which answers for its plan and its conversations.
-const SERVER: &[&str] = &["app-server"];
 
 const SANDBOXES: &[(&str, Permissions)] = &[
     ("read-only", Permissions::Ask),
@@ -163,7 +160,7 @@ pub(super) static KNOWN: Known = Known {
     lacks_note,
     models: |cli| Box::pin(models(cli)),
     plan: Some(Plan {
-        arguments: SERVER,
+        arguments: CODEX_SERVER,
         is_asked: true,
         read: |process| Box::pin(plan(process)),
     }),
@@ -251,9 +248,7 @@ async fn plan(server: &mut Process) -> Result<Vec<UsageLimit>, String> {
 }
 
 async fn greet(server: &mut Process) -> Result<(), String> {
-    let client = json!({"name": "kodosi", "title": "Kodosi", "version": env!("CARGO_PKG_VERSION")});
-    let hello = json!({"method": "initialize", "id": 0, "params": {"clientInfo": client}});
-    server.send_line(&hello).await?;
+    server.send_line(&codex_hello()).await?;
     server.line_answer(0).await?;
     Ok(())
 }
@@ -287,7 +282,7 @@ impl Launcher {
     }
 
     async fn first_answer(&self, runner: &Runner) -> Result<(), String> {
-        let mut server = Process::start(Agent::Codex, runner, &self.home, SERVER, true)?;
+        let mut server = Process::start(Agent::Codex, runner, &self.home, CODEX_SERVER, true)?;
         let answer = tokio::time::timeout(CODEX_START, greet(&mut server)).await;
         server.finish().await;
         answer.unwrap_or_else(|_| Err("no answer in time".to_owned()))
@@ -300,7 +295,7 @@ impl Launcher {
         let runner = Runner::usual(&facts(&self.shell, false).await, agent);
         let runner = runner.ok_or_else(|| Error::Refused(agent.not_installed()))?;
         self.until_codex_answers(&runner).await;
-        let server = Process::start(agent, &runner, &self.home, SERVER, true);
+        let server = Process::start(agent, &runner, &self.home, CODEX_SERVER, true);
         let mut server = server.map_err(Error::Other)?;
         let answer = in_time(agent, ask(&mut server, method, params)).await;
         server.finish().await;

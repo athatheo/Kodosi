@@ -462,9 +462,10 @@ impl Chat {
                 .item
                 .canvas_origin(Some(remote.device.as_deref().unwrap_or_default()));
         }
-        let Some(changed) = live::take(&mut remote.unfinished, live) else {
+        let Some((changed, removed)) = live::take(&mut remote.unfinished, live) else {
             return false;
         };
+        self.out.snapshot |= removed;
         self.out.items.extend(changed);
         true
     }

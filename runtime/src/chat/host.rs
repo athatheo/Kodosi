@@ -24,7 +24,8 @@ mod tool;
 #[cfg(unix)]
 pub(crate) use agents::{AcpChoices, run_acp};
 pub(crate) use agents::{
-    AgentRuns, ChatAgent, claude_prompt, codex_command, copilot_tool_succeeded,
+    AgentRuns, ChatAgent, claude_prompt, codex_command, codex_message_visible,
+    copilot_tool_succeeded,
 };
 pub(crate) use link::{Links, SessionChat, report_shown};
 pub(crate) use mention::{Peer, in_words};

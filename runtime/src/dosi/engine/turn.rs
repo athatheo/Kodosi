@@ -4,9 +4,7 @@ use tokio::time::Instant;
 use uuid::Uuid;
 
 use super::{
-    BEAT, Engine, FLUSH_DELAY, Typing, expression,
-    provider::{Key, Process},
-    saved::TurnTime,
+    BEAT, Engine, FLUSH_DELAY, Typing, expression, provider::Process, saved::TurnTime,
     writing::Writing,
 };
 use crate::{
@@ -15,6 +13,7 @@ use crate::{
     dosi::{
         DosiAttachment, DosiBody, DosiItem, DosiTone, DosiVoice, attachments,
         conversation::{self, Conversation},
+        live,
     },
     text::Text,
 };
@@ -45,13 +44,11 @@ const SIGN_IN: [&str; 8] = [
     "unauthorized",
 ];
 
-pub(super) fn effective_effort(configured: Option<&str>, spoken: bool) -> Option<String> {
-    if !spoken {
-        return configured.map(str::to_owned);
-    }
-    match configured {
-        Some("none" | "minimal") => configured.map(str::to_owned),
-        _ => Some(SPOKEN_EFFORT.to_owned()),
+pub(super) fn effective_effort(configured: Option<String>, spoken: bool) -> Option<String> {
+    if spoken && !matches!(configured.as_deref(), Some("none" | "minimal")) {
+        Some(SPOKEN_EFFORT.to_owned())
+    } else {
+        configured
     }
 }
 
@@ -59,8 +56,8 @@ pub(super) fn effective_effort(configured: Option<&str>, spoken: bool) -> Option
 pub(super) struct Turn {
     /// What the person said, with what belongs to it.
     pub text: String,
-    /// The same for the agent, which also hears what it missed before.
-    pub message: String,
+    /// What waits for the provider to become ready.
+    pub pending: Option<String>,
     pub writing: Writing,
     pub ran_tool: bool,
     pub stopping: bool,
@@ -71,6 +68,8 @@ pub(super) struct Turn {
     /// Items with words that no app got yet, and when the apps get them.
     unshown: Vec<String>,
     shown_at: Option<Instant>,
+    /// Kept for the turn so a device can miss a live update and still hear of a withdrawal.
+    pub retracted: Vec<String>,
 }
 
 impl Turn {
@@ -81,18 +80,49 @@ impl Turn {
             .min()
     }
 
-    /// The words of an item changed, so the apps get it soon.
-    pub(super) fn show(&mut self, item: String) {
-        if !self.unshown.contains(&item) {
-            self.unshown.push(item);
-            let at = Instant::now() + FLUSH_DELAY;
-            self.shown_at.get_or_insert(at);
+    /// The first public words go out in this tick. Partial text stays out of the log.
+    pub(super) fn words(
+        &mut self,
+        chat: &mut Conversation,
+        block: &str,
+        text: &str,
+        thought: bool,
+        done: bool,
+    ) -> Option<DosiItem> {
+        let (id, first) = self.writing.words(chat, block, text, thought, done)?;
+        if done {
+            return chat.item(id).cloned();
         }
+        if !self.unshown.iter().any(|known| known == id) {
+            self.unshown.push(id.to_owned());
+            if first && !thought {
+                self.shown_at = Some(Instant::now());
+            } else {
+                self.shown_at
+                    .get_or_insert_with(|| Instant::now() + FLUSH_DELAY);
+            }
+        }
+        None
+    }
+
+    pub(super) fn retract(&mut self, chat: &mut Conversation, block: &str) -> bool {
+        let Some(id) = self.writing.retract(chat, block) else {
+            return false;
+        };
+        self.shown(&id);
+        if self.retracted.len() == live::MAX_LIVE_ITEMS {
+            self.retracted.remove(0);
+        }
+        self.retracted.push(id);
+        true
     }
 
     /// The apps get the item now.
     pub(super) fn shown(&mut self, item: &str) {
         self.unshown.retain(|unshown| unshown != item);
+        if self.unshown.is_empty() {
+            self.shown_at = None;
+        }
     }
 }
 
@@ -131,8 +161,13 @@ impl Engine {
         if let Some(process) = process
             && process.over_at().is_some_and(|at| at <= now)
         {
-            // Only a turn still waiting for setup can expire. Its message has not left.
-            let reason = self.turn.as_ref().map(|_| {
+            let reason = self.turn.as_ref().map(|turn| {
+                if turn.pending.is_none() {
+                    return text!(
+                        "Dosi lost contact with the agent. Check what ran before sending again."
+                    )
+                    .in_language(crate::text::language());
+                }
                 text!(
                     "{agent} did not start in time. Send your message again.",
                     agent = process.key.agent.label()
@@ -298,17 +333,9 @@ impl Engine {
             self.save();
         }
         let shared = self.chat.book_user().is_some();
-        let key = Key {
-            conversation: id,
-            agent,
-            account: self.account(agent),
-            effort: effective_effort(
-                self.saved.setup.pick(agent).effort.as_deref(),
-                voice.is_some(),
-            ),
-        };
+        let key = self.process_key(id, agent, voice.is_some());
         self.turn = Some(Turn {
-            message: String::new(),
+            pending: None,
             text,
             writing,
             ran_tool: false,
@@ -317,6 +344,7 @@ impl Engine {
             beat_at: shared.then(|| Instant::now() + BEAT),
             unshown: Vec::new(),
             shown_at: None,
+            retracted: Vec::new(),
         });
         // The message counts as taken before the agent can act on it.
         self.chat.keep_marks();

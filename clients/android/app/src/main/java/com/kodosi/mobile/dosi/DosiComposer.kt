@@ -89,10 +89,11 @@ internal fun DosiComputers(
     computer: DosiComputer?,
     reachable: Boolean,
     enabled: Boolean,
-    pick: (DosiComputer) -> Unit
+    pick: (DosiComputer) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     var choosing by remember { mutableStateOf(false) }
-    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+    Box(modifier.fillMaxWidth()) {
         KodosiButton(
             { choosing = true },
             kind = ButtonKind.SECONDARY,

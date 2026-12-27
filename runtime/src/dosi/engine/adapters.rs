@@ -4,7 +4,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use super::process::{Framing, Input};
+use super::process::Framing;
 use crate::agents::Agent;
 
 mod claude;
@@ -25,6 +25,8 @@ pub(in crate::dosi) enum Event {
         thought: bool,
         done: bool,
     },
+    /// The provider withdrew public text it began to stream.
+    Retract { block: String },
     ToolStart {
         id: String,
         name: String,
@@ -48,7 +50,8 @@ pub(in crate::dosi) struct Launch {
     pub arguments: Vec<String>,
     pub framing: Framing,
     pub variables: Vec<(String, String)>,
-    pub input: Input,
+    /// An opening request, before the first turn can start.
+    pub first: Option<String>,
 }
 
 pub(in crate::dosi) struct Choice<'a> {
@@ -61,15 +64,12 @@ pub(in crate::dosi) struct Choice<'a> {
 }
 
 pub(in crate::dosi) trait Adapter: Send + Sync {
-    /// Starts the agent, with the message of a turn if one waits.
-    fn launch(&mut self, choice: &Choice<'_>, message: Option<&str>) -> Launch;
+    fn launch(&mut self, choice: &Choice<'_>) -> Launch;
 
     fn parse(&mut self, said: &Value) -> Vec<Event>;
 
-    /// The line that hands over another message, if the agent takes one now.
-    fn message(&mut self, _text: &str) -> Option<String> {
-        None
-    }
+    /// The request that starts a turn, once the agent is ready.
+    fn message(&mut self, text: &str) -> Option<String>;
 
     /// The line that stops the turn, if the agent knows one.
     fn interrupt(&mut self) -> Option<String> {
@@ -85,6 +85,11 @@ pub(in crate::dosi) trait Adapter: Send + Sync {
     fn sets_up(&self) -> bool {
         false
     }
+
+    /// Waiting for a receipt after the prompt was sent. It may already be running.
+    fn awaiting_receipt(&self) -> bool {
+        false
+    }
 }
 
 pub(in crate::dosi) fn adapter(agent: Agent) -> Option<Box<dyn Adapter>> {
@@ -94,11 +99,6 @@ pub(in crate::dosi) fn adapter(agent: Agent) -> Option<Box<dyn Adapter>> {
         Agent::Copilot => Some(Box::new(copilot::Copilot::default())),
         _ => None,
     }
-}
-
-/// Whether the agent takes one message, and the next one needs a new process.
-pub(in crate::dosi) const fn per_turn(agent: Agent) -> bool {
-    matches!(agent, Agent::Codex)
 }
 
 fn text(value: &Value) -> String {

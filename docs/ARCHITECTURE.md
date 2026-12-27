@@ -318,6 +318,13 @@ knows how far it got. On a computer the engine ([engine.rs](../runtime/src/dosi/
 chat, the one turn that runs and the one agent that works on it. Their deadlines are theirs, so
 nothing that was replaced can end or answer what came after it.
 
+The host keeps one provider process for up to ten idle minutes. Claude Code uses streaming
+JSON, Copilot CLI its stdio server and Codex a private app-server. A turn that arrives during
+startup waits in the engine until the provider is ready. Once the prompt goes into the pipe,
+an uncertain reply cannot trigger another submission. The first visible words go straight to
+the apps. The engine batches later fragments for up to 80 ms and sends withdrawals to devices
+following the turn. Only settled messages enter the shared log.
+
 Dosi's conversation, `SOUL.md` and `MEMORY.md` sync through an encrypted, owner-only project.
 The backend cannot read them. The runtime rejects memory from devices that have left the
 account and limits memory to 200 lines and 12 KB. It supplies both files and the skill index

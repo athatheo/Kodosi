@@ -175,6 +175,9 @@ pub struct DosiItem {
 pub struct DosiLive {
     pub turn: String,
     pub items: Vec<DosiLiveItem>,
+    /// Unfinished messages the agent took back before they reached the log.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub retracted: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
