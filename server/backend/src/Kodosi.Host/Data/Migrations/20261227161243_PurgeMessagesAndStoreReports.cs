@@ -18,7 +18,8 @@ public partial class _20261227161243_PurgeMessagesAndStoreReports : Migration
             nullable: false,
             defaultValue: 0L);
 
-        // Original author IDs, never handles or current membership, identify posts left by deleted accounts.
+        // Use original author IDs to identify posts left by deleted accounts. Handles and current
+        // membership can change.
         migrationBuilder.Sql("""
             WITH removed AS (
                 DELETE FROM project_items i USING projects p

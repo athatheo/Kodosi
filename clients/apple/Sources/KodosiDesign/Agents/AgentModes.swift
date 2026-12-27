@@ -26,7 +26,7 @@ public extension AgentPermissions {
         case (.auto, .antigravity):
             String(localized: "Works on its own and asks before anything it cannot undo.", bundle: .module)
         case (.auto, _): String(localized: "Goes ahead on its own, except what you blocked.", bundle: .module)
-        case (.unrestricted, _): String(localized: "Never asks, and runs every command as you.", bundle: .module)
+        case (.unrestricted, _): String(localized: "Runs every command as you without asking.", bundle: .module)
         }
     }
 }

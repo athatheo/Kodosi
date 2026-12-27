@@ -433,7 +433,7 @@ async fn a_question_that_the_app_refuses_that_waits_too_long_or_that_another_acc
             Some(json!("expired")),
             Some((json!(Error::Stale.text().to_string()), None))
         ),
-        "a question that another account ends was never the owner's to refuse"
+        "changing accounts expires the request without recording an owner refusal"
     );
     assert!(!runtime.sharing.asks() && runtime.jobs.len() == 0);
 }
@@ -810,7 +810,7 @@ async fn cli_device_enrollment_requires_owner_approval() {
     let none = sharing::Facts::default();
     assert!(
         runtime.gate(&approve, Origin::Command, &none).is_err(),
-        "an approval never runs without the question, also when its device was not read"
+        "approval requires a prompt even when the device could not be read"
     );
     let mut events = runtime.clients.listen();
     let agent = joined(&mut runtime, Origin::Command);

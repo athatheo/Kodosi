@@ -56,54 +56,54 @@
         }
       }
     },
-    "%@ asked to start fresh. Stop it unless you asked for it." : {
+    "%@ asked to start fresh. Stop the request unless you made it." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ möchte neu beginnen. Stoppe es, außer du hast selbst darum gebeten."
+            "value" : "%@ möchte neu beginnen. Stoppe die Anfrage, wenn sie nicht von dir stammt."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Η συσκευή %@ ζήτησε νέα αρχή. Σταματήστε την, εκτός αν τη ζητήσατε εσείς."
+            "value" : "Η συσκευή %@ ζήτησε νέα αρχή. Σταματήστε το αίτημα αν δεν το υποβάλατε εσείς."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ pidió empezar de cero. Detenlo, salvo que lo hayas pedido tú."
+            "value" : "%@ pidió empezar de cero. Detén la solicitud si no la hiciste tú."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ a demandé à repartir de zéro. Arrêtez-le, sauf si vous l'avez demandé vous-même."
+            "value" : "%@ a demandé à repartir de zéro. Arrêtez la demande si vous n’en êtes pas à l’origine."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ ha chiesto di ricominciare da zero. Fermalo, a meno che non l'abbia chiesto tu."
+            "value" : "%@ ha chiesto di ricominciare da zero. Interrompi la richiesta se non l’hai fatta tu."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ が新しく始めることを求めています。自分で求めたのでなければ、止めてください。"
+            "value" : "%@ が新しく始めることを求めています。自分でリクエストしていない場合は、リクエストを停止してください。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@에서 새로 시작하려고 해요. 직접 요청한 게 아니라면 중지하세요."
+            "value" : "%@에서 새로 시작하려고 해요. 직접 요청하지 않았다면 요청을 중지하세요."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ 请求重新开始。除非是你自己请求的，否则请阻止它。"
+            "value" : "%@ 请求重新开始。如果不是你发起的请求，请停止该请求。"
           }
         }
       }
@@ -15456,7 +15456,7 @@
         }
       }
     },
-    "Friends can open the sessions you share, and you can open theirs." : {
+    "Friends can open the sessions you share. You can open theirs too." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -16756,7 +16756,7 @@
         }
       }
     },
-    "If Kodosi quits, your sessions stop, and start again when it opens." : {
+    "Your sessions stop when Kodosi quits. They restart when you reopen it." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -34974,7 +34974,7 @@
         }
       }
     },
-    "Send your invite to a friend, or add them with their invite or username. Friends can open the sessions you share, and you can open theirs." : {
+    "Send your invite to a friend, or add them with their invite or username. Friends can open the sessions you share. You can open theirs too." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -36436,54 +36436,54 @@
         }
       }
     },
-    "Shared in %@ — %@ can view and type in this session." : {
+    "Shared in %@. %@ can view and type in this session." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Geteilt in %1$@ — %2$@ können diese Sitzung sehen und darin tippen."
+            "value" : "Geteilt in %1$@. %2$@ können diese Sitzung sehen und darin tippen."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Κοινόχρηστο στο %1$@ — %2$@ μπορούν να βλέπουν και να πληκτρολογούν σε αυτή τη συνεδρία."
+            "value" : "Κοινόχρηστο στο %1$@. %2$@ μπορούν να βλέπουν και να πληκτρολογούν σε αυτή τη συνεδρία."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Compartido en %1$@ — %2$@ pueden ver y escribir en esta sesión."
+            "value" : "Compartido en %1$@. %2$@ pueden ver y escribir en esta sesión."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Partagé dans %1$@ — %2$@ peuvent voir et écrire dans cette session."
+            "value" : "Partagé dans %1$@. %2$@ peuvent voir et écrire dans cette session."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Condiviso in %1$@ — %2$@ possono vedere e scrivere in questa sessione."
+            "value" : "Condiviso in %1$@. %2$@ possono vedere e scrivere in questa sessione."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ で共有 — %2$@ がこのセッションを表示して入力できます。"
+            "value" : "%1$@ では %2$@ がこのセッションを表示して入力できます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@에서 공유됨 — %2$@님이 이 세션을 보고 입력할 수 있습니다."
+            "value" : "%1$@에서 %2$@님이 이 세션을 보고 입력할 수 있습니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在 %1$@ 中共享 — %2$@ 可以查看并在此会话中输入。"
+            "value" : "在 %1$@ 中，%2$@ 可以查看此会话并输入内容。"
           }
         }
       }
@@ -38802,7 +38802,7 @@
         }
       }
     },
-    "Sites forget you in your private sessions on this Mac, and open pages reload." : {
+    "This signs you out of sites in private sessions on this Mac. Open pages reload." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -41200,7 +41200,7 @@
         }
       }
     },
-    "The branch gets its own folder, and a session starts there." : {
+    "The session starts in a separate folder for this branch." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -42422,7 +42422,7 @@
         }
       }
     },
-    "They cannot send you friend requests. If you are friends, you stop sharing sessions with each other, and each of you leaves the projects that the other owns." : {
+    "They cannot send you friend requests. If you are friends, you stop sharing sessions and leave each other’s projects." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -47258,7 +47258,7 @@
         }
       }
     },
-    "You stop sharing sessions with each other, and each of you leaves the projects that the other owns. Kodosi does not undo the commands that they already ran." : {
+    "You stop sharing sessions and leave each other’s projects. Kodosi does not undo the commands they already ran." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -47622,7 +47622,7 @@
         }
       }
     },
-    "Your sessions keep running, and Kodosi stays in the menu bar." : {
+    "Your sessions keep running. Kodosi stays in the menu bar." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {

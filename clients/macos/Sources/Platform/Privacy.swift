@@ -199,7 +199,7 @@ private struct PrivacyCard: View {
 
     private var hint: String {
         switch pane {
-        case .fullDiskAccess: String(localized: "If Kodosi quits, your sessions stop, and start again when it opens.")
+        case .fullDiskAccess: String(localized: "Your sessions stop when Kodosi quits. They restart when you reopen it.")
         case .screenRecording: String(localized: "If macOS offers to quit Kodosi, choose Later.")
         default: String(localized: "Turn on Kodosi in the list")
         }

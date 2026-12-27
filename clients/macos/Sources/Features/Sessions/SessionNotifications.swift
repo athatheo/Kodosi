@@ -84,7 +84,7 @@ final class SessionNotifications {
         Task { [driver, authorization] in
             let allowed = switch await driver.authorizationStatus() {
             case .authorized, .provisional, .ephemeral: true
-            // It can wait for a question that is on the screen, and never asks one itself.
+            // Wait for an existing prompt without requesting a new one.
             case .notDetermined: await (try? authorization?.value) == true
             default: false
             }

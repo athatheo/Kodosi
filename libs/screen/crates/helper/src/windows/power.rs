@@ -137,7 +137,7 @@ pub(super) fn wake() {
     };
 }
 
-/// The display stays on until this is dropped.
+/// The display stays on until this guard is released.
 pub(super) struct Awake(HANDLE);
 
 impl Awake {

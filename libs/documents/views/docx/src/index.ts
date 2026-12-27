@@ -48,7 +48,7 @@ function blockIds(): Plugin {
   });
 }
 
-/** A key makes its change, and never what the browser would do with it. */
+/** Apply the edit and suppress the browser's default key action. */
 function key(edit: commands.Edit | null): Command {
   return (state, dispatch) => {
     const transaction = edit?.(state);

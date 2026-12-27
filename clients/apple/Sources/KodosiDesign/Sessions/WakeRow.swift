@@ -15,7 +15,7 @@ public extension KeepAwake {
         switch self {
         case .agents: String(localized: "While agents work", bundle: .module)
         case .always: String(localized: "Always", bundle: .module)
-        case .never: String(localized: "Never", bundle: .module)
+        case .never: String(localized: "Off", bundle: .module)
         }
     }
 }

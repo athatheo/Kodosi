@@ -225,8 +225,8 @@ impl TypingLine {
         first.then_some(0)
     }
 
-    /// A new connection carries the line on. The session has everything before `has`. The first
-    /// word that waits decides for all of them: the end of a command never goes in alone.
+    /// The session has everything before `has` on reconnect. Use the first pending input to
+    /// decide whether to send the whole line. A command suffix cannot stand alone.
     pub(super) fn go_on(&self, has: u64) -> Carried {
         let mut carried = Carried::On;
         self.line.send_modify(|line| {
@@ -379,7 +379,11 @@ mod tests {
         line.types(b"two\r");
         let delivered = line.delivered();
         tokio::time::advance(RECONNECT_WAIT).await;
-        assert_eq!(line.go_on(10), Carried::Late, "old words never go in");
+        assert_eq!(
+            line.go_on(10),
+            Carried::Late,
+            "the session must reject stale input"
+        );
         assert!(line.after(10).is_none() && !delivered.await.unwrap());
 
         line.types(b"three\r");

@@ -51,7 +51,7 @@ internal sealed class ReportTarget(val title: Int, val fields: JsonObject, val e
 
 internal val LocalReport = staticCompositionLocalOf<(ReportTarget) -> Unit> { {} }
 
-/** The form outlives a recycled row, but never its sign-in. */
+/** The form survives row recycling and closes on sign-out. */
 @Composable
 internal fun Reports(model: AppModel, content: @Composable () -> Unit) {
     var draft by remember(model.commands.accountEpoch) { mutableStateOf<ReportTarget?>(null) }

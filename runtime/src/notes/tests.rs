@@ -68,7 +68,9 @@ impl Device {
                 }
             }
         });
-        heard.await.expect("the views never heard")
+        heard
+            .await
+            .expect("timed out waiting for the expected notebook frame")
     }
 
     async fn day(&mut self) -> (u64, String) {
@@ -146,7 +148,7 @@ async fn until(what: &str, mut done: impl FnMut() -> bool) {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     });
-    assert!(waited.await.is_ok(), "never happened: {what}");
+    assert!(waited.await.is_ok(), "timed out waiting for {what}");
 }
 
 async fn until_text(what: &str, device: &mut Device, text: &str) {
@@ -155,7 +157,7 @@ async fn until_text(what: &str, device: &mut Device, text: &str) {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     });
-    assert!(waited.await.is_ok(), "never happened: {what}");
+    assert!(waited.await.is_ok(), "timed out waiting for {what}");
 }
 
 #[tokio::test]

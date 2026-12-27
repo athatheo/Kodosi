@@ -12,8 +12,7 @@ use std::{
 
 use tokio::sync::watch;
 
-/// Counts what is new for those who look. The count starts anew with the host, but never where an
-/// earlier one was.
+/// Count updates for viewers. Initialize the counter from the clock on each host startup.
 #[derive(Clone)]
 pub(super) struct News(Arc<watch::Sender<u64>>);
 

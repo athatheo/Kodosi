@@ -39,7 +39,7 @@ WebEngineView {
     }
     /// Does something in the page. `done` gets what it said once the view shows it, or nothing.
     function step(script: string, done: var): void {
-        // The page may never answer the one before.
+        // The previous request may go unanswered.
         tells.did(steps, null);
         if (loading) {
             done(null);

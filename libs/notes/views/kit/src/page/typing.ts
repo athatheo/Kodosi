@@ -55,7 +55,7 @@ function goesAtOnce(line: Line | undefined): boolean {
   return line?.kind === "hr" || line?.kind === "space";
 }
 
-/** The keys on the page: what is typed, composed, pasted and dropped. */
+/** Handle typing, composition, paste and drag-and-drop on the page. */
 export class Typing {
   private line: number | undefined;
   private at = 0;

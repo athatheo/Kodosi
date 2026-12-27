@@ -129,7 +129,7 @@ impl Mirror {
         }
         if sequence != self.next {
             return Err(Error::Invalid(
-                "terminal stream lost output; reconnect to restore it".into(),
+                "terminal stream lost output. Reconnect to restore it.".into(),
             ));
         }
         drop(self.terminal.write(output).map_err(failed)?);

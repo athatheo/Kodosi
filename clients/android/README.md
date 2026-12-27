@@ -72,7 +72,7 @@ bundles. When enabling Play App Signing, use the app signing identity of the pub
 installations can update in place. Compare its public certificate and version code with Play Console,
 then test an update from the direct APK on a disposable device.
 
-Android requires monotonically increasing version codes, and Google Play accepts each version code
+Android requires monotonically increasing version codes. Google Play accepts each version code
 only once. The version code combines the app version and `KODOSI_BUILD` (defaults to `1`); bump
 `KODOSI_BUILD` to upload a new build of the same version.
 
@@ -96,5 +96,5 @@ containing a client matching the build's package name (`com.kodosi.mobile` for R
 `com.kodosi.mobile.debug` for Debug). Builds without it run cleanly with push disabled. The build
 supplies `FirebaseOptions` directly and doesn't need the Google Services Gradle plugin.
 
-The backend must have FCM HTTP v1 configured. Push payloads only carry session IDs, agents, and
-states, never names. Never ship server service-account credentials in the app.
+The backend must have FCM HTTP v1 configured. Push payloads carry only session IDs, agents, and
+states. They exclude session names. Keep server service-account credentials out of the app.

@@ -119,7 +119,7 @@ impl Command {
             Self::DosiAnswer { choices, .. } => {
                 if choices.is_empty() || choices.len() > MAX_OPTIONS + 1 {
                     return Err(Error::Refused(text!(
-                        "Choose one to eight answers, and add at most one of your own."
+                        "Choose one to eight answers. You can add at most one of your own."
                     )));
                 }
                 if choices.iter().any(|choice| choice.trim().is_empty()) {
@@ -277,12 +277,10 @@ fn choices(options: &[String], keys: &[String], session: bool) -> Result<()> {
         return invalid("Each choice must be different.");
     }
     if !keys.is_empty() && !(session && keys.len() == options.len()) {
-        return invalid("Give the keys of every choice, and the session they go to.");
+        return invalid("Specify a session and a key for each choice.");
     }
     if session && options.iter().any(bare_key) {
-        return invalid(
-            "Give each choice the words that the person reads, = and what to type, as Allow=y.",
-        );
+        return invalid("Use label=input for each choice, for example Allow=y.");
     }
     if !keys.iter().all(typed) {
         return invalid(format!(

@@ -277,7 +277,8 @@ fn listen(
         }
         paths.insert(root.join(name));
     }
-    // Never let an intermediate symlink redirect a watch outside the checkout.
+    // Reject intermediate symlinks that could redirect a watch outside the
+    // checkout.
     paths.retain(|p| {
         kodosi_os::fs::canonicalize(p).as_deref().ok() == Some(p.as_path()) && p.is_dir()
     });

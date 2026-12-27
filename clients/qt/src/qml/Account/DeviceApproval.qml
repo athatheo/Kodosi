@@ -32,7 +32,7 @@ ColumnLayout {
         Layout.fillWidth: true
         title: root.waiting ? qsTr("Scan or type this code on one of your devices") : qsTr("Approve this computer")
         message: root.waiting ? qsTr("On that device, open Settings and choose Add a device.")
-            : root.resetWaits ? qsTr("This computer can start fresh after %1. Until then, your other devices can stop it. If you still have one of them, approve this computer with it instead, and keep your friends and projects.").arg(Models.Devices.readyAt(Models.Account.state.reset))
+            : root.resetWaits ? qsTr("This computer can start fresh after %1. Until then, your other devices can stop it. To keep your friends and projects, approve this computer from one of them.").arg(Models.Devices.readyAt(Models.Account.state.reset))
             : qsTr("One of your devices must approve this computer once.")
     }
     ScanCode {
@@ -136,7 +136,7 @@ ColumnLayout {
 
         destructive: true
         title: qsTr("Start fresh on this computer?")
-        message: qsTr("Your other devices lose access until you approve them again from this computer. Friends confirm your identity again, and you make your projects again. When your account has devices, this computer waits a day. If you have another device or a recovery key, cancel and use it: you keep your friends and projects.")
+        message: qsTr("Your other devices lose access until you approve them again from this computer. Friends must confirm your identity again. You must recreate your projects. If your account has devices, this computer waits a day. To keep your friends and projects, cancel and use another device or a recovery key.")
 
         onAccepted: Models.Account.startFresh()
         action: qsTr("Start fresh")

@@ -375,7 +375,7 @@ public final class SessionChat {
     private func changeDestination(_ next: String) {
         guard destination != next else { return }
         // A provider can rebuild the same conversation. Retire questions against the old draft
-        // before following the new key. Never transfer a decision to a replacement question.
+        // before following the new key. Keep each decision tied to its original question.
         if unsent.place != nil {
             updateQuestions([])
         } else {

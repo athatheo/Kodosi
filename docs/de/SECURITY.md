@@ -2,12 +2,14 @@
 
 [English](../SECURITY.md) · **Deutsch** · [Ελληνικά](../el/SECURITY.md) · [Español](../es/SECURITY.md) · [Français](../fr/SECURITY.md) · [Italiano](../it/SECURITY.md) · [日本語](../ja/SECURITY.md) · [한국어](../ko/SECURITY.md) · [简体中文](../zh-Hans/SECURITY.md)
 
-Session-Datenverkehr und Projektinhalte werden von deinen Geräten Ende-zu-Ende-verschlüsselt, und
-private Schlüssel verlassen deine Geräte nie unverschlüsselt. Das Backend vermittelt Verbindungen
-und speichert verschlüsselte Projektdaten; es führt niemals Befehle aus und sieht nie ihren
-Klartext. Das vollständige Bedrohungsmodell, die kryptografischen Verfahren und bekannte
-Einschränkungen beschreibt das [Verschlüsselungsdesign](../CRYPTOGRAPHY.md) (Englisch). Weder das
-Design noch die Implementierung wurden bisher von einer unabhängigen Stelle geprüft.
+Deine Geräte verschlüsseln den Datenverkehr der Sessions und die Projektinhalte Ende zu Ende.
+Private Schlüssel können das Gerät nur verschlüsselt verlassen. Der Server vermittelt
+Verbindungen und speichert verschlüsselte Projektdaten. Er kann deine Befehle weder lesen noch
+ausführen.
+
+Das vollständige Bedrohungsmodell, die kryptografischen Verfahren und bekannte Einschränkungen
+beschreibt das [Verschlüsselungsdesign](../CRYPTOGRAPHY.md) (Englisch). Weder das Design noch
+die Implementierung wurden bisher von einer unabhängigen Stelle geprüft.
 
 ## Was Teilen erlaubt
 
@@ -77,12 +79,12 @@ davon mit deinen Cookies:
   Komponente, seine eigene Version sowie Betriebssystem und Prozessor, aber keine Browserdaten.
 - Safe Browsing: Er führt Listen gefährlicher Websites, die er von `safebrowsing.googleapis.com`
   bezieht, und sendet dabei nur den Stand seiner Listen. Passt die Adresse einer Seite zu einer
-  Liste, sendet er die ersten 4 Bytes eines Hashwerts der Adresse, nie die Adresse selbst. Hält die
-  Phishing-Prüfung, die er auf deinem Computer ausführt, eine Seite für Phishing, sendet er die
-  Adresse dieser Seite zur Bestätigung an `sb-ssl.google.com`.
-- Netzwerkzeit: Wenn er sich der Uhrzeit nicht sicher ist, fragt er `clients2.google.com`. Die
-  Antwort zeigt ihm, ob das Zertifikat einer Website abgelaufen ist, auch wenn deine Uhr falsch
-  geht. Die Anfrage enthält nichts über dich.
+  Liste, sendet er nur die ersten 4 Bytes des Adresshashs. Erkennt die separate Phishing-Prüfung
+  auf deinem Computer eine verdächtige Seite, sendet er zur Bestätigung die vollständige Adresse
+  an `sb-ssl.google.com`.
+- Netzwerkzeit: Wenn der Browser sich bei der Uhrzeit unsicher ist, fragt er `clients2.google.com`.
+  Mit dieser Zeit prüft er, ob das Zertifikat einer Website abgelaufen ist, auch wenn deine Uhr
+  falsch geht. Die Anfrage enthält keine Angaben über dich.
 
 **Formularvorhersagen von Google** bleiben ausgeschaltet, bis du sie unter
 **Einstellungen › Browser** einschaltest. Dann sendet der Kodosi Browser für jedes Formular, das er

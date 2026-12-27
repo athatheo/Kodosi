@@ -9,8 +9,8 @@ export const terminal = process.env.KODOSI_SESSION_ID || ''
 export const link = Date.now().toString(36)
 export const delivery = eventQueue(() => { socket = '' })
 
-// Until Kodosi has the conversation from its start, what arrives waits in `early`, and `shown` ends then. A rewind
-// begins another one.
+// Buffer incoming events in `early` until the initial history is ready. That ends `shown`. A rewind starts
+// another one.
 export const copilot = { session: null, early: [], shown: undefined }
 
 export function isOpen() {

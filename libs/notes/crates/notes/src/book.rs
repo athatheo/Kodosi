@@ -117,7 +117,7 @@ impl Unit {
             .chain(week.into_iter().flat_map(BTreeMap::values_mut))
     }
 
-    /// What two notebooks that never met have in common, as the base for their merge.
+    /// Common base for merging two notebooks for the first time.
     pub(crate) fn shared(mine: &Self, theirs: &Self) -> Self {
         match (mine, theirs) {
             (Self::Page { body: mine }, Self::Page { body: theirs }) => Self::Page {

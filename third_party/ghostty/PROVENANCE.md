@@ -1,7 +1,7 @@
 # Ghostty provenance and updates
 
 This integration originated from `Lakr233/libghostty-spm` tag `1.3.1` (commit
-`b0930320739324886590e865d571eb5dd7073912`), and the UIKit view adapts that commit's iOS code.
+`b0930320739324886590e865d571eb5dd7073912`). The UIKit view adapts that commit's iOS code.
 Preserve its MIT attribution alongside Ghostty's license. This is not an official Ghostty
 distribution.
 
@@ -13,7 +13,7 @@ distribution.
   `Vendor/`, while each artifact's `.version` file logs its exact build inputs and outputs.
 - Build flags live in `NativeBuild.env` (Apple), `LinuxVtBuild.env`, `WindowsVtBuild.env`, and
   `AndroidVtBuild.env` (which also pins the Android NDK).
-- `Toolchain.env` pins Zig, and `scripts/install-zig.sh` applies `Patches/zig`.
+- `Toolchain.env` pins Zig. `scripts/install-zig.sh` applies `Patches/zig`.
 - `VERSION` tracks this wrapper package version, not Ghostty's version.
 
 Run `../../scripts/ci/check-ghostty.sh` to verify pins, digests, and notices without rebuilding. On macOS,

@@ -31,7 +31,7 @@ internal class InterruptedTyping {
                 delete(Character.offsetByCodePoints(before, before.length, -1), before.length)
             }
 
-            // Never join separate commands, or try to reconstruct a control sequence.
+            // Keep separate commands apart. Do not reconstruct a control sequence.
             text == null -> ended = before.isNotEmpty()
 
             text.length > LIMIT - before.length || !plainLine(text) -> {
@@ -107,7 +107,7 @@ internal class TerminalTyping(scope: CoroutineScope) {
     /** A long loss or a change of focus ends a run of keys, also on the same link. */
     fun end() {
         run++
-        // An in-flight key might already have reached the host. Stop the suffix, but never offer that key again.
+        // An in-flight key might already have reached the host. Stop the suffix and omit that key from the retry.
         if (lastKey.getAndSet(null) != null) pause()
         interrupted.value?.reviewing = false
     }
@@ -123,7 +123,7 @@ internal class TerminalTyping(scope: CoroutineScope) {
         return true
     }
 
-    /** The words never leave their terminal, so they go when the person does. */
+    /** Clear unsent text when the person leaves this terminal. */
     fun forgetWords() {
         val held = interrupted.value ?: return
         held.reviewing = false

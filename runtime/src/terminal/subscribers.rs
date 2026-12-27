@@ -58,7 +58,7 @@ struct Seat {
     stirred: Arc<Notify>,
 }
 
-/// One view of a session. The session lets it go when it is dropped.
+/// One view of a session. Releasing it removes the subscription.
 #[derive(Debug)]
 pub struct Subscription {
     pub connection_id: Uuid,
@@ -228,7 +228,7 @@ impl Subscriber {
             self.fall_behind();
             return !self.control.is_closed();
         }
-        // Taken back first, so that a view that starts over just now gets one more, never none.
+        // Clear the flag first to ensure a concurrent restart gets another frame.
         if matches!(frame, ControlFrame::Snapshot { .. }) {
             self.seat.behind.store(false, Ordering::Release);
         }

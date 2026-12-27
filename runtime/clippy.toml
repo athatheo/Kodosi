@@ -3,7 +3,7 @@ allow-expect-in-tests = true
 too-many-arguments-threshold = 12
 type-complexity-threshold = 500
 disallowed-methods = [
-    { path = "std::fs::canonicalize", reason = "use kodosi_os::fs::canonicalize, which keeps Windows paths in their usual form" },
-    { path = "std::path::Path::canonicalize", reason = "use kodosi_os::fs::canonicalize, which keeps Windows paths in their usual form" },
-    { path = "tokio::fs::canonicalize", allow-invalid = true, reason = "use kodosi_os::fs::canonicalize, which keeps Windows paths in their usual form" },
+    { path = "std::fs::canonicalize", reason = "use kodosi_os::fs::canonicalize to keep Windows paths in their usual form" },
+    { path = "std::path::Path::canonicalize", reason = "use kodosi_os::fs::canonicalize to keep Windows paths in their usual form" },
+    { path = "tokio::fs::canonicalize", allow-invalid = true, reason = "use kodosi_os::fs::canonicalize to keep Windows paths in their usual form" },
 ]

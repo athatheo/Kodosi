@@ -130,8 +130,8 @@ impl Drawn {
     }
 }
 
-/// Takes the pictures and forms that the redaction replaced out of every list in the file, unless
-/// something else still draws them. Pages can share a list, and would keep what they never drew.
+/// Remove replaced pictures and forms from all resource lists unless another drawing uses them.
+/// Shared lists can otherwise retain resources unused by a page.
 pub(super) fn forget_undrawn(
     document: &mut Document,
     replaced: &HashSet<ObjectId>,

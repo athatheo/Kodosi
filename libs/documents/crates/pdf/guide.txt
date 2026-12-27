@@ -1,6 +1,6 @@
 addNote: Adds a note to a page
   {"op": "addNote", "page": …, "text": …, "x": …, "y": …}
-  page (page number, required): From 1, counted after the ops before it
+  page (page number, required): Count from 1 using the page order left by earlier operations
   text (text, required): Its text
   x (points, required): From the left of the page
   y (points, required): From the bottom of the page
@@ -16,16 +16,16 @@ setField: Sets a form value
   value (text, optional): Its value. Without it, the field is empty
 movePage: Moves a page
   {"op": "movePage", "page": …, "to": …}
-  page (page number, required): From 1, counted after the ops before it
+  page (page number, required): Count from 1 using the page order left by earlier operations
   to (page number, required): Its new place
 rotatePage: Turns a page
   {"op": "rotatePage", "page": …, "degrees": …}
-  page (page number, required): From 1, counted after the ops before it
+  page (page number, required): Count from 1 using the page order left by earlier operations
   degrees (number, required): 90, 180 or 270
 removePage: Removes a page
   {"op": "removePage", "page": …}
-  page (page number, required): From 1, counted after the ops before it
-redact: Removes what a page shows in these places, for good. The files attached to the PDF go too, with its title, author and keywords. The table of contents loses what the pages no longer show
+  page (page number, required): Count from 1 using the page order left by earlier operations
+redact: Permanently removes content in the specified areas. Also removes all attachments, the PDF title, author and keywords. The table of contents loses references to redacted content.
   {"op": "redact", "page": …, "rects": …}
-  page (page number, required): From 1, counted after the ops before it
+  page (page number, required): Count from 1 using the page order left by earlier operations
   rects (rectangles, required): Each one as left, bottom, right, top, in points

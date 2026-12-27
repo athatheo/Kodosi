@@ -33,7 +33,7 @@ pub(crate) struct Publication {
     /// Ends when the session does, or the sign-in that shares it.
     pub cancel: CancellationToken,
     pub refresh: Notify,
-    // Serialize writes per session. A retry may only remove access, never replay a grant.
+    // Serialize writes per session. A retry may only remove access. Do not replay a grant.
     pub(in crate::network) pending_revocations: Mutex<bool>,
     pub(super) closing: AtomicBool,
     pub(super) requests: mpsc::Sender<HostRequest>,

@@ -108,9 +108,9 @@ async function afterView($, sent, draft) {
   if (!sent.works && box?.text === '') await act(sent, () => $.prompt.fill(draft))
 }
 
-// What Claude takes up now, when it comes from the chat. While Claude works, it keeps commands and words that begin
-// with / for later, and other words overtake them. Those of one kind stay in their order. So what stands before the one
-// with this text never comes: Claude says nothing of a command that it does not know.
+// While Claude works, it defers slash commands and text starting with /. Other text can pass them. Each
+// kind stays in order. Discard earlier entries of the same kind when this text matches. Claude can skip
+// unknown commands without a reply.
 function takesUp(kind, text) {
   const same = boxed.filter(one => one.kind === kind)
   const at = Math.max(0, same.findIndex(one => one.text.trim() === text.trim()))

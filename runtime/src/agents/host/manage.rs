@@ -57,8 +57,8 @@ impl Program {
 }
 
 impl Launcher {
-    /// What an agent prints for one argument, such as its version. It is asked again when its
-    /// program changed. Copilot's program starts another one, so its answer never lasts.
+    /// Cache an agent's response to a single argument until its executable changes. Copilot
+    /// launches another program. Its cached response expires at the retry interval.
     pub(super) async fn answer(
         &self,
         facts: &Facts,

@@ -283,8 +283,8 @@ impl<R: Transport> Task<R> {
             {
                 timer.as_mut().reset(at);
             }
-            // Transport::send takes the frame only once it has a permit. A
-            // blocked trial or reply never stops the active lane.
+            // Transport::send takes the frame only with a permit. The active lane
+            // can continue while a trial or reply is blocked.
             let sending = self.queue.next().map(|frame| self.relay.send(frame));
             tokio::select! {
                 biased;

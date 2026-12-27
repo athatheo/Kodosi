@@ -139,8 +139,8 @@ fn work_on(
     let bytes = do_work(model, &work)?;
     let mut overlays = Vec::new();
     if matches!(work, PageWork::Redact { .. } | PageWork::Remove { .. }) {
-        // A later incremental save must never restore a redacted annotation.
-        // Use the rewritten file for both the editor and its saved baseline.
+        // A later incremental save must not restore a redacted annotation. Use the
+        // rewritten file for both the editor and its saved baseline.
         let fresh = crate::read::read(bytes, assets).map_err(|error| Refused::Invalid(error.0))?;
         if !replay {
             overlay_changes(model, &fresh, &mut overlays);

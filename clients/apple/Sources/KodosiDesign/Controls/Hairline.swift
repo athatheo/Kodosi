@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The line between two rows: half a point thin, but never thinner than a pixel. Between two pixels it does not show, and on a
-/// screen without Retina every other line of a list was missing.
+/// A separator is half a point thick with a minimum of one pixel. Lines between pixels disappeared on
+/// non-Retina screens, hiding every other separator.
 public struct Hairline: View {
     @Environment(\.theme) private var theme
     @Environment(\.pixelLength) private var pixel

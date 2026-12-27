@@ -87,7 +87,7 @@ impl PendingSave {
         edit: WorkspaceEdit,
         from_settings: bool,
     ) -> std::io::Result<()> {
-        // A newer edit may supersede an outstanding write whose answer never arrives.
+        // A newer edit may supersede an unanswered write.
         let conflict = matches!(self.problem, Some(SaveProblem::Conflict));
         let pending = self.latest.as_ref().filter(|_| !from_settings || !conflict);
         let write = WorkspaceWrite {
@@ -133,7 +133,7 @@ impl PendingSave {
                 {
                     write.base.clone_from(&self.base);
                     write.previous = None;
-                    // The next write may arrive even if we never see its reply.
+                    // The next write may succeed even if its reply is lost.
                     if let Err(error) = write.persist(&self.path) {
                         tracing::warn!(%error, "Dosi's pending workspace edit could not be updated");
                         self.problem = Some(SaveProblem::Rejected(text!(

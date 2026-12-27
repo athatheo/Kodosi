@@ -43,8 +43,8 @@ impl Chat {
         }
     }
 
-    /// The request that waits longest for this computer, with what belongs to it. One from a removed
-    /// device never runs.
+    /// The oldest pending request for this computer and its associated data. Skip requests from
+    /// removed devices.
     pub(in crate::dosi) fn asked_here(&self) -> Option<(DosiQueued, Option<String>)> {
         let (item, ask) = self.asks().find(|(_, ask)| {
             ask.state == Asked::Waiting

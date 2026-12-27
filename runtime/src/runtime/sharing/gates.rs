@@ -540,7 +540,7 @@ fn in_project(gaining: Option<Vec<String>>, project: &str) -> (Text, Text) {
     let Some((people, one)) = gaining.and_then(listed) else {
         return (
             text!(
-                "Members of {project} who are your friends get full control of it, and so will friends of yours who join later.",
+                "Your friends in {project} get full control of this session. This includes friends who join later.",
                 project = project
             ),
             trusting_members(project),
@@ -548,12 +548,12 @@ fn in_project(gaining: Option<Vec<String>>, project: &str) -> (Text, Text) {
     };
     let message = if one {
         text!(
-            "{person} gets full control of it, and so will friends of yours who join later.",
+            "{person} gets full control of this session. Your friends who join later get the same access.",
             person = people.clone()
         )
     } else {
         text!(
-            "{people} get full control of it, and so will friends of yours who join later.",
+            "{people} get full control of this session. Your friends who join later get the same access.",
             people = people.clone()
         )
     };

@@ -244,8 +244,8 @@ impl Session {
         );
     }
 
-    /// Lets the model of the session choose. It gets only the words of the owner and the names of the
-    /// controls that this computer offered last, never a list that a device sent.
+    /// Let the session's model choose. Give it only the owner's words and the last control names
+    /// offered by this computer. Exclude lists supplied by a device.
     pub(super) async fn live_choose(
         &self,
         viewer: &Viewer,

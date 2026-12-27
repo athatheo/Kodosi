@@ -35,7 +35,7 @@ def outline(name: str) -> str:
 
 def publish(about: str, files: dict[Path, bytes], owned: Iterable[Path] = ()) -> None:
     parser = argparse.ArgumentParser(description=about)
-    parser.add_argument("--check", action="store_true", help="write nothing, and fail if a file differs")
+    parser.add_argument("--check", action="store_true", help="fail on differences without writing files")
     present = {path for folder in owned for path in folder.rglob("[!.]*") if path.is_file()}
     extra = present - files.keys()
     differ = {path for path, data in files.items() if not path.is_file() or path.read_bytes() != data}

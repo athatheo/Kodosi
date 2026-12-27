@@ -617,7 +617,7 @@ Ein Computer geht nicht von selbst in den Ruhezustand, während ein Agent in ein
 arbeitet, und er kann einige Minuten nach dem Ende seiner Agenten wieder in den Ruhezustand gehen.
 Ein Agent, der auf deine Antwort wartet, hält ihn nicht wach. Um das zu ändern, wähle im Menü neben
 deinem Konto **Rechner**, wähle den Computer und stelle **Wach bleiben** ein:
-**Während Agenten arbeiten**, **Immer** oder **Nie**. Ein Rechtsklick auf einen Computer in der
+**Während Agenten arbeiten**, **Immer** oder **Aus**. Ein Rechtsklick auf einen Computer in der
 Seitenleiste bietet **Rechner-Einstellungen** an, was **Rechner** bei diesem Computer öffnet.
 Auf einem Smartphone öffnest du **Rechner** unter **Mehr** oder über sein Symbol in der
 Leiste; tippe dann auf einen Computer, um seine Seite zu öffnen. **Immer** hält einen Computer nur

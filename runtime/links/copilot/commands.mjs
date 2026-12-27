@@ -66,9 +66,9 @@ async function send({ n, text, mode, steer, pictures = [] }) {
   await receipt
 }
 
-// Copilot gives the answer to a command of its own back. Its queue takes what starts work, and what only its terminal
-// has or leaves to the person there. The queue never says which of the two it was, but the chat hears whether anything
-// comes of it. Otherwise a menu is open in the terminal, or its words for a command that it does not know.
+// Copilot can answer a command directly or queue it. A queued command may start work or open a menu in the
+// terminal. The queue does not distinguish these cases. Check for chat activity. The terminal may also
+// report an unknown command.
 async function obey({ text }) {
   const { commands } = copilot.session.rpc
   const [, name, input] = /^\/(\S*)\s*([^]*)$/.exec(text)

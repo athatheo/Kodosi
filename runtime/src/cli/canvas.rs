@@ -189,7 +189,7 @@ fn listed(canvas: &Value) -> String {
         lines.push(if screen["shared"] == true {
             "screen  this computer's screen, for its owner's devices".to_owned()
         } else {
-            "screen  this computer's screen, which its owner's devices see once the person at it turns sharing on in Kodosi's settings".to_owned()
+            "screen  Enable screen sharing in Kodosi Settings on this computer to show its screen to the owner's devices.".to_owned()
         });
     }
     if lines.is_empty() {

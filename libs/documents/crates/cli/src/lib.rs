@@ -78,7 +78,7 @@ pub struct ApplyArguments {
     /// Full revision token returned by the previous read or apply.
     #[arg(long)]
     pub base: String,
-    /// Record text edits in .docx files as tracked changes; other edits apply directly.
+    /// Record text edits in .docx files as tracked changes. Other edits apply directly.
     #[arg(long)]
     pub track: bool,
 }

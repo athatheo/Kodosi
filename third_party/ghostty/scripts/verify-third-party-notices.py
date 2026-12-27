@@ -72,7 +72,7 @@ def load_json(relative: str) -> dict:
 def apple_slices() -> list[str]:
     options = load_metadata(NATIVE_BUILD)
     if options.get("GHOSTTY_BUILD_I18N") != "false":
-        fail(f"{NATIVE_BUILD} turns on translations, which link the LGPL libintl that these notices leave out")
+        fail(f"{NATIVE_BUILD} enables translations linked to LGPL libintl. The notices omit libintl")
     slices = options.get("GHOSTTY_BUILD_APPLE_SLICES", "").split(",")
     if MAC_SLICE not in slices:
         fail(f"{NATIVE_BUILD} has no {MAC_SLICE} slice")
@@ -396,7 +396,7 @@ def verify_evidence(
             fail(f"unknown archive evidence kind: {kind}")
         if component in absent:
             if found:
-                fail(f"{label} archive contains {component}, which its notices declare absent: {kind} {pattern}")
+                fail(f"{label} notices declare {component} absent. The archive contains it ({kind} {pattern})")
             continue
         if not found:
             fail(f"{label} archive evidence missing for {component}: {kind} {pattern}")
@@ -405,7 +405,7 @@ def verify_evidence(
         fail(f"{label} components lack deterministic archive evidence: {sorted(component_ids - covered)}")
 
     if "_libintl_version" in symbols:
-        fail(f"{label} archive contains libintl, which its notices leave out")
+        fail(f"{label} archive contains libintl. The notices omit it")
 
 
 def verify_apple_slices(manifest: dict, slices: list[str]) -> None:

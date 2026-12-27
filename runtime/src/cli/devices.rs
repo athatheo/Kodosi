@@ -166,7 +166,7 @@ async fn link(cli: &mut Cli, code: Option<String>) -> Result<()> {
 async fn add(cli: &mut Cli) -> Result<()> {
     let words = |event: &Value, _: &Context| {
         format!(
-            "On the new phone, open Kodosi and sign in. Then choose Scan the code on your computer,\nand scan this code:\n\n{}\nWaiting for the phone. Press Ctrl-C to stop; the code then stops working.",
+            "On the new phone, open Kodosi and sign in. Choose Scan the code on your computer.\nScan the code below.\n\n{}\nWaiting for the phone. Press Ctrl-C to stop and invalidate the code.",
             picture(event).unwrap_or_default()
         )
     };
@@ -296,7 +296,7 @@ fn other_reset(reset: &Value) -> Option<String> {
     reset.is_object().then(|| {
         let when = after(reset["readyAtMs"].as_i64().unwrap_or_default());
         format!(
-            "\"{}\" asked to start fresh. If nobody stops it, it can start fresh {when}, and every device of yours loses access.\nRun `kodosi devices reset-stop` to stop it.",
+            "\"{}\" asked to start fresh. It can start fresh {when}. This revokes access on all your devices.\nRun `kodosi devices reset-stop` to stop it.",
             text(reset, "deviceLabel")
         )
     })

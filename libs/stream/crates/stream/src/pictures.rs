@@ -20,8 +20,8 @@ const MOST_TILES_AHEAD: usize = 64 * 1024;
 const RECEIPT_LIMIT: Duration = Duration::from_secs(2);
 const SMALL: usize = 2048;
 
-/// The pictures that wait for one viewer. A lock screen or another tab throws them away, so what
-/// comes after it never waits behind them.
+/// Pictures queued for one viewer. Clear them on lock or tab switch to avoid delaying the next
+/// pictures.
 #[derive(Default)]
 pub struct Pictures {
     queue: Mutex<Queue>,

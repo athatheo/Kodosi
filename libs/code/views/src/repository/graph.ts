@@ -34,8 +34,8 @@ export function commitGraph(commits: readonly Commit[]) {
   const rows = commits.map(({ oid, parents }) => {
     const before = lanes;
     const incoming = before.indexOf(oid);
-    // Leave room for the subject even with many simultaneous branches. A
-    // clipped branch resumes with an unconnected dot, never an invented edge.
+    // Leave room for the subject even with many simultaneous branches. A clipped branch
+    // resumes with an unconnected dot.
     const lane = incoming < 0 ? Math.min(before.length, colors.length - 1) : incoming;
     lanes = before.filter((_, i) => i !== lane);
     const forks = parents.filter((p) => visible.has(p) && !lanes.includes(p));

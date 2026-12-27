@@ -206,7 +206,7 @@ private struct VideoDecoder: ~Copyable {
         ) { [decoded] status, _, image, _, _ in
             if status == noErr, let image {
                 // VideoToolbox can still read this output as a reference frame.
-                // We only take a read-only reference, never write to it.
+                // Keep our reference read-only.
                 nonisolated(unsafe) let output = image
                 let frame = CVReadOnlyPixelBuffer(unsafeBuffer: output)
                 decoded.picture.withLock { $0 = frame }

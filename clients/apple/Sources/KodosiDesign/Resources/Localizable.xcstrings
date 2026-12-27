@@ -3976,7 +3976,7 @@
         }
       }
     },
-    "Approve, and allow its edits" : {
+    "Approve and allow edits" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -4028,7 +4028,7 @@
         }
       }
     },
-    "Approve, and ask before each change" : {
+    "Approve and ask before each change" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -4080,7 +4080,7 @@
         }
       }
     },
-    "Approve, and ask nothing" : {
+    "Approve without further prompts" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -4132,7 +4132,7 @@
         }
       }
     },
-    "Approve, and let helpers work alone" : {
+    "Approve and let helpers work alone" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -4184,7 +4184,7 @@
         }
       }
     },
-    "Approve, and use the safety check" : {
+    "Approve and use the safety check" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -9016,54 +9016,54 @@
         }
       }
     },
-    "If nobody stops it, it can start fresh after %@, and all your devices lose access. Stop it unless you asked for it." : {
+    "The requesting device can start fresh after %@. If it does, all your devices lose access. Stop the request unless you made it." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wenn niemand es stoppt, kann es ab %@ neu beginnen, und alle deine Geräte verlieren den Zugriff. Stoppe es, außer du hast selbst darum gebeten."
+            "value" : "Das anfragende Gerät kann ab %@ neu beginnen. Dann verlieren alle deine Geräte den Zugriff. Stoppe die Anfrage, wenn sie nicht von dir stammt."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Αν κανείς δεν το σταματήσει, μπορεί να κάνει νέα αρχή από %@, και όλες οι συσκευές σας χάνουν την πρόσβαση. Σταματήστε το, εκτός αν το ζητήσατε εσείς."
+            "value" : "Η συσκευή που υπέβαλε το αίτημα μπορεί να κάνει νέα αρχή από %@. Αν το κάνει, όλες οι συσκευές σας θα χάσουν την πρόσβαση. Σταματήστε το αίτημα αν δεν το υποβάλατε εσείς."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Si nadie lo detiene, puede empezar de cero a partir del %@, y todos tus dispositivos pierden el acceso. Detenlo, salvo que lo hayas pedido tú."
+            "value" : "El dispositivo que hizo la solicitud podrá empezar de cero a partir de %@. Si lo hace, todos tus dispositivos perderán el acceso. Detén la solicitud si no la hiciste tú."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Si personne ne l'arrête, il peut repartir de zéro à partir de %@, et tous vos appareils perdent l'accès. Arrêtez-le, sauf si vous l'avez demandé vous-même."
+            "value" : "L’appareil à l’origine de la demande peut repartir de zéro à partir de %@. Dans ce cas, tous vos appareils perdront l’accès. Arrêtez la demande si vous n’en êtes pas à l’origine."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Se nessuno lo ferma, può ricominciare da zero da %@ e tutti i tuoi dispositivi perdono l'accesso. Fermalo, a meno che non l'abbia chiesto tu."
+            "value" : "Il dispositivo che ha inviato la richiesta può ricominciare da zero a partire da %@. In tal caso, tutti i tuoi dispositivi perderanno l’accesso. Interrompi la richiesta se non l’hai fatta tu."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "誰も止めなければ、%@ 以降に新しく始められ、あなたのすべてのデバイスがアクセスできなくなります。自分で求めたのでなければ、止めてください。"
+            "value" : "リクエストを送ったデバイスは %@ 以降に新しく始められます。新しく始めると、すべてのデバイスからアクセスできなくなります。自分でリクエストしていない場合は、リクエストを停止してください。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "아무도 중지하지 않으면 %@ 이후에 새로 시작할 수 있고, 내 모든 기기가 접근할 수 없게 돼요. 직접 요청한 게 아니라면 중지하세요."
+            "value" : "요청한 기기는 %@ 이후에 새로 시작할 수 있어요. 새로 시작하면 내 모든 기기가 접근 권한을 잃어요. 직접 요청하지 않았다면 요청을 중지하세요."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "如果没有人阻止，它可在 %@ 之后重新开始，你的所有设备都将失去访问权限。除非是你自己请求的，否则请阻止它。"
+            "value" : "发起请求的设备可以在 %@ 之后重新开始。重新开始后，你的所有设备都将失去访问权限。如果不是你发起的请求，请停止该请求。"
           }
         }
       }
@@ -10530,88 +10530,36 @@
         }
       }
     },
-    "Never" : {
+    "Runs every command as you without asking." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nie"
+            "value" : "Führt jeden Befehl ohne Rückfrage mit deinen Rechten aus."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ποτέ"
+            "value" : "Εκτελεί κάθε εντολή με τα δικαιώματά σου χωρίς να ρωτά."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nunca"
+            "value" : "Ejecuta cada comando con tus permisos sin preguntar."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Jamais"
+            "value" : "Exécute chaque commande avec vos droits sans demander votre accord."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mai"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "なし"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "안 함"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "永不"
-          }
-        }
-      }
-    },
-    "Never asks, and runs every command as you." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fragt nie und führt jeden Befehl mit deinen Rechten aus."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Δεν ρωτά ποτέ και εκτελεί κάθε εντολή με τα δικαιώματά σας."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nunca pregunta y ejecuta cada comando con tus permisos."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ne demande jamais et exécute chaque commande avec vos droits."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Non chiede mai ed esegue ogni comando con i tuoi permessi."
+            "value" : "Esegue ogni comando con i tuoi permessi senza chiedere conferma."
           }
         },
         "ja" : {
@@ -10629,7 +10577,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "从不询问，以你的权限运行每条命令。"
+            "value" : "以你的权限运行所有命令，无需确认。"
           }
         }
       }
@@ -17088,7 +17036,7 @@
         }
       }
     },
-    "Soniox receives your audio and the text it reads aloud, and bills you directly. Your key and settings sync to your approved devices with end-to-end encryption." : {
+    "Soniox receives your audio and the text it reads aloud. It bills you directly. Your key and settings sync to your approved devices with end-to-end encryption." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -17452,54 +17400,54 @@
         }
       }
     },
-    "Stop it" : {
+    "Stop request" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Stoppen"
+            "value" : "Anfrage stoppen"
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Διακοπή"
+            "value" : "Διακοπή αιτήματος"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Detener"
+            "value" : "Detener solicitud"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Arrêter"
+            "value" : "Arrêter la demande"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ferma"
+            "value" : "Interrompi richiesta"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "止める"
+            "value" : "リクエストを停止"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "중지"
+            "value" : "요청 중지"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "阻止"
+            "value" : "停止请求"
           }
         }
       }
@@ -18758,7 +18706,7 @@
         }
       }
     },
-    "This %@ can start fresh after %@. Until then, your other devices can stop it. If you still have one of them, approve this device with it instead, and keep your friends and projects." : {
+    "This %@ can start fresh after %@. Until then, your other devices can stop it. To keep your friends and projects, approve this device from one of them." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -21566,7 +21514,7 @@
         }
       }
     },
-    "Your other devices lose access until you approve them again from this %@. Friends confirm your identity again, and you make your projects again. When your account has devices, this %@ waits a day. If you have another device or a recovery key, cancel and use it: you keep your friends and projects." : {
+    "Your other devices lose access until you approve them again from this %@. Friends must confirm your identity again. You must recreate your projects. If your account has devices, this %@ waits a day. To keep your friends and projects, cancel and use another device or a recovery key." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {

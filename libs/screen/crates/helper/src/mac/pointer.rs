@@ -96,7 +96,7 @@ impl Pointing {
     fn shape(&mut self) -> Option<u64> {
         #[expect(
             deprecated,
-            reason = "viewers draw the pointer themselves, and only this tells what it looks like"
+            reason = "viewers need this API to draw the system pointer with the correct shape"
         )]
         let cursor = NSCursor::currentSystemCursor()?;
         let image = cursor.image();

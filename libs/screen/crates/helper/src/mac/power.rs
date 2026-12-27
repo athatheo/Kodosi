@@ -44,7 +44,7 @@ pub(super) fn display_asleep() -> bool {
     CGDisplayIsAsleep(CGMainDisplayID())
 }
 
-/// Something that macOS knows of until this is dropped.
+/// The assertion stays active until its guard is released.
 pub(super) struct Assertion(AssertionId);
 
 impl Assertion {

@@ -260,7 +260,7 @@ ColumnLayout {
         sourceComponent: Question {
             destructive: true
             title: qsTr("Remove all browsing data?")
-            message: qsTr("Sites forget you in your private sessions on this computer, and open pages reload.")
+            message: qsTr("This signs you out of sites in private sessions on this computer. Open pages reload.")
             action: qsTr("Remove all")
 
             onAccepted: Models.BrowserSettings.removeBrowsingData()

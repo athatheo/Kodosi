@@ -34,7 +34,7 @@ public sealed class PlanCatalog
 
     public static PlanCatalog Of(string fallback, IReadOnlyDictionary<string, PlanLimits> plans)
     {
-        if (!plans.ContainsKey(fallback)) throw new InvalidOperationException($"Plans:Default names the plan '{fallback}', which Plans:Definitions does not define.");
+        if (!plans.ContainsKey(fallback)) throw new InvalidOperationException($"Plans:Definitions has no entry for the Plans:Default value '{fallback}'.");
         foreach (var (name, limits) in plans) Check(name, limits);
         return new PlanCatalog(fallback, plans);
     }

@@ -21,13 +21,14 @@ public struct StartFreshRequest: View {
             .appTextStyle(.headline)
             .foregroundStyle(theme.colors.ink)
             Text("""
-            If nobody stops it, it can start fresh after \(reset.readyAt, format: .dateTime.weekday(.wide).hour().minute()), \
-            and all your devices lose access. Stop it unless you asked for it.
+            The requesting device can start fresh after \(reset.readyAt, format: .dateTime.weekday(.wide).hour().minute()). \
+            If it does, all your devices lose access. \
+            Stop the request unless you made it.
             """, bundle: .module)
                 .appTextStyle(.footnote)
                 .foregroundStyle(theme.colors.inkMuted)
                 .fixedSize(horizontal: false, vertical: true)
-            Button(action: stop) { Text("Stop it", bundle: .module) }
+            Button(action: stop) { Text("Stop request", bundle: .module) }
                 .buttonStyle(.kodosi(.primary))
                 .accessibilityIdentifier("devices.reset.stop")
         }

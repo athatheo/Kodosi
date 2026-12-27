@@ -206,8 +206,8 @@ export function shortcuts(
   });
 }
 
-// Agent requests are independent of file notifications. Only an explicit
-// reveal may navigate; changes to an open file never change the route.
+// Agent requests are independent of file notifications. Only an explicit reveal may
+// navigate. Changes to an open file leave the route intact.
 export class Reveals {
   requested?: Target;
   private pending?: Target;

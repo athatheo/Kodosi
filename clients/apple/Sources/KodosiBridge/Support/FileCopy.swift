@@ -78,7 +78,7 @@ public enum FileCopy {
         }
     }
 
-    /// Inspect the same descriptor that supplies the bytes. A dropped path can change during staging.
+    /// Inspect the same descriptor that supplies the bytes. A file path can change during staging.
     struct Source {
         private let input: FileHandle
         let bytes: Int

@@ -30,7 +30,7 @@ kodosi --json desktop click BUTTON_REF --expect-ref TOTAL_REF --expect 2
 ```
 
 Other actions: `set REF checked`, `press REF Return`, `scroll REF down 3`,
-`printf %s 'example' | kodosi desktop type REF --stdin`. Never type a secret.
+`printf %s 'example' | kodosi desktop type REF --stdin`. Do not type secrets.
 `verified` and `unchanged` confirm the requested value. `sent` only means delivery.
 For a delayed change use `wait REF --expect VALUE --timeout 5`, not another click.
 
@@ -43,7 +43,7 @@ steps. Inspect uncertain outcomes. Don't replay an input or a batch.
 only the window to a new file. Use `--image` without `--find`. Read the file, then remove it.
 Use that image's `view` and pixel coordinates for `click --view VIEW --at X,Y` or
 `drag --view VIEW --from X,Y --to X,Y`. Each pixel action checks a fresh image of the same
-window before sending input. Idle checks never take screenshots.
+window before sending input. Idle checks take no screenshots.
 
 **Interruption.** On `paused`, stop acting. Run `kodosi --json desktop wait-resume` once.
 It waits up to 45 seconds for the user to resume and returns fresh controls. Discard the old

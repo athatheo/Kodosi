@@ -246,7 +246,7 @@
     <string name="stay_awake">Αποτροπή ύπνου</string>
     <string name="keep_awake_agents">Όσο δουλεύουν οι agents</string>
     <string name="keep_awake_always">Πάντα</string>
-    <string name="keep_awake_never">Ποτέ</string>
+    <string name="keep_awake_never">Ανενεργό</string>
     <string name="stay_awake_battery">Με μπαταρία, μόνο όσο δουλεύουν οι agents.</string>
     <string name="wake_from_sleep">Αφύπνιση από ύπνο</string>
     <string name="computer_agents">Agents</string>
@@ -274,6 +274,7 @@
     <string name="replace_recovery_key_message">Το κλειδί ανάκτησης που έχετε τώρα παύει να λειτουργεί.</string>
     <string name="replace_recovery_key_action">Δημιουργία νέου κλειδιού</string>
     <string name="start_fresh_wait">Μπορείτε να ξεκινήσετε από την αρχή μετά τις %1$s. Μια εγκεκριμένη συσκευή μπορεί να σταματήσει αυτό το αίτημα.</string>
+    <string name="start_fresh_other">Η συσκευή που υπέβαλε το αίτημα μπορεί να κάνει νέα αρχή από %1$s. Αν το κάνει, όλες οι συσκευές σας θα χάσουν την πρόσβαση. Σταματήστε το αίτημα αν δεν το υποβάλατε εσείς.</string>
     <string name="stop_reset">Διακοπή αιτήματος</string>
     <string name="appearance">Εμφάνιση</string>
     <string name="automatic">Αυτόματο</string>
@@ -556,7 +557,7 @@
     <string name="agent_standard">Κανονική</string>
     <string name="agent_detailed">Αναλυτική</string>
     <string name="agent_ask_detail">Ρωτά πριν αλλάξει αρχεία ή εκτελέσει εντολές.</string>
-    <string name="agent_unrestricted_detail">Δεν ρωτά ποτέ και εκτελεί κάθε εντολή με τα δικαιώματά σας.</string>
+    <string name="agent_unrestricted_detail">Εκτελεί κάθε εντολή με τα δικαιώματά σου χωρίς να ρωτά.</string>
     <string name="agent_auto_check_detail">Προχωρά όταν είναι ασφαλές, αλλιώς σας ρωτά. Καταναλώνει επιπλέον tokens.</string>
     <string name="agent_auto_safe_detail">Δουλεύει μόνος του και ρωτά πριν από οτιδήποτε δεν αναιρείται.</string>
     <string name="agent_auto_detail">Προχωρά μόνος του, εκτός από όσα έχετε μπλοκάρει.</string>

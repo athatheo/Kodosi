@@ -1,4 +1,4 @@
-/** Does something once it was quiet for a moment, and never later than `within` after the first call. */
+/** Run after a quiet interval. The first call sets the maximum delay with `within`. */
 export class Soon {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private by = 0;

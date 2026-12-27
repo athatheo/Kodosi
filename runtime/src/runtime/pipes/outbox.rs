@@ -1,5 +1,5 @@
-//! The messages on their way to a chat. Each one waits here until the chat says that it has it. It
-//! goes out again over the next connection under the same number, so it arrives once.
+//! Hold each outgoing message until the chat acknowledges it. Reuse its number on the next
+//! connection to prevent duplicate delivery.
 
 use std::collections::HashMap;
 
@@ -70,7 +70,7 @@ impl Message {
     fn failure(&self) -> Error {
         if self.went {
             return Error::Text(text!(
-                "Kodosi does not know whether the message arrived. You can send it again. It arrives only once."
+                "Kodosi couldn’t confirm delivery. You can resend this message without creating a duplicate."
             ));
         }
         Error::Refused(text!("The message did not go out. Send it again."))

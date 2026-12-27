@@ -163,7 +163,7 @@ impl Video {
     pub(super) fn watched(&mut self, outlet: Outlet) {
         self.at_app = None;
         self.outlet = Some(outlet);
-        // FFI can retire the previous outlet before the new decoder arrives.
+        // FFI can retire the previous outlet before the new decoder is ready.
         if self.viewing.has_received_frame() {
             self.viewing.failed(Instant::now());
             self.ask();

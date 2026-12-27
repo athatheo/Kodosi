@@ -116,8 +116,8 @@ pub(super) async fn rust_workspace(root: &Path, package: &Path) -> Option<PathBu
     timeout(Duration::from_secs(3), output).await.ok()?
 }
 
-// A shell can add the project's bin directory to PATH. Never pick up
-// an application from the checkout just because somebody clicked a name.
+// A shell can add the project's bin directory to PATH. Exclude applications in
+// the checkout when somebody clicks a name.
 fn installed(root: &Path, name: &str) -> Option<PathBuf> {
     let path = std::env::var_os("PATH")?;
     find_executables_in(name, &path)
@@ -282,8 +282,9 @@ fn spawn_server(command: &mut Command) -> std::io::Result<ServerProcess> {
         .env_clear()
         .current_dir("/")
         .process_group(0)
-        // The worker never writes to this pipe. EOF on drop or worker exit
-        // tells the leader to stop precisely its own group (signal target 0).
+        // The worker leaves this pipe open without writing to it. EOF on drop or
+        // worker exit tells the leader to stop precisely its own group (signal
+        // target 0).
         .args(["-c", "read -r unused; kill -KILL 0"])
         .stdin(Stdio::piped())
         .stdout(Stdio::null())

@@ -61,7 +61,7 @@ impl Folder {
                 detail: diagnostic(&tail),
             });
         }
-        // A failed refresh must never imply that the write can be repeated.
+        // A failed refresh does not mean the write is safe to repeat.
         self.status().await.map_err(|_| "offline".into())
     }
 
@@ -70,8 +70,8 @@ impl Folder {
             status = git.wait() => return status,
             () = self.host_gone.cancelled() => (),
         }
-        // Give hooks time to restore temporary stashes on their own. Never
-        // put a deadline on a commit while its host is still alive.
+        // Give hooks time to restore temporary stashes on their own. Leave
+        // commits without a deadline while the host is alive.
         if let Ok(status) = tokio::time::timeout(Duration::from_secs(30), git.wait()).await {
             return status;
         }

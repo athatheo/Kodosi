@@ -246,7 +246,7 @@
     <string name="stay_awake">Resta attivo</string>
     <string name="keep_awake_agents">Mentre gli agenti lavorano</string>
     <string name="keep_awake_always">Sempre</string>
-    <string name="keep_awake_never">Mai</string>
+    <string name="keep_awake_never">Disattivato</string>
     <string name="stay_awake_battery">A batteria, solo mentre gli agenti lavorano.</string>
     <string name="wake_from_sleep">Riattivazione dalla sospensione</string>
     <string name="computer_agents">Agenti</string>
@@ -274,6 +274,7 @@
     <string name="replace_recovery_key_message">La chiave di recupero che hai ora smetterà di funzionare.</string>
     <string name="replace_recovery_key_action">Crea una nuova chiave</string>
     <string name="start_fresh_wait">Puoi ricominciare dopo %1$s. Un dispositivo approvato può interrompere questa richiesta.</string>
+    <string name="start_fresh_other">Il dispositivo che ha inviato la richiesta può ricominciare da zero a partire da %1$s. In tal caso, tutti i tuoi dispositivi perderanno l’accesso. Interrompi la richiesta se non l’hai fatta tu.</string>
     <string name="stop_reset">Interrompi richiesta</string>
     <string name="appearance">Aspetto</string>
     <string name="automatic">Auto</string>
@@ -561,7 +562,7 @@
     <string name="agent_standard">Standard</string>
     <string name="agent_detailed">Dettagliata</string>
     <string name="agent_ask_detail">Chiede prima di modificare file o eseguire comandi.</string>
-    <string name="agent_unrestricted_detail">Non chiede mai ed esegue ogni comando con i tuoi permessi.</string>
+    <string name="agent_unrestricted_detail">Esegue ogni comando con i tuoi permessi senza chiedere conferma.</string>
     <string name="agent_auto_check_detail">Va avanti quando è sicuro, altrimenti ti chiede. Consuma più token.</string>
     <string name="agent_auto_safe_detail">Lavora da solo e chiede prima di tutto ciò che non si può annullare.</string>
     <string name="agent_auto_detail">Va avanti da solo, tranne ciò che hai bloccato.</string>

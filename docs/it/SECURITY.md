@@ -2,13 +2,14 @@
 
 [English](../SECURITY.md) · [Deutsch](../de/SECURITY.md) · [Ελληνικά](../el/SECURITY.md) · [Español](../es/SECURITY.md) · [Français](../fr/SECURITY.md) · **Italiano** · [日本語](../ja/SECURITY.md) · [한국어](../ko/SECURITY.md) · [简体中文](../zh-Hans/SECURITY.md)
 
-Il traffico delle sessioni e i contenuti dei progetti sono crittografati end-to-end dai tuoi
-dispositivi, e le chiavi private non lasciano mai i dispositivi senza essere crittografate. Il
-backend instrada le connessioni e archivia i dati crittografati dei progetti; non esegue mai comandi
-e non ne vede mai il contenuto in chiaro. Per il modello completo delle minacce, i meccanismi
-crittografici e i limiti noti, consulta il [design della crittografia](../CRYPTOGRAPHY.md) (in
-inglese). Nessuna terza parte indipendente ha ancora sottoposto ad audit questo design o la sua
-implementazione.
+I tuoi dispositivi applicano la crittografia end-to-end al traffico delle sessioni e ai
+contenuti dei progetti. Le chiavi private possono lasciare il dispositivo solo in forma
+crittografata. Il server instrada le connessioni e archivia i dati crittografati dei progetti.
+Non può leggere né eseguire i tuoi comandi.
+
+Per il modello completo delle minacce, i meccanismi crittografici e i limiti noti, consulta il
+[design della crittografia](../CRYPTOGRAPHY.md) (in inglese). Nessuna terza parte indipendente
+ha ancora sottoposto ad audit questo design o la sua implementazione.
 
 ## Cosa concede la condivisione
 
@@ -74,14 +75,14 @@ tuoi cookie:
   chiede a `update.googleapis.com` se ci sono nuove versioni e le scarica dai server di download di
   Google (come `edgedl.me.gvt1.com`). Invia l'ID e la versione di ogni componente, la propria
   versione, il sistema operativo e il processore, ma nessun dato di navigazione.
-- Navigazione sicura: mantiene elenchi di siti pericolosi ottenuti da `safebrowsing.googleapis.com`,
-  inviando solo lo stato dei propri elenchi. Quando l'indirizzo di una pagina corrisponde a un
-  elenco, invia i primi 4 byte di un hash dell'indirizzo, mai l'indirizzo stesso. Se il controllo
-  anti-phishing che esegue sul tuo computer ritiene che una pagina sia di phishing, invia
-  l'indirizzo di quella pagina a `sb-ssl.google.com` per averne conferma.
-- Ora di rete: quando non è sicuro dell'ora, interroga `clients2.google.com`, che gli indica se il
-  certificato di un sito è scaduto anche se il tuo orologio è sbagliato. La richiesta non contiene
-  nulla su di te.
+- Navigazione sicura: mantiene elenchi di siti pericolosi ottenuti da
+  `safebrowsing.googleapis.com`, inviando solo lo stato dei propri elenchi. Se un indirizzo
+  corrisponde a una voce dell’elenco, il browser invia solo i primi 4 byte dell’hash
+  dell’indirizzo. Se il controllo anti-phishing separato sul computer rileva una pagina
+  sospetta, il browser invia l’indirizzo completo a `sb-ssl.google.com` per conferma.
+- Ora di rete: se il browser non è sicuro dell'ora, interroga `clients2.google.com`.
+  Usa l'ora ricevuta per verificare se il certificato di un sito è scaduto, anche se il tuo
+  orologio è sbagliato. La richiesta non contiene informazioni su di te.
 
 L'opzione **Previsioni dei moduli da Google** resta disattivata finché non la attivi in
 **Impostazioni › Browser**. Una volta attivata, Kodosi Browser invia a

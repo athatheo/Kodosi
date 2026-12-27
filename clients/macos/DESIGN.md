@@ -80,13 +80,13 @@ minimal.
 
 Copper (`accent`) signals primary actions or active selection and nothing else. `glowAmber` briefly
 flashes behind freshly updated items, while `glowOrange` is the dot for active work or off-screen
-activity. Green (`ready`) indicates completion or verification and is never assigned
-as a user avatar color.
+activity. Reserve green (`ready`) for completion and verification. Exclude it from
+user avatar colors.
 
 Base tokens are dark mode; `-light` tokens are their light-mode counterparts. Always reference
 `AppTheme` semantic roles rather than hardcoded hex values. All surfaces use solid fills. A
-terminal adopts its host computer's light or dark appearance for everyone viewing it, and chrome
-belonging to its session follows the same theme.
+terminal adopts its host computer's light or dark appearance for everyone viewing it. Its session
+controls follow the same theme.
 
 ## Typography
 
@@ -100,7 +100,11 @@ letters come from the wordmark. It sets the text styles and the other words of t
 weights, from Regular to the Heavy of the wordmark. Monospaced text, terminals, and the menus and
 alerts that the system draws keep their own fonts.
 
-A person picks the text size in Settings: Small, Normal, Large or Larger, about one point a step at the size of the conversation. It scales the text styles, the other sizes of words and of the symbols beside them (`font(scaled:)`), and the heights of the controls that hold words, so a key keeps its text centered. Marks, avatars, pictures, icon-only keys and spacing keep their size. The terminal has its own font size, and a document on the canvas its own zoom.
+A person picks Small, Normal, Large or Larger in Settings. Each step changes the conversation
+text by about one point. Text styles and the symbols beside the words scale together
+(`font(scaled:)`). Controls with text adjust their height to keep the text centered.
+Marks, avatars, pictures, icon-only keys and spacing keep their size. The terminal has its
+own font size. A document on the canvas has its own zoom.
 
 ## Layout
 
@@ -119,15 +123,15 @@ Sheets rise centered over a dimmed window and popovers anchor to their trigger. 
 or pressing Escape dismisses either, unless the sheet requires an explicit decision.
 
 The window of Notes has one quiet row at its top, with the window's buttons, the title Notes in its
-middle, and the pin, which reads On top in copper while it keeps the window above other windows.
+middle, and the pin. The pin reads On top in copper while it keeps the window above other windows.
 Inside, a collapsible sidebar on `surface` separates Notes and Calendar via top tabs, pairing a
 wide New note key and category picker with on-demand search and footer filters beside the paper.
 Everything else floats over the paper as a light card with a hairline and a soft shadow, with icons
-drawn in lines: the keys at the top, which recede while you type, the pens in a slim rail beside the
-page, the formatting bar, and the bar to ask an agent. The folded bar names the agent beside a
-small Kodosi mark. The keys over selected text are for formatting and copying. The open
+drawn in lines. The top keys recede while you type. The pens sit in a slim rail beside the page.
+The folded Ask bar shows the agent’s name beside a small Kodosi mark. The controls above
+selected text offer formatting and copying. The open
 note in the list, the menus and the blocks of a page are cards of the same kind. Copper fills only
-the key that acts, and a soft tint marks what is chosen. In a narrow window the page keeps the full
+the key that acts. A soft tint marks what is chosen. In a narrow window the page keeps the full
 width and the list slides in over it.
 
 ## Shapes
@@ -139,14 +143,14 @@ squircles, and people are circles. Empty fillable slots use a dashed outline.
 
 ### Icons and avatars
 Icons are the [Kodosi icons](../assets/icons/README.md): each concept has the icon and the form that their
-README gives it, and people's initials are set in Kodosi NF SemiBold. Agents use a squircle in the provider's color with its
-glyph, and each helper an agent started shows as a small squircle in that color before the status
+README gives it. People's initials are set in Kodosi NF SemiBold. Agents use a squircle in the provider's color with its
+glyph. Each helper an agent started shows as a small squircle in that color before the status
 indicator while the helper works. People are circles colored from their identifier (your own avatar
 is copper). Projects use a squircle of four colored tiles derived deterministically from the project
 ID. Files appear as a dog-eared sheet tinted by file type.
 
 ### Status indicators
-Every list row, card, tab, and tile header ends with a single status indicator, and it is the only
+Every list row, card, tab, and tile header ends with a single status indicator. It is the only
 place a waiting state is shown: copper when waiting for input, a green check when done, and a
 `caution` triangle when failed. While a program is working, a warm light orbits the edge of its
 icon without any outer glow. A copper dot marks unread updates out of view. A dot can stay for
@@ -184,11 +188,11 @@ empty.
 
 ### Session tiles and launcher
 Sessions render inside rounded tiles matching their host's theme. Header controls stay subdued
-until hovered or selected, and the focused tile gets a thin copper border. The chat view occupies
+until hovered or selected. The focused tile gets a thin copper border. The chat view occupies
 the same tile body. The header shows where the session runs as a single plain line of text rather
-than badges or form fields. Dosi's keys on a header never shorten their labels: as the header
-narrows, the activity line shortens and then gives way, then the keys become one Answer key, and
-then Dosi's face alone. The launcher is styled as the session about to open, using this Mac's
+than badges or form fields. Keep the labels on Dosi's keys intact. As the header narrows,
+shorten the activity line before hiding it. Then combine the keys into one Answer key.
+At the smallest width, show only Dosi's face. The launcher is styled as the session about to open, using this Mac's
 theme. Its agents come first, then a hairline, then Terminal. Agents that are not on the computer
 fold away behind a key that says what it holds: "+2" while two are folded, an arrow back when they
 show. The only × of the launcher closes it.
@@ -213,18 +217,18 @@ not a key, because people rarely change it; a double click on the seam and a cli
 session do the same. Dosi's canvas has the same header without a session's keys.
 
 When enabled, Code follows Screen in the switch. Show the folder tree and Git review in
-one collapsible sidebar with two tabs. Folder and document icons are ink in both tabs, and
-the Git letter beside a name carries the color. Nest changed files under their folders and
+one collapsible sidebar with two tabs. Folder and document icons are ink in both tabs.
+The Git letter beside a name carries the color. Nest changed files under their folders and
 show the parent connections beside the commits. Open a commit in place to see its files
 without losing the graph. Up to 620 points wide the code has the whole page and the sidebar
 opens over it, with whole names.
 Use one row for the current file, navigation, Find and Changes. Changes turns a
 file's diff on and off in the same place and is raised while the diff shows. The code has
-the rest of the height. A file that can be written is the editor itself: a click puts the
-caret there, no key starts or ends editing, and no box marks the line of the caret. Use copper corners to point out a requested range without replacing
-a selection. A location offered while the person edits or selects says so in one line above
-the code, with Show and a close mark, and leaves a dot on Code. A line with several choices
-puts them below its sentence.
+the rest of the height. Click in a writable file to place the caret. Editing needs no key
+to start or stop. Leave the line with the caret unboxed. Use copper corners to point out a
+requested range without replacing a selection. While the person edits or selects, show an
+offered location on one line above the code with Show and a close mark. Leave a dot on Code.
+A line with several choices puts them below its sentence.
 
 The pencil before the canvas toggle marks up either a file or the browser. A dot means marks are waiting.
 While the marks are open, the key is raised and copper like the chosen part of the switch. While they
@@ -236,27 +240,27 @@ everything to press, as in a note.
 Files and browser tabs sit above their content. Browser tabs keep their place while the browser
 starts or recovers, so the address bar stays still. Someone who opens the browser names its first page
 next, so the address takes the keyboard at once and keeps what they enter until the browser runs. A
-question that a page asks after Back, Forward, Reload or a tab's close key takes the keyboard too and
-gives it back, so the next key never reaches a chat or a terminal. Escape says no. File tabs run from the last file shown to the
-first, so a new file arrives at the end. A tab shows its close key while it is chosen or under the
-pointer, and the key takes a press on 24 points. Closing the shown tab shows the tab that takes its
-place, or else the one before it, so a person stays in Files. One plus follows the last tab: it adds
+page prompt from Back, Forward, Reload or closing a tab takes focus and restores it on dismissal.
+This keeps the next keystroke out of chat and the terminal. Escape declines the prompt.
+File tabs run from the last file shown to the first. Append new files at the end.
+The selected or hovered tab shows a close key with a 24-point target. Closing the active tab
+selects its replacement or the previous tab to keep the reader in Files. One plus follows the last tab: it adds
 a file, or opens a browser tab. The three keys of a page (ad blocking, sound, sign-ins) stand
 together after the address. A question about a page starts at the words: selecting them raises a
 lifted capsule above them with the agent's mark and "Ask … about this". A whole file is asked about
 from its tab's menu, so the header has no key for it. Drop targets show a dashed copper outline while
 the dragged item appears as a lifted chip.
-A session dragged within its list in the sidebar leaves a dashed slot where it would land, and the
+A session dragged within its list in the sidebar leaves a dashed slot where it would land. The
 other rows move aside for it.
 
 The shared browser and a computer's screen show one state on their picture, calm by default: the
-picture alone while live; the last picture dimmed with a `glowOrange` dot while it comes
-back, which turns into a Reconnecting pill if that takes a while; one line under an icon in a well
+picture alone while live; the last picture dimmed with a `glowOrange` dot while reconnecting
+(the dot becomes a Reconnecting pill if that takes a while); one line under an icon in a well
 when the computer is away; and Try again only when something broke unexpectedly. A spinner without
-words appears only while waiting for a first picture, and a green check says Copied for a moment.
+words appears only while waiting for a first picture. A green check says Copied for a moment.
 A covered window keeps the last browser picture, or says Viewing paused if none has arrived.
 A click on a dimmed picture does nothing, because it could hit something that is no longer there.
-What is typed into a page still arrives, unless such a click came first.
+The page receives typed input unless a click on the dimmed picture came first.
 A screen that takes no input has one `caution` line between its bar and its picture.
 
 The browser and native windows use the same copper arrow. Open corners mark the target without
@@ -276,7 +280,7 @@ the conversation that hears it, so a session shown as a terminal has no such key
 starts one there. While it records the key is copper and stops it. A bar without room gives words
 up one at a time, starting with the mode's name, the words of
 the usage readings, a long model name, then the numbers. A picture or file of the next message that still gets ready shows a
-spinner in its place, and Send waits for it. The opening of a new turn stays within reach while its
+spinner in its place. Send waits for it. The opening of a new turn stays within reach while its
 reply grows. The latest answer has its copy and quote keys underneath; older keys yield to the
 words until the pointer or keyboard reaches them. A stopped or failed turn keeps its status in
 sight. No key of a message covers its words.
@@ -324,8 +328,7 @@ or Kodosi Settings) or when the window is hidden, transitions become instant and
 stop. Low Power Mode stops the loops but keeps feedback for individual actions.
 
 - Terminals take their new size and place in the frame of a change while the canvas waist settles
-  around the seam; single and grid views, a dropped tile, and a note under a terminal switch in one
-  frame.
+  around the seam. Switch views, place a dragged tile or show a note under a terminal in one frame.
 - A segmented control and a section's tabs move only their thumb. What the choice changes, such as
   the layout of the stage, shows at once.
 - A chat keeps earlier turns in place. Sending from earlier in the thread goes straight to the
@@ -333,7 +336,7 @@ stop. Low Power Mode stops the loops but keeps feedback for individual actions.
 - A page or live document keeps its placeholder until it can draw beneath it, then the placeholder
   fades away. An already drawn document returns without a fade. Reopening HTML reuses the file
   bytes, not the running page. A cached picture shows as soon as its pixels are ready.
-- The sidebar and the rail show whole: their parts never fade in one after another.
+- Show the sidebar and rail as a whole without staggered fades.
 
 ## Guidelines
 
@@ -343,8 +346,8 @@ Do:
   or real state transitions.
 - Maintain full keyboard focus, accessibility labels, stable accessibility identifiers, localized
   strings, and selectable message text.
-- Leave the keyboard with the box that a person writes in. A session that connects, answers or opens by
-  itself never takes it, only one that the person picks does. A sheet gives it back to the box that had it.
+- Keep keyboard focus in the field where the person types. Only a session the person selects can
+  take focus. A sheet returns focus to the previous field when it closes.
 - Keep what a person types after they picked a session until that session has the keyboard, for two seconds
   at most. A click or a shortcut ends the wait, and nothing of it reaches another session. A click in a
   tile decides itself what there gets the keyboard, so it holds keys only for a session that is not ready.

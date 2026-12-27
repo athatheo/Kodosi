@@ -125,7 +125,7 @@ impl Task {
         match (file, to) {
             (file, FileUse::Paste) => {
                 let folder = self.kept.folder.clone();
-                // An upload never types. Only the final paste control can touch the PTY.
+                // An upload sends no keystrokes. Only the final paste control can touch the PTY.
                 self.kept.saving.spawn_blocking(move || {
                     if !authorization.is_cancelled() && !reply.is_closed() {
                         let key = paste_key(&folder, file).map_err(|error| error.text());

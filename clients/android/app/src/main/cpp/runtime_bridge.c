@@ -72,7 +72,7 @@ static JNIEnv *attach(void) {
     return env;
 }
 
-// Each callback has its own frame, as a thread of the runtime never returns to Java to drop its references.
+// Runtime threads do not return to Java to release local references. Give each callback its own frame.
 static JNIEnv *enter(void) {
     JNIEnv *env = attach();
     return env != NULL && (*env)->PushLocalFrame(env, 8) == JNI_OK ? env : NULL;

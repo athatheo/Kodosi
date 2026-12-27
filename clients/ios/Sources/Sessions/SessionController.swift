@@ -228,7 +228,7 @@ final class SessionController {
         presses += 1
     }
 
-    /// Types what waited for the session. Words that were typed blindly never answer a question.
+    /// Send the buffered typing to the session. Keep it out of answers to questions.
     func takeHeldKeys() {
         let takes = session?.shownFace != .chat || store.chats.chat(sessionId).canWriteMessage
         type(typeAhead.arrive(at: sessionId, takes: takes))
@@ -248,7 +248,7 @@ final class SessionController {
                 switch key {
                 case let .text(text): chat.draft += text
                 case .press(.keyboardDeleteOrBackspace, _): _ = chat.draft.popLast()
-                // The box opens the menu that a command stands for. The agent never gets it.
+                // The composer opens the command's menu without sending the command to the agent.
                 case .press(.keyboardReturnOrEnter, _): if chat.control(of: chat.draft) == nil { chat.submit() }
                 case .press: break
                 }

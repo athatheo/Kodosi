@@ -275,8 +275,8 @@ impl Pins {
         Self::last_known(bundle, root, crate::clock::now_ms())
     }
 
-    /// The pin that a bundle has to continue. A bundle that names another identity than the approved
-    /// one is refused, and so is one of a person who was never trusted when a pin is asked for.
+    /// A bundle must match the approved identity. Reject it if a pin is required and the account has
+    /// no trusted pin.
     fn pinned(
         &self,
         bundle: &IdentityBundle,
@@ -434,8 +434,8 @@ impl Pin {
         Ok(known)
     }
 
-    /// A removed device never returns, a newer list is approved by a device that was trusted before,
-    /// and no device changes its keys.
+    /// Removed devices cannot return. A previously trusted device must approve each new list. Device
+    /// keys must stay the same.
     fn keeps_trust(
         &self,
         list: &SignedDeviceList,

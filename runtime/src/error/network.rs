@@ -72,7 +72,7 @@ impl Error {
                 "The server did not respond in time, so Kodosi cannot tell if the operation worked."
             ),
             Self::Dropped => text!(
-                "The connection to the server dropped, so Kodosi cannot tell if the operation worked."
+                "The connection to the server closed. Kodosi cannot tell if the operation worked."
             ),
             Self::UpdateRequired => {
                 text!("This version of Kodosi is too old for the server. Update Kodosi.")
@@ -159,8 +159,7 @@ impl Error {
         matches!(self, Self::Backend { status: 401, .. })
     }
 
-    /// Whoever only asked for something can ask again, and nothing changed by it. So an answer that never came is a
-    /// server out of reach.
+    /// A read-only request can be repeated safely. A missing reply means the server is unreachable.
     pub(crate) fn only_asked(self) -> Self {
         match self {
             Self::Timeout | Self::Dropped => Self::Unreachable,
@@ -254,7 +253,7 @@ pub(crate) fn file_lost() -> Text {
 
 /// Nobody knows whether the session's computer did what it was asked.
 pub(crate) fn unconfirmed() -> Text {
-    text!("The session's computer did not confirm the operation, and Kodosi did not send it again.")
+    text!("The session's computer did not confirm the operation. Kodosi did not send it again.")
 }
 
 pub(crate) fn new_identity() -> Error {

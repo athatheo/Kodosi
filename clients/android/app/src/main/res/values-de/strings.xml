@@ -246,7 +246,7 @@
     <string name="stay_awake">Wach bleiben</string>
     <string name="keep_awake_agents">Während Agenten arbeiten</string>
     <string name="keep_awake_always">Immer</string>
-    <string name="keep_awake_never">Nie</string>
+    <string name="keep_awake_never">Aus</string>
     <string name="stay_awake_battery">Im Akkubetrieb nur, während Agenten arbeiten.</string>
     <string name="wake_from_sleep">Aufwecken aus dem Ruhezustand</string>
     <string name="computer_agents">Agents</string>
@@ -274,6 +274,7 @@
     <string name="replace_recovery_key_message">Dein jetziger Wiederherstellungsschlüssel funktioniert dann nicht mehr.</string>
     <string name="replace_recovery_key_action">Neuen Schlüssel erstellen</string>
     <string name="start_fresh_wait">Nach %1$s kannst du neu anfangen. Ein genehmigtes Gerät kann diese Anfrage stoppen.</string>
+    <string name="start_fresh_other">Das anfragende Gerät kann ab %1$s neu beginnen. Dann verlieren alle deine Geräte den Zugriff. Stoppe die Anfrage, wenn sie nicht von dir stammt.</string>
     <string name="stop_reset">Anfrage stoppen</string>
     <string name="appearance">Erscheinungsbild</string>
     <string name="automatic">Auto</string>
@@ -556,7 +557,7 @@
     <string name="agent_standard">Standard</string>
     <string name="agent_detailed">Ausführlich</string>
     <string name="agent_ask_detail">Fragt, bevor er Dateien ändert oder Befehle ausführt.</string>
-    <string name="agent_unrestricted_detail">Fragt nie und führt jeden Befehl mit deinen Rechten aus.</string>
+    <string name="agent_unrestricted_detail">Führt jeden Befehl ohne Rückfrage mit deinen Rechten aus.</string>
     <string name="agent_auto_check_detail">Macht weiter, wenn es sicher ist, und fragt dich sonst. Verbraucht zusätzliche Tokens.</string>
     <string name="agent_auto_safe_detail">Arbeitet selbstständig und fragt vor allem, was sich nicht rückgängig machen lässt.</string>
     <string name="agent_auto_detail">Macht selbstständig weiter, außer bei dem, was du gesperrt hast.</string>

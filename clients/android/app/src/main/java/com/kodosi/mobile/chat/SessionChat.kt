@@ -432,7 +432,7 @@ class SessionChat internal constructor(
                 else -> kept
             }
         }
-        // Words under a question that closed were never sent. They become the message.
+        // Unsent text from a closed question becomes the message.
         previous?.replies?.forEach { reply ->
             if (replies.none { it.ask == reply.ask }) reply.unsent?.let(draft::append)
         }

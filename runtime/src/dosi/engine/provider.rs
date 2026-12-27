@@ -83,8 +83,8 @@ impl Process {
         }
     }
 
-    /// Codex may be upgrading its account on first startup. Give it the same allowance
-    /// as a terminal session, separate from the wait for a submitted turn's receipt.
+    /// Codex may upgrade its account at startup. Its startup deadline is
+    /// separate from the deadline for a submitted turn's receipt.
     pub(super) fn over_at(&self) -> Option<Instant> {
         match &self.state {
             State::Running { adapter, since, .. } if adapter.sets_up() => Some(

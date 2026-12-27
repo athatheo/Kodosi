@@ -16,7 +16,7 @@ When replacing an asset:
   `KODOSI_DATA_ROOT` per demo user (see
   [isolated validation](../DEVELOPMENT.md#local-backend--isolated-validation)).
 - Configure `<KODOSI_DATA_ROOT>/harness-home/.zshrc` with a neutral prompt.
-- Never capture real accounts, sessions, hostnames, or local paths. Strip image metadata and
+- Keep real accounts, sessions, hostnames, and local paths out of captures. Strip image metadata and
   preserve the existing filename.
 
 ## Credits

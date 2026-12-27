@@ -120,7 +120,7 @@ extension AppModel {
         let epoch = accountEpoch
         shares.sending = item.id
         defer { if accountEpoch == epoch { shares.sending = nil } }
-        // A crash after submission must leave the original and a warning, never an automatic retry.
+        // A crash after submission must preserve the original and show a warning. A retry requires user action.
         var marked = item
         marked.attempted = target.title
         try shares.save(marked)

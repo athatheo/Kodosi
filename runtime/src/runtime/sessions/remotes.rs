@@ -133,7 +133,7 @@ impl Remotes {
     }
 }
 
-/// Computers of one person never share a name.
+/// Distinguish computers with the same name on one account.
 fn tell_computers_apart(remotes: &mut [RemoteSession]) {
     let mut people = HashMap::<String, BTreeMap<String, String>>::new();
     for remote in remotes.iter() {

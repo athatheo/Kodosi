@@ -265,8 +265,8 @@ impl Task {
         None
     }
 
-    /// Whether nobody looks. An app that shows only the chat has no view of the screen open.
-    /// Nobody waits for a session that never came.
+    /// Whether the screen has no viewers. A chat-only app has no terminal view. An unopened
+    /// session has no viewers.
     fn is_unseen(&self) -> bool {
         self.screen.views().is_empty() && (*self.hidden.borrow() || self.screen.size().is_none())
     }

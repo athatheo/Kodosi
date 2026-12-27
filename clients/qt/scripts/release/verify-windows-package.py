@@ -115,7 +115,7 @@ def pe_imports(data: bytes) -> set[str]:
 def windows_library(name: str) -> bool:
     root = os.environ.get("SystemRoot")
     if root is None:
-        fail("verify the package on Windows, which supplies its system libraries")
+        fail("verify on Windows to include the system libraries")
     return (Path(root) / "System32" / name).is_file()
 
 
@@ -128,7 +128,7 @@ def verify_imports(files: dict[str, zipfile.ZipInfo], read: Reader, system: Call
             if library in packaged or library.startswith(("api-ms-", "ext-ms-")):
                 continue
             if C_RUNTIME.match(library) or not system(library):
-                fail(f"{name} imports {library}, which the package does not provide")
+                fail(f"the package lacks {library} required by {name}")
 
 
 def package_files(package: zipfile.ZipFile) -> dict[str, zipfile.ZipInfo]:
@@ -216,7 +216,7 @@ def verify_qml_modules(files: dict[str, zipfile.ZipInfo]) -> None:
     }
     for module in sorted(modules):
         if f"qml/{module.replace('.', '/')}/qmldir" not in files:
-            fail(f"the app imports the QML module {module}, which the package does not provide")
+            fail(f"the package lacks the required QML module {module}")
 
 
 def verify_home(read: Reader) -> None:

@@ -1,4 +1,4 @@
-//! The conversations that an agent keeps itself. Kodosi reads them and never changes them.
+//! Kodosi has read-only access to the conversations the agent keeps.
 
 #[cfg(feature = "host")]
 mod host;

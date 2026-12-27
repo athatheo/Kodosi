@@ -139,7 +139,7 @@ fn work(
         move |order: Order| order(&mut stage.borrow_mut())
     });
     main.run();
-    // PipeWire needs each stream dropped before its core and each listener before its object.
+    // PipeWire requires releasing each stream before its core and each listener before its object.
     stage.borrow_mut().shown = None;
     drop(orders);
     drop(ended);

@@ -82,7 +82,8 @@ fn editable(bytes: &[u8]) -> bool {
     if bytes.len() > EDIT_BYTES {
         return false;
     }
-    // Never silently normalize a file containing a mixture of line endings.
+    // Refuse edits to files with mixed line endings to avoid silently normalizing
+    // them.
     !bytes.contains(&b'\r')
         || bytes.iter().enumerate().all(|(i, b)| match *b {
             b'\r' => bytes.get(i + 1) == Some(&b'\n'),

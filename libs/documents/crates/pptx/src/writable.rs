@@ -22,7 +22,7 @@ pub(crate) fn writable_fill(color: &str) -> Result<(), String> {
         return Ok(());
     }
     Err(format!(
-        "A fill is six hex digits, such as FF0000, or scheme: and a color of the theme, and {color} is not."
+        "Invalid fill {color}. Use six hex digits such as FF0000 or a theme color such as scheme:accent1."
     ))
 }
 
@@ -57,7 +57,7 @@ pub(crate) fn writable_change(before: &Model, after: &Model) -> Result<(), Strin
 fn writable_shape(slide: &Slide, shape: &Shape, pieces: &Pieces) -> Result<(), String> {
     if shape.kind == "graphic" && shape.fill.is_some() {
         return Err(format!(
-            "The shape {} is a table, a chart or another graphic, and the file holds no fill for it.",
+            "Shape {} is a table, chart or other graphic without an editable fill.",
             shape.id
         ));
     }
@@ -77,7 +77,7 @@ fn writable_shape(slide: &Slide, shape: &Shape, pieces: &Pieces) -> Result<(), S
         }
     } else if !is_box(shape) {
         return Err(format!(
-            "The shape {} is not one that the file held, and a new shape can only be a box with text, without a picture, a placeholder, a link or a line.",
+            "New shape {} must be a text box without pictures, placeholders, links or lines.",
             shape.id
         ));
     }

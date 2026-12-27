@@ -282,8 +282,8 @@ fn read_surface<T>(
         return None;
     }
     let options = IOSurfaceLockOptions::ReadOnly;
-    // SAFETY: the caller holds the BGRA surface until encode returns. The
-    // slice covers only checked rows and is never kept after the unlock.
+    // SAFETY: the caller holds the BGRA surface until encode returns. The slice
+    // covers only checked rows and expires at unlock.
     unsafe {
         if surface.lock(options, std::ptr::null_mut()) != 0 {
             return None;

@@ -57,7 +57,7 @@ struct SessionBar: ToolbarContent {
     }
 }
 
-/// Gives a view its own width, but never more than this one.
+/// Use the view's own width up to this limit.
 private struct AtMost: Layout {
     let width: CGFloat
 

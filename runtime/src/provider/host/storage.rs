@@ -1,4 +1,4 @@
-//! How the files of every provider are opened and read, within limits and never through a link.
+//! Read provider files within limits and without following links.
 
 use std::{
     fs::{DirEntry, File},

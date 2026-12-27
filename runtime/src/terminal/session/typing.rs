@@ -222,7 +222,7 @@ impl Typing {
         start.stands = true;
         let line = Bytes::from(start.line.clone());
         if !at_prompt {
-            tracing::info!(id = %self.id, "the start line was dropped because the shell runs another program");
+            tracing::info!(id = %self.id, "skipped the start line because the shell is running another program");
             return self.start_is_over();
         }
         let person = start.enter == Enter::Person;
@@ -346,7 +346,7 @@ impl Typing {
     /// What the terminal itself answers its program.
     pub(super) fn reply(&mut self, bytes: Vec<u8>) {
         if let Err(error) = self.add(Bytes::from(bytes), None) {
-            tracing::warn!(id = %self.id, %error, "terminal reply dropped because the input queue is full");
+            tracing::warn!(id = %self.id, %error, "discarded the terminal reply because the input queue is full");
         }
     }
 

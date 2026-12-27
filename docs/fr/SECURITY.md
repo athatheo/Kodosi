@@ -2,12 +2,14 @@
 
 [English](../SECURITY.md) · [Deutsch](../de/SECURITY.md) · [Ελληνικά](../el/SECURITY.md) · [Español](../es/SECURITY.md) · **Français** · [Italiano](../it/SECURITY.md) · [日本語](../ja/SECURITY.md) · [한국어](../ko/SECURITY.md) · [简体中文](../zh-Hans/SECURITY.md)
 
-Le trafic des sessions et le contenu des projets sont chiffrés de bout en bout par vos appareils,
-et les clés privées ne quittent jamais vos appareils sans être chiffrées. Le backend achemine les
-connexions et stocke les données chiffrées des projets ; il n'exécute jamais de commandes et n'en
-voit jamais le texte en clair. Pour le modèle de menaces complet, les mécanismes cryptographiques et
-les limites connues, consultez la [conception du chiffrement](../CRYPTOGRAPHY.md) (en anglais).
-Aucun tiers indépendant n'a encore audité cette conception ni son implémentation.
+Vos appareils chiffrent de bout en bout le trafic des sessions et le contenu des projets. Les
+clés privées ne peuvent quitter l’appareil que sous forme chiffrée. Le serveur achemine les
+connexions et stocke les données chiffrées des projets. Il ne peut ni lire ni exécuter vos
+commandes.
+
+Pour le modèle de menaces complet, les mécanismes cryptographiques et les limites connues,
+consultez la [conception du chiffrement](../CRYPTOGRAPHY.md) (en anglais). Aucun tiers
+indépendant n'a encore audité cette conception ni son implémentation.
 
 ## Ce que donne le partage
 
@@ -77,14 +79,13 @@ leur transmettre vos cookies :
   l'identifiant et la version de chaque composant, sa propre version, ainsi que le système
   d'exploitation et le processeur, mais aucune donnée de navigation.
 - Navigation sécurisée : il conserve des listes de sites dangereux provenant de
-  `safebrowsing.googleapis.com`, en n'envoyant que l'état de ses listes. Quand l'adresse d'une page
-  correspond à une liste, il envoie les 4 premiers octets d'un hachage de l'adresse, jamais
-  l'adresse elle-même. Si la détection d'hameçonnage qu'il effectue sur votre ordinateur considère
-  qu'une page relève de l'hameçonnage, il envoie l'adresse de cette page à `sb-ssl.google.com` pour
-  confirmation.
-- Heure réseau : quand il n'est pas sûr de l'heure, il interroge `clients2.google.com`, qui lui
-  indique si le certificat d'un site a expiré, même si votre horloge est déréglée. La requête ne
-  contient rien sur vous.
+  `safebrowsing.googleapis.com`, en n'envoyant que l'état de ses listes. Si une adresse figure
+  sur une liste, le navigateur envoie uniquement les 4 premiers octets du hachage de l’adresse.
+  Si le contrôle distinct d’hameçonnage sur votre ordinateur signale une page suspecte, le
+  navigateur envoie son adresse complète à `sb-ssl.google.com` pour confirmation.
+- Heure réseau : en cas de doute sur l'heure, le navigateur interroge `clients2.google.com`.
+  Il utilise l'heure reçue pour vérifier si le certificat d'un site a expiré, même si votre
+  horloge est déréglée. La requête ne contient aucune information sur vous.
 
 L'option **Prédictions de formulaires par Google** reste désactivée tant que vous ne l'activez pas
 dans **Réglages › Navigateur**. Une fois l'option activée, Kodosi Browser envoie à

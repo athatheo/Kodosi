@@ -98,7 +98,7 @@ ColumnLayout {
             tint: KodosiTheme.tileBlue
             title: qsTr("Keep running when the window closes")
             subtitle: !Models.DesktopSettings.keepRunning ? qsTr("Closing the window quits Kodosi.")
-                : Models.Tray.available ? qsTr("Your sessions keep running, and Kodosi stays in the system tray.")
+                : Models.Tray.available ? qsTr("Your sessions keep running. Kodosi stays in the system tray.")
                 : qsTr("Your sessions keep running. Open Kodosi again to see them.")
             on: Models.DesktopSettings.keepRunning
             onSwitched: wanted => Models.DesktopSettings.keepRunning = wanted

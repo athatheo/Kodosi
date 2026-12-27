@@ -32,7 +32,7 @@ pub(super) struct Lent<'b> {
 impl Lent<'_> {
     /// # Safety
     ///
-    /// `buffer` is dequeued, and the result is dropped before `buffer` is queued back.
+    /// `buffer` is dequeued. Release the result before requeuing `buffer`.
     pub(super) unsafe fn of(buffer: NonNull<pw_sys::pw_buffer>) -> Self {
         // SAFETY: a dequeued `pw_buffer` points to its `spa_buffer` until it is queued back.
         let buffer = unsafe { &*buffer.as_ref().buffer };
@@ -76,8 +76,8 @@ impl Lent<'_> {
         {
             return Some(Image::Black);
         }
-        // PipeWire permits both byte counts to be zero for DMA-BUF. Only
-        // import a known layout. Never interpret a tiled plane as mapped BGRA.
+        // PipeWire permits both byte counts to be zero for DMA-BUF. Only import a
+        // known layout. Do not interpret a tiled plane as mapped BGRA.
         if data.type_ == spa_sys::SPA_DATA_DmaBuf {
             let pitch = u32::try_from(chunk.stride).unwrap_or_default();
             let Ok(fd) = i32::try_from(data.fd) else {

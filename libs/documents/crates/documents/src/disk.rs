@@ -113,7 +113,7 @@ pub(crate) fn put_beside(path: &Path, bytes: &[u8]) -> io::Result<String> {
     }
 }
 
-/// Makes a file that never takes the place of another one, for the people whom these permissions name.
+/// Create a file with the specified permissions without replacing an existing file.
 pub fn publish_new(file: &Path, bytes: &[u8], like: Option<&Permissions>) -> io::Result<()> {
     let fill = |mut made: &File| {
         if let Some(like) = like {

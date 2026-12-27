@@ -1,4 +1,4 @@
-//! Text that the speech service reads aloud, played as its sound arrives.
+//! Play the speech service's audio as it streams in.
 
 use std::{borrow::Cow, time::Duration};
 
@@ -332,7 +332,7 @@ fn passages<'a>(
         while !rest.is_empty() {
             let (next, more) = passage(rest, 240 - tag.map_or(0, |tag| tag.len() + 1));
             rest = more.trim_start();
-            // Only a typed cue may introduce Soniox markup, never the words being read.
+            // Only a typed cue may introduce Soniox markup. Treat the words being read as plain text.
             let mut words = Cow::Borrowed(next);
             if next.contains(['[', ']']) {
                 words = Cow::Owned(next.replace(['[', ']'], ""));
@@ -388,7 +388,7 @@ pub(crate) async fn speak(
                     play(audio, spoken)
                 })
                 .await;
-            // TTS has no resume offset. Never replay sound the person may have heard.
+            // TTS has no resume offset. Do not replay sound the person may have heard.
             if result.is_err() && voice.disconnected() && !started && !retried {
                 retried = true;
                 continue;

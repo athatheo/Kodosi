@@ -26,7 +26,7 @@ QtObject {
 
     function permissionDetail(agent: string, id: string): string {
         if (id === "unrestricted")
-            return qsTr("Never asks, and runs every command as you.")
+            return qsTr("Runs every command as you without asking.")
         if (id !== "auto")
             return qsTr("Asks before it changes files or runs commands.")
         if (agent === "claude" || agent === "copilot" || agent === "codex")

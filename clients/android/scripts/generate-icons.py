@@ -2,7 +2,7 @@
 """Write the Kodosi icons that the Android app shows, from clients/assets/icons/svg: the AppSymbol enum
 with each icon's outlines, and the icons that the system shows as vector drawables.
 
-Run it after an icon changes, and after a change of the names below:
+Run it when an icon or a name below changes.
     python3 clients/android/scripts/generate-icons.py"""
 
 from __future__ import annotations

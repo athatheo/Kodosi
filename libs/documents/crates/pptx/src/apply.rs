@@ -260,7 +260,7 @@ fn add_shape(
     model.pieces.take_in(keep);
     let number = number_in(&shape.id, &SHAPE_IDS).ok_or_else(|| {
         Refused::Invalid(format!(
-            "A shape id is a number from 0 to 4294967295, and {} is not.",
+            "Invalid shape ID {}. Use a number from 0 to 4294967295.",
             shape.id
         ))
     })?;
@@ -315,7 +315,7 @@ fn apply_one(model: &mut Model, change: &Change) -> Result<(), Refused> {
         Change::AddSlide { slide, position } => {
             if number_in(slide, &SLIDE_IDS).is_none() {
                 return Err(Refused::Invalid(format!(
-                    "A slide id is a number from 256 to 2147483647, and {slide} is not."
+                    "Invalid slide ID {slide}. Use a number from 256 to 2147483647."
                 )));
             }
             if model.slide(slide).is_some() {

@@ -176,7 +176,7 @@ struct GhosttyTerminalKernel::Screen {
         auto& screen = *static_cast<Screen*>(userdata);
         if (!holds)
             return screen.holdUntil.reset();
-        // The program may never write again. The held frame must wake the view on its own.
+        // The program may produce no further output. The held frame must wake the view on its own.
         screen.holdUntil = std::chrono::steady_clock::now() + renderHoldLimit;
         screen.held = beginFrame(terminal, screen.renderState.get(), screen.images, screen.holdUntil);
     }

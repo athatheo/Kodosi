@@ -497,8 +497,8 @@ export class Grid {
   }
 
   /**
-   * One save of another program can swap two names. The library redirects formulas after each
-   * rename, so a name must never stand for two sheets at once.
+   * One save by another program can swap two names. The library redirects formulas on each
+   * rename. Keep each name unique throughout the swap.
    */
   private freeName(name: string, taker: string, together: readonly Change[]): void {
     const holder = this.workbook?.getSheetByName(name)?.getSheetId();

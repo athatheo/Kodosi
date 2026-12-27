@@ -185,21 +185,19 @@ pub(crate) fn build_replacement_list(
         signer_device_id,
     )?;
     if next_entries.is_empty() {
-        return Err(invalid(
-            "device list cannot be empty; at least one device must remain",
-        ));
+        return Err(invalid("at least one device must remain in the list"));
     }
     if !previous_entries
         .iter()
         .any(|e| e.device_id == signer_device_id)
     {
         return Err(invalid(format!(
-            "list signer {signer_device_id} is not in the previous list, so it cannot replace it"
+            "the previous device list must include signer {signer_device_id}"
         )));
     }
     if !next_entries.iter().any(|e| e.device_id == signer_device_id) {
         return Err(invalid(format!(
-            "list signer {signer_device_id} is not in the new entry set, which would invalidate the list"
+            "the new device list must include signer {signer_device_id}"
         )));
     }
     let generation = previous_generation

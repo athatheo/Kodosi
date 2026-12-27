@@ -30,7 +30,7 @@ elevation, shapes, components, and interaction rules.
   from the system's font.
 - Motion uses short eased transitions in place of macOS springs. Looping indicators tick from a
   single shared clock (matching Android) and run at a lower frame rate when software rendering is
-  active. A dot that can stay for hours never moves, because each step draws the window again.
+  active. Keep long-lived dots static. Each animation frame redraws the window.
 - On Linux, the window manager draws native window decorations. On Windows, Kodosi renders a
   custom title bar and window controls.
 - A dragged item carries no lifted chip, so a session dragged within its list in the sidebar stays

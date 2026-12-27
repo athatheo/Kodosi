@@ -216,7 +216,7 @@ fn rewrite(formula: &str, edit: Edit<'_>) -> String {
             '"' | '\'' => index = quoted_end(&letters, start),
             '[' => {
                 index = bracket_end(&letters, start).unwrap_or(letters.len());
-                // Keep the workbook qualifier attached so a local shift never moves [2]Data!A1.
+                // Keep the workbook qualifier attached to prevent a local shift from moving [2]Data!A1.
                 while index < letters.len() && is_name_letter(letters[index]) {
                     index += 1;
                 }

@@ -119,7 +119,7 @@ fn shown_screen(screen: &ScreenShown, session: &str) -> String {
             format!("The canvas of {session} shows this computer's screen to its owner's devices.")
         }
         ScreenShown::Window { words } => format!(
-            "The canvas of {session} shows the window on this computer whose app or title holds \u{201c}{words}\u{201d}, or the whole screen when none does, to its owner's devices."
+            "The canvas of {session} shows the window matching \u{201c}{words}\u{201d} to the owner's devices. If no app or title matches, it shows the whole screen."
         ),
     }
 }
@@ -138,7 +138,7 @@ fn shown(showing: &Showing, session: &str) -> Vec<String> {
     lines.extend(showing.shown.iter().filter_map(|shown| {
         shown.loads.as_ref().map(|address| {
             format!(
-                "{} loads {address} from the network, which the canvas does not do. Put what the page needs into the page.",
+                "{} tries to load {address} from the network. The canvas blocks network access. Embed the resource in the page.",
                 shown.name
             )
         })

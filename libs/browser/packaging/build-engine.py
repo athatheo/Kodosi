@@ -295,7 +295,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", type=Path)
     parser.add_argument("--debug", action="store_true", help="a quick build for development, not for release")
-    parser.add_argument("--check", action="store_true", help="format, lint and test the engine, and build nothing")
+    parser.add_argument("--check", action="store_true", help="format, lint and test the engine without building it")
     arguments = parser.parse_args()
     if arguments.check:
         check()

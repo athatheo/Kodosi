@@ -61,7 +61,7 @@
     <key>NSSystemAdministrationUsageDescription</key>
     <string>A program in a Kodosi terminal wants to change settings of this Mac.</string>
     <key>NSLocalNetworkUsageDescription</key>
-    <string>Kodosi connects straight to your other computers on this network, so that their sessions and shared browsers answer at once, and it can wake them from sleep.</string>
+    <string>Kodosi connects directly to your other computers on this network for faster sessions and shared browsing. It can also wake them from sleep.</string>
     <key>LSMinimumSystemVersion</key>
     <string>$(MACOSX_DEPLOYMENT_TARGET)</string>
     <key>LSApplicationCategoryType</key>

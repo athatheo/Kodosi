@@ -38,8 +38,8 @@ final class DosiDraft {
         pending = nil
         message = error
         guard let file else { return true }
-        // A refresh can finish after typing starts. Never move an edited draft onto
-        // a different base without letting the person review the other version.
+        // A refresh can finish after typing starts. Let the person review the other
+        // version before moving an edited draft to a different base.
         if error != nil || (!request.writing && changed) {
             if file.text == text {
                 stored = file

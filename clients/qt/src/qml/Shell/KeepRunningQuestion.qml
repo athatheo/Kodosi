@@ -29,15 +29,15 @@ KDialog {
 
         PlainLabel {
             color: KodosiTheme.inkMuted
-            text: qsTr("Your sessions keep running, and Kodosi stays in the system tray.")
+            text: qsTr("Your sessions keep running. Kodosi stays in the system tray.")
             width: parent.width
             wraps: true
         }
         PlainLabel {
             color: KodosiTheme.inkMuted
             text: Models.Dosi.worksHere
-                ? qsTr("If Kodosi quits, your sessions stop, and start again when it opens.") + " " + qsTr("Dosi's work on this computer stops.")
-                : qsTr("If Kodosi quits, your sessions stop, and start again when it opens.")
+                ? qsTr("Your sessions stop when Kodosi quits. They restart when you reopen it.") + " " + qsTr("Dosi's work on this computer stops.")
+                : qsTr("Your sessions stop when Kodosi quits. They restart when you reopen it.")
             width: parent.width
             wraps: true
         }

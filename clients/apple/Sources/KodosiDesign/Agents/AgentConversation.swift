@@ -26,7 +26,7 @@ extension MessageBox {
     }
 }
 
-/// The box of one conversation. Words that a person chose there never reach another one that opened meanwhile.
+/// Keep the draft in its original conversation if another conversation opens.
 @MainActor
 struct MessageDraft: Identifiable {
     fileprivate let box: any MessageBox

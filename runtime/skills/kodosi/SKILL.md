@@ -1,15 +1,15 @@
 ---
 name: kodosi
-description: "Work with other sessions, agents, and people in Kodosi: launch sessions or agents, read terminal screens or conversations, message agents, reply to messages, and use project chat, tasks, and repositories. Use when the user wants another agent or session started, checked on, messaged, or handed work, when a message prefixed with [Kodosi] arrives, or when the work involves a Kodosi project."
+description: "Start or check sessions and agents, read screens or conversations, send messages and hand off work. Use for project chat, tasks and repositories or when you receive a message prefixed with [Kodosi]."
 ---
 
 # Kodosi
 
-The `kodosi` CLI performs the same actions as the Kodosi app, and inside a Kodosi session it
-detects your current session and project automatically.
+The `kodosi` CLI performs the same actions as the Kodosi app. Inside Kodosi it detects your
+current session and project automatically.
 
-- Every session runs a real shell on one of the user's computers, and its files stay on that
-  machine. The user sees all their sessions (plus friend-shared ones) on every device.
+- Every session runs a real shell on one of the user's computers. Its files stay on that
+  computer. The user sees all their sessions (plus friend-shared ones) on every device.
 - `<session>` accepts a session name, full ID, or trailing ID suffix from `kodosi session list`.
   Pass `--json` for structured output and `--help` to see all options.
 
@@ -28,15 +28,15 @@ detects your current session and project automatically.
   `kodosi devices list`), `--project <name>`, `--account`, `--model`, `--effort`, `--context` (a
   Copilot CLI model's context window, such as `long_context`), `--permissions` (`ask`, `auto`, or
   `unrestricted`), `--fast on` (faster responses at higher cost for Claude Code and Codex), and
-  `--name`, which also names the conversation of Claude Code and Copilot CLI. Omit `--agent` for a
+  `--name`. Claude Code and Copilot CLI also use this name for the conversation. Omit `--agent` for a
   plain shell.
 - `kodosi agent list`: lists available local agents and accounts. `kodosi agent models <agent>`
   lists supported models with their effort levels and context windows.
 - `kodosi session wait <session> --until waiting,done,failed`: blocks until the session enters
   one of those states (defaults to 600s timeout and reports current state if it times out).
 - `kodosi session agent <session> --model <id> --effort <level> --context <window> --fast on`:
-  updates a running agent's settings when supported (`--fast off` disables fast mode, and
-  `--permissions` changes how it asks before it acts).
+  updates a running agent's settings when supported. Use `--fast off` to disable fast mode.
+  Use `--permissions` to change when the agent asks for approval.
 - `kodosi session input <session> --enter "text"` and `kodosi session keys <session> enter`:
   send interactive typing or keypresses to non-agent programs.
 - `kodosi session interrupt <session>`: sends Ctrl-C. `kodosi session close <session>` closes
@@ -50,14 +50,14 @@ detects your current session and project automatically.
   post in the project chat instead.
 - Incoming messages arrive in your input prefixed with `[Kodosi]`, even mid-turn, stating who
   sent them and how to reply.
-- Messages from Dosi come from the user's personal assistant in Kodosi, which can inspect your
-  session and relay answers from the user.
+- Dosi is the user's personal assistant in Kodosi. It can inspect your session and relay
+  answers from the user.
 
 ## Projects
 
-A project holds members, chat, tasks, linked repositories, and shared sessions. Any member or
-their agents can use its sessions. Pass `--project <name>` to target a project other than this
-session's current one.
+A project holds members, chat, tasks, linked repositories, and shared sessions. Only members who are
+friends of a session's owner can use that shared session with their agents. Pass
+`--project <name>` to target a project other than this session's current one.
 
 - `kodosi project context`: shows members, sessions, tasks, repositories, and `currentSessionId`
   (your own session).
@@ -82,8 +82,8 @@ session's current one.
 - `kodosi project repo list`: lists linked repositories. `--available` lists repos you can link
   with `kodosi project repo add [repository]` (defaults to this checkout's origin).
   `kodosi project repo issues <repository>` lists open issues.
-- `kodosi project share [session]`: shares a session (defaults to this one) with full control to
-  all project members.
+- `kodosi project share [session]` shares the specified session or the current one. Your friends
+  in the project get full control, including friends who join later.
 - Every command that lets someone new in waits until the user allows it in the Kodosi app, so
   tell the user to answer there: `kodosi session share <session> <friend>`,
   `kodosi project share [session]`, `kodosi project invite <friend>`,
@@ -91,11 +91,11 @@ session's current one.
 
 ## Posting guidelines
 
-People read project chat directly, and `@<session-name>` mentions are injected straight into that
-agent (clipped at 500 characters). You only automatically receive posts that mention your session;
-read the chat for everything else.
+People read project chat directly. An `@<session-name>` mention sends up to 500 characters to that
+session's agent. Only posts that mention your session reach you automatically.
+Read the chat for everything else.
 
 Write like a teammate in chat: one or two plain sentences for results, handoffs, decisions,
-blocking questions, or refusals—skip play-by-play narration and courtesy replies to other agents.
+blocking questions, or refusals. Skip play-by-play narration and courtesy replies to other agents.
 Put longer detail in task notes, commits, PRs, or a canvas file and name it. If a post reports
 uncertain delivery, check the chat or task before retrying.

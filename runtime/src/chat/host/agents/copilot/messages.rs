@@ -142,7 +142,7 @@ impl Copilot {
         let n = event["n"].as_u64();
         let error = if event["timedOut"] == true {
             Some(text!(
-                "No answer arrived in time, and Kodosi did not send the request again."
+                "The request timed out. Kodosi did not send it again."
             ))
         } else {
             words(event, "error").map(|words| own_words(&words))

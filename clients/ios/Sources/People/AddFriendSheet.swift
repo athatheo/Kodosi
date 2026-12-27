@@ -30,7 +30,7 @@ struct AddFriendSheet: View {
                 TogetherArt(size: 52)
                     .scaleEffect(0.8)
                     .arrive()
-                Text("Friends can open the sessions you share, and you can open theirs.")
+                Text("Friends can open the sessions you share. You can open theirs too.")
                     .appTextStyle(.callout)
                     .foregroundStyle(theme.colors.inkMuted)
                     .multilineTextAlignment(.center)

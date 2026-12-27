@@ -155,8 +155,8 @@ impl Languages {
         tokio::select! {
             biased;
             answer = &mut precise => {
-                // A server that found nothing, or only library code, has
-                // still answered. Never substitute a local namesake.
+                // An empty result or a match in library code counts as an answer.
+                // Do not substitute a local namesake.
                 if answer.is_err() && lookup.pending() {
                     suggestions.await;
                 }

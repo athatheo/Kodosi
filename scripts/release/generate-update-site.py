@@ -107,7 +107,7 @@ def apt_repository(deb: Path, version: str, apt: Path) -> None:
 
 
 def windows_appinstaller(bundle: Path, version: str) -> bytes:
-    """Each package of the bundle has the same one, which sends Windows to this bundle."""
+    """Each package has the same App Installer file. It points Windows to this bundle."""
     found = set()
     with zipfile.ZipFile(bundle) as outer:
         for name in outer.namelist():

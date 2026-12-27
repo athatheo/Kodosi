@@ -54,7 +54,7 @@ impl Line {
         self.waiting.len() > MOST_WAITING
     }
 
-    /// Writes on where it stopped, also after it was dropped. Says no once the helper is gone.
+    /// Resume writing at the last offset even if the previous write was cancelled. Return false if the helper is gone.
     pub(super) async fn write(&mut self) -> bool {
         if self.sending.is_empty() {
             let Some(next) = self.waiting.pop_front() else {

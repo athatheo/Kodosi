@@ -292,8 +292,8 @@
         <translation>Fragen</translation>
     </message>
     <message>
-        <source>Never asks, and runs every command as you.</source>
-        <translation>Fragt nie und führt jeden Befehl mit deinen Rechten aus.</translation>
+        <source>Runs every command as you without asking.</source>
+        <translation>Führt jeden Befehl ohne Rückfrage mit deinen Rechten aus.</translation>
     </message>
     <message>
         <source>Asks before it changes files or runs commands.</source>
@@ -414,7 +414,7 @@
         <translation>Blockieren</translation>
     </message>
     <message>
-        <source>They cannot send you friend requests. If you are friends, you stop sharing sessions with each other, and each of you leaves the projects that the other owns.</source>
+        <source>They cannot send you friend requests. If you are friends, you stop sharing sessions and leave each other’s projects.</source>
         <translation>Die Person kann dir keine Freundschaftsanfragen mehr senden. Wenn ihr befreundet seid, teilt ihr keine Sessions mehr miteinander, und jeder von euch verlässt die Projekte, die dem anderen gehören.</translation>
     </message>
 </context>
@@ -436,7 +436,7 @@
         <translation>Branch-Name</translation>
     </message>
     <message>
-        <source>The branch gets its own folder, and a session starts there.</source>
+        <source>The session starts in a separate folder for this branch.</source>
         <translation>Der Branch bekommt einen eigenen Ordner, und dort startet eine Session.</translation>
     </message>
     <message>
@@ -611,7 +611,7 @@
         <translation>Alle entfernen</translation>
     </message>
     <message>
-        <source>Sites forget you in your private sessions on this computer, and open pages reload.</source>
+        <source>This signs you out of sites in private sessions on this computer. Open pages reload.</source>
         <translation>Websites vergessen dich in deinen privaten Sessions auf diesem Computer, und offene Seiten laden neu.</translation>
     </message>
     <message>
@@ -1548,23 +1548,23 @@
         <translation>Freigeben</translation>
     </message>
     <message>
-        <source>Approve, and ask before each change</source>
+        <source>Approve and ask before each change</source>
         <translation>Freigeben und vor jeder Änderung fragen</translation>
     </message>
     <message>
-        <source>Approve, and allow its edits</source>
+        <source>Approve and allow edits</source>
         <translation>Freigeben und seine Änderungen erlauben</translation>
     </message>
     <message>
-        <source>Approve, and use the safety check</source>
+        <source>Approve and use the safety check</source>
         <translation>Freigeben und die Sicherheitsprüfung nutzen</translation>
     </message>
     <message>
-        <source>Approve, and ask nothing</source>
+        <source>Approve without further prompts</source>
         <translation>Freigeben und nichts fragen</translation>
     </message>
     <message>
-        <source>Approve, and let helpers work alone</source>
+        <source>Approve and let helpers work alone</source>
         <translation>Freigeben und Helfer allein arbeiten lassen</translation>
     </message>
     <message>
@@ -1801,7 +1801,7 @@
         <translation>Öffne auf diesem Gerät die Einstellungen und wähle „Gerät hinzufügen“.</translation>
     </message>
     <message>
-        <source>This computer can start fresh after %1. Until then, your other devices can stop it. If you still have one of them, approve this computer with it instead, and keep your friends and projects.</source>
+        <source>This computer can start fresh after %1. Until then, your other devices can stop it. To keep your friends and projects, approve this computer from one of them.</source>
         <translation>Ab %1 kann dieser Computer neu beginnen. Bis dahin können deine anderen Geräte es stoppen. Wenn du noch eines davon hast, gib stattdessen damit diesen Computer frei und behalte deine Freunde und Projekte.</translation>
     </message>
     <message>
@@ -1853,7 +1853,7 @@
         <translation>Auf diesem Computer neu beginnen?</translation>
     </message>
     <message>
-        <source>Your other devices lose access until you approve them again from this computer. Friends confirm your identity again, and you make your projects again. When your account has devices, this computer waits a day. If you have another device or a recovery key, cancel and use it: you keep your friends and projects.</source>
+        <source>Your other devices lose access until you approve them again from this computer. Friends must confirm your identity again. You must recreate your projects. If your account has devices, this computer waits a day. To keep your friends and projects, cancel and use another device or a recovery key.</source>
         <translation>Deine anderen Geräte verlieren den Zugriff, bis du sie von diesem Computer aus erneut freigibst. Freunde bestätigen deine Identität erneut, und du erstellst deine Projekte neu. Wenn dein Konto Geräte hat, wartet dieser Computer einen Tag. Wenn du ein anderes Gerät oder einen Wiederherstellungsschlüssel hast, brich ab und verwende es: Dann behältst du deine Freunde und Projekte.</translation>
     </message>
 </context>
@@ -1880,12 +1880,12 @@
         <translation>%1 möchte neu beginnen</translation>
     </message>
     <message>
-        <source>If nobody stops it, it can start fresh after %1, and all your devices lose access. Stop it unless you asked for it.</source>
-        <translation>Wenn niemand es stoppt, kann es ab %1 neu beginnen, und alle deine Geräte verlieren den Zugriff. Stoppe es, außer du hast selbst darum gebeten.</translation>
+        <source>The requesting device can start fresh after %1. If it does, all your devices lose access. Stop the request unless you made it.</source>
+        <translation>Das anfragende Gerät kann ab %1 neu beginnen. Dann verlieren alle deine Geräte den Zugriff. Stoppe die Anfrage, wenn sie nicht von dir stammt.</translation>
     </message>
     <message>
-        <source>Stop it</source>
-        <translation>Stoppen</translation>
+        <source>Stop request</source>
+        <translation>Anfrage stoppen</translation>
     </message>
     <message>
         <source>Your devices</source>
@@ -2609,7 +2609,7 @@
         <translation>Das Schließen des Fensters beendet Kodosi.</translation>
     </message>
     <message>
-        <source>Your sessions keep running, and Kodosi stays in the system tray.</source>
+        <source>Your sessions keep running. Kodosi stays in the system tray.</source>
         <translation>Deine Sessions laufen weiter, und Kodosi bleibt im Infobereich.</translation>
     </message>
     <message>
@@ -2923,11 +2923,11 @@
         <translation>Kodosi beenden</translation>
     </message>
     <message>
-        <source>Your sessions keep running, and Kodosi stays in the system tray.</source>
+        <source>Your sessions keep running. Kodosi stays in the system tray.</source>
         <translation>Deine Sessions laufen weiter, und Kodosi bleibt im Infobereich.</translation>
     </message>
     <message>
-        <source>If Kodosi quits, your sessions stop, and start again when it opens.</source>
+        <source>Your sessions stop when Kodosi quits. They restart when you reopen it.</source>
         <translation>Wenn Kodosi beendet wird, werden deine Sessions beendet und starten wieder, wenn Kodosi öffnet.</translation>
     </message>
     <message>
@@ -3264,8 +3264,8 @@
         <translation>Immer</translation>
     </message>
     <message>
-        <source>Never</source>
-        <translation>Nie</translation>
+        <source>Off</source>
+        <translation>Aus</translation>
     </message>
     <message>
         <source>Wake from sleep</source>
@@ -3365,8 +3365,8 @@
         <translation>Kodosi wurde aktualisiert. Starte es neu, um die neue Version zu nutzen.</translation>
     </message>
     <message>
-        <source>%1 asked to start fresh. Stop it unless you asked for it.</source>
-        <translation>%1 möchte neu beginnen. Stoppe es, außer du hast selbst darum gebeten.</translation>
+        <source>%1 asked to start fresh. Stop the request unless you made it.</source>
+        <translation>%1 möchte neu beginnen. Stoppe die Anfrage, wenn sie nicht von dir stammt.</translation>
     </message>
     <message>
         <source>%1 wants to use your account.</source>
@@ -3504,7 +3504,7 @@
         <translation>%1 entfernen?</translation>
     </message>
     <message>
-        <source>You stop sharing sessions with each other, and each of you leaves the projects that the other owns. Kodosi does not undo the commands that they already ran.</source>
+        <source>You stop sharing sessions and leave each other’s projects. Kodosi does not undo the commands they already ran.</source>
         <translation>Ihr teilt keine Sessions mehr miteinander, und jeder von euch verlässt die Projekte, die dem anderen gehören. Kodosi macht bereits ausgeführte Befehle nicht rückgängig.</translation>
     </message>
     <message>

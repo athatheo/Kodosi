@@ -1,5 +1,5 @@
-//! The engine of Kodosi. One build is a computer (`host`), which runs sessions and agents, the
-//! other a phone (`phone`).
+//! The engine of Kodosi. The computer build (`host`) runs sessions and agents.
+//! The phone build (`phone`) connects to them.
 
 #![forbid(unsafe_code)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
@@ -22,7 +22,7 @@ compile_error!(
 #[cfg(not(any(feature = "host", feature = "phone")))]
 compile_error!("Build the runtime for a computer (host) or for a phone (phone)");
 #[cfg(all(feature = "host", feature = "phone"))]
-compile_error!("A computer hosts sessions, and a phone has the talk: build one of the two");
+compile_error!("Choose either the `host` or the `phone` feature for this build");
 #[cfg(all(any(target_os = "ios", target_os = "android"), feature = "host"))]
 compile_error!(
     "Phones view sessions hosted elsewhere: build with --no-default-features --features phone"

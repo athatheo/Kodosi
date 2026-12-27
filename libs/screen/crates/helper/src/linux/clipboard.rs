@@ -119,7 +119,7 @@ async fn run(
                     return;
                 }
                 let Some(reading) = *session.active.borrow() else { continue };
-                // A late SetSelection must never offer old data after the caller gave up.
+                // Ignore late SetSelection requests to avoid offering stale data when the caller has given up.
                 let accepted = tokio::select! {
                     biased;
                     () = reply.closed() => false,

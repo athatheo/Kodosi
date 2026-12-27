@@ -126,7 +126,7 @@
             view.placeholderColor = NSColor(theme.colors.inkFaint)
             view.placeholder = placeholder
             let usable = enabled && context.environment.isEnabled
-            // A click on a chat that is not in use can still select it, but only the one in use takes input.
+            // A click can select an inactive chat. Only the active chat accepts input.
             let editable = usable && (style != .message || context.environment.chatInUse)
             let closes = view.isEditable && !editable
             view.isEditable = editable
@@ -215,7 +215,7 @@
                 let text = parent.text
                 let next = parent.style == .message ? parent.chat?.replyTarget : nil
                 guard view.string != text || target != next else { return }
-                // Undo never brings back words that were written for something else.
+                // Undo restores text only from this draft.
                 target = next
                 view.breakUndoCoalescing()
                 undo.removeAllActions()

@@ -46,7 +46,7 @@ struct BrowserSettingsView: View {
         .animation(theme.motion.spring, value: status)
         .confirmationDialog("Remove all browsing data?", isPresented: $clearing, titleVisibility: .visible) {
             Button("Remove All", role: .destructive) { clear() }
-        } message: { Text("Sites forget you in your private sessions on this Mac, and open pages reload.") }
+        } message: { Text("This signs you out of sites in private sessions on this Mac. Open pages reload.") }
         .task { await look() }
         .task(id: getting) {
             while getting {

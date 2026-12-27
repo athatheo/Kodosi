@@ -246,7 +246,7 @@
     <string name="stay_awake">保持唤醒</string>
     <string name="keep_awake_agents">Agent 工作时</string>
     <string name="keep_awake_always">始终</string>
-    <string name="keep_awake_never">永不</string>
+    <string name="keep_awake_never">关闭</string>
     <string name="stay_awake_battery">使用电池时，仅在 Agent 工作时保持唤醒。</string>
     <string name="wake_from_sleep">从睡眠中唤醒</string>
     <string name="computer_agents">Agent</string>
@@ -274,6 +274,7 @@
     <string name="replace_recovery_key_message">你现在的恢复密钥将失效。</string>
     <string name="replace_recovery_key_action">生成新密钥</string>
     <string name="start_fresh_wait">你可以在 %1$s 之后重新开始。已批准的设备可以停止此请求。</string>
+    <string name="start_fresh_other">发起请求的设备可以在 %1$s 之后重新开始。重新开始后，你的所有设备都将失去访问权限。如果不是你发起的请求，请停止该请求。</string>
     <string name="stop_reset">停止请求</string>
     <string name="appearance">外观</string>
     <string name="automatic">自动</string>
@@ -551,7 +552,7 @@
     <string name="agent_standard">标准</string>
     <string name="agent_detailed">详细</string>
     <string name="agent_ask_detail">在修改文件或运行命令之前询问。</string>
-    <string name="agent_unrestricted_detail">从不询问，以你的权限运行每条命令。</string>
+    <string name="agent_unrestricted_detail">以你的权限运行所有命令，无需确认。</string>
     <string name="agent_auto_check_detail">安全时直接执行，否则会询问你。会多消耗 token。</string>
     <string name="agent_auto_safe_detail">自行工作，执行无法撤销的操作前会询问。</string>
     <string name="agent_auto_detail">自行执行，你屏蔽的除外。</string>

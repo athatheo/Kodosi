@@ -32,7 +32,7 @@ fn pressed(press: Press) {
     });
 }
 
-/// Windows delays all input until these hooks return. Never query a window here.
+/// Windows delays all input until these hooks return. Do not query a window here.
 pub(super) struct Listening {
     thread: u32,
     listener: Option<JoinHandle<()>>,

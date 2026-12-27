@@ -214,7 +214,7 @@ calm kc update users/profile -r $realm -b '{
      "permissions": {"view": ["admin", "user"], "edit": ["admin", "user"]}}
   ],
   "groups": [{"name": "user-metadata", "displayHeader": "User metadata",
-    "displayDescription": "Attributes, which refer to user metadata"}]
+    "displayDescription": "User metadata attributes"}]
 }'
 
 calm kc create clients -r $realm -s clientId=kodosi-app -s name=Kodosi -s publicClient=true \

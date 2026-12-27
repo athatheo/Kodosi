@@ -515,7 +515,7 @@ impl Engine {
         self.chat.unqueue(id)
     }
 
-    /// Nobody waits for the answer in this turn any more. It never begins, or it stops.
+    /// Nobody is waiting for this turn. Cancel it if queued or stop it if running.
     pub(crate) fn let_go(&mut self, turn: &str) -> Result<()> {
         if self.turn() == Some(turn) {
             self.stop();

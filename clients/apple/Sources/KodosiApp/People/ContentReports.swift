@@ -2,7 +2,7 @@ import KodosiBridge
 import KodosiDesign
 import SwiftUI
 
-/// Own the form above the thread. A recycled row must never retarget an open report.
+/// Own the form above the thread. Recycling a row must leave the report target intact.
 public extension View {
     func showsContentReports() -> some View {
         modifier(ContentReports())

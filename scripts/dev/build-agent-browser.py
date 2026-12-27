@@ -77,7 +77,7 @@ def notices(folder: Path, target: str, output: Path) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--target", required=True, help="the Rust target, as aarch64-apple-darwin")
+    parser.add_argument("--target", required=True, help="Rust target, such as aarch64-apple-darwin")
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--notices", type=Path)
     arguments = parser.parse_args()

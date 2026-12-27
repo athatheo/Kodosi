@@ -49,8 +49,8 @@ function phrase(node: Node, start: number, end: number) {
   return [];
 }
 
-// Keep a real row in view across wrap, split and edit changes. Only numbers
-// travel in navigation history, never snapshots of the files.
+// Keep a real row in view across wrap, split and edit changes. Navigation history
+// stores only numbers.
 export interface ScrollAnchor {
   top: number;
   line?: number;

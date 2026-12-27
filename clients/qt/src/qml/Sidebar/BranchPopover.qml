@@ -62,7 +62,7 @@ KPopover {
             onAccepted: root.start()
         }
         Caption {
-            text: qsTr("The branch gets its own folder, and a session starts there.")
+            text: qsTr("The session starts in a separate folder for this branch.")
             wraps: true
         }
         KButton {

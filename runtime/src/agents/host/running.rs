@@ -204,7 +204,7 @@ impl Agent {
                     format!("{label} has no context window to choose.")
                 } else if in_chat {
                     format!(
-                        "{label} changes its {what} only through its chat, which isn't connected now."
+                        "{label} can only change {what} through chat. Reconnect the chat and try again."
                     )
                 } else {
                     unchanged(what)

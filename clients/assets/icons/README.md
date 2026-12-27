@@ -21,11 +21,11 @@ icons too.
 
 ## What each icon means
 
-Each concept has one icon, and every app shows that icon for it. No icon stands for two concepts,
+Each concept has one icon. Every app shows that icon for it. No icon stands for two concepts,
 except that the marks inside a file's icon reuse other drawings to name the file's kind. The table
 lists concepts; an icon that only one settings row or one screen shows is left to the code. An icon
 is in its line form unless the table says otherwise. "Solid when selected" means the solid form
-marks the place, section or choice in view, and a mark in a row is a small solid icon beside words,
+marks the place, section or choice in view. A mark in a row is a small solid icon beside words,
 such as a status sign.
 
 ### Places

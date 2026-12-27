@@ -431,7 +431,7 @@ pub enum CanvasAnswer {
         #[check]
         state: crate::desktop::DesktopState,
     },
-    /// Goes only to the command that asked, never to another computer.
+    /// Return this only to the requesting command on this computer.
     DesktopTool {
         #[check(that(|_| false, "this answer stays on its computer"))]
         result: crate::desktop::DesktopReply,

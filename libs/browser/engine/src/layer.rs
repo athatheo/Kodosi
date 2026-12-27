@@ -183,9 +183,9 @@ impl Surface {
             return Ok(false);
         }
         let options = IOSurfaceLockOptions::ReadOnly;
-        // SAFETY: CEF's source and our private surface are distinct. The
-        // source is a single BGRA plane of the same dimensions and stays
-        // locked during the copy. Never read padding between pixel rows.
+        // SAFETY: CEF's source and our private surface are distinct. The source is
+        // a single BGRA plane of the same dimensions and stays locked during the
+        // copy. Skip the padding between pixel rows.
         unsafe {
             if source.lock(options, ptr::null_mut()) != 0 {
                 return Ok(false);

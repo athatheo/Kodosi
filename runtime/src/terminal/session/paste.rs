@@ -40,7 +40,7 @@ pub(super) async fn all_there(paths: Vec<PathBuf>) -> Result<()> {
         for path in &paths {
             if path.to_string_lossy().contains(char::is_control) {
                 return Err(Error::Text(text!(
-                    "Kodosi cannot type the path of {name}, which has a line break or a tab in it. Rename it and paste it again.",
+                    "Kodosi cannot type the path of {name} because it contains a line break or tab. Rename it and paste it again.",
                     name = name_of(path)
                 )));
             }

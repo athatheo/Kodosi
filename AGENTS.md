@@ -13,7 +13,7 @@ A Kodosi session has a terminal. A provider owns a conversation. A device sessio
   agents. Ask the owner in the app before giving anyone new access. Preserve end-to-end encryption,
   identity continuity, bounded resource use and ordered terminal state.
 - Leave execution, permissions, settings and conversation storage to the provider. Use disposable
-  data for validation. Never reset live databases or touch real provider data or working files.
+  data for validation. Do not reset live databases or touch real provider data or working files.
 - Devices update together. Skip compatibility shims for old builds, saved data and protocol
   versions. Add a new EF Core migration for live database changes.
 

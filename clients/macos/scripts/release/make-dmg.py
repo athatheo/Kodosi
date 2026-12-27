@@ -115,7 +115,7 @@ def cover(x: float, y: float, sides: list[tuple[Point, Point]], scale: int) -> f
 
 
 def background_rows(scale: int) -> list[bytes]:
-    """The picture at a scale, as rows of RGB pixels: the ground, and the arrow."""
+    """The scaled background and arrow as rows of RGB pixels."""
     width, height = WINDOW[0] * scale, WINDOW[1] * scale
     shapes = arrow()
     sides = edges(shapes)

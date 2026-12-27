@@ -245,7 +245,7 @@ impl Task {
         match self.memory.keep(&self.path, clients) {
             Ok(()) => journal.remove(),
             Err(problem) => {
-                tracing::warn!(%problem, "the journal stays, as only it knows what the document took");
+                tracing::warn!(%problem, "keeping the journal because it records which edits the document accepted");
             }
         }
     }

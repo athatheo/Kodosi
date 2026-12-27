@@ -63,7 +63,7 @@ pub(crate) use types::{SessionView, ViewSize, no_helpers};
 
 /// A session as something to reach, here or on another computer.
 pub(crate) trait Terminal: Send + Sync {
-    /// A new view of it, which leaves when it is dropped.
+    /// A new view that closes when released.
     fn subscribe(&self) -> Answer<Subscription>;
     fn focus(&self, connection: Uuid, focused: bool, returning: bool) -> Answer<()>;
     fn resize(&self, connection: Uuid, size: ViewSize, claim: bool) -> Answer<()>;
@@ -128,7 +128,7 @@ pub(crate) enum SessionChange {
 
 pub(crate) enum Told {
     Metadata(TerminalMetadata),
-    /// Nothing arrives from the other computer now, or it does again.
+    /// Whether updates from the other computer have stalled or resumed.
     Stalled(bool),
     /// The connection goes straight to the other computer, or over the server.
     Direct(bool),

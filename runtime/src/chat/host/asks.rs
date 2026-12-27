@@ -207,7 +207,7 @@ impl Asks {
         shown.collect()
     }
 
-    /// Hands over the answer, now or later. The sender is dropped when the question closes.
+    /// Hand over the answer immediately or later. Closing the question releases the sender.
     pub(super) fn wait(&mut self, id: &str, waits: oneshot::Sender<Value>) {
         if let Some(open) = self.open.iter_mut().find(|open| open.ask.id == id) {
             open.waits = Some(waits);
@@ -353,9 +353,9 @@ impl Chat {
 }
 
 impl AskBody {
-    // Permission cards show a command once, in the scrollable detail. A tool's
-    // short display target is never the action a person is asked to approve.
-    // Any other tool shows there what it is called with.
+    // Permission cards show a command once in the scrollable detail. Keep the
+    // tool's short display target separate from the action to approve. Other tools
+    // show their arguments there.
     pub(super) fn permission(
         mut tool: ChatTool,
         command: Option<&str>,

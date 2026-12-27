@@ -134,8 +134,8 @@ impl Worker {
             event: Option<&'a str>,
         }
         self.write(frame, false).await?;
-        // A provisional list never releases the navigation lane. Consume the
-        // terminal reply even after cancellation, preserving frame boundaries.
+        // A provisional list keeps the navigation lane busy. Consume the terminal
+        // reply even after cancellation to preserve frame boundaries.
         let replies = async {
             let first = Self::read(&mut self.output).await?;
             if serde_json::from_slice::<Answer>(&first)?.event != Some("matches") {

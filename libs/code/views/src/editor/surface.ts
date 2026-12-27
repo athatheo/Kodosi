@@ -172,8 +172,8 @@ export class Surface extends Viewport {
       (e) => {
         const document = this.editor?.getEditState()?.document;
         if (!document || !e.clipboardData) return;
-        // Text that the worker would refuse to write never enters the editor.
-        // The paste goes to every caret and takes the place of what is selected.
+        // Reject text the worker would refuse to write. The paste goes to every caret
+        // and takes the place of what is selected.
         const pasted = e.clipboardData.getData("text/plain");
         const selections = this.editor?.getViewState().selections ?? [];
         const carets = Math.max(1, selections.length);

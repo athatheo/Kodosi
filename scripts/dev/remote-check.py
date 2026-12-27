@@ -103,7 +103,7 @@ def main() -> None:
     computer, folder = place(host_key)
     if not shutil.which("rsync"):
         raise SystemExit(
-            f"{recipe} copies the working tree to {computer} with rsync, which this computer lacks. "
+            f"{recipe} requires rsync to copy the working tree to {computer}. "
             f"Install rsync, or run {remote_script} on {computer}."
         )
     listed = subprocess.run(

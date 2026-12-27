@@ -200,7 +200,7 @@ final class CodeStep {
                 .setAttribute("kodosiWait", codes.waitSeconds())
                 .setAttribute("kodosiResent", resent);
         if (kind == Kind.RESET) {
-            // Keep Keycloak's selected identity bound to the flow, but never expose it to the reset page.
+            // Keep Keycloak's selected identity bound to the flow. Hide it from the reset page.
             form.setUser(null).setAuthContext(null)
                     .setAttribute("kodosiLogin", authSession.getAuthNote(AbstractUsernameFormAuthenticator.ATTEMPTED_USERNAME));
         } else {

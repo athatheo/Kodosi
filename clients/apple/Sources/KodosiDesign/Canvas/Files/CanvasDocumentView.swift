@@ -117,7 +117,7 @@ public final class CanvasDocumentPages {
         let previous = self.sessions
         self.sessions = sessions
         close { $0.closing != nil && !sessions.contains($0.session) }
-        // The runtime retires a missing session's pipe even if SwiftUI never unmounts the editor.
+        // The runtime retires a missing session's pipe even if SwiftUI keeps the editor mounted.
         if let previous {
             for entry in pages where sessions.contains(entry.session) && !previous.contains(entry.session) {
                 entry.page.retry()

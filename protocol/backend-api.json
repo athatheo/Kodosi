@@ -87,11 +87,11 @@
   "offlineTerminal": {
     "hide": "PUT /api/sessions/{id}/hidden takes {incarnationId}; while the host is not connected, the lists of that person give the terminal with hidden: true; the server does nothing while the host is connected, and removes the marks of a terminal when its host connects again",
     "closeRequest": "PUT /api/sessions/{id}/close-request takes {incarnationId, deviceId, signature}: a device of a person who can use the terminal signs with ML-DSA-65 kodosi-terminal-close-v1 and the length-prefixed owner account id, terminal id, incarnation id, its own account id and its own device id; the first request stays",
-    "read": "GET /api/sessions leaves out a terminal with a close request, except in the list of its hosting device, which gets closeRequest {userId, deviceId, signature}; such a terminal does not count toward the open terminals of its owner, but an owner has at most 256 terminals that did not end",
+    "read": "GET /api/sessions lists a terminal with a close request only for its hosting device. That device receives closeRequest {userId, deviceId, signature}. The terminal no longer counts toward the owner's open terminals. The limit of 256 terminals per owner includes all terminals that have not ended.",
     "host": "the hosting device closes the terminal only for a valid signature of an approved device, not the recovery key, of a person who can use the terminal; it removes any other request with DELETE /api/sessions/{id}/close-request?incarnationId="
   },
   "deviceLink": {
-    "code": "12 random symbols of Crockford base 32 (60 bits) that the new device makes and shows; the server never gets it",
+    "code": "the new device generates and displays 12 random Crockford base 32 symbols (60 bits). The code stays off the server.",
     "key": "PBKDF2-HMAC-SHA512, 1048576 rounds, password = the code as shown, salt = kodosi-device-link-v2 and the 16-byte nonce of the request, 32 bytes",
     "requestProof": "HMAC-SHA256 with the key over the length-prefixed fields: request, account id, device id, label, signing key",
     "approvalProof": "HMAC-SHA256 with the key over the length-prefixed fields: approval, account id, device id, identity root",
@@ -102,7 +102,7 @@
     "server": "stores and lists the requests and the two proofs; makes and checks no code"
   },
   "recoveryKey": {
-    "text": "32 random symbols of Crockford base 32 (160 bits) that an approved device makes and shows one time; the server never gets it",
+    "text": "an approved device generates 32 random Crockford base 32 symbols (160 bits) and displays them once. The key stays off the server.",
     "keys": "HKDF-SHA256 with salt = the length-prefixed fields kodosi-recovery-v1, account id, identity root; the labels signing, device and room-key give the ML-DSA-65 seed, the device id (UUID version 8) and an AES-256-GCM key",
     "entry": "one more device in the signed device list, with a certificate from the approved device that made it; an account has one; it cannot open a device session and a host refuses it",
     "projectKey": "the entry has a project recipient key; the request that adds the entry carries the public part, signed with the recovery key, and the secret part sealed with the AES-256-GCM key, and the server stores both in one write",
@@ -157,7 +157,7 @@
     "sentences": "loc-key is %@ asks for permission, %@ asks you a question or %@ needs you to sign in for blocked with the kind permission, question or auth, %@ waits for you for blocked without a kind, %@ finished for done and %@ failed for error, and loc-args is the name of the agent: Claude Code, Codex, Copilot CLI, Cursor, OpenCode or Antigravity CLI; for another or no agent, An agent takes the place of %@ and loc-args is absent; the app has the words of each loc-key",
     "fcm": "HTTP v1 POST https://fcm.googleapis.com/v1/projects/{Push:Fcm:ProjectId}/messages:send with an access token that the service account of Push:Fcm gets with a signed RS256 assertion for the scope https://www.googleapis.com/auth/firebase.messaging; {message: {fid: the installation ID, data: {pushed}, android: {priority: HIGH for a push for blocked and NORMAL otherwise, collapse_key: pushed, ttl: 3600s}}}, where pushed is one string: the owner's terminals that have a push, the newest 32, as entries terminal:agent:state:kind:sound with one space between entries; agent and kind are empty when absent, and sound is 1 for the entry that this message pushes with a sound and 0 otherwise; the app shows one notification for each entry and removes the notifications of the terminals that are not in the list",
     "retries": "after a 5xx or 429 answer or a failure of the network the server tries at most 3 times with backoff; an alert that was on its way when the connection failed can have arrived, so it is not sent again",
-    "privacy": "a push carries identifiers and the state, never names, folders or terminal text"
+    "privacy": "a push carries identifiers and state only. It excludes names, folders and terminal text."
   },
   "routes": {
     "accounts": [

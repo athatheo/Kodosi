@@ -281,7 +281,7 @@ impl BackendClient {
             .run_until_cancelled(prepare)
             .await
             .ok_or(Error::Stale)??;
-        // Finish retiring the old account even if cancellation arrives during cleanup.
+        // Finish retiring the old account even if cancelled during cleanup.
         self.logout().await?;
         if cancel.is_cancelled() {
             return Err(Error::Stale);

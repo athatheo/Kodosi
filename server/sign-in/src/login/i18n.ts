@@ -50,7 +50,6 @@ const { getI18n, ofTypeI18n } = i18nBuilder
       kdsGets: "{0} gets:",
       kdsGrantTitle: "{0} wants access",
       kdsGrantAllow: "Allow",
-      kdsTagline: "terminals, agents and friends. together.",
       kdsDeniedTitle: "Not connected",
 
       kdsHandleTitle: "Pick your username",
@@ -180,12 +179,10 @@ const { getI18n, ofTypeI18n } = i18nBuilder
       invalidUserMessage: "That name or password is not right.",
       invalidPasswordMessage: "That name or password is not right.",
       accountTemporarilyDisabledMessage: "That name or password is not right.",
-      accountTemporarilyDisabledMessageTotp:
-        "That code is not right. Type the code that the app shows now.",
+      accountTemporarilyDisabledMessageTotp: "That code is not right.",
       accountPermanentlyDisabledMessage: "That name or password is not right.",
-      accountPermanentlyDisabledMessageTotp:
-        "That code is not right. Type the code that the app shows now.",
-      invalidTotpMessage: "That code is not right. Type the code that the app shows now.",
+      accountPermanentlyDisabledMessageTotp: "That code is not right.",
+      invalidTotpMessage: "That code is not right.",
       invalidUsernameMessage: "That name is not right.",
       invalidUsernameOrEmailMessage: "That name is not right.",
       expiredCodeMessage: "The sign-in took too long. Sign in again.",
@@ -300,7 +297,6 @@ const { getI18n, ofTypeI18n } = i18nBuilder
       kdsGets: "{0} erhält:",
       kdsGrantTitle: "{0} möchte Zugriff",
       kdsGrantAllow: "Erlauben",
-      kdsTagline: "terminals, agents und freunde. zusammen.",
       kdsDeniedTitle: "Nicht verbunden",
       kdsHandleTitle: "Wähle deinen Benutzernamen",
       kdsHandleLead: "Freunde finden dich darüber. Du kannst ihn später nicht ändern.",
@@ -422,12 +418,10 @@ const { getI18n, ofTypeI18n } = i18nBuilder
       invalidUserMessage: "Name oder Passwort ist falsch.",
       invalidPasswordMessage: "Name oder Passwort ist falsch.",
       accountTemporarilyDisabledMessage: "Name oder Passwort ist falsch.",
-      accountTemporarilyDisabledMessageTotp:
-        "Der Code stimmt nicht. Gib den Code ein, den die App gerade anzeigt.",
+      accountTemporarilyDisabledMessageTotp: "Der Code stimmt nicht.",
       accountPermanentlyDisabledMessage: "Name oder Passwort ist falsch.",
-      accountPermanentlyDisabledMessageTotp:
-        "Der Code stimmt nicht. Gib den Code ein, den die App gerade anzeigt.",
-      invalidTotpMessage: "Der Code stimmt nicht. Gib den Code ein, den die App gerade anzeigt.",
+      accountPermanentlyDisabledMessageTotp: "Der Code stimmt nicht.",
+      invalidTotpMessage: "Der Code stimmt nicht.",
       invalidUsernameMessage: "Dieser Name ist ungültig.",
       invalidUsernameOrEmailMessage: "Dieser Name ist ungültig.",
       expiredCodeMessage: "Die Anmeldung ist abgelaufen. Melde dich erneut an.",
@@ -544,7 +538,6 @@ const { getI18n, ofTypeI18n } = i18nBuilder
       kdsGets: "Το {0} θα αποκτήσει πρόσβαση σε:",
       kdsGrantTitle: "Το {0} ζητά πρόσβαση",
       kdsGrantAllow: "Να επιτρέπεται",
-      kdsTagline: "τερματικά, agents και φίλοι. μαζί.",
       kdsDeniedTitle: "Δεν έχει συνδεθεί",
       kdsHandleTitle: "Επιλέξτε όνομα χρήστη",
       kdsHandleLead: "Με αυτό σας βρίσκουν οι φίλοι σας. Δεν μπορείτε να το αλλάξετε αργότερα.",
@@ -662,13 +655,10 @@ const { getI18n, ofTypeI18n } = i18nBuilder
       invalidUserMessage: "Λάθος όνομα ή κωδικός πρόσβασης.",
       invalidPasswordMessage: "Λάθος όνομα ή κωδικός πρόσβασης.",
       accountTemporarilyDisabledMessage: "Λάθος όνομα ή κωδικός πρόσβασης.",
-      accountTemporarilyDisabledMessageTotp:
-        "Ο κωδικός δεν είναι σωστός. Πληκτρολογήστε τον κωδικό που δείχνει τώρα η εφαρμογή.",
+      accountTemporarilyDisabledMessageTotp: "Ο κωδικός δεν είναι σωστός.",
       accountPermanentlyDisabledMessage: "Λάθος όνομα ή κωδικός πρόσβασης.",
-      accountPermanentlyDisabledMessageTotp:
-        "Ο κωδικός δεν είναι σωστός. Πληκτρολογήστε τον κωδικό που δείχνει τώρα η εφαρμογή.",
-      invalidTotpMessage:
-        "Ο κωδικός δεν είναι σωστός. Πληκτρολογήστε τον κωδικό που δείχνει τώρα η εφαρμογή.",
+      accountPermanentlyDisabledMessageTotp: "Ο κωδικός δεν είναι σωστός.",
+      invalidTotpMessage: "Ο κωδικός δεν είναι σωστός.",
       invalidUsernameMessage: "Το όνομα δεν είναι έγκυρο.",
       invalidUsernameOrEmailMessage: "Το όνομα δεν είναι έγκυρο.",
       expiredCodeMessage: "Η σύνδεση έληξε. Συνδεθείτε ξανά.",
@@ -787,7 +777,6 @@ const { getI18n, ofTypeI18n } = i18nBuilder
       kdsGets: "{0} tendrá acceso a:",
       kdsGrantTitle: "{0} solicita acceso",
       kdsGrantAllow: "Permitir",
-      kdsTagline: "terminales, agentes y amigos. juntos.",
       kdsDeniedTitle: "No conectado",
       kdsHandleTitle: "Elige tu nombre de usuario",
       kdsHandleLead: "Tus amigos te encuentran por él. No podrás cambiarlo después.",
@@ -908,12 +897,10 @@ const { getI18n, ofTypeI18n } = i18nBuilder
       invalidUserMessage: "Nombre o contraseña incorrectos.",
       invalidPasswordMessage: "Nombre o contraseña incorrectos.",
       accountTemporarilyDisabledMessage: "Nombre o contraseña incorrectos.",
-      accountTemporarilyDisabledMessageTotp:
-        "El código no es correcto. Escribe el código que muestra ahora la app.",
+      accountTemporarilyDisabledMessageTotp: "El código no es correcto.",
       accountPermanentlyDisabledMessage: "Nombre o contraseña incorrectos.",
-      accountPermanentlyDisabledMessageTotp:
-        "El código no es correcto. Escribe el código que muestra ahora la app.",
-      invalidTotpMessage: "El código no es correcto. Escribe el código que muestra ahora la app.",
+      accountPermanentlyDisabledMessageTotp: "El código no es correcto.",
+      invalidTotpMessage: "El código no es correcto.",
       invalidUsernameMessage: "El nombre no es válido.",
       invalidUsernameOrEmailMessage: "El nombre no es válido.",
       expiredCodeMessage: "El inicio de sesión ha caducado. Vuelve a iniciar sesión.",
@@ -1031,7 +1018,6 @@ const { getI18n, ofTypeI18n } = i18nBuilder
       kdsGets: "{0} aura accès à :",
       kdsGrantTitle: "{0} demande l'accès",
       kdsGrantAllow: "Autoriser",
-      kdsTagline: "terminaux, agents et amis. ensemble.",
       kdsDeniedTitle: "Non connecté",
       kdsHandleTitle: "Choisissez votre nom d'utilisateur",
       kdsHandleLead: "Vos amis vous trouvent grâce à lui. Vous ne pourrez pas le modifier ensuite.",
@@ -1151,13 +1137,10 @@ const { getI18n, ofTypeI18n } = i18nBuilder
       invalidUserMessage: "Nom d'utilisateur ou mot de passe incorrect.",
       invalidPasswordMessage: "Nom d'utilisateur ou mot de passe incorrect.",
       accountTemporarilyDisabledMessage: "Nom d'utilisateur ou mot de passe incorrect.",
-      accountTemporarilyDisabledMessageTotp:
-        "Le code est incorrect. Saisissez le code affiché maintenant par l'application.",
+      accountTemporarilyDisabledMessageTotp: "Ce code n'est pas correct.",
       accountPermanentlyDisabledMessage: "Nom d'utilisateur ou mot de passe incorrect.",
-      accountPermanentlyDisabledMessageTotp:
-        "Le code est incorrect. Saisissez le code affiché maintenant par l'application.",
-      invalidTotpMessage:
-        "Le code est incorrect. Saisissez le code affiché maintenant par l'application.",
+      accountPermanentlyDisabledMessageTotp: "Ce code n'est pas correct.",
+      invalidTotpMessage: "Ce code n'est pas correct.",
       invalidUsernameMessage: "Ce nom n'est pas valide.",
       invalidUsernameOrEmailMessage: "Ce nom n'est pas valide.",
       expiredCodeMessage: "La connexion a expiré. Reconnectez-vous.",
@@ -1274,7 +1257,6 @@ const { getI18n, ofTypeI18n } = i18nBuilder
       kdsGets: "{0} avrà accesso a:",
       kdsGrantTitle: "{0} chiede l'accesso",
       kdsGrantAllow: "Consenti",
-      kdsTagline: "terminali, agenti e amici. insieme.",
       kdsDeniedTitle: "Non collegato",
       kdsHandleTitle: "Scegli il tuo nome utente",
       kdsHandleLead: "Gli amici ti trovano con questo nome. Non potrai cambiarlo in seguito.",
@@ -1389,12 +1371,10 @@ const { getI18n, ofTypeI18n } = i18nBuilder
       invalidUserMessage: "Nome utente o password non corretti.",
       invalidPasswordMessage: "Nome utente o password non corretti.",
       accountTemporarilyDisabledMessage: "Nome utente o password non corretti.",
-      accountTemporarilyDisabledMessageTotp:
-        "Il codice non è corretto. Inserisci il codice che l'app mostra ora.",
+      accountTemporarilyDisabledMessageTotp: "Il codice non è corretto.",
       accountPermanentlyDisabledMessage: "Nome utente o password non corretti.",
-      accountPermanentlyDisabledMessageTotp:
-        "Il codice non è corretto. Inserisci il codice che l'app mostra ora.",
-      invalidTotpMessage: "Il codice non è corretto. Inserisci il codice che l'app mostra ora.",
+      accountPermanentlyDisabledMessageTotp: "Il codice non è corretto.",
+      invalidTotpMessage: "Il codice non è corretto.",
       invalidUsernameMessage: "Il nome non è valido.",
       invalidUsernameOrEmailMessage: "Il nome non è valido.",
       expiredCodeMessage: "L'accesso è scaduto. Accedi di nuovo.",
@@ -1509,7 +1489,6 @@ const { getI18n, ofTypeI18n } = i18nBuilder
       kdsGets: "{0} に許可される内容：",
       kdsGrantTitle: "{0} がアクセスを求めています",
       kdsGrantAllow: "許可",
-      kdsTagline: "ターミナル、エージェント、フレンド。いっしょに。",
       kdsDeniedTitle: "接続されていません",
       kdsHandleTitle: "ユーザー名を決める",
       kdsHandleLead: "フレンドはこの名前であなたを見つけます。後から変更することはできません。",
@@ -1628,13 +1607,10 @@ const { getI18n, ofTypeI18n } = i18nBuilder
       invalidUserMessage: "ユーザー名またはパスワードが正しくありません。",
       invalidPasswordMessage: "ユーザー名またはパスワードが正しくありません。",
       accountTemporarilyDisabledMessage: "ユーザー名またはパスワードが正しくありません。",
-      accountTemporarilyDisabledMessageTotp:
-        "コードが正しくありません。アプリに今表示されているコードを入力してください。",
+      accountTemporarilyDisabledMessageTotp: "コードが正しくありません。",
       accountPermanentlyDisabledMessage: "ユーザー名またはパスワードが正しくありません。",
-      accountPermanentlyDisabledMessageTotp:
-        "コードが正しくありません。アプリに今表示されているコードを入力してください。",
-      invalidTotpMessage:
-        "コードが正しくありません。アプリに今表示されているコードを入力してください。",
+      accountPermanentlyDisabledMessageTotp: "コードが正しくありません。",
+      invalidTotpMessage: "コードが正しくありません。",
       invalidUsernameMessage: "名前が正しくありません。",
       invalidUsernameOrEmailMessage: "名前が正しくありません。",
       expiredCodeMessage: "サインインの時間切れです。もう一度サインインしてください。",
@@ -1755,7 +1731,6 @@ const { getI18n, ofTypeI18n } = i18nBuilder
       kdsGets: "{0}이(가) 받는 권한:",
       kdsGrantTitle: "{0}이(가) 접근을 요청해요",
       kdsGrantAllow: "허용",
-      kdsTagline: "터미널, 에이전트, 친구. 함께.",
       kdsDeniedTitle: "연결되지 않았어요",
       kdsHandleTitle: "사용자 이름 정하기",
       kdsHandleLead: "친구가 이 이름으로 나를 찾아요. 나중에 바꿀 수 없어요.",
@@ -1868,12 +1843,10 @@ const { getI18n, ofTypeI18n } = i18nBuilder
       invalidUserMessage: "사용자 이름 또는 비밀번호가 올바르지 않아요.",
       invalidPasswordMessage: "사용자 이름 또는 비밀번호가 올바르지 않아요.",
       accountTemporarilyDisabledMessage: "사용자 이름 또는 비밀번호가 올바르지 않아요.",
-      accountTemporarilyDisabledMessageTotp:
-        "코드가 올바르지 않아요. 앱에 지금 표시된 코드를 입력하세요.",
+      accountTemporarilyDisabledMessageTotp: "코드가 올바르지 않아요.",
       accountPermanentlyDisabledMessage: "사용자 이름 또는 비밀번호가 올바르지 않아요.",
-      accountPermanentlyDisabledMessageTotp:
-        "코드가 올바르지 않아요. 앱에 지금 표시된 코드를 입력하세요.",
-      invalidTotpMessage: "코드가 올바르지 않아요. 앱에 지금 표시된 코드를 입력하세요.",
+      accountPermanentlyDisabledMessageTotp: "코드가 올바르지 않아요.",
+      invalidTotpMessage: "코드가 올바르지 않아요.",
       invalidUsernameMessage: "이름이 올바르지 않아요.",
       invalidUsernameOrEmailMessage: "이름이 올바르지 않아요.",
       expiredCodeMessage: "로그인 시간이 초과됐어요. 다시 로그인하세요.",
@@ -1984,7 +1957,6 @@ const { getI18n, ofTypeI18n } = i18nBuilder
       kdsGets: "{0} 将获得以下权限：",
       kdsGrantTitle: "{0} 请求访问",
       kdsGrantAllow: "允许",
-      kdsTagline: "终端、Agent 和好友，在一起。",
       kdsDeniedTitle: "未连接",
       kdsHandleTitle: "选择你的用户名",
       kdsHandleLead: "好友会通过它找到你。之后无法更改。",
@@ -2096,10 +2068,10 @@ const { getI18n, ofTypeI18n } = i18nBuilder
       invalidUserMessage: "用户名或密码错误。",
       invalidPasswordMessage: "用户名或密码错误。",
       accountTemporarilyDisabledMessage: "用户名或密码错误。",
-      accountTemporarilyDisabledMessageTotp: "验证码不正确。请输入应用当前显示的验证码。",
+      accountTemporarilyDisabledMessageTotp: "验证码不正确。",
       accountPermanentlyDisabledMessage: "用户名或密码错误。",
-      accountPermanentlyDisabledMessageTotp: "验证码不正确。请输入应用当前显示的验证码。",
-      invalidTotpMessage: "验证码不正确。请输入应用当前显示的验证码。",
+      accountPermanentlyDisabledMessageTotp: "验证码不正确。",
+      invalidTotpMessage: "验证码不正确。",
       invalidUsernameMessage: "用户名无效。",
       invalidUsernameOrEmailMessage: "用户名无效。",
       expiredCodeMessage: "登录已超时。请重新登录。",
@@ -2175,7 +2147,7 @@ type Key = Parameters<typeof ofTypeI18n.msgStr>[0];
 /** The language of this document. A different language is a different page load. */
 export let i18n: typeof ofTypeI18n;
 
-/** Pages say words of this file or words that Keycloak sent, so they never wait for Keycloakify's. */
+/** Use local strings or Keycloak messages without waiting for Keycloakify. */
 export function speak(kcContext: Parameters<typeof getI18n>[0]["kcContext"]) {
   i18n = { ...getI18n({ kcContext }).i18n, isFetchingTranslations: false };
 }

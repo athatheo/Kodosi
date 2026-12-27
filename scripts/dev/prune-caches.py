@@ -122,7 +122,7 @@ def prune_leftovers(folder: Path, dry_run: bool) -> int:
 def prune_path(path: Path, reason: str, dry_run: bool) -> int:
     size = directory_bytes(path) if path.is_dir() else path.lstat().st_size
     action = "Would remove" if dry_run else "Removing"
-    print(f"{action} {path} ({format_size(size)}) — {reason}")
+    print(f"{action} {path} ({format_size(size)}, {reason})")
     if dry_run:
         return size
     if path.is_dir() and not path.is_symlink():
@@ -168,7 +168,7 @@ def main() -> None:
                 if arguments.include_xcode_caches:
                     reclaimed += prune_path(shared_dir, "shared Xcode compiler cache", arguments.dry_run)
                 else:
-                    print(f"Keeping {shared_dir} ({format_size(directory_bytes(shared_dir))}) — pass --include-xcode-caches to clear")
+                    print(f"Keeping {shared_dir} ({format_size(directory_bytes(shared_dir))}). Use --include-xcode-caches to clear it.")
 
     commits = {root: checkout_pins(root, "AgentBrowser.lock").get("commit") for root in pinning}
     reclaimed += prune_pinned(

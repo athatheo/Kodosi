@@ -291,7 +291,7 @@
         <translation>確認</translation>
     </message>
     <message>
-        <source>Never asks, and runs every command as you.</source>
+        <source>Runs every command as you without asking.</source>
         <translation>確認せずに、すべてのコマンドをあなたの権限で実行します。</translation>
     </message>
     <message>
@@ -413,7 +413,7 @@
         <translation>ブロック</translation>
     </message>
     <message>
-        <source>They cannot send you friend requests. If you are friends, you stop sharing sessions with each other, and each of you leaves the projects that the other owns.</source>
+        <source>They cannot send you friend requests. If you are friends, you stop sharing sessions and leave each other’s projects.</source>
         <translation>この人はあなたにフレンドリクエストを送れなくなります。フレンドの場合は、お互いにセッションを共有しなくなり、それぞれ相手が所有するプロジェクトから退出します。</translation>
     </message>
 </context>
@@ -435,7 +435,7 @@
         <translation>ブランチ名</translation>
     </message>
     <message>
-        <source>The branch gets its own folder, and a session starts there.</source>
+        <source>The session starts in a separate folder for this branch.</source>
         <translation>ブランチ専用のフォルダが作られ、そこでセッションが開始されます。</translation>
     </message>
     <message>
@@ -609,7 +609,7 @@
         <translation>すべて削除</translation>
     </message>
     <message>
-        <source>Sites forget you in your private sessions on this computer, and open pages reload.</source>
+        <source>This signs you out of sites in private sessions on this computer. Open pages reload.</source>
         <translation>このコンピュータのプライベートなセッションでサイトからサインアウトした状態になり、開いているページは再読み込みされます。</translation>
     </message>
     <message>
@@ -1539,23 +1539,23 @@
         <translation>承認</translation>
     </message>
     <message>
-        <source>Approve, and ask before each change</source>
+        <source>Approve and ask before each change</source>
         <translation>承認して、変更ごとに確認</translation>
     </message>
     <message>
-        <source>Approve, and allow its edits</source>
+        <source>Approve and allow edits</source>
         <translation>承認して、変更を許可</translation>
     </message>
     <message>
-        <source>Approve, and use the safety check</source>
+        <source>Approve and use the safety check</source>
         <translation>承認して、安全チェックを使う</translation>
     </message>
     <message>
-        <source>Approve, and ask nothing</source>
+        <source>Approve without further prompts</source>
         <translation>承認して、確認なしで進める</translation>
     </message>
     <message>
-        <source>Approve, and let helpers work alone</source>
+        <source>Approve and let helpers work alone</source>
         <translation>承認して、サブエージェントに任せる</translation>
     </message>
     <message>
@@ -1787,7 +1787,7 @@
         <translation>そのデバイスで設定を開き、「デバイスを追加」を選びます。</translation>
     </message>
     <message>
-        <source>This computer can start fresh after %1. Until then, your other devices can stop it. If you still have one of them, approve this computer with it instead, and keep your friends and projects.</source>
+        <source>This computer can start fresh after %1. Until then, your other devices can stop it. To keep your friends and projects, approve this computer from one of them.</source>
         <translation>このコンピュータは %1 以降に新しく始められます。それまでは、ほかのデバイスで止めることができます。ほかのデバイスがまだ手元にある場合は、代わりにそのデバイスでこのコンピュータを承認してください。フレンドとプロジェクトをそのまま残せます。</translation>
     </message>
     <message>
@@ -1839,7 +1839,7 @@
         <translation>このコンピュータで新しく始めますか？</translation>
     </message>
     <message>
-        <source>Your other devices lose access until you approve them again from this computer. Friends confirm your identity again, and you make your projects again. When your account has devices, this computer waits a day. If you have another device or a recovery key, cancel and use it: you keep your friends and projects.</source>
+        <source>Your other devices lose access until you approve them again from this computer. Friends must confirm your identity again. You must recreate your projects. If your account has devices, this computer waits a day. To keep your friends and projects, cancel and use another device or a recovery key.</source>
         <translation>ほかのデバイスは、このコンピュータから再び承認するまでアクセスできなくなります。フレンドにはあなたの ID を確認し直してもらい、プロジェクトも作り直しになります。アカウントにデバイスがある場合、このコンピュータは1日待ちます。ほかのデバイスやリカバリーキーがある場合は、キャンセルしてそれを使ってください。フレンドとプロジェクトをそのまま残せます。</translation>
     </message>
 </context>
@@ -1866,12 +1866,12 @@
         <translation>%1 が新しく始めることを求めています</translation>
     </message>
     <message>
-        <source>If nobody stops it, it can start fresh after %1, and all your devices lose access. Stop it unless you asked for it.</source>
-        <translation>誰も止めなければ、%1 以降に新しく始められ、あなたのすべてのデバイスがアクセスできなくなります。自分で求めたのでなければ、止めてください。</translation>
+        <source>The requesting device can start fresh after %1. If it does, all your devices lose access. Stop the request unless you made it.</source>
+        <translation>リクエストを送ったデバイスは %1 以降に新しく始められます。新しく始めると、すべてのデバイスからアクセスできなくなります。自分でリクエストしていない場合は、リクエストを停止してください。</translation>
     </message>
     <message>
-        <source>Stop it</source>
-        <translation>止める</translation>
+        <source>Stop request</source>
+        <translation>リクエストを停止</translation>
     </message>
     <message>
         <source>Your devices</source>
@@ -2594,7 +2594,7 @@
         <translation>ウィンドウを閉じると Kodosi が終了します。</translation>
     </message>
     <message>
-        <source>Your sessions keep running, and Kodosi stays in the system tray.</source>
+        <source>Your sessions keep running. Kodosi stays in the system tray.</source>
         <translation>セッションは実行を続け、Kodosi はシステムトレイに残ります。</translation>
     </message>
     <message>
@@ -2907,11 +2907,11 @@
         <translation>Kodosi を終了</translation>
     </message>
     <message>
-        <source>Your sessions keep running, and Kodosi stays in the system tray.</source>
+        <source>Your sessions keep running. Kodosi stays in the system tray.</source>
         <translation>セッションは実行を続け、Kodosi はシステムトレイに残ります。</translation>
     </message>
     <message>
-        <source>If Kodosi quits, your sessions stop, and start again when it opens.</source>
+        <source>Your sessions stop when Kodosi quits. They restart when you reopen it.</source>
         <translation>Kodosi を終了すると、セッションは停止し、Kodosi を開くと再び開始されます。</translation>
     </message>
     <message>
@@ -3248,8 +3248,8 @@
         <translation>常に</translation>
     </message>
     <message>
-        <source>Never</source>
-        <translation>なし</translation>
+        <source>Off</source>
+        <translation>オフ</translation>
     </message>
     <message>
         <source>Wake from sleep</source>
@@ -3349,8 +3349,8 @@
         <translation>Kodosi がアップデートされました。新しいバージョンを使うには再起動してください。</translation>
     </message>
     <message>
-        <source>%1 asked to start fresh. Stop it unless you asked for it.</source>
-        <translation>%1 が新しく始めることを求めています。自分で求めたのでなければ、止めてください。</translation>
+        <source>%1 asked to start fresh. Stop the request unless you made it.</source>
+        <translation>%1 が新しく始めることを求めています。自分でリクエストしていない場合は、リクエストを停止してください。</translation>
     </message>
     <message>
         <source>%1 wants to use your account.</source>
@@ -3487,7 +3487,7 @@
         <translation>%1 を削除しますか？</translation>
     </message>
     <message>
-        <source>You stop sharing sessions with each other, and each of you leaves the projects that the other owns. Kodosi does not undo the commands that they already ran.</source>
+        <source>You stop sharing sessions and leave each other’s projects. Kodosi does not undo the commands they already ran.</source>
         <translation>お互いにセッションを共有しなくなり、それぞれ相手が所有するプロジェクトから退出します。相手がすでに実行したコマンドを Kodosi が元に戻すことはありません。</translation>
     </message>
     <message>

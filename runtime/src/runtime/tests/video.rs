@@ -22,7 +22,7 @@ fn picture(id: u32, kind: stream::FrameKind) -> Vec<u8> {
 async fn said(requests: &mut mpsc::Receiver<crate::network::TestRemoteRequest>) -> Value {
     let message = timeout(Duration::from_secs(5), pipe_message(requests))
         .await
-        .expect("the viewer never sent the expected receipt or request");
+        .expect("timed out waiting for the viewer’s receipt or request");
     serde_json::from_slice(&message[1..]).unwrap()
 }
 

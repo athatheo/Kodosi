@@ -230,7 +230,7 @@
             close()
         }
 
-        /// The editor may be stalled. Never let the page's message queue grow without a bound.
+        /// The editor may be stalled. Limit the size of the page's message queue.
         private func deliver(_ frame: Data) {
             guard !closed else { return }
             guard frames < 64, frame.count <= Self.mostBytes, outstanding + frame.count <= 2 * Self.mostBytes else { return fail() }

@@ -13,7 +13,7 @@ struct PeopleView: View {
 
     var body: some View {
         if !deps.account.isReady {
-            SignInView(title: "Add the people you work with", message: "Friends can open the sessions you share, and you can open theirs.")
+            SignInView(title: "Add the people you work with", message: "Friends can open the sessions you share. You can open theirs too.")
         } else {
             SteadyScrollView(page: .top) {
                 VStack(alignment: .leading, spacing: 28) {

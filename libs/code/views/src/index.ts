@@ -189,9 +189,8 @@ function hosted(options: Options, post: (base64: string) => void) {
     } else await open(page.route, initial ? undefined : 0);
   }
 
-  // This is the only path from a filesystem notification to the screen.
-  // Never gate it on focus, a selection, an open dialog or unsaved keys: the
-  // disk always wins.
+  // This is the only path from a filesystem notification to the screen. Apply disk
+  // changes regardless of focus, selections, open dialogs or unsaved edits.
   async function update(change: Changes, reconnect = false) {
     if (!status || !pipe.ready) return;
     const token = generation;
@@ -581,7 +580,7 @@ function hosted(options: Options, post: (base64: string) => void) {
       stopJump();
       pipe.detach();
       live.disconnect();
-      // Whatever was on its way to the screen is dropped.
+      // Ignore pending updates from this connection.
       generation++;
       loading = false;
       workspace.removeAttribute("aria-busy");

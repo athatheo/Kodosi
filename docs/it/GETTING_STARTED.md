@@ -594,7 +594,7 @@ Un computer non va in sospensione da solo mentre un agente lavora in una delle s
 tornare in sospensione qualche minuto dopo che i suoi agenti si sono fermati. Un agente che aspetta
 la tua risposta non lo tiene attivo. Per cambiarlo, scegli **Computer** dal menu accanto al
 tuo account, seleziona il computer e imposta **Resta attivo**: **Mentre gli agenti lavorano**,
-**Sempre** o **Mai**. Un clic destro su un computer nella barra laterale offre
+**Sempre** o **Disattivato**. Un clic destro su un computer nella barra laterale offre
 **Impostazioni del computer**, che apre **Computer** su quel computer. Su un telefono, apri
 **Computer** da **Altro** o dalla sua icona nella barra, e tocca un computer per aprire la
 sua pagina. **Sempre** tiene attivo un computer solo finché è collegato alla corrente; a batteria,

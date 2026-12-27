@@ -239,7 +239,7 @@ fn in_a_word(character: char) -> bool {
 mod tests {
     use super::*;
 
-    /// The person approves a device by its name, so it must never look like one that they trust.
+    /// People approve devices by name. A new name must not impersonate a trusted device.
     #[test]
     fn a_device_that_asks_for_approval_cannot_look_like_a_trusted_one() {
         let ids = ["local", "device-a12345678", "device-b12345678"];

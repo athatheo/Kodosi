@@ -78,7 +78,7 @@ final class HeldKeys {
         // AppKit first finishes changing the first responder.
         DispatchQueue.main.async { [self] in
             guard let view = view(of: id) else { return }
-            // Words that were typed blindly never answer a question. Before it is connected, a chat does not know whether it has one.
+            // Keep buffered keystrokes out of answers. Until chat connects, it cannot tell whether a question is open.
             let chat = sessions.session(id)?.showsChat == true ? sessions.chats.chat(id) : nil
             if let chat, !chat.canWrite { return }
             let takes = chat?.canWriteMessage ?? true

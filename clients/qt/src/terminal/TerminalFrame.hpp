@@ -33,7 +33,7 @@ struct TerminalCell {
     bool operator==(const TerminalCell&) const = default;
 };
 
-/// One line of the grid. It never changes, so frames can share it.
+/// One immutable grid line shared by frames.
 struct TerminalRow {
     /// The line keeps it when it moves.
     std::array<std::uint64_t, 2> id {};

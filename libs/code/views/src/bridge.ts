@@ -117,8 +117,8 @@ function encode(message: unknown) {
   return data.toBase64();
 }
 
-// A slow jump cannot hold up file access. Each queue sends only its first
-// request, and only a matching reply can advance it. Never replay a write.
+// A slow jump cannot hold up file access. Each queue sends only its first request. Only
+// a matching reply can advance it. Do not replay a write.
 export class Bridge {
   private next = 0;
   private queue: Job[] = [];
@@ -143,7 +143,7 @@ export class Bridge {
   }
   constructor(private send: (frame: string) => void) {}
   private dispatch(job: Job) {
-    // A reply is matched by ID. The encoded file is never replayed.
+    // A reply is matched by ID. Clear the frame to prevent replay.
     const frame = job.frame;
     job.frame = "";
     this.send(frame);

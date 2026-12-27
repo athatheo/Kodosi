@@ -323,7 +323,7 @@ impl Drop for Desktop {
     }
 }
 
-/// The display stays on until this is dropped.
+/// The display stays on until this guard is released.
 pub(super) struct Awake {
     bus: Connection,
     request: OwnedObjectPath,

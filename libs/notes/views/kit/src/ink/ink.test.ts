@@ -108,7 +108,7 @@ test("a sketch from code and the pen above it change on their own", () => {
   expect(changes(body(drawn), body(bare)).ink?.s?.sketch).toEqual([]);
 });
 
-test("a sketch with code or paint from outside in it is never taken", () => {
+test("reject sketches containing code or external paint", () => {
   const drawing = pencil();
   drawing.path("M10 10L30 30");
   const source = drawing.svg();

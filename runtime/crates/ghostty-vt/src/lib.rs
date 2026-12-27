@@ -1,7 +1,7 @@
 //! Ghostty's terminal, safe to use.
 #![expect(
     unsafe_code,
-    reason = "Ghostty's terminal is a C library, and this crate is the one place that calls it"
+    reason = "Only this crate calls Ghostty's C terminal library"
 )]
 #![allow(
     non_upper_case_globals,

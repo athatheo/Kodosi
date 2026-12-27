@@ -2,7 +2,7 @@ package com.kodosi.mobile.terminal
 
 import java.util.concurrent.Executors
 
-/** Reads the frames of a terminal on their own thread, one at a time and never faster than they are drawn. */
+/** Read one terminal frame at a time on a dedicated thread. Keep pace with rendering. */
 internal class TerminalReading(
     private val kernel: TerminalKernel,
     private val holding: Boolean,

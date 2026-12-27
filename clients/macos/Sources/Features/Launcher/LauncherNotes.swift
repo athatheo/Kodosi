@@ -31,7 +31,7 @@ struct LauncherNotes: View {
                 let names = members.map(\.personName).formatted(.list(type: .and))
                 strip(colors.accentSoft) {
                     Image(icon: .shared.fill).font(scaled: 12, weight: .semibold)
-                    Text("Shared in \(project) — \(names) can view and type in this session.")
+                    Text("Shared in \(project). \(names) can view and type in this session.")
                 }
                 .foregroundStyle(colors.accentStrong)
                 .accessibilityIdentifier("launcher.project.shared")
