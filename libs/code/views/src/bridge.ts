@@ -28,6 +28,8 @@ export interface Options {
   ready(): void;
   target?: Target;
   lastDraft?: Draft;
+  recover?(root: string): Promise<{ id: string; path: string } | null>;
+  claim?(root: string, id: string, discard: boolean): Promise<Draft | null>;
   lastRoute?: Pick<Target, "kind" | "path" | "commit" | "staged" | "root"> & { top?: number };
   visited?(route: NonNullable<Options["lastRoute"]>): void;
   pending?(target: Target | null): void;
@@ -106,11 +108,12 @@ function encode(message: unknown) {
   return btoa(s);
 }
 
-// Each page owns one connection. Only one request is on the wire. Never replay
-// an unacknowledged mutation or let an old reply satisfy a new request.
+// A slow jump cannot hold up file access. Each queue sends only its first
+// request, and only a matching reply can advance it. Never replay a write.
 export class Bridge {
   private next = 0;
   private queue: Job[] = [];
+  private navigation: Job[] = [];
   private send: (frame: string) => void;
   private connected = false;
   private connecting = false;
@@ -121,7 +124,9 @@ export class Bridge {
     this.detach();
     this.connected = true;
     this.connecting = true;
+    const id = this.next + 1;
     const status = await this.call("status");
+    if (!this.connected || this.next !== id) throw Error("offline");
     this.connecting = false;
     return status;
   }
@@ -132,11 +137,12 @@ export class Bridge {
     return new Promise((accept, reject) => {
       if (!this.connected || (this.connecting && (op !== "status" || this.queue.length > 0)))
         throw Error("offline");
-      if (this.queue.length >= 12) throw Error("busy");
+      const queue = op === "jump" ? this.navigation : this.queue;
+      if (this.queue.length + this.navigation.length >= 12) throw Error("busy");
       const id = ++this.next;
       const job = { id, frame: encode({ ...args, id, op }), accept, reject };
-      this.queue.push(job);
-      if (this.queue.length === 1) this.send(job.frame);
+      queue.push(job);
+      if (queue.length === 1) this.send(job.frame);
     });
   }
   deliver(frame: string) {
@@ -144,9 +150,10 @@ export class Bridge {
       const reply = JSON.parse(
         new TextDecoder().decode(Uint8Array.from(atob(frame), (c) => c.charCodeAt(0))),
       );
-      const job = this.queue[0];
+      const queue = this.navigation[0]?.id === reply.id ? this.navigation : this.queue;
+      const job = queue[0];
       if (!job || job.id !== reply.id) return;
-      this.queue.shift();
+      queue.shift();
       if (reply.error)
         job.reject(
           new Error(reply.error, {
@@ -154,13 +161,14 @@ export class Bridge {
           }),
         );
       else job.accept(reply.result as never);
-      if (this.queue[0]) this.send(this.queue[0].frame);
+      if (queue[0]) this.send(queue[0].frame);
     } catch {
       this.detach();
     }
   }
   detach() {
     this.connected = false;
-    for (const job of this.queue.splice(0)) job.reject(Error("offline"));
+    for (const queue of [this.queue, this.navigation])
+      for (const job of queue.splice(0)) job.reject(Error("offline"));
   }
 }

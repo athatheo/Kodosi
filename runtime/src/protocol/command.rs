@@ -618,12 +618,26 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         small: bool,
     },
+    #[serde(rename = "codeDraft.list")]
+    ListCodeDrafts { request_id: String },
     #[serde(rename = "codeDraft.read")]
     ReadCodeDraft {
         request_id: String,
         session_id: String,
         #[check(id)]
         incarnation_id: String,
+    },
+    #[serde(rename = "codeDraft.recover")]
+    RecoverCodeDraft {
+        request_id: String,
+        session_id: String,
+        #[check(id)]
+        incarnation_id: String,
+        #[check(directory)]
+        folder: String,
+        #[check(id)]
+        claim: Option<String>,
+        discard: bool,
     },
     #[serde(rename = "codeDraft.save")]
     SaveCodeDraft {
@@ -1107,7 +1121,9 @@ impl Command {
     /// Why neither the `kodosi` command nor another device may send this, if so.
     pub(crate) fn only_from_the_app(&self) -> Option<&'static str> {
         Some(match self {
-            Self::ReadCodeDraft { .. }
+            Self::ListCodeDrafts { .. }
+            | Self::ReadCodeDraft { .. }
+            | Self::RecoverCodeDraft { .. }
             | Self::SaveCodeDraft { .. }
             | Self::ReadDraft { .. }
             | Self::SaveDraft { .. }

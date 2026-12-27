@@ -339,6 +339,10 @@ definizione o Alt+F12 per l’implementazione. Tutti i linguaggi utilizzano gli 
 installati sul computer della sessione. Se ne manca uno, Codice ne indica il nome al primo
 tentativo di navigazione.
 
+Se chiudi una sessione senza salvare, apri Codice nella stessa cartella su questo dispositivo
+entro 30 giorni. Scegli **Visualizza bozza** per recuperare il testo. Se il file è stato
+eliminato, puoi salvare la bozza come nuovo file.
+
 ### Documenti dal vivo e pagine
 
 - Documenti (`.docx`), fogli di calcolo (`.xlsx`), presentazioni (`.pptx`), PDF e file di testo

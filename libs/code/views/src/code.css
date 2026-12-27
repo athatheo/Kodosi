@@ -43,7 +43,8 @@
   --document: #7763a9;
 }
 :root[data-typeface="app"] {
-  font-family: "App UI", system-ui, sans-serif;
+  --ui: "App UI", system-ui, sans-serif;
+  font-family: var(--ui);
 }
 * {
   box-sizing: border-box;
@@ -255,7 +256,7 @@ header button:not(.icon) .symbol {
   --trees-git-deleted-color-override: var(--danger);
   --trees-scrollbar-thumb-override: color-mix(in srgb, var(--ink) 24%, transparent);
   --trees-indent-guide-bg-override: var(--line);
-  --trees-font-family-override: inherit;
+  --trees-font-family-override: var(--ui, system-ui, sans-serif);
   --trees-font-size-override: 1rem;
   --trees-border-radius-override: 8px;
 }

@@ -3,7 +3,7 @@ use std::fs;
 use super::*;
 
 #[tokio::test]
-async fn saving_preserves_bom_and_crlf_and_rejects_replaced_files() {
+async fn saving_preserves_bom_and_crlf_and_rejects_changed_contents() {
     let dir = tempfile::tempdir().unwrap();
     let folder = Folder::new(dir.path().to_owned()).unwrap();
     let path = dir.path().join("fn.ts");
@@ -23,11 +23,18 @@ async fn saving_preserves_bom_and_crlf_and_rejects_replaced_files() {
     );
     fs::rename(&path, dir.path().join("orig.ts")).unwrap();
     fs::write(&path, b"\xef\xbb\xbfA\r\nZ").unwrap();
-    assert_eq!(
-        folder.save("fn.ts", saved["version"].as_str().unwrap(), "other"),
-        Err("changed")
-    );
-    assert_eq!(fs::read(path).unwrap(), b"\xef\xbb\xbfA\r\nZ");
+    let version = saved["version"].as_str().unwrap();
+    folder.save("fn.ts", version, "other").unwrap();
+    assert_eq!(fs::read(&path).unwrap(), b"\xef\xbb\xbfother");
+    fs::remove_file(&path).unwrap();
+    assert_eq!(folder.save("fn.ts", version, "first"), Err("missing"));
+    assert_eq!(folder.recreate("else.ts", version, "first"), Err("changed"));
+    assert!(!dir.path().join("else.ts").exists());
+    folder
+        .recreate("fn.ts", version, "recovered\ntext")
+        .unwrap();
+    assert_eq!(folder.recreate("fn.ts", version, "lost"), Err("changed"));
+    assert_eq!(fs::read(&path).unwrap(), b"\xef\xbb\xbfrecovered\r\ntext");
 }
 
 #[test]

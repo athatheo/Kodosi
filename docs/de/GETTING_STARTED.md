@@ -347,6 +347,10 @@ Definition oder Implementierung in diesem Ordner zu springen. Beim Bearbeiten f�
 Definition und Alt+F12 zur Implementierung. Für alle Sprachen nutzt Kodosi die Werkzeuge auf dem
 Computer der Session. Fehlt ein Werkzeug, zeigt Code beim ersten Sprung dessen Namen an.
 
+Wenn du eine Session ohne Speichern schließt, öffne Code auf diesem Gerät innerhalb von 30 Tagen
+im selben Ordner. Wähle **Entwurf anzeigen**, um den Text wiederherzustellen. Wurde die Datei
+gelöscht, kannst du den Entwurf als neue Datei speichern.
+
 ### Live-Dokumente und Seiten
 
 - Dokumente (`.docx`), Tabellen (`.xlsx`), Präsentationen (`.pptx`), PDFs und Textdateien sind

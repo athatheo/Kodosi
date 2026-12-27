@@ -194,12 +194,16 @@ private struct SignOutQuestion: ViewModifier {
 
     func body(content: Content) -> some View {
         content.confirmationDialog("Sign out?", isPresented: $asking, titleVisibility: .visible) {
-            Button("Sign out", role: .destructive) { account.signOut() }
-                .accessibilityIdentifier("settings.account.confirmSignOut")
+            Button("Sign out", role: .destructive) {
+                #if os(macOS)
+                    sessions.canvas.flushCodeDrafts()
+                #endif
+                account.signOut()
+            }
+            .accessibilityIdentifier("settings.account.confirmSignOut")
         } message: {
             #if os(macOS)
-                let sharing = String(localized: "Sharing ends. Sessions on this Mac keep running.")
-                Text(verbatim: sessions.canvas.hasCodeDrafts ? sharing + " " + String(localized: "Save your changes in Code first.") : sharing)
+                Text("Sharing ends. Sessions on this Mac keep running.")
             #else
                 Text("Sessions on your computers keep running. Sign in again to use them here.")
             #endif

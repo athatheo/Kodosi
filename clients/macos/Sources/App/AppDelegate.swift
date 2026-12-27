@@ -148,16 +148,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             return .terminateLater
         }
         let guiding = PrivacyGuide.shared.isActive && !restarting
-        let codeDrafts = dependencies.canvas.hasCodeDrafts
         let skipsWarning = chosen || storageBootstrap.isIsolated || Self.systemQuits(NSAppleEventManager.shared().currentAppleEvent, guiding: guiding)
-        if codeDrafts || !skipsWarning, let warning = Self.quitWarning(
+        if !skipsWarning, let warning = Self.quitWarning(
             restarting: restarting,
             stopsHost: stopsHost,
             restartStops: stops,
             localSessions: local,
             dosiWorkingHere: dependencies.dosi.status.worksHere,
             recording: listening,
-            codeDrafts: codeDrafts,
         ) {
             let alert = NSAlert()
             alert.messageText = warning.title
@@ -213,12 +211,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         localSessions: Int,
         dosiWorkingHere: Bool,
         recording: Bool,
-        codeDrafts: Bool,
     ) -> QuitWarning? {
         var parts: [String] = []
-        if codeDrafts {
-            parts.append(String(localized: "Save your changes in Code first."))
-        }
         if restarting {
             if stopsHost, restartStops > 0 {
                 parts.append(String(localized: "\(restartStops) running programs stop."))

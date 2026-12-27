@@ -41,7 +41,8 @@ export function commitGraph(commits: readonly Commit[]) {
     const forks = parents.filter((p) => visible.has(p) && !lanes.includes(p));
     lanes.splice(lane, 0, ...forks.slice(0, colors.length));
     lanes.length = Math.min(lanes.length, colors.length);
-    width = Math.max(width, x(lane) + 8);
+    // A lane can pass through several rows before reaching a commit.
+    width = Math.max(width, x(Math.max(lane, before.length - 1, lanes.length - 1)) + 8);
     return { oid, parents, before, lane, after: lanes };
   });
   const result = new Map<string, { node: SVGSVGElement; rails: () => SVGSVGElement }>();

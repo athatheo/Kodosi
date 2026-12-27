@@ -1,9 +1,9 @@
-//! One disposable repository worker per open checkout. The host routes bounded
-//! messages. Git, file I/O and language tools run in the child, away from sessions.
+//! File and Git operations share one worker per checkout. A separate lazy
+//! worker keeps slow language lookups out of both the host and the file queue.
 
 use std::{
     collections::HashMap,
-    ffi::OsStr,
+    ffi::OsString,
     io,
     path::{Path, PathBuf},
     process::Stdio,
@@ -11,7 +11,9 @@ use std::{
     time::Duration,
 };
 
-use kodosi_os::process::{Helper, spawn_helper};
+use futures_util::{StreamExt as _, stream::FuturesUnordered};
+#[cfg(windows)]
+use kodosi_os::process::{Helper as Process, spawn_helper as spawn_worker};
 use serde::Deserialize;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
@@ -31,6 +33,7 @@ const MOST_ROOTS: usize = 8;
 #[derive(Default)]
 struct Slot {
     worker: Mutex<Option<Worker>>,
+    navigation: Mutex<Option<Worker>>,
     stopped: CancellationToken,
 }
 static ACTIVE: LazyLock<Mutex<HashMap<PathBuf, Weak<Slot>>>> =
@@ -53,19 +56,48 @@ fn git_write(op: &str) -> bool {
     matches!(op, "stage" | "unstage" | "commitStaged")
 }
 
+// A runtime shutdown can drop the worker before a Git hook finishes.
+// On Unix the closed input pipe must reach its write cleanup path first.
+// Windows keeps the existing process job for all descendants.
+#[cfg(unix)]
+struct Process {
+    child: tokio::process::Child,
+    writing: bool,
+}
+
+#[cfg(unix)]
+fn spawn_worker(command: &mut Command) -> io::Result<Process> {
+    kodosi_os::process::without_terminal(command.as_std_mut());
+    Ok(Process {
+        child: command.spawn()?,
+        writing: false,
+    })
+}
+
+#[cfg(unix)]
+impl Drop for Process {
+    fn drop(&mut self) {
+        if !self.writing {
+            drop(self.child.start_kill());
+        }
+    }
+}
+
 struct Worker {
-    _process: Helper,
+    _process: Process,
+    viewer: Weak<()>,
+    search_path: Option<OsString>,
     input: ChildStdin,
     output: ChildStdout,
 }
 
 impl Worker {
-    fn start(folder: &Path, search_path: Option<&OsStr>) -> io::Result<Self> {
+    fn start(folder: &Path, search_path: Option<OsString>, viewer: Weak<()>) -> io::Result<Self> {
         let mut command = Command::new(std::env::current_exe()?);
-        if let Some(path) = search_path {
+        if let Some(path) = &search_path {
             command.env("PATH", path);
         }
-        let mut process = spawn_helper(
+        let mut process = spawn_worker(
             command
                 .arg("internal-code")
                 .current_dir(folder)
@@ -79,21 +111,26 @@ impl Worker {
             input: process.child.stdin.take().ok_or_else(missing)?,
             output: process.child.stdout.take().ok_or_else(missing)?,
             _process: process,
+            viewer,
+            search_path,
         })
     }
 
-    async fn exchange(&mut self, frame: &[u8]) -> io::Result<Vec<u8>> {
+    async fn jump(&mut self, path: &Path, frame: &[u8]) -> io::Result<Vec<u8>> {
         #[derive(Deserialize)]
-        struct Header<'a> {
-            op: &'a str,
+        struct Answer<'a> {
+            #[serde(borrow)]
+            error: Option<&'a str>,
         }
-        let Header { op } = serde_json::from_slice(frame)?;
-        let transfer = self.transfer(frame);
-        if git_write(op) {
-            transfer.await
-        } else {
-            tokio::time::timeout(Duration::from_secs(60), transfer).await?
+        let reply = self.transfer(frame).await?;
+        if serde_json::from_slice::<Answer>(&reply)?.error == Some("noServer") {
+            let fresh = crate::agents::tool_path(true).await;
+            if fresh != self.search_path {
+                *self = Self::start(path, fresh, self.viewer.clone())?;
+                return self.transfer(frame).await;
+            }
         }
+        Ok(reply)
     }
 
     async fn transfer(&mut self, frame: &[u8]) -> io::Result<Vec<u8>> {
@@ -157,57 +194,164 @@ impl Checkout {
         mut inbox: mpsc::Receiver<Vec<u8>>,
         answers: mpsc::Sender<Vec<u8>>,
     ) {
-        loop {
-            let next = async {
-                let frame = inbox.recv().await?;
-                if !(1..=MAX_FRAME).contains(&frame.len()) {
-                    return None;
+        let view = Viewer {
+            id: Arc::new(()),
+            path: self.path.clone(),
+            slot,
+            answers,
+            leaving: CancellationToken::new(),
+        };
+        let mut jobs = FuturesUnordered::new();
+        let route = async {
+            let mut active = [false; 2];
+            loop {
+                tokio::select! {
+                    biased;
+                    Some(lane) = jobs.next(), if !jobs.is_empty() => active[lane] = false,
+                    next = inbox.recv() => {
+                        let Some(request) = next.and_then(Request::parse) else { break };
+                        let lane = usize::from(request.jump);
+                        if active[lane] {
+                            break;
+                        }
+                        active[lane] = true;
+                        let view = &view;
+                        jobs.push(async move {
+                            view.handle(request).await;
+                            lane
+                        });
+                    }
                 }
-                let room = answers.reserve().await.ok()?;
-                let held = slot.worker.lock().await;
-                let path = if held.is_none() {
-                    crate::agents::tool_path().await
-                } else {
-                    None
-                };
-                Some((frame, room, held, path))
-            };
-            let (frame, room, mut held, search_path) = tokio::select! {
-                biased;
-                _ = answers.closed() => break,
-                () = slot.stopped.cancelled() => break,
-                ready = self.while_here(next) => match ready.flatten() {
-                    Some(work) => work,
-                    None => break,
-                }
-            };
-            if answers.is_closed() || slot.stopped.is_cancelled() {
-                break;
             }
-            let mut worker = match held
-                .take()
-                .map(Ok)
-                .unwrap_or_else(|| Worker::start(&self.path, search_path.as_deref()))
-            {
-                Ok(worker) => worker,
-                Err(error) => {
-                    tracing::warn!(%error, "could not start code worker");
-                    slot.stopped.cancel();
-                    break;
-                }
+        };
+        tokio::select! {
+            biased;
+            _ = view.answers.closed() => (),
+            () = view.slot.stopped.cancelled() => (),
+            _ = self.while_here(route) => (),
+        }
+        // Cancel queued work and navigation. Once a Git hook or save has
+        // started, finish it on the original checkout even after disconnect.
+        view.leaving.cancel();
+        if let Ok(mut server) = view.slot.navigation.try_lock() {
+            server.take_if(|worker| worker.viewer.ptr_eq(&Arc::downgrade(&view.id)));
+        }
+        while jobs.next().await.is_some() {}
+    }
+}
+
+struct Request {
+    frame: Vec<u8>,
+    id: u64,
+    jump: bool,
+    git_write: bool,
+}
+
+impl Request {
+    fn parse(frame: Vec<u8>) -> Option<Self> {
+        #[derive(Deserialize)]
+        struct Header<'a> {
+            id: u64,
+            op: &'a str,
+        }
+        if !(1..=MAX_FRAME).contains(&frame.len()) {
+            return None;
+        }
+        let Header { id, op } = serde_json::from_slice(&frame).ok()?;
+        Some(Self {
+            id,
+            jump: op == "jump",
+            git_write: git_write(op),
+            frame,
+        })
+    }
+}
+
+struct Viewer {
+    id: Arc<()>,
+    path: PathBuf,
+    slot: Arc<Slot>,
+    answers: mpsc::Sender<Vec<u8>>,
+    leaving: CancellationToken,
+}
+
+impl Viewer {
+    async fn handle(&self, request: Request) {
+        let viewer = Arc::downgrade(&self.id);
+        let next = async {
+            let room = self.answers.reserve().await.ok()?;
+            let mut held = if request.jump {
+                self.slot.navigation.lock().await
+            } else {
+                self.slot.worker.lock().await
             };
-            // Once sent, finish this operation on the original checkout even if the
-            // viewer leaves. Never inject an uncertain write into a fresh process.
-            let Ok(reply) = worker.exchange(&frame).await else {
-                slot.stopped.cancel();
-                break;
+            // A server can cache an unsaved overlay. Only its original viewer
+            // may reuse it, even when two people share the same checkout.
+            if request.jump {
+                held.take_if(|worker| !worker.viewer.ptr_eq(&viewer));
+            }
+            let path = if held.is_none() {
+                crate::agents::tool_path(false).await
+            } else {
+                None
+            };
+            Some((room, held, path))
+        };
+        let (room, mut held, path) = tokio::select! {
+            biased;
+            () = self.leaving.cancelled() => return,
+            Some(work) = next => work,
+        };
+        // The worker may have failed for a different viewer while we
+        // were waiting on this lock. Do not retry their uncertain write.
+        if self.slot.stopped.is_cancelled() || self.answers.is_closed() {
+            return;
+        }
+        let work = async {
+            let mut worker = match held.take() {
+                Some(worker) => worker,
+                None => Worker::start(&self.path, path, viewer)?,
+            };
+            let answer = if request.jump {
+                tokio::time::timeout(
+                    Duration::from_secs(150),
+                    worker.jump(&self.path, &request.frame),
+                )
+                .await??
+            } else if request.git_write {
+                #[cfg(unix)]
+                {
+                    worker._process.writing = true;
+                }
+                let response = worker.transfer(&request.frame).await?;
+                #[cfg(unix)]
+                {
+                    worker._process.writing = false;
+                }
+                response
+            } else {
+                tokio::time::timeout(Duration::from_secs(60), worker.transfer(&request.frame))
+                    .await??
             };
             *held = Some(worker);
-            drop(held);
-            if self.while_here(std::future::ready(())).await.is_none() {
-                break;
+            Ok::<_, io::Error>(answer)
+        };
+        let outcome = tokio::select! {
+            biased;
+            () = self.leaving.cancelled(), if request.jump => return,
+            result = work => result,
+        };
+        match outcome {
+            // A write can finish after the session has moved elsewhere.
+            Ok(_) if self.leaving.is_cancelled() => (),
+            Ok(reply) => room.send(reply),
+            Err(_) if request.jump => {
+                room.send(format!(r#"{{"id":{},"error":"busy"}}"#, request.id).into_bytes())
             }
-            room.send(reply);
+            Err(error) => {
+                tracing::warn!(%error, "code worker stopped");
+                self.slot.stopped.cancel();
+            }
         }
     }
 }
@@ -230,10 +374,9 @@ pub(crate) async fn open(folder: watch::Receiver<PathBuf>) -> Result<PipeEnds, T
             slot
         }
     };
-    // The page waits for each reply. A slow viewer must not accumulate buffers
-    // or hold another viewer's checkout while waiting for its own queue.
-    let (sender, inbox) = mpsc::channel(1);
-    let (answers, receiver) = mpsc::channel(1);
+    // One slot each for navigation and ordinary work, in either reply order.
+    let (sender, inbox) = mpsc::channel(2);
+    let (answers, receiver) = mpsc::channel(2);
     tokio::spawn(checkout.run(slot, inbox, answers));
     Ok(PipeEnds { sender, receiver })
 }

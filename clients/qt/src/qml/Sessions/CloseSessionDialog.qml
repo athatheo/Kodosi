@@ -16,7 +16,10 @@ Question {
     destructive: true
     title: qsTr("Close %1?").arg(sessionName)
     message: qsTr("Its programs stop.") + (Models.Canvas.codeDrafts.includes(sessionId)
-        ? " " + qsTranslate("QuitDialog", "Save your changes in Code first.") : "")
+        ? " " + qsTr("After closing, reopen Code in the same folder within 30 days to recover your draft.") : "")
     action: qsTr("Close")
-    onAccepted: Models.SessionActions.close(sessionId)
+    onAccepted: {
+        Models.Canvas.flushCodeDrafts();
+        Models.SessionActions.close(sessionId);
+    }
 }

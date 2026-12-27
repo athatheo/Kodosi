@@ -1704,6 +1704,10 @@
         <source>Its programs stop.</source>
         <translation>Τα προγράμματά του σταματούν.</translation>
     </message>
+    <message>
+        <source>After closing, reopen Code in the same folder within 30 days to recover your draft.</source>
+        <translation>Μετά το κλείσιμο, ανοίξτε ξανά τον Κώδικα στον ίδιο φάκελο εντός 30 ημερών για να ανακτήσετε το πρόχειρό σας.</translation>
+    </message>
 </context>
 <context>
     <name>CommandPalette</name>
@@ -4157,10 +4161,6 @@
     <message>
         <source>Dosi&apos;s work on this computer stops.</source>
         <translation>Η εργασία του Dosi σε αυτόν τον υπολογιστή σταματά.</translation>
-    </message>
-    <message>
-        <source>Save your changes in Code first.</source>
-        <translation>Αποθηκεύστε πρώτα τις αλλαγές σας στον Κώδικα.</translation>
     </message>
 </context>
 <context>

@@ -338,6 +338,10 @@ definición o implementación en esta carpeta. Al editar, usa F12 para la defini
 para la implementación. Todos los lenguajes usan herramientas instaladas en el ordenador de la
 sesión. Si falta alguna, Código indica su nombre la primera vez que intentas saltar.
 
+Si cierras una sesión sin guardar, abre Código en la misma carpeta en este dispositivo en un
+plazo de 30 días. Elige **Ver borrador** para recuperar el texto. Si se eliminó el archivo,
+puedes guardar el borrador como un archivo nuevo.
+
 ### Documentos en directo y páginas
 
 - Los documentos (`.docx`), hojas de cálculo (`.xlsx`), presentaciones (`.pptx`), PDF y archivos de

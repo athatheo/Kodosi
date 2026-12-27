@@ -12,6 +12,7 @@
 #include <QDir>
 #include <QJSValue>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QPointer>
 #include <QSet>
 #include <QThreadPool>
@@ -84,7 +85,7 @@ QStringList CanvasModel::codeDrafts() const
 {
     QStringList drafts;
     for (const auto& [id, canvas] : m_canvases.asKeyValueRange()) {
-        if (canvas.code.contains(u"draft"_s))
+        if (canvas.code.contains(u"draft"_s) || canvas.code.contains(u"waiting"_s))
             drafts.append(id);
     }
     return drafts;
@@ -106,12 +107,40 @@ void CanvasModel::restoreCode(const QString& sessionId, const QString& run, cons
             if (next && answer && !next->contains(u"checked"_s)) {
                 next->insert(u"checked"_s, true);
                 const auto draft = answer->value("draft"_L1).toObject();
-                if (!draft.isEmpty()) {
+                next->remove(u"waiting"_s);
+                if (!draft.isEmpty())
                     next->insert(u"draft"_s, draft.toVariantMap());
-                    emit codeDraftsChanged();
-                }
+                emit codeDraftsChanged();
             }
             done.call({ next != nullptr && answer.has_value() });
+        });
+}
+
+void CanvasModel::recoverCode(const QString& sessionId, const QString& run, const QString& root, const QString& claim,
+    bool discard, const QJSValue& done)
+{
+    const auto* state = writableCode(sessionId, run);
+    if (!state || state->contains(u"draft"_s)) {
+        done.call({ false, QString {} });
+        return;
+    }
+    const QJsonObject ask { { u"sessionId"_s, sessionId }, { u"incarnationId"_s, run }, { u"folder"_s, root },
+        { u"claim"_s, claim.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(claim) }, { u"discard"_s, discard } };
+    m_commands.ask("codeDraft.recover"_L1, ask, this,
+        [this, sessionId, run, done, account = m_commands.account()](const CommandSink::Answer& answer) {
+            auto* next = account == m_commands.account() ? writableCode(sessionId, run) : nullptr;
+            if (!next || !answer || next->contains(u"draft"_s)) {
+                done.call({ false, QString {} });
+                return;
+            }
+            auto reply = answer->value("draft"_L1).toObject();
+            if (!reply.isEmpty()) {
+                next->insert(u"draft"_s, reply.toVariantMap());
+                emit codeDraftsChanged();
+            } else if (answer->value("id"_L1).isString()) {
+                reply = { { u"id"_s, answer->value("id"_L1) }, { u"path"_s, answer->value("path"_L1) } };
+            }
+            done.call({ true, reply.isEmpty() ? QString {} : QString::fromUtf8(QJsonDocument(reply).toJson(QJsonDocument::Compact)) });
         });
 }
 
@@ -204,6 +233,22 @@ bool CanvasModel::keepCodeDraft(const QString& sessionId, const QString& run, co
 
 void CanvasModel::observe()
 {
+    if (m_codeEnabled && !m_codeListed && m_sessions.complete()) {
+        m_codeListed = true;
+        m_commands.ask("codeDraft.list"_L1, {}, this, [this, account = m_commands.account()](const CommandSink::Answer& answer) {
+            if (!answer || account != m_commands.account())
+                return;
+            for (const auto& saved : answer->value("ids"_L1).toArray()) {
+                const auto id = saved.toString();
+                if (const auto* session = m_sessions.session(id)) {
+                    auto* state = writableCode(id, session->incarnationId);
+                    if (state && !state->contains(u"checked"_s))
+                        state->insert(u"waiting"_s, true);
+                }
+            }
+            emit codeDraftsChanged();
+        });
+    }
     bool lostDraft = false;
     QSet<QString> there;
     QVariantMap windows;
@@ -213,7 +258,7 @@ void CanvasModel::observe()
             windows.insert(session->id, window.toVariantMap());
         auto& canvas = m_canvases[session->id];
         if (!canvas.code.isEmpty() && (session->blocked() || canvas.codeIdentity != identityOf(*session, m_commands.account()))) {
-            lostDraft |= canvas.code.contains(u"draft"_s);
+            lostDraft |= canvas.code.contains(u"draft"_s) || canvas.code.contains(u"waiting"_s);
             canvas.codeDirty = false;
             canvas.code.clear();
             canvas.codeIdentity.clear();
@@ -234,7 +279,7 @@ void CanvasModel::observe()
     m_canvases.removeIf([&](const auto& entry) {
         if (there.contains(entry.key()))
             return false;
-        lostDraft |= entry.value().code.contains(u"draft"_s);
+        lostDraft |= entry.value().code.contains(u"draft"_s) || entry.value().code.contains(u"waiting"_s);
         return true;
     });
     if (lostDraft)
@@ -610,6 +655,7 @@ void CanvasModel::desktopIntent(const QString& sessionId, const QVariantMap& int
 void CanvasModel::reset()
 {
     const bool lostDraft = !codeDrafts().isEmpty();
+    m_codeListed = false;
     m_canvases.clear();
     m_views.clear();
     m_desktopWindows.clear();

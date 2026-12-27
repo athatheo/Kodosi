@@ -4,9 +4,11 @@ import Kodosi.Models 1.0 as Models
 
 Question {
     title: qsTr("Sign out?")
-    message: qsTr("Sharing ends. Sessions on this computer keep running.") + (Models.Canvas.codeDrafts.length > 0
-        ? " " + qsTranslate("QuitDialog", "Save your changes in Code first.") : "")
+    message: qsTr("Sharing ends. Sessions on this computer keep running.")
 
-    onAccepted: Models.Account.logout()
+    onAccepted: {
+        Models.Canvas.flushCodeDrafts();
+        Models.Account.logout();
+    }
     action: qsTr("Sign out")
 }

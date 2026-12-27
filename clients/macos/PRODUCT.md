@@ -90,8 +90,8 @@ session live in a small corner tile.
 **Settings › General › Code** adds an optional [Code section](../../docs/PRODUCT.md#code)
 to session canvases. Use the sidebar key to make room for a file. Command-click a symbol
 to jump to its definition or hold Option as well to find its implementation. Command-S writes
-the current draft on the session’s computer. A private recovery copy stays on this Mac until
-you save or discard the draft.
+the current draft on the session’s computer. A private recovery copy stays on this Mac. After
+closing a session, reopen Code in the same checkout within 30 days to recover the draft.
 
 **Mark up** in the canvas's header draws over [what the canvas shows](../../docs/PRODUCT.md#canvas).
 When you open it, the keyboard is in the box for a few words, so you can draw and type at once.

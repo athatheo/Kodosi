@@ -1704,6 +1704,10 @@
         <source>Its programs stop.</source>
         <translation>Ses programmes s&apos;arrêtent.</translation>
     </message>
+    <message>
+        <source>After closing, reopen Code in the same folder within 30 days to recover your draft.</source>
+        <translation>Après la fermeture, rouvrez Code dans le même dossier sous 30 jours pour récupérer votre brouillon.</translation>
+    </message>
 </context>
 <context>
     <name>CommandPalette</name>
@@ -4157,10 +4161,6 @@
     <message>
         <source>Dosi&apos;s work on this computer stops.</source>
         <translation>Le travail de Dosi sur cet ordinateur s&apos;arrête.</translation>
-    </message>
-    <message>
-        <source>Save your changes in Code first.</source>
-        <translation>Enregistrez d’abord vos modifications dans Code.</translation>
     </message>
 </context>
 <context>

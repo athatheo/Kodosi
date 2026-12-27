@@ -1690,6 +1690,10 @@
         <source>Its programs stop.</source>
         <translation>実行中のプログラムは停止します。</translation>
     </message>
+    <message>
+        <source>After closing, reopen Code in the same folder within 30 days to recover your draft.</source>
+        <translation>閉じた後、30 日以内に同じフォルダで「コード」を開くと、下書きを復元できます。</translation>
+    </message>
 </context>
 <context>
     <name>CommandPalette</name>
@@ -4134,10 +4138,6 @@
     <message>
         <source>Dosi&apos;s work on this computer stops.</source>
         <translation>このコンピュータでの Dosi の作業が停止します。</translation>
-    </message>
-    <message>
-        <source>Save your changes in Code first.</source>
-        <translation>先に「コード」で変更を保存してください。</translation>
     </message>
 </context>
 <context>

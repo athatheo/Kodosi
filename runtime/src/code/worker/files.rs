@@ -47,16 +47,54 @@ pub(super) struct Snapshot {
     pub(super) version: String,
 }
 
-fn version(mut stamp: DefaultHasher, file: &Handle, path: &str, bytes: &[u8]) -> String {
-    // A replacement with identical bytes is still a different file.
+fn binding(mut checkout: DefaultHasher, path: &str) -> String {
+    path.hash(&mut checkout);
+    format!("{:016x}", checkout.finish())
+}
+
+// The stable part identifies the contents the person saw. A separate identity
+// guards Git staging and the final check immediately before atomic replacement.
+fn version(checkout: DefaultHasher, file: &Handle, path: &str, bytes: &[u8]) -> String {
+    let mut stamp = DefaultHasher::new();
     file.hash(&mut stamp);
     #[cfg(unix)]
     if let Ok(metadata) = file.as_file().metadata() {
         use std::os::unix::fs::PermissionsExt as _;
         metadata.permissions().mode().hash(&mut stamp);
     }
-    path.hash(&mut stamp);
-    format!("{:016x}{}", stamp.finish(), sha256_hex(bytes))
+    let format = u8::from(bytes.starts_with(BOM)) + 2 * u8::from(bytes.contains(&b'\r'));
+    format!(
+        "{}-{format}-{}.{:016x}",
+        binding(checkout, path),
+        sha256_hex(bytes),
+        stamp.finish()
+    )
+}
+
+fn encoded(text: &str, bom: bool, crlf: bool) -> Reply<Vec<u8>> {
+    if text.len() > EDIT_BYTES {
+        return Err("tooLarge");
+    }
+    if text.contains('\0') {
+        return Err("invalid");
+    }
+    let mut bytes = Vec::new();
+    if bom {
+        bytes.extend_from_slice(BOM);
+    }
+    let text = text.replace("\r\n", "\n");
+    if text.contains('\r') {
+        return Err("invalid");
+    }
+    if crlf {
+        bytes.extend_from_slice(text.replace('\n', "\r\n").as_bytes());
+    } else {
+        bytes.extend_from_slice(text.as_bytes());
+    }
+    if bytes.len() > EDIT_BYTES {
+        return Err("tooLarge");
+    }
+    Ok(bytes)
 }
 
 pub(super) fn source(bytes: &[u8]) -> Reply<&str> {
@@ -137,11 +175,6 @@ impl Folder {
         })
     }
 
-    pub(in crate::code) fn saved(&self, path: &str, text: &str) -> Reply<bool> {
-        let current = self.snapshot(path)?;
-        Ok(source(&current.bytes)?.replace("\r\n", "\n") == text)
-    }
-
     pub(super) fn read(&self, path: &str) -> Reply {
         let Snapshot { bytes, version } = self.snapshot(path)?;
         let text = source(&bytes)?.replace("\r\n", "\n");
@@ -150,16 +183,8 @@ impl Folder {
     }
 
     pub(super) fn save(&self, path: &str, expected: &str, text: &str) -> Reply {
-        if text.len() > EDIT_BYTES {
-            return Err("tooLarge");
-        }
-        if text.contains('\0') || expected.is_empty() {
-            return Err("invalid");
-        }
-        let snapshot = self
-            .snapshot(path)
-            .map_err(|code| if code == "missing" { "changed" } else { code })?;
-        if expected != snapshot.version {
+        let snapshot = self.snapshot(path)?;
+        if expected.split_once('.').map(|v| v.0) != snapshot.version.split_once('.').map(|v| v.0) {
             return Err("changed");
         }
         source(&snapshot.bytes)?;
@@ -167,22 +192,11 @@ impl Folder {
         if !editable(&snapshot.bytes) || !fs::can_write(&target) {
             return Err("invalid");
         }
-        let mut bytes = Vec::new();
-        if snapshot.bytes.starts_with(BOM) {
-            bytes.extend_from_slice(BOM);
-        }
-        let text = text.replace("\r\n", "\n");
-        if text.contains('\r') {
-            return Err("invalid");
-        }
-        if snapshot.bytes.contains(&b'\r') {
-            bytes.extend_from_slice(text.replace('\n', "\r\n").as_bytes());
-        } else {
-            bytes.extend_from_slice(text.as_bytes());
-        }
-        if bytes.len() > EDIT_BYTES {
-            return Err("tooLarge");
-        }
+        let bytes = encoded(
+            text,
+            snapshot.bytes.starts_with(BOM),
+            snapshot.bytes.contains(&b'\r'),
+        )?;
         let parent = target.parent().ok_or("invalid")?;
         let mut tmp = tempfile::NamedTempFile::new_in(parent).map_err(file_error)?;
         tmp.write_all(&bytes).map_err(file_error)?;
@@ -201,7 +215,7 @@ impl Folder {
             .read_to_end(&mut current)
             .map_err(file_error)?;
         self.check()?;
-        if version(self.checkout(), &original, path, &current) != expected
+        if version(self.checkout(), &original, path, &current) != snapshot.version
             || self.open(path)? != original
         {
             return Err("changed");
@@ -211,6 +225,45 @@ impl Folder {
             .map_err(|error| file_error(error.error))?;
         let saved = Handle::from_file(saved).map_err(file_error)?;
         Ok(json!({"version": version(self.checkout(), &saved, path, &bytes)}))
+    }
+
+    // A vanished file requires an explicit user choice. Never replace a file
+    // recreated by another writer between the prompt and the click.
+    pub(super) fn recreate(&self, path: &str, expected: &str, text: &str) -> Reply {
+        check_path(path)?;
+        let mut fields = expected.split('-');
+        if fields.next() != Some(binding(self.checkout(), path).as_str()) {
+            return Err("changed");
+        }
+        let format = match fields.next() {
+            Some("0") => 0,
+            Some("1") => 1,
+            Some("2") => 2,
+            Some("3") => 3,
+            _ => return Err("invalid"),
+        };
+        let bytes = encoded(text, format & 1 != 0, format & 2 != 0)?;
+        let parent = path.rsplit_once('/').map_or("", |p| p.0);
+        let dir = Handle::from_file(self.directory_at(parent)?).map_err(file_error)?;
+        let directory = self.root.join(parent);
+        let mut tmp = tempfile::NamedTempFile::new_in(&directory).map_err(file_error)?;
+        tmp.write_all(&bytes).map_err(file_error)?;
+        tmp.as_file().sync_data().map_err(file_error)?;
+        self.check()?;
+        if Handle::from_file(self.directory_at(parent)?).map_err(file_error)? != dir {
+            return Err("changed");
+        }
+        let saved = tmp
+            .persist_noclobber(self.root.join(path))
+            .map_err(|error| {
+                if error.error.kind() == io::ErrorKind::AlreadyExists {
+                    "changed"
+                } else {
+                    file_error(error.error)
+                }
+            })?;
+        let saved = Handle::from_file(saved).map_err(file_error)?;
+        Ok(json!({"version":version(self.checkout(),&saved,path,&bytes)}))
     }
 
     fn children(&self, path: &str, remaining: &mut usize) -> Reply<Vec<Entry>> {

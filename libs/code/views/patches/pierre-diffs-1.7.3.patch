@@ -121,6 +121,14 @@ index 04d0d38..2ee2195 100644
  				if (isAltColumnDrag) {
  					this.#altColumnDrag = {
  						pointerId: e.pointerId,
+@@ -3427,6 +3480,7 @@ var Editor = class {
+ 				this.#matches = void 0;
+ 				this.#currentSearchMatch = void 0;
+ 				this.#pendingSearchHorizontalReveal = false;
+ 				this.#renderSearchMatches();
++				this.focus({ preventScroll: true });
+ 			}
+ 		});
 diff --git a/dist/utils/parsePatchFiles.js b/dist/utils/parsePatchFiles.js
 index 48568bd..9c45bcd 100644
 --- a/dist/utils/parsePatchFiles.js

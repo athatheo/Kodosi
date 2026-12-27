@@ -95,7 +95,11 @@ export function navigation(
           implementation,
           text,
         });
-        if (token !== state().generation || text !== state().text) return;
+        if (token !== state().generation) return;
+        if (text !== state().text) {
+          report();
+          return;
+        }
         report();
         const openAt = (where: (typeof locations)[number]) => open(where.path, where.line);
         if (!locations.length) report("No location found in this folder.");
@@ -116,7 +120,7 @@ export function navigation(
         report();
         if (
           error instanceof Error &&
-          error.message === "noServer" &&
+          (error.message === "noServer" || error.message === "serverStart") &&
           typeof error.cause === "string"
         ) {
           modal(
@@ -126,7 +130,9 @@ export function navigation(
                 "p",
                 "",
                 say(
-                  "To jump to code, install {tool} on the session computer and make it available in the shell.",
+                  error.message === "serverStart"
+                    ? "{tool} could not start on the session computer. Check its setup and try again."
+                    : "To jump to code, install {tool} on the session computer and make it available in the shell.",
                 ).replace("{tool}", error.cause),
               ),
             ],

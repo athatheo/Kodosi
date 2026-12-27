@@ -46,6 +46,7 @@ function directory(): Directory {
 
 export class Sidebar {
   private commit: () => void;
+  private sync: () => void;
   private bridge: Bridge;
   private select: (route: Route) => void;
   private tree?: FileTree;
@@ -63,7 +64,13 @@ export class Sidebar {
   private expandedCommit?: string;
   private commitOpen = true;
   private revealGitRow = false;
-  constructor(bridge: Bridge, select: (route: Route) => void, commit: () => void) {
+  constructor(
+    bridge: Bridge,
+    select: (route: Route) => void,
+    commit: () => void,
+    sync: () => void,
+  ) {
+    this.sync = sync;
     this.commit = commit;
     this.bridge = bridge;
     this.select = select;
@@ -73,6 +80,7 @@ export class Sidebar {
     if (git === this.git) return;
     this.git = git;
     this.render();
+    if (git) this.sync();
   }
   private header(status: Status) {
     tabs.hidden = !status.git;
@@ -153,7 +161,14 @@ export class Sidebar {
   async refresh(status: Status) {
     this.status = status;
     if (this.git) {
+      const active = document.activeElement;
+      const key =
+        active instanceof HTMLElement && list.contains(active) ? active.dataset.nav : undefined;
       this.render();
+      if (key)
+        Array.from(list.querySelectorAll<HTMLElement>("[data-nav]"))
+          .find((row) => row.dataset.nav === key)
+          ?.focus({ preventScroll: true });
       return;
     }
     this.header(status);
@@ -204,7 +219,7 @@ export class Sidebar {
     if (!unstaged.length && !staged.length) changes.push(el("p", "quiet", say("No changes")));
     if (staged.length)
       changes.push(this.section("Staged", this.groups(staged, true), staged.length));
-    list.append(this.section("Changes", changes, status.files.length));
+    list.append(this.section("Changes", changes, unstaged.length));
     if (!this.revision) this.reveal();
     if (this.historyHead === status.head) this.fillHistory();
     else attempt(() => this.history(0, generation))();
@@ -263,6 +278,7 @@ export class Sidebar {
   private fold(key: string, summary: HTMLElement, children: HTMLElement[], cls: string) {
     const holder = el("details", cls);
     holder.open = !this.folded.has(key);
+    summary.dataset.nav = key;
     summary.prepend(glyph("forward"));
     holder.append(summary, ...children);
     holder.ontoggle = () => {
@@ -326,6 +342,7 @@ export class Sidebar {
             this.select(commit ? { kind: "commit", path, commit } : { kind: "diff", path, staged }),
           "path",
         );
+        row.dataset.nav = JSON.stringify([commit, staged, path]);
         row.title = path;
         const badge = el("small", "badge " + gitStatus(status), status);
         badge.title =
@@ -378,6 +395,7 @@ export class Sidebar {
       );
       row.setAttribute("aria-expanded", String(current?.oid === c.oid && this.commitOpen));
       row.append(rail.node);
+      row.dataset.nav = c.oid;
       row.title = c.subject + " · " + c.author + " · " + c.oid;
       row.append(
         el("span", "grow cut", c.subject),

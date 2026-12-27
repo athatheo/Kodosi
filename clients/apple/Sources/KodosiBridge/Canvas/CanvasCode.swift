@@ -39,6 +39,7 @@
         public private(set) var requests = 0
         @ObservationIgnored public var draft: [String: String]?
         @ObservationIgnored fileprivate var checked = false
+        fileprivate var waitingOnDisk = false
         @ObservationIgnored fileprivate var pendingSave: Task<Void, Never>?
         /// Only the last worktree and navigation target. Private to this viewer like the draft.
         @ObservationIgnored public var routeJSON: String?
@@ -62,6 +63,7 @@
             let next = CanvasCodeSession(session: session, account: account)
             next.draft = draft
             next.checked = checked
+            next.waitingOnDisk = waitingOnDisk
             next.routeJSON = routeJSON
             next.handled = handled
             next.pending = pending
@@ -93,7 +95,22 @@
         }
 
         func hasCodeDraft(in session: String) -> Bool {
-            codeSessions[session]?.draft != nil
+            let code = codeSessions[session]
+            return code?.draft != nil || code?.waitingOnDisk == true
+        }
+
+        /// One request for the entire desktop, with no text or paths.
+        func findCodeDrafts(_ sessions: [RuntimeSession]) {
+            guard codeEnabled, !sessions.isEmpty else { return }
+            let account = commands.account
+            commands.request("codeDraft.list") { [weak self] result in
+                guard let self, commands.account == account,
+                      let ids: [String] = try? result.get().value("ids") else { return }
+                for session in sessions where ids.contains(session.id) && offersCode(session) {
+                    let code = codeSession(session)
+                    if !code.checked { code.waitingOnDisk = true }
+                }
+            }
         }
 
         func offersCode(_ session: RuntimeSession) -> Bool {
@@ -103,7 +120,7 @@
         func hasCode(_ session: RuntimeSession) -> Bool {
             guard offersCode(session) else { return false }
             let saved = codeSessions[session.id]
-            return session.canvas?.code != nil || current(session) == .code || saved?.draft != nil || saved?.routeJSON != nil
+            return session.canvas?.code != nil || current(session) == .code || hasCodeDraft(in: session.id) || saved?.routeJSON != nil
         }
 
         func waitingForCode(_ session: RuntimeSession) -> Bool {
@@ -128,6 +145,24 @@
                   !code.checked, !Task.isCancelled else { return }
             code.draft = try answer.value("draft", as: [String: String]?.self)
             code.checked = true
+            code.waitingOnDisk = false
+        }
+
+        /// A name is enough for the offer. Only a deliberate Open transfers
+        /// the saved copy from the closed session into this one.
+        func recoverCode(_ code: CanvasCodeSession, root: String, claim: String?, discard: Bool) async throws -> [String: String]? {
+            guard commands.account == code.viewer, codeSessions[code.sessionID] === code, code.draft == nil else { throw RuntimeError.accountChanged }
+            let answer = try await commands.request("codeDraft.recover", [
+                "sessionId": .string(code.sessionID), "incarnationId": .string(code.incarnation),
+                "folder": .string(root), "claim": claim.map(JSONValue.string) ?? .null, "discard": .bool(discard),
+            ])
+            guard commands.account == code.viewer, codeSessions[code.sessionID] === code, code.draft == nil else { throw RuntimeError.accountChanged }
+            if claim != nil {
+                code.draft = try answer.value("draft", as: [String: String]?.self)
+                return code.draft
+            }
+            guard let id = answer.string("id"), let path = answer.string("path") else { return nil }
+            return ["id": id, "path": path]
         }
 
         func keepCode(_ draft: [String: String]?, in code: CanvasCodeSession) {

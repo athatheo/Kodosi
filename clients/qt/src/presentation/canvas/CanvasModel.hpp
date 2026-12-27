@@ -40,7 +40,9 @@ public:
     /// Sessions with unsaved changes, even if Code is now hidden.
     [[nodiscard]] QStringList codeDrafts() const;
     /// Navigation and the latest draft survive closing the page, outside its renderer.
-    void flushCodeDrafts();
+    Q_INVOKABLE void flushCodeDrafts();
+    Q_INVOKABLE void recoverCode(const QString& sessionId, const QString& run, const QString& root, const QString& claim,
+        bool discard, const QJSValue& done);
     Q_INVOKABLE void restoreCode(const QString& sessionId, const QString& run, const QJSValue& done);
     Q_INVOKABLE [[nodiscard]] QVariantMap codeState(const QString& sessionId) const;
     Q_INVOKABLE void visitedCode(const QString& sessionId, const QString& run, const QVariantMap& route, double acceptedAt);
@@ -131,6 +133,7 @@ private:
     Links& m_links;
     quint64 m_started = 0;
     bool m_codeEnabled = false;
+    bool m_codeListed = false;
     QTimer m_codeTimer;
     QHash<QString, Canvas> m_canvases;
     QVariantMap m_views;

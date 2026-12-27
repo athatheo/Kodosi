@@ -460,18 +460,23 @@ and reviews one file at a time. Ordinary files keep their selection while scroll
 sources fall back to plain text. The editor loads when the person chooses Edit.
 
 A [Code pipe](../runtime/src/code.rs) carries bounded requests over the existing session link.
-At most eight active checkouts have a worker each. Each worker is a separate invocation of the
-host executable and serializes that checkout’s operations. A different checkout retires the
-pipe and stale versions cannot authorize writes there. Git and language servers are child
-processes. Only an explicit lookup starts a language server. A single idle server expires
-after a minute. Each language uses the executable on the session computer’s shell path.
-The app names a missing tool on the first jump. Language tools share a lifetime with their
-worker. On Unix a private pipe closes their process group even if the worker crashes.
+Each of at most eight active checkouts has one worker for files and Git. Operations in
+that worker run in order. Only an explicit lookup starts a second worker for navigation.
+It can return a result while the file worker is busy, and a slow language server cannot
+delay a save. Replies carry request IDs. Leaving the checkout cancels pending requests.
+A Git write already in progress finishes on the original checkout while the host is alive.
+
+The navigation worker uses installed tools from the session computer’s shell path. It
+keeps one server warm for one viewer, closes the document after a lookup and drops the
+server when switching viewers, when the viewer leaves or after a minute of inactivity.
+On Unix a private pipe closes the language server’s process group if the worker crashes.
 
 Only an explicit `kodosi ide` command sends a location through the canvas. It leaves the
 file shelf and chat untouched. Each viewer keeps their own location and one unsaved draft per
 session. The app writes a private recovery copy on the viewing device, scoped to that
 account, session and host. Only the local app can read it. Save and Discard remove it.
+After the session ends the copy is recoverable for 30 days in the same checkout.
+The app offers the name first and waits for the person to open or discard the draft.
 The app watches the visible renderer and attempts one automatic restart. A repeated
 failure offers a read-only fallback. Reattaching reads again and never resends an
 uncertain save or commit.

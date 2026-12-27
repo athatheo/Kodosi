@@ -351,6 +351,10 @@ la définition ou Alt+F12 pour l’implémentation. Tous les langages utilisent 
 sur l’ordinateur de la session. Si un outil manque, Code indique son nom dès la première
 tentative de navigation.
 
+Si vous fermez une session sans enregistrer, ouvrez Code dans le même dossier sur cet appareil
+dans les 30 jours. Choisissez **Voir le brouillon** pour récupérer le texte. Si le fichier a été
+supprimé, vous pouvez enregistrer le brouillon dans un nouveau fichier.
+
 ### Documents en direct et pages
 
 - Les documents (`.docx`), feuilles de calcul (`.xlsx`), présentations (`.pptx`), PDF et fichiers

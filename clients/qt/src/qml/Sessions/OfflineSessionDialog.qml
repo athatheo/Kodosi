@@ -21,7 +21,7 @@ KDialog {
         sourceComponent: PlainLabel {
             width: 340
             wraps: true
-            text: qsTranslate("QuitDialog", "Save your changes in Code first.")
+            text: qsTranslate("CloseSessionDialog", "After closing, reopen Code in the same folder within 30 days to recover your draft.")
             color: KodosiTheme.inkMuted
         }
     }
@@ -32,6 +32,7 @@ KDialog {
     onAboutToShow: standardButton(Dialog.Discard).text = qsTr("Close forever")
     onAccepted: sessionIds.forEach(id => Models.SessionActions.hide(id))
     onDiscarded: {
+        Models.Canvas.flushCodeDrafts();
         sessionIds.forEach(id => Models.SessionActions.close(id));
         close();
     }

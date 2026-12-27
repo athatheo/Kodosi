@@ -410,7 +410,7 @@ impl Drafts {
     }
 
     pub(in crate::runtime) fn forget(&mut self, session: &str) {
-        self.code.forget(session);
+        self.code.close(session);
         let before = self.entries.len();
         let of_it = |of: &Session| of.id == session;
         self.entries
@@ -508,6 +508,107 @@ mod tests {
         runtime.drafts.saved().await;
         runtime.drafts = Drafts::load(&data);
         assert_eq!(read(&runtime), None);
+    }
+
+    #[tokio::test]
+    async fn a_closed_code_draft_can_only_be_claimed_once_on_the_same_checkout_and_account() {
+        use crate::protocol::{CodeDraft, Reply};
+        let (mut runtime, root) = registry_fixture();
+        let data = root.path().join("core");
+        let before = Uuid::now_v7();
+        let first = list(&mut runtime, before, None);
+        let other = list(&mut runtime, Uuid::now_v7(), None);
+        let draft = CodeDraft {
+            root: "/checkout".into(),
+            path: "src/lib.rs".into(),
+            version: "v1".into(),
+            text: String::new(),
+        };
+        runtime
+            .keep_code_draft(&first.id, &first.incarnation_id, Some(&draft))
+            .unwrap();
+        runtime.drafts.saved().await;
+        runtime.drafts = Drafts::load(&data);
+        assert_eq!(runtime.sessions_with_code_drafts(), [first.id.clone()]);
+        let recover = |rt: &mut Runtime, root: &str, claim: Option<&str>, discard| {
+            rt.recover_code_draft(&other.id, &other.incarnation_id, root, claim, discard)
+        };
+        let empty = |rt: &mut Runtime, root: &str| {
+            assert!(matches!(
+                recover(rt, root, None, false).unwrap(),
+                Reply::CodeRecovery {
+                    id: None,
+                    path: None,
+                    draft: None
+                }
+            ));
+        };
+        empty(&mut runtime, &draft.root);
+        runtime.drafts.forget(&first.id);
+        runtime.remotes.forget(before);
+        runtime.drafts.saved().await;
+        runtime.drafts = Drafts::load(&data);
+        assert!(runtime.sessions_with_code_drafts().is_empty());
+        empty(&mut runtime, "/another-checkout");
+        runtime.scope.user = Some("another account".into());
+        empty(&mut runtime, &draft.root);
+        runtime.scope.user = None;
+        assert!(
+            matches!(recover(&mut runtime, &draft.root, None, false).unwrap(),
+            Reply::CodeRecovery { id: Some(id), path: Some(path), draft: None } if id == first.id && path == draft.path)
+        );
+        assert!(recover(&mut runtime, "/another-checkout", Some(&first.id), true).is_err());
+        assert!(
+            matches!(recover(&mut runtime, &draft.root, Some(&first.id), false).unwrap(),
+            Reply::CodeRecovery { draft: Some(value), .. } if value == draft)
+        );
+        assert!(recover(&mut runtime, &draft.root, Some(&first.id), true).is_err());
+        runtime.drafts.saved().await;
+        runtime.drafts = Drafts::load(&data);
+        assert_eq!(
+            runtime
+                .code_draft(&other.id, &other.incarnation_id)
+                .unwrap(),
+            Some(draft)
+        );
+    }
+
+    #[tokio::test]
+    async fn closing_and_discarding_an_orphan_never_expires_an_active_draft() {
+        use crate::protocol::CodeDraft;
+        let (mut runtime, root) = registry_fixture();
+        let data = root.path().join("core");
+        let draft = CodeDraft {
+            root: "/checkout".into(),
+            path: "main".into(),
+            version: "original".into(),
+            text: "private".into(),
+        };
+        let open = |rt: &mut Runtime| {
+            let session = list(rt, Uuid::now_v7(), None);
+            rt.keep_code_draft(&session.id, &session.incarnation_id, Some(&draft))
+                .unwrap();
+            session
+        };
+        let active = open(&mut runtime);
+        let discard = open(&mut runtime);
+        let next = list(&mut runtime, Uuid::now_v7(), None);
+        let remove = |rt: &mut Runtime, id| {
+            rt.recover_code_draft(&next.id, &next.incarnation_id, &draft.root, Some(id), true)
+        };
+        runtime.drafts.forget(&discard.id);
+        remove(&mut runtime, &discard.id).unwrap();
+        assert!(remove(&mut runtime, &discard.id).is_err());
+        let expired = open(&mut runtime);
+        runtime.drafts.forget(&expired.id);
+        runtime
+            .drafts
+            .code
+            .prune(crate::clock::now_ms() + 30 * 24 * 60 * 60 * 1000);
+        runtime.drafts.saved().await;
+        runtime.drafts = Drafts::load(&data);
+        assert!(remove(&mut runtime, &expired.id).is_err());
+        assert_eq!(runtime.sessions_with_code_drafts(), [active.id]);
     }
 
     #[tokio::test]

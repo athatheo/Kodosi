@@ -1,4 +1,4 @@
-//! One isolated process per open checkout. The root is fixed by the session host.
+//! Isolated workers for an open checkout. The root is fixed by the session host.
 //! Only a typed request crosses this boundary. In particular neither programs nor
 //! command lines can be supplied by the page.
 
@@ -11,6 +11,7 @@ use std::{
 use same_file::Handle;
 use serde::Deserialize;
 use serde_json::{Value, json};
+use tokio_util::sync::CancellationToken;
 
 use super::{
     MAX_FRAME,
@@ -43,10 +44,10 @@ impl From<&'static str> for Failure {
 }
 
 impl Failure {
-    pub(super) fn no_server(tool: &'static str) -> Self {
+    pub(super) fn tool(code: &'static str, name: &'static str) -> Self {
         Self {
-            code: "noServer",
-            detail: tool.into(),
+            code,
+            detail: name.into(),
         }
     }
 }
@@ -56,6 +57,7 @@ pub(super) type Answer = Result<Value, Failure>;
 pub(super) struct Folder {
     pub(super) root: PathBuf,
     directory: Handle,
+    host_gone: CancellationToken,
 }
 
 #[derive(Deserialize)]
@@ -80,6 +82,8 @@ enum Request<'a> {
         path: &'a str,
         version: &'a str,
         text: &'a str,
+        #[serde(default)]
+        recreate: bool,
     },
     Diff {
         path: &'a str,
@@ -115,7 +119,11 @@ impl Folder {
     pub(super) fn new(root: PathBuf) -> crate::Result<Self> {
         let root = kodosi_os::fs::canonicalize(&root)?;
         let directory = Handle::from_file(kodosi_os::fs::open_dir(&root)?)?;
-        Ok(Self { root, directory })
+        Ok(Self {
+            root,
+            directory,
+            host_gone: CancellationToken::new(),
+        })
     }
 
     fn check(&self) -> Reply<()> {
@@ -144,7 +152,14 @@ impl Folder {
                 path,
                 version,
                 text,
-            } => self.save(path, version, text),
+                recreate,
+            } => {
+                if recreate {
+                    self.recreate(path, version, text)
+                } else {
+                    self.save(path, version, text)
+                }
+            }
             Request::Diff {
                 path,
                 staged,
@@ -338,14 +353,21 @@ fn answer(id: u64, result: Answer) -> crate::Result<()> {
 
 pub(super) async fn serve(root: PathBuf) -> crate::Result<()> {
     let folder = Folder::new(root)?;
+    // The host keeps this pipe open through an in-flight write, even if the
+    // last viewer leaves. Reading ahead detects an actual host exit mid-hook.
+    let gone = folder.host_gone.clone();
+    let (sender, mut inbox) = tokio::sync::mpsc::channel(1);
+    let reader = tokio::task::spawn_blocking(move || -> crate::Result<()> {
+        let _on_exit = gone.drop_guard();
+        while let Some(bytes) = receive()? {
+            if sender.blocking_send(bytes).is_err() {
+                break;
+            }
+        }
+        Ok(())
+    });
     let mut languages = Languages::default();
-    loop {
-        let received = languages
-            .while_idle(tokio::task::spawn_blocking(receive))
-            .await;
-        let Some(bytes) = received.map_err(io::Error::other)?? else {
-            break;
-        };
+    while let Some(bytes) = languages.while_idle(inbox.recv()).await {
         let request: Value = serde_json::from_slice(&bytes)?;
         let Some(id) = request["id"].as_u64() else {
             answer(0, Err("invalid".into()))?;
@@ -355,11 +377,19 @@ pub(super) async fn serve(root: PathBuf) -> crate::Result<()> {
         let result = if request["op"].as_str().is_some_and(super::git_write) {
             reply.await
         } else {
-            tokio::time::timeout(Duration::from_secs(30), reply)
-                .await
-                .unwrap_or_else(|_| Err("busy".into()))
+            // Navigation has its own 90 s deadline. Give it time to close
+            // the document and keep its index before abandoning a stuck pipe.
+            let seconds = if request["op"] == "jump" { 105 } else { 30 };
+            tokio::select! {
+                () = folder.host_gone.cancelled() => break,
+                result = tokio::time::timeout(Duration::from_secs(seconds), reply) =>
+                    result.unwrap_or_else(|_| Err("busy".into())),
+            }
         };
+        if folder.host_gone.is_cancelled() {
+            break;
+        }
         answer(id, result)?;
     }
-    Ok(())
+    reader.await.map_err(io::Error::other)?
 }

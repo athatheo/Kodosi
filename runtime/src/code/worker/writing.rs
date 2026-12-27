@@ -1,9 +1,13 @@
 //! A write hook can temporarily remove unstaged changes and put them back
 //! before returning. Drain all output and wait for Git even if the viewer left.
 
-use std::{process::Stdio, time::Duration};
+use std::{
+    io,
+    process::{ExitStatus, Stdio},
+    time::Duration,
+};
 
-use kodosi_os::process::spawn_helper;
+use kodosi_os::process::{Helper, spawn_helper};
 use tokio::{
     io::{AsyncRead, AsyncReadExt as _},
     process::Command,
@@ -35,18 +39,22 @@ impl Folder {
         let mut tail = Vec::with_capacity(TAIL);
         let status = {
             let draining = drain(stderr, &mut tail);
-            tokio::pin!(draining);
+            let waiting = self.wait_for_git(&mut git);
+            tokio::pin!(draining, waiting);
             tokio::select! {
-                status = git.wait() => {
+                status = &mut waiting => {
                     // A hook can leave another process holding the pipe. Only
                     // limit the tail read after Git itself has already exited.
                     drop(tokio::time::timeout(Duration::from_secs(1),draining).await);
                     status
                 }
-                () = &mut draining => git.wait().await,
+                () = &mut draining => waiting.await,
             }
         }
         .map_err(|_| "offline")?;
+        if self.host_gone.is_cancelled() {
+            return Err("offline".into());
+        }
         if !status.success() {
             return Err(Failure {
                 code: "git",
@@ -55,6 +63,26 @@ impl Folder {
         }
         // A failed refresh must never imply that the write can be repeated.
         self.status().await.map_err(|_| "offline".into())
+    }
+
+    async fn wait_for_git(&self, git: &mut Helper) -> io::Result<ExitStatus> {
+        tokio::select! {
+            status = git.wait() => return status,
+            () = self.host_gone.cancelled() => (),
+        }
+        // Give hooks time to restore temporary stashes on their own. Never
+        // put a deadline on a commit while its host is still alive.
+        if let Ok(status) = tokio::time::timeout(Duration::from_secs(30), git.wait()).await {
+            return status;
+        }
+        #[cfg(unix)]
+        if let Some(leader) = git.child.id() {
+            kodosi_os::process::end_group(leader, false);
+            // Keep the leader unreaped so the group ID cannot be reused.
+            tokio::time::sleep(Duration::from_secs(3)).await;
+        }
+        drop(git.start_kill());
+        tokio::time::timeout(Duration::from_secs(1), git.wait()).await?
     }
 }
 

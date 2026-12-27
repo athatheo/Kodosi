@@ -147,7 +147,12 @@ public final class SessionStore {
         if sessions != before { entries = sessions }
         keep(\.computers, arrangement.map(list.computers.arranged) ?? list.computers)
         keep(\.complete, list.complete)
-        if complete, !listed { listed = true }
+        if complete, !listed {
+            listed = true
+            #if os(macOS)
+                canvas.findCodeDrafts(sessions)
+            #endif
+        }
         if sessions != before {
             observe()
             live.reconcile(with: sessions)
@@ -167,6 +172,7 @@ public final class SessionStore {
             guard canvas.codeEnabled != enabled else { return }
             canvas.codeEnabled = enabled
             observe()
+            if enabled, complete { canvas.findCodeDrafts(entries) }
         }
     #endif
 

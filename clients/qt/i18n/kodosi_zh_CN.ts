@@ -1690,6 +1690,10 @@
         <source>Its programs stop.</source>
         <translation>其中的程序将停止。</translation>
     </message>
+    <message>
+        <source>After closing, reopen Code in the same folder within 30 days to recover your draft.</source>
+        <translation>关闭会话后，在 30 天内于同一文件夹中重新打开“代码”，即可恢复草稿。</translation>
+    </message>
 </context>
 <context>
     <name>CommandPalette</name>
@@ -4134,10 +4138,6 @@
     <message>
         <source>Dosi&apos;s work on this computer stops.</source>
         <translation>Dosi 在这台电脑上的工作将停止。</translation>
-    </message>
-    <message>
-        <source>Save your changes in Code first.</source>
-        <translation>请先保存“代码”中的更改。</translation>
     </message>
 </context>
 <context>

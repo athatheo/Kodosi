@@ -41,7 +41,12 @@ const mac = navigator.platform.startsWith("Mac");
 function hosted(options: Options, post: (base64: string) => void) {
   const pipe = new Bridge(post),
     surface = new Surface();
-  const sidebar = new Sidebar(pipe, (route) => attempt(() => open(route))(), commit);
+  const sidebar = new Sidebar(
+    pipe,
+    (route) => attempt(() => open(route))(),
+    commit,
+    () => void observe(true),
+  );
   let status: Status | undefined,
     route: Route = { kind: "file" },
     source: Source | undefined,
@@ -76,6 +81,7 @@ function hosted(options: Options, post: (base64: string) => void) {
     { passive: true },
   );
   let attaching: Promise<void> | undefined;
+  let recovery: { root: string; id: string; path: string } | undefined;
   let commitMessage = "";
   let reviewedIndex: string | undefined;
   let checking = false;
@@ -130,6 +136,63 @@ function hosted(options: Options, post: (base64: string) => void) {
     attempt(() => open(target, true, target))();
   }
 
+  async function offer(root: string) {
+    if (draft || !options.recover || !options.claim) return;
+    const candidate = await options.recover(root);
+    if (!candidate || draft || status?.root !== root || !pipe.ready) return;
+    recovery = { ...candidate, root };
+    if (
+      !surface.editing &&
+      !attaching &&
+      !panel.open &&
+      document.querySelector("#notice")?.hasAttribute("hidden")
+    )
+      report("Draft from a closed session", action("View draft", showRecovery));
+  }
+  function showRecovery() {
+    const item = recovery;
+    if (!item || draft || writing || item.root !== status?.root) return;
+    const take = (discard: boolean) =>
+      attempt(async () => {
+        if (
+          !options.claim ||
+          draft ||
+          attaching ||
+          surface.editing ||
+          writing ||
+          item !== recovery ||
+          status?.root !== item.root
+        )
+          return;
+        panel.close();
+        let claimed = false;
+        await mutation(async () => {
+          const saved = await options.claim!(item.root, item.id, discard);
+          if (item !== recovery || status?.root !== item.root) return;
+          recovery = undefined;
+          report();
+          if (saved && !discard && !draft && saved.root === item.root && saved.path === item.path) {
+            draft = saved;
+            claimed = true;
+          }
+        });
+        if (claimed) await open({ kind: "file", path: item.path });
+      });
+    modal(
+      "View draft",
+      [el("p", "filename", item.path)],
+      [
+        action("Discard draft", () =>
+          modal(
+            "Discard draft",
+            [el("p", "filename", item.path)],
+            [action("Cancel", showRecovery), action("Discard draft", take(true), "primary")],
+          ),
+        ),
+        action("View draft", take(false), "primary"),
+      ],
+    );
+  }
   async function connect() {
     const token = ++generation;
 
@@ -143,6 +206,7 @@ function hosted(options: Options, post: (base64: string) => void) {
         panel.close();
         history.length = 0;
         commitMessage = "";
+        recovery = undefined;
         offsets.clear();
         pos = -1;
         route = { kind: "file" };
@@ -175,13 +239,14 @@ function hosted(options: Options, post: (base64: string) => void) {
           );
       } else if (target && target.at > stamp) show(target);
       else await open(route, false);
+      if (!draft) attempt(() => offer(next.root))();
     } finally {
       busy(false);
     }
   }
   // Observe only the visible view. An agent's writes may update its contents,
   // never its focus, current route, or selection. Do not fetch an unchanged file.
-  async function observe() {
+  async function observe(requested = false) {
     if (
       !status ||
       checking ||
@@ -192,7 +257,7 @@ function hosted(options: Options, post: (base64: string) => void) {
       panel.open ||
       workspace.getAttribute("aria-busy") === "true" ||
       window.getSelection()?.toString() ||
-      performance.now() - lastInteraction < 1200
+      (!requested && performance.now() - lastInteraction < 1200)
     )
       return;
     const token = generation;
@@ -208,7 +273,8 @@ function hosted(options: Options, post: (base64: string) => void) {
           if (patch && current.index !== reviewedIndex) header();
         }
       }
-      if (!route.path || route.commit || hasDraft() || surface.editing || compare) return;
+      if (requested || !route.path || route.commit || hasDraft() || surface.editing || compare)
+        return;
       const version = patch?.version ?? source?.version;
       if (!version) return;
       const now = await pipe.call("version", { path: route.path, staged: !!route.staged });
@@ -259,7 +325,7 @@ function hosted(options: Options, post: (base64: string) => void) {
     if (narrow.matches && (next.path || next.kind !== "file")) workspace.classList.add("collapsed");
     const token = ++generation;
     panel.close();
-    document.getElementById("find")?.remove();
+    if (keyOf(next) !== keyOf(route)) document.getElementById("find")?.remove();
     report();
     busy(true);
     const previous = route;
@@ -316,11 +382,13 @@ function hosted(options: Options, post: (base64: string) => void) {
         // The disk copy can disappear while the page is closed. Keep the
         // private draft readable and copyable without recreating that file.
         data = { text: "", version: "", editable: false };
-        report(
-          explain(error),
-          action("Copy", () => options.copy?.(draft!.text)),
-          action("Discard draft", discard),
-        );
+        if (error instanceof Error && error.message === "missing") missingDraft();
+        else
+          report(
+            explain(error),
+            action("Copy", () => options.copy?.(draft!.text)),
+            action("Discard draft", discard),
+          );
       } else {
         sidebar.update(status, previous, revision);
         report(
@@ -369,7 +437,12 @@ function hosted(options: Options, post: (base64: string) => void) {
     if (target?.version && target.version !== (data?.version ?? delta?.version))
       report("The file changed since the agent pointed here.");
     else if (target?.from && (!hasDraft() || !target.at)) surface.show(target);
-    if (hasDraft() && source?.version && draft?.version !== source.version) conflict();
+    if (
+      hasDraft() &&
+      source?.version &&
+      draft?.version.split(".")[0] !== source.version.split(".")[0]
+    )
+      conflict();
     if (draft && draft.root !== status.root) displaced();
   }
   function displaced() {
@@ -524,6 +597,17 @@ function hosted(options: Options, post: (base64: string) => void) {
       ],
     );
   }
+  function missingDraft() {
+    report(
+      "The file is missing.",
+      action(
+        "Save as a new file",
+        attempt(() => save(true)),
+      ),
+      action("Copy", () => options.copy?.(draft!.text)),
+      action("Discard draft", discard),
+    );
+  }
   function conflict() {
     report(
       "The file changed on disk. Your draft is safe.",
@@ -618,7 +702,7 @@ function hosted(options: Options, post: (base64: string) => void) {
   }
   type Save = { source: Source; requested?: string };
   let pendingSave: Save | undefined;
-  async function save() {
+  async function save(recreate = false) {
     // The first keystrokes may be in the handoff buffer until Pierre attaches.
     // Honour the shortcut only for the document that received it.
     if (attaching) {
@@ -633,7 +717,11 @@ function hosted(options: Options, post: (base64: string) => void) {
       pendingSave.requested = surface.content;
       return;
     }
-    if (writing || compare || !draft || !hasDraft() || !source?.editable || !route.path) return;
+    if (writing || compare || !draft || !hasDraft() || !source || !route.path) return;
+    if (!source.editable && !recreate) {
+      if (!source.version) missingDraft();
+      return;
+    }
     const current = source;
     const file = draft;
     const token = generation;
@@ -649,8 +737,11 @@ function hosted(options: Options, post: (base64: string) => void) {
             path: saving.path,
             text: saving.text,
             version: saving.version,
+            recreate,
           });
           if (current !== source || token !== generation) return;
+          if (recreate) current.editable = true;
+          recreate = false;
           current.text = saving.text;
           current.version = reply.version;
           const after = surface.content ?? saving.text;
@@ -678,6 +769,10 @@ function hosted(options: Options, post: (base64: string) => void) {
           }, 0);
         }
       } catch (error) {
+        if (error instanceof Error && error.message === "missing") {
+          missingDraft();
+          return;
+        }
         if (error instanceof Error && error.message === "changed") {
           conflict();
           return;
@@ -782,6 +877,7 @@ function hosted(options: Options, post: (base64: string) => void) {
   );
   function more() {
     const entries = [action("Go to file", quick), action("Refresh", attempt(refresh))];
+    if (recovery && !draft && !surface.editing) entries.push(action("View draft", showRecovery));
     if (surface.editing) {
       entries.push(
         action("Go to definition", () => surface.jump(false)),
@@ -836,7 +932,7 @@ function hosted(options: Options, post: (base64: string) => void) {
     (event) => {
       if (
         !(mac ? event.metaKey : event.ctrlKey) ||
-        event.key.toLowerCase() !== "s" ||
+        (event.key.toLowerCase() !== "s" && event.code !== "KeyS") ||
         event.altKey ||
         event.shiftKey ||
         event.isComposing

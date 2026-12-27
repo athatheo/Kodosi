@@ -4414,6 +4414,58 @@
         }
       }
     },
+    "After closing, reopen Code in the same folder within 30 days to recover your draft." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach dem Schließen kannst du deinen Entwurf wiederherstellen, indem du „Code“ innerhalb von 30 Tagen im selben Ordner öffnest."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Μετά το κλείσιμο, ανοίξτε ξανά τον Κώδικα στον ίδιο φάκελο εντός 30 ημερών για να ανακτήσετε το πρόχειρό σας."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tras cerrar la sesión, vuelve a abrir Código en la misma carpeta antes de que pasen 30 días para recuperar tu borrador."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Après la fermeture, rouvrez Code dans le même dossier sous 30 jours pour récupérer votre brouillon."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dopo la chiusura, riapri Codice nella stessa cartella entro 30 giorni per recuperare la bozza."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "閉じた後、30 日以内に同じフォルダで「コード」を開くと、下書きを復元できます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "세션을 닫은 후 30일 이내에 같은 폴더에서 코드를 다시 열면 초안을 복구할 수 있어요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭会话后，在 30 天内于同一文件夹中重新打开“代码”，即可恢复草稿。"
+          }
+        }
+      }
+    },
     "After this turn" : {
       "localizations" : {
         "de" : {
@@ -33826,58 +33878,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "保存备注"
-          }
-        }
-      }
-    },
-    "Save your changes in Code first." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Speichere zuerst deine Änderungen in „Code“."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Αποθηκεύστε πρώτα τις αλλαγές σας στον Κώδικα."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Guarda primero tus cambios en Código."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Enregistrez d’abord vos modifications dans Code."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Salva prima le modifiche in Codice."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "先に「コード」で変更を保存してください。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "먼저 코드에서 변경 사항을 저장하세요."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "请先保存“代码”中的更改。"
           }
         }
       }

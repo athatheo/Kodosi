@@ -306,6 +306,10 @@ folder. While editing, press F12 for the definition or Alt+F12 for the implement
 languages use tools installed on the session computer. If a tool is missing, Code names it when
 you first try to jump.
 
+If you close a session without saving, open Code in the same folder on this device within 30
+days. Choose **View draft** to recover the text. If the file was deleted, you can save the draft
+as a new file.
+
 ### Live documents and pages
 
 - Documents (`.docx`), spreadsheets (`.xlsx`), presentations (`.pptx`), PDFs, and text files are
