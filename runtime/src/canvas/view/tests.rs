@@ -8,7 +8,7 @@ fn a_question_about_the_canvas_carries_no_terminal_control_or_hidden_character()
     assert_eq!(asked, "About plan\\u{1B}[2J.md: \"round each [2J line\" ");
     assert_eq!(
         question("/work", "browser", "", "\u{7}"),
-        "About the shared browser: "
+        "About the canvas browser: "
     );
     assert_eq!(
         question("/work", "screen", "", ""),
