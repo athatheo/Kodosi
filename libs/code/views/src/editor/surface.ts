@@ -13,34 +13,23 @@ import { say } from "../words";
 import { row, themes } from "./theme";
 import { Viewport } from "./viewport";
 
-// A file that can be written opens as an editor, so its code is asked for as
-// the page starts and not at the first key.
-const editing = import("@pierre/diffs/edit");
-editing.catch(() => {});
-
 // Standalone read-only rows retain a browser selection when scrolling. For a
 // large source keep one selectable text node, without thousands of token spans.
 const MAX_LINES = 1600;
 const MAX_LENGTH = 160 * 1024;
 const MAX_LINE = 4096;
-export function small(text: string) {
-  return (
-    text.length <= MAX_LENGTH &&
-    text
-      .split("\n", MAX_LINES + 1)
-      .every((line, index) => index < MAX_LINES && line.length <= MAX_LINE)
-  );
-}
-// The editor draws only the rows near the screen, so a file's length does not
-// matter to it. Each character of a row is an element, so a very long line does.
-function typable(text: string) {
-  for (let start = 0; start < text.length; ) {
+// Read-only views draw every row. The editor virtualizes rows but draws each
+// character separately, so both renderers need a limit on line length.
+function renderable(text: string, virtualized = false) {
+  if (!virtualized && text.length > MAX_LENGTH) return false;
+  let start = 0;
+  for (let lines = 1; virtualized || lines <= MAX_LINES; lines++) {
     const end = text.indexOf("\n", start);
     if ((end < 0 ? text.length : end) - start > MAX_LINE) return false;
-    if (end < 0) break;
+    if (end < 0) return true;
     start = end + 1;
   }
-  return true;
+  return false;
 }
 
 // Pierre fades its caret, which draws the page again on every frame while the
@@ -248,9 +237,9 @@ export class Surface extends Viewport {
       onPostRender: () => this.position(),
     };
   }
-  fileView(path: string, text: string, plain = false) {
+  private fileView(path: string, text: string, plain = false) {
     const previous = this.shown?.path === path ? this.shown.text : undefined;
-    const simple = plain || !small(text);
+    const simple = plain || !renderable(text);
     const reuse = previous != null && !simple && !this.virtualizer ? this.file : undefined;
     if (!reuse) this.reset();
     else {
@@ -301,7 +290,7 @@ export class Surface extends Viewport {
       this.root.append(el("p", "empty", say("No changes in this file.")));
       return;
     }
-    if (small(patch)) {
+    if (renderable(patch)) {
       try {
         const fileDiff = parsePatchFiles(patch).flatMap((p) => p.files);
         if (fileDiff.length === 1 && fileDiff[0]?.hunks.length) {
@@ -311,7 +300,7 @@ export class Surface extends Viewport {
             hunkSeparators: "line-info",
           });
           this.diff.render({ fileDiff: fileDiff[0], containerWrapper: this.root });
-          return;
+          return fileDiff[0].hunks;
         }
       } catch {
         this.reset();
@@ -324,7 +313,7 @@ export class Surface extends Viewport {
   // first moment: there is nothing to press before typing. The editor holds
   // the disk's text, and what the disk changes later goes into it.
   source(path: string, text: string, editable: boolean) {
-    if (!editable || !typable(text)) this.fileView(path, text);
+    if (!editable || !renderable(text, true)) this.fileView(path, text);
     else if (!this.editor || this.shown?.path !== path) void this.begin(path, text);
     else if (this.file?.options.overflow === (this.wrap ? "wrap" : "scroll")) this.replace(text);
     // Wrapping lays the rows out again. What was typed stays in them.
@@ -376,7 +365,10 @@ export class Surface extends Viewport {
         fileContainer: container,
         containerWrapper: holder,
       });
-      const [{ Editor }] = await Promise.all([editing, file.prepareForEditing()]);
+      const [{ Editor }] = await Promise.all([
+        import("@pierre/diffs/edit"),
+        file.prepareForEditing(),
+      ]);
       if (this.generation !== current) return;
       const attached = new Promise<void>((ready, reject) => {
         const timer = window.setTimeout(() => reject(Error("busy")), 8000);
@@ -403,7 +395,6 @@ export class Surface extends Viewport {
       holder.style.minHeight = "";
       this.position();
     } catch {
-      this.waitForMount?.();
       if (current === this.generation) this.fileView(path, text, true);
     }
   }

@@ -1,5 +1,6 @@
 import type { FileTree, GitStatus, GitStatusEntry } from "@pierre/trees";
 import type { Bridge, Commit, Listing, Revision, Route, Status } from "../bridge";
+import { workspace } from "../controls";
 import { action, attempt, button, el, glyph, nameOf, sheet, treeAppearance } from "../ui";
 import { say, treeLabels } from "../words";
 import { commitGraph } from "./graph";
@@ -56,10 +57,14 @@ export class Sidebar {
   private historyHead?: string;
   private expanded: readonly string[] = [];
   private git = false;
+  get visible() {
+    return !workspace.classList.contains("collapsed");
+  }
   get reviewing() {
-    return this.git;
+    return this.visible && this.git;
   }
   get folders() {
+    if (!this.visible) return [];
     // When the Git tree replaces the folder tree, continue following the
     // directories of its changed files and the folders the person opened.
     const folders = new Set<string>();
@@ -135,7 +140,14 @@ export class Sidebar {
     to.focus();
     to.scrollIntoView({ block: "nearest" });
   }
-  private toggle(git: boolean) {
+  toggle(show = !this.visible) {
+    if (show === this.visible) return;
+    workspace.classList.toggle("collapsed", !show);
+    this.render();
+    this.watch();
+    if (show) this.sync();
+  }
+  private tab(git: boolean) {
     if (git === this.git) return;
     this.git = git;
     this.render();
@@ -148,7 +160,7 @@ export class Sidebar {
       ...(["Folder", "Git"] as const).map((label, index) => {
         const tab = action(
           label,
-          () => this.toggle(index === 1),
+          () => this.tab(index === 1),
           this.git === (index === 1) ? "chosen" : "",
         );
         tab.prepend(glyph(index ? "branch" : this.git ? "folder" : "folderOpen"));
@@ -181,19 +193,13 @@ export class Sidebar {
   }
   update(status: Status, route: Route, revision?: Revision, force = false) {
     const path = route.path;
-    const same =
+    // Keep the active tab when the same file switches between source and diff.
+    const sameFile =
       this.status?.root === status.root &&
-      this.route?.kind === route.kind &&
       this.path === path &&
-      this.route.commit === route.commit;
-    // Turning a file's changes on or off leaves the list as the person had it.
-    const toggled =
-      this.status?.root === status.root &&
-      !!path &&
-      this.path === path &&
-      !route.commit &&
-      !this.route?.commit;
-    const git = status.git && (same || toggled ? this.git : route.kind !== "file");
+      this.route?.commit === route.commit &&
+      (this.route?.kind === route.kind || (!!path && !route.commit));
+    const git = status.git && (sameFile ? this.git : route.kind !== "file");
     const changed = status !== this.status;
     const reuse = !force && this.status?.root === status.root && this.git === git && this.tree;
     this.revealGitRow =
@@ -212,6 +218,7 @@ export class Sidebar {
     this.status = status;
 
     this.git = git;
+    if (!this.visible) return;
     if (reuse && path && reuse.getItem(path)) {
       if (changed) reuse.setGitStatus(marks(status));
       reuse.restoreSelection([path], path);
@@ -234,8 +241,9 @@ export class Sidebar {
   }
   refresh(status: Status) {
     this.status = status;
+    if (!this.visible) return;
     if (this.git && !status.git) {
-      this.toggle(false);
+      this.tab(false);
       return;
     }
     if (this.git) {
@@ -277,15 +285,16 @@ export class Sidebar {
       this.tree.cleanUp();
       this.tree = undefined;
     }
-    this.header(status);
     document.getElementById("staged")?.remove();
+    list.replaceChildren();
+    if (!this.visible) return;
+    this.header(status);
     if (this.git && status.index && !status.truncated && status.files.some((f) => f.staged)) {
       const commit = action("Commit staged", this.commit, "raised");
       commit.id = "staged";
       list.after(commit);
     }
     list.className = this.git ? "git" : "files";
-    list.replaceChildren();
     partial.hidden = true;
     if (!this.git) {
       attempt(() => this.browse(generation))();
@@ -452,8 +461,10 @@ export class Sidebar {
   }
   private async history(skip: number, generation: number) {
     const head = this.status?.head;
-    const page = await this.bridge.call("history", { skip, head: head || undefined });
-    if (generation !== this.generation) return;
+    const page = head
+      ? await this.bridge.call("history", { skip, head })
+      : { commits: [], more: false };
+    if (generation !== this.generation || (skip && this.commits.length !== skip)) return;
     this.commits = skip ? [...this.commits, ...page.commits] : page.commits;
     this.more = page.more && this.commits.length < 500;
     this.historyHead = head;
@@ -497,13 +508,20 @@ export class Sidebar {
         if (current.truncated) items.push(el("small", "", say("The list is incomplete.")));
       }
     }
-    if (this.more)
-      items.push(
-        action(
-          "More",
-          attempt(() => this.history(this.commits.length, this.generation)),
-        ),
+    if (this.more) {
+      const more = action(
+        "More",
+        attempt(async () => {
+          more.disabled = true;
+          try {
+            await this.history(this.commits.length, this.generation);
+          } finally {
+            more.disabled = false;
+          }
+        }),
       );
+      items.push(more);
+    }
     if (!items.length) items.push(el("p", "quiet", say("No commits")));
     const group = this.section("Commits", items);
     if (list.lastElementChild?.id === "history") list.lastElementChild.remove();

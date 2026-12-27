@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
 use super::{
-    DURING_COMMIT, MAX_FRAME, Operation,
+    Access, DURING_COMMIT, MAX_FRAME,
     language::{Jump, Languages},
 };
 use crate::Error;
@@ -64,55 +64,33 @@ pub(super) struct Folder {
     host_gone: CancellationToken,
 }
 
-#[derive(Deserialize)]
-#[serde(tag = "op", rename_all = "camelCase")]
-enum Request<'a> {
+/// The host can classify requests without decoding file contents. The
+/// worker borrows only the arguments of that operation from the JSON frame.
+#[derive(Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) enum Operation {
+    Watch,
+    CancelJump,
+    Jump,
     Status,
-    List {
-        path: Option<&'a str>,
-    },
-    Search {
-        query: &'a str,
-    },
-    Read {
-        path: &'a str,
-        #[serde(rename = "knownVersion")]
-        known_version: Option<&'a str>,
-    },
-    Save {
-        path: &'a str,
-        version: &'a str,
-        text: &'a str,
-    },
-    Diff {
-        path: &'a str,
-        #[serde(default)]
-        staged: bool,
-        commit: Option<&'a str>,
-        #[serde(rename = "knownVersion")]
-        known_version: Option<&'a str>,
-    },
-    History {
-        #[serde(default)]
-        skip: usize,
-        head: Option<&'a str>,
-    },
-    Commit {
-        commit: &'a str,
-    },
-    Stage {
-        path: &'a str,
-        index: &'a str,
-        version: &'a str,
-    },
-    Unstage {
-        path: &'a str,
-        index: &'a str,
-    },
-    CommitStaged {
-        index: &'a str,
-        message: &'a str,
-    },
+    List,
+    Search,
+    Read,
+    Save,
+    Diff,
+    History,
+    Commit,
+    Stage,
+    Unstage,
+    CommitStaged,
+}
+
+struct Arguments<'a>(&'a Value);
+
+impl<'a> Arguments<'a> {
+    fn get<T: Deserialize<'a>>(&self, key: &str) -> Reply<T> {
+        T::deserialize(&self.0[key]).map_err(|_| "invalid")
+    }
 }
 
 impl Folder {
@@ -136,38 +114,43 @@ impl Folder {
         }
     }
 
-    async fn request(&self, input: &Value) -> Answer {
+    async fn request(&self, op: Operation, input: &Value) -> Answer {
         self.check()?;
-        let request = Request::deserialize(input).map_err(|_| "invalid")?;
-        match request {
-            Request::Status => self.status().await,
-            Request::List { path } => self.list(path.unwrap_or_default()),
-            Request::Search { query } => self.search(query).await,
-            Request::Read {
-                path,
-                known_version,
-            } => self.read(path, known_version),
-            Request::Save {
-                path,
-                version,
-                text,
-            } => self.save(path, version, text),
-            Request::Diff {
-                path,
-                staged,
-                commit,
-                known_version,
-            } => self.diff(path, staged, commit, known_version).await,
-            Request::History { skip, head } => self.history(skip, head).await,
-            Request::Commit { commit } => self.commit(commit).await,
-            Request::Stage {
-                path,
-                index,
-                version,
-            } => return self.stage(path, index, Some(version)).await,
-            Request::Unstage { path, index } => return self.stage(path, index, None).await,
-            Request::CommitStaged { index, message } => {
-                return self.commit_staged(index, message).await;
+        let args = Arguments(input);
+        match op {
+            Operation::Status => self.status().await,
+            Operation::List => self.list(args.get::<Option<_>>("path")?.unwrap_or_default()),
+            Operation::Search => self.search(args.get("query")?).await,
+            Operation::Read => self.read(args.get("path")?, args.get("knownVersion")?),
+            Operation::Save => {
+                self.save(args.get("path")?, args.get("version")?, args.get("text")?)
+            }
+            Operation::Diff => {
+                self.diff(
+                    args.get("path")?,
+                    args.get::<Option<_>>("staged")?.unwrap_or_default(),
+                    args.get("commit")?,
+                    args.get("knownVersion")?,
+                )
+                .await
+            }
+            Operation::History => self.history(args.get("skip")?, args.get("head")?).await,
+            Operation::Commit => self.commit(args.get("commit")?).await,
+            Operation::Stage | Operation::Unstage => {
+                let version = (op == Operation::Stage)
+                    .then(|| args.get("version"))
+                    .transpose()?;
+                return self
+                    .stage(args.get("path")?, args.get("index")?, version)
+                    .await;
+            }
+            Operation::CommitStaged => {
+                return self
+                    .commit_staged(args.get("index")?, args.get("message")?)
+                    .await;
+            }
+            Operation::Jump | Operation::Watch | Operation::CancelJump => {
+                return Err("invalid".into());
             }
         }
         .map_err(Failure::from)
@@ -245,9 +228,12 @@ pub(super) async fn serve(root: PathBuf) -> crate::Result<()> {
             answer(0, Err("invalid".into()))?;
             continue;
         };
-        let op = Operation::of(request["op"].as_str().unwrap_or_default());
-        let mut result = if op.git_write() {
-            folder.request(&request).await
+        let Ok(op) = Operation::deserialize(&request["op"]) else {
+            answer(id, Err("invalid".into()))?;
+            continue;
+        };
+        let mut result = if op.access() == Access::GitWrite {
+            folder.request(op, &request).await
         } else {
             let reply = async {
                 if op == Operation::Jump {
@@ -261,7 +247,7 @@ pub(super) async fn serve(root: PathBuf) -> crate::Result<()> {
                     let result = languages.request(&folder, jump, stop, preview).await?;
                     Ok(json!(result))
                 } else {
-                    folder.request(&request).await
+                    folder.request(op, &request).await
                 }
             };
             // Allow time to close the document before abandoning a stuck pipe.
@@ -278,9 +264,9 @@ pub(super) async fn serve(root: PathBuf) -> crate::Result<()> {
         // Hooks can temporarily put away unstaged changes. These reads
         // are for viewing only and cannot authorize a future write.
         if committing && let Ok(value) = &mut result {
-            match request["op"].as_str() {
-                Some("status") => value["index"] = json!(""),
-                Some("read") if value["unchanged"] != true => value["editable"] = json!(false),
+            match op {
+                Operation::Status => value["index"] = json!(""),
+                Operation::Read if value["unchanged"] != true => value["editable"] = json!(false),
                 _ => (),
             }
             value["committing"] = json!(true);

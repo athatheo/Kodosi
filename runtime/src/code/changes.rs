@@ -60,6 +60,10 @@ struct View {
 }
 
 impl Subscriptions {
+    pub(super) fn is_empty(&self) -> bool {
+        self.views.borrow().is_empty()
+    }
+
     pub(super) fn start(&self, root: PathBuf) {
         tokio::spawn(follow(root, self.views.subscribe(), self.wake.clone()));
     }

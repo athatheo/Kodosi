@@ -144,6 +144,10 @@ impl Delivery {
                 self.scope = scope;
                 self.frames = Some((attempt, frames));
                 self.carried = false;
+                // Report another loss even if this attempt ends before its first frame.
+                // Only a frame resets the grace period.
+                self.reason = None;
+                self.told = false;
                 if let Some(video) = &mut self.video {
                     video.opened(Some(sender));
                 }
@@ -174,8 +178,6 @@ impl Delivery {
         if !self.carried {
             self.carried = true;
             self.lost_at = None;
-            self.reason = None;
-            self.told = false;
         }
         if let Some(video) = &mut self.video {
             video.queue(Bytes::from(frame));

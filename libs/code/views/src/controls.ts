@@ -1,5 +1,5 @@
 import type { Options, Route, Target } from "./bridge";
-import { type Surface, small } from "./editor/surface";
+import type { Surface } from "./editor/surface";
 import type { Locations, Page } from "./repository/files";
 import { action, attempt, el, icon, line, mac, nameOf, panel, report, sheet } from "./ui";
 import { say } from "./words";
@@ -54,15 +54,16 @@ export function showPage(surface: Surface, page: Page) {
       meta.title = new Date(revision.time * 1000).toLocaleString();
       review.append(meta);
     }
-    if (!diff.truncated && small(diff.patch)) {
-      const hunk = diff.patch.indexOf("\n@@ ");
-      if (hunk >= 0) {
-        const body = diff.patch.slice(hunk);
-        const plus = body.match(/^\+/gm)?.length ?? 0,
-          minus = body.match(/^-/gm)?.length ?? 0;
-        if (plus) review.append(el("small", "additions", "+" + plus));
-        if (minus) review.append(el("small", "deletions", "−" + minus));
+    const hunks = surface.patchView(diff.patch);
+    if (!diff.truncated && hunks) {
+      let plus = 0,
+        minus = 0;
+      for (const hunk of hunks) {
+        plus += hunk.additionLines;
+        minus += hunk.deletionLines;
       }
+      if (plus) review.append(el("small", "additions", "+" + plus));
+      if (minus) review.append(el("small", "deletions", "−" + minus));
       review.append(
         action(surface.split ? "Unified" : "Split", () => {
           const anchor = surface.capture();
@@ -72,7 +73,6 @@ export function showPage(surface: Surface, page: Page) {
         }),
       );
     }
-    surface.patchView(diff.patch);
     if (diff.truncated) report("Only part of this diff is shown.");
   } else {
     surface.reset();

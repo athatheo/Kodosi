@@ -230,7 +230,17 @@ async fn dispatch(args: Arguments) -> Result<u8> {
         return Ok(0);
     }
     if let Some(skill) = skill(&args.command) {
-        return print_text(skill).map(|()| 0);
+        print_text(skill)?;
+        if matches!(args.command, Action::Skill { topic: None })
+            && this_session().is_some()
+            && std::env::var_os(crate::dosi::TOKEN_VARIABLE).is_none()
+            && crate::agents::ide_enabled(&crate::agents::notes_folder(&config.data_root))
+        {
+            print_text(
+                "Only when the user asks to see code, read `kodosi skill ide` to show a file, line, diff or commit.",
+            )?;
+        }
+        return Ok(0);
     }
     if matches!(args.command, Action::Desktop(_))
         && this_session().is_none()

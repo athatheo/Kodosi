@@ -12,21 +12,22 @@ export interface Page {
   error?: Word;
 }
 
-// Keep one live snapshot. A conditional read costs one round trip and returns
-// no text for unchanged content. Commit snapshots are immutable.
+// Only a refresh of the current route can reuse its file or patch. Paths in
+// the same commit share the immutable commit details.
 export async function readPage(
   pipe: Bridge,
   status: Status,
   route: Route,
-  previous?: Page,
+  current: Page,
 ): Promise<Page> {
   const { kind, staged, commit } = route;
   let { path } = route;
-  let revision = previous?.revision;
+  const previous = current.route === route ? current : undefined;
+  let revision: Revision | undefined;
   try {
     if (kind === "commit" && commit) {
-      if (previous) return previous;
-      revision = await pipe.call("commit", { commit });
+      revision =
+        current.revision?.oid === commit ? current.revision : await pipe.call("commit", { commit });
       path ??= revision.files[0]?.path;
     }
     if (kind === "diff" && !path)

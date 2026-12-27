@@ -8,7 +8,7 @@ use super::{
 use crate::{
     Error, Result,
     agents::{AgentChoiceChange, AgentStart},
-    canvas::{MOST_PATHS, is_address},
+    canvas::{CodeTarget, MOST_PATHS, is_address},
     chat::MOST_RELAYED,
     check::{self, Checked, id, invalid, text, writing},
     dosi::{DosiFile, MAX_INSTRUCTIONS_BYTES, MAX_MESSAGE_BYTES, MAX_OPTION_BYTES, MAX_OPTIONS},
@@ -95,20 +95,13 @@ impl Command {
                 screen,
                 code,
                 ..
-            } => {
-                if let Some(target) = code {
-                    if !target.valid()
-                        || !paths.is_empty()
-                        || address.is_some()
-                        || *browser
-                        || screen.is_some()
-                    {
-                        return invalid("Show one code target at a time.");
-                    }
-                } else {
-                    shown(paths, address.as_deref(), *browser, screen.as_ref())?;
-                }
-            }
+            } => shown(
+                paths,
+                address.as_deref(),
+                *browser,
+                screen.as_ref(),
+                code.as_ref(),
+            )?,
             Self::ChatSend {
                 pictures, files, ..
             } => message_files(pictures, files)?,
@@ -235,8 +228,16 @@ fn shown(
     address: Option<&str>,
     browser: bool,
     screen: Option<&ScreenShown>,
+    code: Option<&CodeTarget>,
 ) -> Result<()> {
     let nothing = paths.is_empty() && address.is_none() && !browser && screen.is_none();
+    if let Some(target) = code {
+        return if nothing && target.valid() {
+            Ok(())
+        } else {
+            invalid("Show one code target at a time.")
+        };
+    }
     if nothing || paths.len() > MOST_PATHS {
         return invalid(format!(
             "Show 1 to {MOST_PATHS} files, an address, the browser or the screen."

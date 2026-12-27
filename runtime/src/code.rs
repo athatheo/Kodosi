@@ -20,6 +20,7 @@ mod child;
 mod language;
 mod worker;
 use child::Worker;
+use worker::Operation;
 pub(crate) use worker::prepare_reveal;
 
 pub(crate) const MAX_FRAME: usize = 8 * 1024 * 1024;
@@ -42,14 +43,41 @@ static ACTIVE: LazyLock<Mutex<HashMap<PathBuf, Weak<Slot>>>> =
 /// turn finishes in this checkout, without enumerating every directory or
 /// creating a watcher for a session that has never opened Code.
 pub(crate) fn turn_finished(directory: &str) {
-    let Ok(slots) = ACTIVE.try_lock() else { return };
-    for (root, slot) in slots.iter() {
-        if Path::new(directory).starts_with(root)
-            && let Some(slot) = slot.upgrade()
+    if ACTIVE.try_lock().is_ok_and(|slots| slots.is_empty()) {
+        return;
+    }
+    let path = PathBuf::from(directory);
+    tokio::spawn(async move {
+        // The shell can report a link (for example /tmp on macOS). Only
+        // resolve it if an active viewer needs the lookup. A network mount
+        // must not stall the terminal or hold the checkout registry.
+        if !refresh_viewers(&path).await
+            && let Ok(Ok(actual)) =
+                tokio::task::spawn_blocking(move || kodosi_os::fs::canonicalize(&path)).await
         {
+            refresh_viewers(&actual).await;
+        }
+    });
+}
+
+/// The path is handled if a checkout matched or nobody is watching.
+async fn refresh_viewers(directory: &Path) -> bool {
+    let mut watching = false;
+    let mut matched = false;
+    for (root, entry) in ACTIVE.lock().await.iter() {
+        let Some(slot) = entry.upgrade() else {
+            continue;
+        };
+        if slot.changes.is_empty() {
+            continue;
+        }
+        watching = true;
+        if directory.starts_with(root) {
+            matched = true;
             slot.changes.refresh();
         }
     }
+    matched || !watching
 }
 
 pub(crate) fn root(folder: &Path) -> io::Result<PathBuf> {
@@ -64,38 +92,36 @@ pub(crate) async fn serve() -> crate::Result<()> {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Operation {
-    Watch,
-    CancelJump,
+enum Access {
     Read,
     Save,
-    Stage,
-    Commit,
-    Jump,
+    GitWrite,
 }
 
 impl Operation {
-    fn of(op: &str) -> Self {
-        match op {
-            "watch" => Self::Watch,
-            "cancelJump" => Self::CancelJump,
-            "save" => Self::Save,
-            "stage" | "unstage" => Self::Stage,
-            "commitStaged" => Self::Commit,
-            "jump" => Self::Jump,
-            _ => Self::Read,
+    /// Only reads may overlap a hook or be abandoned when a viewer leaves.
+    /// A Git write must keep its process alive until its hook has finished.
+    fn access(self) -> Access {
+        match self {
+            Self::Watch
+            | Self::CancelJump
+            | Self::Jump
+            | Self::Status
+            | Self::List
+            | Self::Search
+            | Self::Read
+            | Self::Diff
+            | Self::History
+            | Self::Commit => Access::Read,
+            Self::Save => Access::Save,
+            Self::Stage | Self::Unstage | Self::CommitStaged => Access::GitWrite,
         }
-    }
-
-    /// Keep a Git hook alive until it has restored any unstaged changes.
-    fn git_write(self) -> bool {
-        matches!(self, Self::Stage | Self::Commit)
     }
 
     fn lane(self) -> usize {
         match self {
             Self::Jump => 1,
-            Self::Commit => 2,
+            Self::CommitStaged => 2,
             _ => 0,
         }
     }
@@ -204,7 +230,7 @@ impl Checkout {
             () = view.slot.stopped.cancelled() => (),
             _ = self.while_here(route) => (),
         }
-        // Cancel queued work and navigation. Once a Git hook or save has
+        // Cancel queued work and reads. Once a Git hook or save has
         // started, finish it on the original checkout even after disconnect.
         view.slot.changes.remove(&view.answers);
         view.leaving.cancel();
@@ -229,9 +255,9 @@ struct Request {
 impl Request {
     fn parse(frame: Vec<u8>) -> Option<Self> {
         #[derive(Deserialize)]
-        struct Header<'a> {
+        struct Header {
             id: Option<u64>,
-            op: &'a str,
+            op: Operation,
             #[serde(default)]
             retry: bool,
         }
@@ -239,7 +265,6 @@ impl Request {
             return None;
         }
         let Header { id, op, retry } = serde_json::from_slice(&frame).ok()?;
-        let op = Operation::of(op);
         Some(Self {
             id: if op == Operation::Watch { 0 } else { id? },
             op,
@@ -266,7 +291,7 @@ impl Viewer {
     async fn handle(&self, request: Request) {
         let viewer = Arc::downgrade(&self.id);
         let jump = request.cancel.is_some();
-        let commit = request.op == Operation::Commit;
+        let commit = request.op == Operation::CommitStaged;
         let next = async {
             let room = self.answers.reserve().await.ok()?;
             let mut held = if let Some(stop) = &request.cancel {
@@ -297,7 +322,7 @@ impl Viewer {
                         held = reserved;
                     }
                     Ok(_) => (),
-                    Err(_) if request.op == Operation::Read => committing = true,
+                    Err(_) if request.op.access() == Access::Read => committing = true,
                     Err(_) => {
                         room.send(request.error("committing"));
                         return None;
@@ -323,12 +348,19 @@ impl Viewer {
         if self.slot.stopped.is_cancelled() || self.answers.is_closed() {
             return;
         }
-        let work = async {
+        let outcome = async {
             let mut worker = match held.take() {
                 Some(worker) => worker,
                 None => Worker::start(&self.path, path, viewer)?,
             };
-            let answer = worker.exchange(&self.answers, &request, committing).await?;
+            let answer = tokio::select! {
+                biased;
+                () = self.leaving.cancelled(), if request.op.access() == Access::Read => {
+                    worker.abandon();
+                    return Ok(None);
+                }
+                result = worker.exchange(&self.answers, &request, committing) => result?,
+            };
             if !commit {
                 *held = Some(worker);
             } else if let Ok(mut home) = self.slot.worker.try_lock()
@@ -336,17 +368,13 @@ impl Viewer {
             {
                 *home = Some(worker);
             }
-            Ok::<_, io::Error>(answer)
-        };
-        let outcome = tokio::select! {
-            biased;
-            () = self.leaving.cancelled(), if jump => return,
-            result = work => result,
-        };
+            Ok::<_, io::Error>(Some(answer))
+        }
+        .await;
         match outcome {
+            Ok(Some(reply)) if !self.leaving.is_cancelled() => room.send(reply),
             // A write can finish after the session has moved elsewhere.
-            Ok(_) if self.leaving.is_cancelled() => (),
-            Ok(reply) => room.send(reply),
+            Ok(_) => (),
             Err(_) if jump || committing => room.send(request.error("busy")),
             Err(error) => {
                 tracing::warn!(%error, "code worker stopped");

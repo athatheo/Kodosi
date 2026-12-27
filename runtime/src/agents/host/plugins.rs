@@ -155,14 +155,17 @@ pub(crate) fn write_notes(folder: &Path) -> io::Result<()> {
     skills::put(folder, own)?;
     skills::put(folder, CLAUDE_LINK)?;
     skills::put(folder, COPILOT_LINK)?;
+    let ide = ide_enabled(folder);
     for manuals in manuals(folder) {
         skills::put(&manuals, skills::FILES)?;
-        // The setting outlives a restart as the manual itself. Keep its words current.
-        if skills::tells_ide(&manuals) {
-            skills::tell_ide(&manuals, true)?;
-        }
+        skills::tell_ide(&manuals, ide)?;
     }
     Ok(())
+}
+
+/// On restart the primary plugin determines what all providers see.
+pub(crate) fn ide_enabled(notes: &Path) -> bool {
+    skills::tells_ide(&notes.join(PLUGIN).join("skills"))
 }
 
 fn manuals(folder: &Path) -> impl Iterator<Item = PathBuf> {

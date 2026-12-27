@@ -31,7 +31,6 @@ pub(super) struct Languages {
 
 struct Active {
     server: Server,
-    tool: &'static str,
     workspace: PathBuf,
     package: PathBuf,
     until: Instant,
@@ -132,8 +131,15 @@ impl Languages {
                 outside: false,
             });
         }
-        let warm = self.recent.iter().any(|s| s.tool == tool);
-        let precise = self.resolve(folder, &lookup);
+        let package = tools::project(&folder.root, lookup.jump.path, tool);
+        self.recent.retain(|entry| entry.until > Instant::now());
+        let known = self
+            .recent
+            .iter()
+            .find(|entry| entry.server.tool == tool && entry.package == package)
+            .map(|entry| entry.workspace.clone());
+        let warm = known.is_some();
+        let precise = self.resolve(folder, &lookup, package, known);
         let suggestions = async {
             // Avoid starting Git for ordinary warm lookups.
             if warm {
@@ -160,20 +166,17 @@ impl Languages {
         }
     }
 
-    async fn resolve(&mut self, folder: &Folder, query: &Query<'_>) -> Answer<Resolution> {
+    async fn resolve(
+        &mut self,
+        folder: &Folder,
+        query: &Query<'_>,
+        package: PathBuf,
+        known: Option<PathBuf>,
+    ) -> Answer<Resolution> {
         let tool = query.tool;
         let deadline = Instant::now() + LOOKUP;
-        let package = tools::project(&folder.root, query.jump.path, tool);
-        let mut server = self
-            .recent
-            .iter()
-            .position(|s| s.tool == tool)
-            .map(|i| self.recent.remove(i))
-            .filter(|s| Instant::now() < s.until);
-        let workspace = if let Some(s) = &server
-            && s.package == package
-        {
-            s.workspace.clone()
+        let workspace = if let Some(known) = known {
+            known
         } else if tool == "rust-analyzer" && package.join("Cargo.toml").is_file() {
             tools::rust_workspace(&folder.root, &package)
                 .await
@@ -181,34 +184,26 @@ impl Languages {
         } else {
             package.clone()
         };
-        server = server.filter(|s| s.workspace == workspace);
         if !query.pending() {
-            self.recent.extend(server);
             return Err("cancelled".into());
+        }
+        let mut server = self
+            .recent
+            .iter()
+            .position(|entry| entry.server.tool == tool && entry.workspace == workspace)
+            .map(|index| self.recent.remove(index).server);
+        if self.recent.len() == MAX_SERVERS {
+            self.recent.remove(0);
         }
         loop {
             let reused = server.is_some();
             let mut active = match server.take() {
                 Some(active) => active,
-                None => Active {
-                    server: Server::start(&folder.root, &workspace, tool)
-                        .await
-                        .map_err(|code| tools::failure(tool, code))?,
-                    tool,
-                    workspace: workspace.clone(),
-                    package: package.clone(),
-                    until: deadline,
-                },
+                None => Server::start(&folder.root, &workspace, tool)
+                    .await
+                    .map_err(|code| tools::failure(tool, code))?,
             };
-            if self.recent.len() == MAX_SERVERS {
-                self.recent.remove(0);
-            }
-            if active.package != package {
-                active.package.clone_from(&package);
-            }
-            let result = self
-                .while_idle(active.server.jump(folder, query, deadline))
-                .await;
+            let result = self.while_idle(active.jump(folder, query, deadline)).await;
             if reused
                 && query.pending()
                 && matches!(result, Err("serverStart"))
@@ -219,8 +214,12 @@ impl Languages {
                 continue;
             }
             if matches!(&result, Ok(_) | Err("busy" | "unsupported" | "cancelled")) {
-                active.until = Instant::now() + IDLE;
-                self.recent.push(active);
+                self.recent.push(Active {
+                    server: active,
+                    workspace,
+                    package,
+                    until: Instant::now() + IDLE,
+                });
             }
             return result.map_err(|code| tools::failure(tool, code));
         }

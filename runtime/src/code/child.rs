@@ -11,7 +11,7 @@ use tokio::{
 };
 use tokio_util::sync::CancellationToken;
 
-use super::{DURING_COMMIT, MAX_FRAME, Request};
+use super::{Access, DURING_COMMIT, MAX_FRAME, Request};
 
 // A runtime shutdown can drop the worker before a Git hook finishes.
 // On Unix the closed input pipe must reach its write cleanup path first.
@@ -48,6 +48,21 @@ pub(super) struct Worker {
 }
 
 impl Worker {
+    /// Discard a partial read. On Unix, closing stdin lets the worker drop
+    /// its own Git and language server process groups. Bound that grace
+    /// period in case it is stuck in a filesystem call. Windows closes the job.
+    pub(super) fn abandon(self) {
+        #[cfg(unix)]
+        {
+            drop(self.input);
+            drop(self.output);
+            let mut process = self._process;
+            tokio::spawn(async move {
+                drop(tokio::time::timeout(Duration::from_secs(1), process.child.wait()).await);
+            });
+        }
+    }
+
     pub(super) fn start(
         folder: &Path,
         search_path: Option<OsString>,
@@ -87,7 +102,7 @@ impl Worker {
                 self.jump(answers, &request.frame, cancel),
             )
             .await?
-        } else if request.op.git_write() {
+        } else if request.op.access() == Access::GitWrite {
             #[cfg(unix)]
             {
                 self._process.writing = true;

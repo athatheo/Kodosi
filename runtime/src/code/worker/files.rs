@@ -26,15 +26,7 @@ const MATCHES: usize = 200;
 const BOM: &[u8] = b"\xef\xbb\xbf";
 
 pub(in crate::code) fn check_path(path: &str) -> Reply<()> {
-    if path.len() > 4096
-        || path.contains(['\\', ':', '\0'])
-        || path.split('/').any(|name| {
-            name.is_empty()
-                || matches!(name, "." | "..")
-                || name.eq_ignore_ascii_case(".git")
-                || cfg!(windows) && name.ends_with(['.', ' '])
-        })
-    {
+    if path.len() > 4096 || !crate::canvas::code_path(path) {
         return Err("invalid");
     }
     Ok(())

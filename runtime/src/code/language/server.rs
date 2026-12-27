@@ -21,7 +21,7 @@ const MAX_MESSAGE: usize = 4 * 1024 * 1024;
 const MAX_LOCATIONS: usize = 100;
 
 pub(super) struct Server {
-    tool: &'static str,
+    pub(super) tool: &'static str,
     initialized: bool,
     quiescent: Option<bool>,
     helper: tools::ServerProcess,

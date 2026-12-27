@@ -95,19 +95,9 @@ async fn commit_id(root: &Path, revision: &str) -> Result<String> {
 pub(super) async fn run(action: Action, cli: &mut Cli) -> Result<u8> {
     let root = crate::code::root(&std::env::current_dir()?)?;
     let mut target = CodeTarget {
-        at: 0,
         root: root.to_string_lossy().into_owned(),
         kind: "open".into(),
-        path: None,
-        from: None,
-        to: None,
-        start_column: None,
-        end_column: None,
-        staged: false,
-        commit: None,
-        side: None,
-        agent: None,
-        version: None,
+        ..CodeTarget::default()
     };
     let mut phrase = None;
     let (path, location, side) = match action {

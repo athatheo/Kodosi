@@ -523,16 +523,6 @@ const words = {
     "작업을 완료하지 못했습니다.",
     "无法完成操作。",
   ],
-  "Open in plain text": [
-    "Als Nur-Text öffnen",
-    "Άνοιγμα ως απλό κείμενο",
-    "Abrir como texto sin formato",
-    "Ouvrir en texte brut",
-    "Apri come testo semplice",
-    "プレーンテキストで開く",
-    "일반 텍스트로 열기",
-    "以纯文本打开",
-  ],
   "An agent pointed here.": [
     "Ein Agent hat auf diese Stelle hingewiesen.",
     "Ένας πράκτορας υπέδειξε αυτό το σημείο.",

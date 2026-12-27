@@ -9,23 +9,26 @@ async fn saving_preserves_bom_and_crlf_and_rejects_changed_contents() {
     let folder = Folder::new(dir.path().to_owned()).unwrap();
     let path = dir.path().join("fn.ts");
     fs::write(&path, b"\xef\xbb\xbfA\r\nB").unwrap();
-    let request = json!({"op":"read","id":9,"path":"fn.ts"});
-    let read = folder.request(&request).await.unwrap();
+    let request = json!({"path":"fn.ts"});
+    let read = folder.request(Operation::Read, &request).await.unwrap();
     assert_eq!(read["text"], "A\nB");
     let version = read["version"].as_str().unwrap();
     assert_eq!(folder.document("fn.ts", version).unwrap(), "A\nB");
-    let edit = json!({"op":"save","id":10,"path":"fn.ts","version":read["version"],"text":"A\nZ"});
-    let saved = folder.request(&edit).await.unwrap();
+    let edit = json!({"path":"fn.ts","version":read["version"],"text":"A\nZ"});
+    let saved = folder.request(Operation::Save, &edit).await.unwrap();
     assert_eq!(folder.document("fn.ts", version), Err("changed"));
     assert_eq!(fs::read(&path).unwrap(), b"\xef\xbb\xbfA\r\nZ");
-    let current = folder.request(&request).await.unwrap();
+    let current = folder.request(Operation::Read, &request).await.unwrap();
     assert_eq!(saved["version"], current["version"]);
-    let unchanged = json!({"op":"read","id":11,"path":"fn.ts","knownVersion":current["version"]});
+    let unchanged = json!({"path":"fn.ts","knownVersion":current["version"]});
     assert_eq!(
-        folder.request(&unchanged).await.unwrap(),
+        folder.request(Operation::Read, &unchanged).await.unwrap(),
         json!({"unchanged":true,"version":saved["version"]})
     );
-    assert_eq!(folder.request(&edit).await, Err("changed".into()));
+    assert_eq!(
+        folder.request(Operation::Save, &edit).await,
+        Err("changed".into())
+    );
     let reviewed = folder.diff_version("fn.ts", false).await.unwrap();
     fs::rename(&path, dir.path().join("orig.ts")).unwrap();
     fs::write(&path, b"\xef\xbb\xbfA\r\nZ").unwrap();
@@ -38,7 +41,7 @@ async fn saving_preserves_bom_and_crlf_and_rejects_changed_contents() {
     assert_eq!(folder.save("fn.ts", version, "first"), Err("missing"));
     assert!(!path.exists());
     fs::write(&path, "agent edit").unwrap();
-    let changed = folder.request(&unchanged).await.unwrap();
+    let changed = folder.request(Operation::Read, &unchanged).await.unwrap();
     assert_eq!(changed["text"], "agent edit");
     assert_ne!(changed["version"], version);
     assert_eq!(folder.save("fn.ts", version, "draft"), Err("changed"));
@@ -235,7 +238,7 @@ async fn stage_uses_one_literal_path_and_commit_requires_the_reviewed_index() {
         Err("changed".into())
     );
     let head = committed["head"].as_str().unwrap();
-    let history = folder.history(0, Some(head)).await.unwrap();
+    let history = folder.history(0, head).await.unwrap();
     assert_eq!(history["commits"][0]["subject"], "first");
     let detail = folder.commit(head).await.unwrap();
     assert_eq!(detail["files"], json!([{"path":path,"status":"A"}]));

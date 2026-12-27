@@ -60,8 +60,8 @@ pub struct Canvas {
     pub home: String,
 }
 
-/// One explicit reveal. A viewer's navigation and draft remain device-local.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type, Checked)]
+/// An agent can point to a location. Each viewer keeps their own navigation history.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type, Checked)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CodeTarget {
     #[serde(default)]
@@ -89,6 +89,19 @@ pub struct CodeTarget {
     pub version: Option<String>,
 }
 
+pub(crate) fn full_oid(value: &str) -> bool {
+    matches!(value.len(), 40 | 64) && value.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+pub(crate) fn code_path(path: &str) -> bool {
+    !path.contains(['\\', ':', '\0'])
+        && path.split('/').all(|name| {
+            !matches!(name, "" | "." | "..")
+                && !name.eq_ignore_ascii_case(".git")
+                && !(cfg!(windows) && name.ends_with(['.', ' ']))
+        })
+}
+
 impl CodeTarget {
     pub(crate) fn valid(&self) -> bool {
         let path = self.path.as_deref();
@@ -104,19 +117,11 @@ impl CodeTarget {
                 path.is_some() && self.commit.is_none() && !self.staged && self.side.is_none()
             }
             "diff" => self.commit.is_none(),
-            "commit" => {
-                !self.staged
-                    && self.commit.as_ref().is_some_and(|s| {
-                        matches!(s.len(), 40 | 64) && s.bytes().all(|b| b.is_ascii_hexdigit())
-                    })
-            }
+            "commit" => !self.staged && self.commit.as_deref().is_some_and(full_oid),
             _ => false,
         };
-        kind && path.is_none_or(|s| {
-            !s.contains(['\\', ':'])
-                && s.split('/')
-                    .all(|c| !matches!(c, "" | "." | "..") && !c.eq_ignore_ascii_case(".git"))
-        }) && matches!(self.side.as_deref(), None | Some("old" | "new"))
+        kind && path.is_none_or(code_path)
+            && matches!(self.side.as_deref(), None | Some("old" | "new"))
             && match (self.from, self.to) {
                 (Some(a), Some(b)) => path.is_some() && a > 0 && a <= b,
                 (None, None) => true,

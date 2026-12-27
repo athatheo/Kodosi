@@ -83,21 +83,13 @@ function hosted(options: Options, post: (base64: string) => void) {
   );
 
   function watch() {
-    const visible = !workspace.classList.contains("collapsed");
     live.watch(
       page.route.commit || page.route.staged ? undefined : page.route.path,
-      visible ? sidebar.folders : [],
-      visible && sidebar.reviewing,
+      sidebar.folders,
+      sidebar.reviewing,
     );
   }
-  function toggle() {
-    workspace.classList.toggle("collapsed");
-    watch();
-  }
-  function dismiss() {
-    workspace.classList.add("collapsed");
-    watch();
-  }
+  const toggle = () => sidebar.toggle();
   let scrollTimer: number | undefined;
   // The app keeps where Code was. In a file that is the line at the top of the
   // view: when the file opens again the rows above it are not measured, and a
@@ -212,10 +204,7 @@ function hosted(options: Options, post: (base64: string) => void) {
     };
     const { route } = page;
     const wasBusy = !!status.committing;
-    if (
-      wasBusy ||
-      (change.git && (!workspace.classList.contains("collapsed") || route.kind === "diff"))
-    ) {
+    if (wasBusy || (change.git && (sidebar.visible || route.kind === "diff"))) {
       const next = await pipe.call("status");
       if (!current() || next.root !== status.root) return;
       if (next.committing) {
@@ -250,8 +239,7 @@ function hosted(options: Options, post: (base64: string) => void) {
         point(target);
       }
     }
-    if (change.tree && !workspace.classList.contains("collapsed"))
-      await sidebar.refreshFolders(change.directories);
+    if (change.tree && sidebar.visible) await sidebar.refreshFolders(change.directories);
     if (wasBusy) await save();
   }
 
@@ -277,13 +265,13 @@ function hosted(options: Options, post: (base64: string) => void) {
         status = current;
       }
       const { kind, path, commit, staged } = next;
-      const loaded = await readPage(pipe, status, { kind, path, commit, staged });
+      const loaded = await readPage(pipe, status, { kind, path, commit, staged }, page);
       if (token !== generation) return;
       const old = page.route;
       const anchor = surface.capture();
       if (page.file || page.diff) locations.remember(old, anchor);
       page = loaded;
-      if (narrow.matches && (path || kind !== "file")) workspace.classList.add("collapsed");
+      if (narrow.matches && (path || kind !== "file")) sidebar.toggle(false);
       if (target?.at) reveals.shown(target);
       locations.visit(page.route, step);
       const position = locations.position(page.route);
@@ -352,9 +340,10 @@ function hosted(options: Options, post: (base64: string) => void) {
       },
       toggle,
     );
+    const entry = path ? status?.files.find((item) => item.path === path) : undefined;
     if (path && file) {
       bar.append(icon("search", "Find", find));
-      if (changed(path)) bar.append(changesKey(path, false));
+      if (entry) bar.append(changesKey(path, false, !entry.unstaged));
     } else if (path && diff) {
       if (
         !route.commit &&
@@ -362,7 +351,7 @@ function hosted(options: Options, post: (base64: string) => void) {
         !diff.truncated &&
         index &&
         index === status?.index &&
-        (diff.patch || status.files.some((f) => f.path === path && f.unstaged === "U"))
+        (diff.patch || entry?.unstaged === "U")
       )
         bar.append(action(route.staged ? "Unstage" : "Stage", attempt(stage), "raised"));
       if (route.commit) {
@@ -374,21 +363,13 @@ function hosted(options: Options, post: (base64: string) => void) {
         fileKey.classList.add("open-file");
         fileKey.append(el("span", "cut", say("Working tree")));
         bar.append(fileKey);
-      } else if (changed(path) !== "D") bar.append(changesKey(path, true));
+      } else if ((entry?.unstaged || entry?.staged) !== "D") bar.append(changesKey(path, true));
     }
     bar.append(icon("more", "More", more));
     for (const node of bar.querySelectorAll("button")) node.disabled = writing;
   }
 
-  // What Git says about a path in the working tree, or nothing when it is unchanged.
-  function changed(path: string) {
-    const entry = status?.files.find((f) => f.path === path);
-    return entry && (entry.unstaged || entry.staged);
-  }
-  // One key turns a file's changes on and off, in the same place in both
-  // views. It is pressed while the changes show.
-  function changesKey(path: string, on: boolean) {
-    const staged = !status?.files.find((f) => f.path === path)?.unstaged;
+  function changesKey(path: string, on: boolean, staged = false) {
     const key = icon(
       "diff",
       "Changes",
@@ -583,20 +564,6 @@ function hosted(options: Options, post: (base64: string) => void) {
       wrap.setAttribute("aria-pressed", String(surface.wrap));
       entries.push(wrap);
     }
-    if (page.file && page.route.path)
-      entries.push(
-        action(
-          "Open in plain text",
-          attempt(async () => {
-            await save();
-            const { file, route } = page;
-            if (!file || !route.path) return;
-            const anchor = surface.capture();
-            surface.fileView(route.path, file.text, true);
-            surface.restore(anchor);
-          }),
-        ),
-      );
     if (page.route.path)
       entries.push(action(page.file ? "Copy file" : "Copy", () => copy(plain())));
     if (!committing() && status?.files.some((f) => f.staged) && !document.getElementById("staged"))
@@ -612,7 +579,7 @@ function hosted(options: Options, post: (base64: string) => void) {
       if (page.route.path) find();
     },
     toggle,
-    dismiss,
+    dismiss: () => sidebar.toggle(false),
     active: () => {
       lastInteraction = performance.now();
       afterHook = undefined;

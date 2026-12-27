@@ -4,7 +4,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use super::{Answer, Folder, Reply, check_path};
-use crate::{git, hex::sha256_hex};
+use crate::{canvas::full_oid, git, hex::sha256_hex};
 
 const GIT_BYTES: usize = 2 * 1024 * 1024;
 const MOST_FILES: usize = 4096;
@@ -216,7 +216,7 @@ impl Folder {
             .git(&["rev-parse", "--verify", "--end-of-options", &name], 65)
             .await?;
         let oid = str::from_utf8(&bytes).map_err(|_| "git")?.trim_end();
-        if !matches!(oid.len(), 40 | 64) || !oid.bytes().all(|b| b.is_ascii_hexdigit()) {
+        if !full_oid(oid) {
             return Err("git");
         }
         Ok(oid.to_owned())
@@ -288,18 +288,11 @@ impl Folder {
         self.git(&args, GIT_BYTES).await
     }
 
-    pub(super) async fn history(&self, skip: usize, head: Option<&str>) -> Reply {
-        if skip > 100_000 {
+    pub(super) async fn history(&self, skip: usize, head: &str) -> Reply {
+        if skip > 100_000 || !full_oid(head) {
             return Err("invalid");
         }
-        let head = match head {
-            Some(head) => self.oid(head).await?,
-            None => self.changes().await?.head,
-        };
-        if head.is_empty() {
-            return Ok(json!({"commits": [], "more":false}));
-        }
-        let output = self.log(PAGE + 1, skip, &head).await?;
+        let output = self.log(PAGE + 1, skip, head).await?;
         let mut entries = commits(&output)?;
         let more = entries.len() > PAGE;
         entries.truncate(PAGE);
