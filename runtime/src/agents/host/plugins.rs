@@ -9,8 +9,11 @@ use std::{
 
 use serde_json::json;
 
-use super::{Launch, Launcher, Runner, shell::facts};
-use crate::{agents::Agent, skills};
+use super::{Launch, Launcher, Runner, runner, shell::facts};
+use crate::{
+    agents::{Agent, AgentAccount},
+    skills,
+};
 
 pub(crate) const CONTEXT_VARIABLE: &str = "KODOSI_AGENT_CONTEXT";
 /// The server that Codex works with in a session, so that its chat can follow it.
@@ -224,23 +227,21 @@ impl Launcher {
         }
     }
 
-    /// The Codex that this line starts.
-    async fn codex_of(&self, launch: &Launch) -> Option<Runner> {
-        let runner = Runner::usual(&facts(&self.shell, false).await, Agent::Codex)?;
-        let account = launch
-            .agent
-            .as_ref()
-            .and_then(|(_, folder)| folder.as_deref());
-        Some(match account {
-            Some(folder) => runner.with_account(Agent::Codex, &folder.to_string_lossy()),
-            None => runner,
-        })
+    /// The Codex that this line starts, with the account that its command names.
+    async fn codex_of(self: &Arc<Self>, line: &str) -> Option<Runner> {
+        let catalog = self.known_catalog(false).await;
+        let accounts = catalog.get(Agent::Codex).map(|here| &here.accounts);
+        let named = |account: &&AgentAccount| line.starts_with(&account.command);
+        match accounts.and_then(|accounts| accounts.iter().find(named)) {
+            Some(account) => runner(&self.shell, &self.home, Agent::Codex, account).await,
+            None => Runner::usual(&facts(&self.shell, false).await, Agent::Codex),
+        }
     }
 
     /// Puts into the agent's own folders what it needs before the line starts it in this folder.
     pub(crate) async fn prepare(self: &Arc<Self>, launch: &Launch, folder: Option<PathBuf>) {
         if launch.line.contains(CODEX_VARIABLE)
-            && let Some(runner) = self.codex_of(launch).await
+            && let Some(runner) = self.codex_of(&launch.line).await
         {
             self.until_codex_answers(&runner).await;
         }
