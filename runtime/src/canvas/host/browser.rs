@@ -88,7 +88,7 @@ enum Forget {
 }
 
 pub(super) fn closed() -> Text {
-    text!("The shared browser is closed.")
+    text!("The canvas browser is closed.")
 }
 
 pub(super) fn stopped() -> Text {

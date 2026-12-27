@@ -125,7 +125,7 @@ pub(super) fn sockets(data_root: &Path) -> PathBuf {
 
 pub(super) fn missing(agent_browser: &Path) -> Option<Text> {
     (!agent_browser.is_file())
-        .then(|| text!("This Kodosi has no agent-browser for the shared browser."))
+        .then(|| text!("This Kodosi has no agent-browser for the canvas browser."))
 }
 
 #[derive(Default)]

@@ -7,12 +7,10 @@ description: "Show files, images, websites, running apps or a remote desktop on 
 
 `kodosi show <file>` opens the file in the canvas beside the chat or terminal.
 
-When the session is unshared, the canvas is safe and private. Only the user can see the
-canvas on their devices.
+The canvas is safe and private. The user and the agent can both control the canvas browser.
 
-In a shared session, participants can see the files and browser. They see your cursor and
-live edits under your name. They can click, type and edit alongside you. Only the owner's
-devices can view the computer's screen or windows.
+In a shared session, participants can see the files and use the browser. They can see
+your cursor and edit documents with you. Only the owner's devices can view the screen or windows.
 
 `kodosi show screen` lets the person drive. To operate a native app yourself, run
 `kodosi skill desktop` in the private session that needs the app. You can target a window

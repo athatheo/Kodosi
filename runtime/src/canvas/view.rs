@@ -469,7 +469,7 @@ pub fn question(folder: &str, key: &str, address: &str, words: &str) -> String {
             Arg::from(written_out(way.as_deref().unwrap_or(key)))
         }
         Kind::Browser if !address.is_empty() => Arg::from(written_out(address)),
-        Kind::Browser => Arg::from(crate::text!("the shared browser")),
+        Kind::Browser => Arg::from(crate::text!("the canvas browser")),
         Kind::Screen => Arg::from(crate::text!("the screen of this computer")),
     };
     let shown: String = words
