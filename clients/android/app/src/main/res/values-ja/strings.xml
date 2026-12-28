@@ -291,6 +291,7 @@
     <string name="smaller">小さく</string>
     <string name="default_value">デフォルト</string>
     <string name="larger">大きく</string>
+    <string name="group_unreads">未読のセッションを上部にまとめる</string>
     <string name="keep_screen_on">画面をオンのままにする</string>
     <string name="while_session_open">セッションを開いている間</string>
     <string name="privacy">プライバシー</string>
@@ -472,6 +473,7 @@
     <string name="hide_session">オンラインになるまで非表示</string>
     <string name="leave_session">セッションから退出</string>
     <string name="leave_session_message">オーナーが再び共有するまでアクセスできなくなります。セッションは実行を続けます。</string>
+    <string name="unreads">未読</string>
     <string name="mark_unread">未読にする</string>
     <string name="mark_read">既読にする</string>
     <string name="paste">貼り付け</string>

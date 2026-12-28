@@ -291,6 +291,7 @@
     <string name="smaller">较小</string>
     <string name="default_value">默认</string>
     <string name="larger">较大</string>
+    <string name="group_unreads">在顶部集中显示未读会话</string>
     <string name="keep_screen_on">保持屏幕常亮</string>
     <string name="while_session_open">会话打开期间</string>
     <string name="privacy">隐私</string>
@@ -472,6 +473,7 @@
     <string name="hide_session">隐藏至上线</string>
     <string name="leave_session">离开会话</string>
     <string name="leave_session_message">在所有者再次共享前，你将无法访问。会话将继续运行。</string>
+    <string name="unreads">未读</string>
     <string name="mark_unread">标记为未读</string>
     <string name="mark_read">标记为已读</string>
     <string name="paste">粘贴</string>

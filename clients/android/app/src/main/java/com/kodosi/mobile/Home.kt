@@ -292,6 +292,7 @@ private fun PlacePages(
                         { computer -> wakeGate { model.account.wakeComputer(computer) } },
                         account.online,
                         summaryFirst = preferences.summaryFirst,
+                        groupUnreads = preferences.groupUnreads,
                         viewers = rememberViewers(model),
                         open = openSession,
                         computer = openComputer,

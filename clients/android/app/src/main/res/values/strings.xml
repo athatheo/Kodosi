@@ -299,6 +299,7 @@
     <string name="smaller">Smaller</string>
     <string name="default_value">Default</string>
     <string name="larger">Larger</string>
+    <string name="group_unreads">Group unread sessions at the top</string>
     <string name="keep_screen_on">Keep the screen on</string>
     <string name="while_session_open">While a session is open</string>
     <string name="privacy">Privacy</string>
@@ -483,6 +484,7 @@
     <string name="hide_session">Hide until online</string>
     <string name="leave_session">Leave session</string>
     <string name="leave_session_message">You lose access until the owner shares it again. The session keeps running.</string>
+    <string name="unreads">Unreads</string>
     <string name="mark_unread">Mark as unread</string>
     <string name="mark_read">Mark as read</string>
     <string name="paste">Paste</string>

@@ -74,13 +74,12 @@ fun SessionCard(
             SpacedRow(8.dp) {
                 if (viewers.isNotEmpty()) AvatarStack(viewers, 20.dp, ring = colors.raised)
                 if (session.helpers > 0) HelperMarks(session.agent, session.helpers, account = session.programAccount)
+                if ((inProject || showsFolder) && !session.isOwner && session.ownerName != null) {
+                    PersonAvatar(session.ownerName, session.ownerUserId ?: session.ownerName, 20.dp)
+                }
                 when {
                     session.sign != null -> StatusSign(session.sign, 13.dp)
-
                     session.isTroubled -> Box(Modifier.size(6.dp).background(colors.caution, CircleShape))
-
-                    inProject && !session.isOwner && session.ownerName != null ->
-                        PersonAvatar(session.ownerName, session.ownerUserId ?: session.ownerName, 20.dp)
                 }
             }
         }

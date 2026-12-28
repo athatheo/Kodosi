@@ -130,6 +130,12 @@ internal fun SessionSettings(model: AppModel, preferences: Preferences) {
             }
         }
         SwitchRow(
+            stringResource(R.string.group_unreads),
+            preferences.groupUnreads,
+            { on -> model.preferences.update { it.copy(groupUnreads = on) } },
+            leading = { IconTile(AppSymbol.LIST, TileTint.blue) }
+        )
+        SwitchRow(
             stringResource(R.string.keep_screen_on),
             preferences.keepScreenOn,
             { on -> model.preferences.update { it.copy(keepScreenOn = on) } },

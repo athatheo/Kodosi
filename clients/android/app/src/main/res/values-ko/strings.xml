@@ -291,6 +291,7 @@
     <string name="smaller">작게</string>
     <string name="default_value">기본값</string>
     <string name="larger">크게</string>
+    <string name="group_unreads">읽지 않은 세션을 상단에 모아 보기</string>
     <string name="keep_screen_on">화면 켜 두기</string>
     <string name="while_session_open">세션이 열려 있는 동안</string>
     <string name="privacy">개인 정보 보호</string>
@@ -472,6 +473,7 @@
     <string name="hide_session">온라인이 될 때까지 숨기기</string>
     <string name="leave_session">세션 나가기</string>
     <string name="leave_session_message">소유자가 다시 공유할 때까지 접근할 수 없어요. 세션은 계속 실행돼요.</string>
+    <string name="unreads">읽지 않음</string>
     <string name="mark_unread">읽지 않음으로 표시</string>
     <string name="mark_read">읽음으로 표시</string>
     <string name="paste">붙여넣기</string>
