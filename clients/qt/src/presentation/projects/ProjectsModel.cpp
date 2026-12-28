@@ -194,13 +194,38 @@ void ProjectsModel::refreshSessions()
         emit selectionChanged();
 }
 
-void ProjectsModel::create(const QString& name)
+void ProjectsModel::create(const QString& name, const QString& computer, const QString& folder)
 {
-    ask("project.create"_L1, { { u"name"_s, name.trimmed() } }, [this](const CommandSink::Answer& answer) {
+    ask("project.create"_L1, { { u"name"_s, name.trimmed() } }, [this, computer, folder](const CommandSink::Answer& answer) {
         if (!answer)
             return m_commands.report(answer.error());
         // A project has the id of the request that made it.
         const auto id = answer->value("requestId"_L1).toString();
+        if (folder.isEmpty()) {
+            show(id);
+            emit created(id);
+            return;
+        }
+        finishCreation(id, computer, folder, computer);
+    });
+}
+
+void ProjectsModel::finishCreation(const QString& id, const QString& computer, const QString& folder, const QString& previous)
+{
+    QJsonObject fields { { u"projectId"_s, id } };
+    if (!previous.isEmpty())
+        fields.insert("computer"_L1, previous);
+    if (folder.isEmpty() || computer != previous)
+        fields.insert("clear"_L1, true);
+    else
+        fields.insert("path"_L1, folder);
+    ask("folders.project"_L1, std::move(fields), [this, computer, previous, folder, id](const CommandSink::Answer& saved) {
+        if (!saved) {
+            emit folderSaveFailed(id, previous);
+            return m_commands.report(saved.error());
+        }
+        if (computer != previous && !folder.isEmpty())
+            return finishCreation(id, computer, folder, computer);
         show(id);
         emit created(id);
     });

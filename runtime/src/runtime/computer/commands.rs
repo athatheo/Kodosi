@@ -138,6 +138,12 @@ impl Runtime {
                 self.list_repositories(command, project_id.as_deref())
             }
             Command::ListFolders { path, .. } => self.list_folders(command, path.clone()),
+            Command::ProjectFolder {
+                project_id,
+                path,
+                clear,
+                ..
+            } => self.project_folder(command, project_id, path.as_deref(), *clear),
             Command::Sleep { .. } => self.sleep(command),
             Command::KeepAwake { keep_awake, .. } => {
                 self.keep_awake(command, *keep_awake);
@@ -191,6 +197,81 @@ impl Runtime {
         let listing = crate::folders::list(home, path, recent);
         self.spawn_for(command, listing, |runtime, command, folders| {
             runtime.reply(command, Reply::Folders { folders });
+            Ok(())
+        });
+        Ok(())
+    }
+
+    fn project_folder(
+        &mut self,
+        command: &Command,
+        project: &str,
+        path: Option<&str>,
+        clear: bool,
+    ) -> Result<()> {
+        let user = self
+            .scope
+            .user
+            .as_deref()
+            .ok_or(crate::network::Error::SignedOut)?;
+        if !clear && path.is_none() {
+            let path = self.here.project_folders.get(user, project);
+            self.reply(command, Reply::ProjectFolder { path });
+            return Ok(());
+        }
+        self.job_capacity()?;
+        let key = (user.to_owned(), project.to_owned());
+        let command = command.clone();
+        self.here
+            .choosing_folder
+            .insert(key.clone(), command.request_id().to_owned());
+        let path = path.map(str::to_owned);
+        let check = async move {
+            if let Some(folder) = &path {
+                crate::folders::existing(PathBuf::from(folder)).await?;
+            }
+            Ok(path)
+        };
+        self.spawn(
+            check,
+            move |runtime, result: Result<Option<String>>, current| {
+                let pending = &mut runtime.here.choosing_folder;
+                let latest = pending
+                    .get(&key)
+                    .is_some_and(|id| id == command.request_id());
+                if latest {
+                    pending.remove(&key);
+                }
+                let saved = if current && latest {
+                    result.and_then(|path| runtime.save_project_folder(&command, key, path))
+                } else {
+                    Err(Error::Stale)
+                };
+                if let Err(error) = saved {
+                    runtime.error(&command, &error);
+                }
+            },
+        );
+        Ok(())
+    }
+
+    fn save_project_folder(
+        &mut self,
+        command: &Command,
+        (user, project): (String, String),
+        path: Option<String>,
+    ) -> Result<()> {
+        let listed = self
+            .lists
+            .projects()
+            .iter()
+            .any(|entry| entry.id == project);
+        let written = self
+            .here
+            .project_folders
+            .set(&user, &project, path.as_deref(), listed)?;
+        self.spawn_for(command, written, move |runtime, command, ()| {
+            runtime.reply(command, Reply::ProjectFolder { path });
             Ok(())
         });
         Ok(())

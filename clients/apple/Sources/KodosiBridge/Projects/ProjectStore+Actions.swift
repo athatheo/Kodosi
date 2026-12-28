@@ -77,10 +77,21 @@ public extension ProjectStore {
         try await act(projectId, ["type": "importIssue", "repositoryId": .string(repositoryId), "number": .uint(number)])
     }
 
-    func create(name: String, inviting friends: [String]) async throws -> String {
-        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let projectId = UUIDv7.generate()
-        _ = try await commands.request("project.create", ["requestId": .string(projectId), "name": .string(name)])
+    func create(
+        name: String, inviting friends: [String], folder: (launcher: LauncherState, path: String)?,
+        resuming created: (id: String, launcher: LauncherState)?, remember: (String, LauncherState) -> Void,
+    ) async throws -> String {
+        let projectId = created?.id ?? UUIDv7.generate()
+        if created == nil {
+            let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            _ = try await commands.request("project.create", ["requestId": .string(projectId), "name": .string(name)])
+        } else if let created, created.launcher !== folder?.launcher {
+            try await created.launcher.setProjectFolder(projectId, path: nil)
+        }
+        if let folder {
+            remember(projectId, folder.launcher)
+            try await folder.launcher.setProjectFolder(projectId, path: folder.path)
+        }
         var missed = 0
         for friend in friends {
             do {

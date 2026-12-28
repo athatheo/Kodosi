@@ -2,7 +2,6 @@
 //! line that starts in it.
 
 use std::{
-    io::ErrorKind,
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -203,23 +202,10 @@ async fn start_folder(
     worktrees: Option<&str>,
 ) -> Result<PathBuf> {
     let directory = working_dir.map_or_else(|| config.home.clone(), PathBuf::from);
-    if !directory.is_absolute() || worktrees.is_some_and(|place| !Path::new(place).is_absolute()) {
+    if worktrees.is_some_and(|place| !Path::new(place).is_absolute()) {
         return Err(Error::Refused(text!(
             "Choose a folder by its full path on that computer."
         )));
     }
-    let shown = directory.display().to_string();
-    let missing = || Error::Refused(text!("There is no folder {folder}.", folder = &shown));
-    let directory = tokio::task::spawn_blocking(move || kodosi_os::fs::canonicalize(&directory))
-        .await
-        .map_err(std::io::Error::from)?
-        .map_err(|error| match error.kind() {
-            ErrorKind::NotFound | ErrorKind::NotADirectory => missing(),
-            _ => Error::Io(error),
-        })?;
-    if tokio::fs::metadata(&directory).await?.is_dir() {
-        Ok(directory)
-    } else {
-        Err(missing())
-    }
+    crate::folders::existing(directory).await
 }

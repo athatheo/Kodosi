@@ -100,8 +100,9 @@ QString SessionActionsModel::launch(const QString& computer, const QString& dire
         return {};
     using Input = LaunchDraft::Input;
     const auto input = !install.isEmpty() ? Input::Install : agent.isEmpty() ? Input::Command : Input::Prompt;
-    const auto folder = m_draft.folders().value(computer, directory).toString();
-    m_draft.setFolder(computer, folder);
+    const auto kept = m_draft.keptFolder(computer, projectId);
+    const auto folder = m_draft.folders().value(computer, kept.isEmpty() ? directory : kept).toString();
+    m_draft.keepFolder(computer, projectId, folder);
     QJsonObject fields { { u"computer"_s, computer }, { u"workingDir"_s, folder }, { u"projectId"_s, projectId } };
     if (input == Input::Prompt) {
         fields.insert("prompt"_L1, m_draft.prompt().trimmed());

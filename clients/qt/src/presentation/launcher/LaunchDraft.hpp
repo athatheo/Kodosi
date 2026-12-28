@@ -2,9 +2,12 @@
 
 #include "presentation/chat/UnsentWords.hpp"
 
+#include <QMap>
 #include <QObject>
 #include <QString>
 #include <QVariantMap>
+
+#include <utility>
 
 namespace kodosi {
 
@@ -25,6 +28,7 @@ public:
     struct Words {
         QVariant computer;
         QVariantMap folders;
+        QMap<std::pair<QString, QString>, QString> automatic;
         QString prompt;
         QString command;
 
@@ -41,7 +45,9 @@ public:
 
     Q_INVOKABLE void selectComputer(const QString& computer);
     Q_INVOKABLE void setFolder(const QString& computer, const QString& path);
-    Q_INVOKABLE void edit(bool command, const QString& text, const QString& computer, const QString& directory);
+    Q_INVOKABLE QString keptFolder(const QString& computer, const QString& projectId) const;
+    void keepFolder(const QString& computer, const QString& projectId, const QString& path);
+    Q_INVOKABLE void edit(bool command, const QString& text, const QString& computer, const QString& directory, const QString& projectId);
     /// A session started with these words. False when the person changed something meanwhile, and then the rest stays.
     bool finish(const Words& sent, Input input);
     void clear();

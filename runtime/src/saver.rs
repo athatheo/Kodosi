@@ -3,12 +3,12 @@
 use std::{
     io::{self, Read as _},
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, Mutex, PoisonError},
 };
 
 use bytes::Bytes;
 use serde::{Serialize, de::DeserializeOwned};
-use tokio::sync::watch;
+use tokio::sync::{oneshot, watch};
 
 pub(crate) const MOST_SETTINGS_BYTES: usize = 1024 * 1024;
 
@@ -33,9 +33,16 @@ pub(crate) enum SaveState {
     Failed,
 }
 
+#[derive(Default)]
+struct Pending {
+    number: u64,
+    bytes: Bytes,
+    waiting: Mutex<Vec<oneshot::Sender<bool>>>,
+}
+
 pub(crate) struct Saver {
     what: &'static str,
-    newest: watch::Sender<(u64, Bytes)>,
+    newest: watch::Sender<Pending>,
     done: watch::Receiver<(u64, bool)>,
 }
 
@@ -58,12 +65,23 @@ impl Saver {
         what: &'static str,
         write: impl Fn(&[u8]) -> io::Result<()> + Send + Sync + 'static,
     ) -> Self {
-        let (newest, mut next) = watch::channel((0, Bytes::new()));
+        let (newest, mut next) = watch::channel(Pending::default());
         let (finished, done) = watch::channel((0, false));
         let write = Arc::new(write);
         tokio::spawn(async move {
             while next.changed().await.is_ok() {
-                let (number, bytes) = next.borrow_and_update().clone();
+                let (number, bytes, waiting) = {
+                    let pending = next.borrow_and_update();
+                    let mut waiting = pending
+                        .waiting
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner);
+                    (
+                        pending.number,
+                        pending.bytes.clone(),
+                        std::mem::take(&mut *waiting),
+                    )
+                };
                 let write = Arc::clone(&write);
                 let written = tokio::task::spawn_blocking(move || write(&bytes))
                     .await
@@ -73,6 +91,9 @@ impl Saver {
                     tracing::warn!(%error, "could not save {what}");
                 }
                 finished.send_replace((number, written.is_err()));
+                for answer in waiting {
+                    let _ = answer.send(written.is_ok());
+                }
             }
         });
         Self { what, newest, done }
@@ -88,15 +109,33 @@ impl Saver {
     }
 
     pub(crate) fn save(&self, bytes: Vec<u8>) {
-        self.newest.send_modify(|(number, newest)| {
-            *number += 1;
-            *newest = Bytes::from(bytes);
+        self.queue(bytes, None);
+    }
+
+    #[cfg(feature = "host")]
+    pub(crate) fn save_confirmed(&self, bytes: Vec<u8>) -> impl Future<Output = bool> + use<> {
+        let (answer, result) = oneshot::channel();
+        self.queue(bytes, Some(answer));
+        async move { result.await.unwrap_or(false) }
+    }
+
+    fn queue(&self, bytes: Vec<u8>, answer: Option<oneshot::Sender<bool>>) {
+        self.newest.send_modify(|pending| {
+            pending.number += 1;
+            pending.bytes = Bytes::from(bytes);
+            if let Some(answer) = answer {
+                pending
+                    .waiting
+                    .get_mut()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .push(answer);
+            }
         });
     }
 
     #[cfg(feature = "host")]
     pub(crate) fn state(&self) -> SaveState {
-        let number = self.newest.borrow().0;
+        let number = self.newest.borrow().number;
         let (done, failed) = *self.done.borrow();
         if done < number {
             SaveState::Pending
@@ -112,12 +151,12 @@ impl Saver {
         if self.state() != SaveState::Failed {
             return false;
         }
-        self.newest.send_modify(|(number, _)| *number += 1);
+        self.newest.send_modify(|pending| pending.number += 1);
         true
     }
 
     pub(crate) async fn saved(&self) {
-        let number = self.newest.borrow().0;
+        let number = self.newest.borrow().number;
         let mut done = self.done.clone();
         drop(done.wait_for(|(done, _)| *done >= number).await);
     }
@@ -125,7 +164,7 @@ impl Saver {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::{Mutex, mpsc};
+    use std::sync::mpsc;
 
     use super::*;
 
@@ -177,11 +216,13 @@ mod tests {
         let saver = Saver::new("numbers", |bytes: &[u8]| {
             (bytes != b"full").ok_or_else(|| io::Error::other("the disk is full"))
         });
-        saver.save(b"full".to_vec());
+        let full = saver.save_confirmed(b"full".to_vec());
         saver.saved().await;
         assert_eq!(saver.state(), SaveState::Failed);
-        saver.save(b"1".to_vec());
+        let saved = saver.save_confirmed(b"1".to_vec());
         saver.saved().await;
         assert_eq!(saver.state(), SaveState::Saved);
+        assert!(!full.await);
+        assert!(saved.await);
     }
 }

@@ -528,6 +528,7 @@
     <string name="terminal_text_size">Taille du texte du terminal</string>
     <string name="title">Titre</string>
     <string name="summary">Résumé</string>
+    <string name="default_folder">Dossier par défaut</string>
     <string name="folder">Dossier</string>
     <string name="yours">Les vôtres</string>
     <string name="nothing_shared">Rien de partagé avec vous pour le moment</string>

@@ -57,24 +57,18 @@ import com.kodosi.mobile.ui.rememberWork
 /** The page of the sheet with the folders of the computer, once it has said them. */
 @Composable
 internal fun FolderStep(
-    draft: NewSession,
+    selected: String?,
     launcher: Launcher,
     recent: Boolean,
     loading: Loading<Unit>,
     browse: () -> Unit,
-    chosen: () -> Unit
+    chosen: (String) -> Unit
 ) {
     val state by launcher.state.collectAsStateWithLifecycle()
     val places = state.folders
     val failure = loading.failure
     when {
-        places != null -> {
-            val selected = draft.folder(launcher.computer, places)
-            FolderChoices(places, recent, selected, browse, launcher::folders) {
-                draft.choose(it, launcher.computer)
-                chosen()
-            }
-        }
+        places != null -> FolderChoices(places, recent, selected, browse, launcher::folders, chosen)
 
         failure != null -> ErrorNote(failure, Modifier.padding(20.dp)) {
             KodosiTextButton(stringResource(R.string.try_again), onClick = loading::again)

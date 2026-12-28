@@ -157,6 +157,17 @@ public final class LauncherState {
         _ = try await commands.request("agents.addAccount", fields(["agent": .string(agent), "name": .string(name)]))
     }
 
+    public func projectFolder(_ project: String) async throws -> String? {
+        let reply = try await commands.request("folders.project", fields(["projectId": .string(project)]))
+        return reply.string("path")
+    }
+
+    func setProjectFolder(_ project: String, path: String?) async throws {
+        _ = try await commands.request("folders.project", fields([
+            "projectId": .string(project), "path": path.map(JSONValue.string), "clear": .bool(path == nil),
+        ]))
+    }
+
     public func folders(at path: String? = nil) async throws -> FolderList {
         let reply = try await commands.request("folders.list", fields(["path": path.map(JSONValue.string)]))
         let list: FolderList = try reply.value("folders")

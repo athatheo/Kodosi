@@ -525,6 +525,7 @@
     <string name="terminal_text_size">Μέγεθος κειμένου τερματικού</string>
     <string name="title">Τίτλος</string>
     <string name="summary">Σύνοψη</string>
+    <string name="default_folder">Προεπιλεγμένος φάκελος</string>
     <string name="folder">Φάκελος</string>
     <string name="yours">Δικά σας</string>
     <string name="nothing_shared">Δεν έχει μοιραστεί κάτι μαζί σας ακόμα</string>

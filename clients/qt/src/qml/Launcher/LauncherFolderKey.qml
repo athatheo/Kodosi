@@ -12,6 +12,7 @@ PickerKey {
     required property string computer
     required property string computerName
     required property string directory
+    property string purpose: "launcher"
     readonly property FolderNames names: FolderNames {
         launcher: root.launcher
         computer: root.computer
@@ -49,7 +50,7 @@ PickerKey {
             }
             onChooseLocal: {
                 folderMenu.close()
-                Models.DesktopFiles.requestDirectory("launcher", root.directory)
+                Models.DesktopFiles.requestDirectory(root.purpose, root.directory)
             }
             onClosed: folderMenu.close()
         }

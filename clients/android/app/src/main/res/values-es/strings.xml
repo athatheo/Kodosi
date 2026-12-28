@@ -528,6 +528,7 @@
     <string name="terminal_text_size">Tamaño del texto del terminal</string>
     <string name="title">Título</string>
     <string name="summary">Resumen</string>
+    <string name="default_folder">Carpeta predeterminada</string>
     <string name="folder">Carpeta</string>
     <string name="yours">Tuyas</string>
     <string name="nothing_shared">Aún no ha compartido nada contigo</string>

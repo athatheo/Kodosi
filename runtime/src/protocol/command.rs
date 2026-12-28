@@ -775,6 +775,16 @@ pub enum Command {
         #[check(directory)]
         path: Option<String>,
     },
+    #[serde(rename = "folders.project")]
+    ProjectFolder {
+        request_id: String,
+        project_id: String,
+        #[serde(default)]
+        clear: bool,
+        #[serde(default)]
+        #[check(directory)]
+        path: Option<String>,
+    },
     #[serde(rename = "power.sleep")]
     Sleep { request_id: String },
     #[serde(rename = "power.keepAwake")]
@@ -1152,6 +1162,7 @@ impl Command {
                 | Self::UpdateAgent { .. }
                 | Self::AddAgentAccount { .. }
                 | Self::ListFolders { .. }
+                | Self::ProjectFolder { .. }
                 | Self::ListSessionDetails { .. }
                 | Self::DosiLive { .. }
                 | Self::DosiWarm { .. }

@@ -252,6 +252,10 @@
         <translation>ターミナルを開く</translation>
     </message>
     <message>
+        <source>Try again</source>
+        <translation>再試行</translation>
+    </message>
+    <message>
         <source>Install %1</source>
         <translation>%1 をインストール</translation>
     </message>
@@ -4071,12 +4075,28 @@
         <translation>プロジェクト名</translation>
     </message>
     <message>
+        <source>This computer</source>
+        <translation>このコンピュータ</translation>
+    </message>
+    <message>
+        <source>Default folder</source>
+        <translation>デフォルトのフォルダ</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>消去</translation>
+    </message>
+    <message>
         <source>Cancel</source>
         <translation>キャンセル</translation>
     </message>
     <message>
         <source>Create project</source>
         <translation>プロジェクトを作成</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>再試行</translation>
     </message>
 </context>
 <context>

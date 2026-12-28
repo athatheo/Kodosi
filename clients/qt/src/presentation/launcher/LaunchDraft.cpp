@@ -19,6 +19,19 @@ void LaunchDraft::setFolder(const QString& computer, const QString& path)
     emit changed();
 }
 
+QString LaunchDraft::keptFolder(const QString& computer, const QString& projectId) const
+{
+    return m_words.automatic.value({ computer, projectId });
+}
+
+void LaunchDraft::keepFolder(const QString& computer, const QString& projectId, const QString& path)
+{
+    if (!path.isEmpty() && !m_words.folders.contains(computer))
+        m_words.automatic.insert({ computer, projectId }, path);
+    m_words.computer = computer;
+    emit changed();
+}
+
 LaunchDraft::LaunchDraft(CommandSink& runtime)
     : m_prompt(runtime)
 {
@@ -37,7 +50,7 @@ void LaunchDraft::open()
     m_prompt.open({ { u"in"_s, u"launcher"_s } });
 }
 
-void LaunchDraft::edit(bool command, const QString& text, const QString& computer, const QString& directory)
+void LaunchDraft::edit(bool command, const QString& text, const QString& computer, const QString& directory, const QString& projectId)
 {
     if ((command ? m_words.command : m_prompt.text()) == text)
         return;
@@ -46,7 +59,7 @@ void LaunchDraft::edit(bool command, const QString& text, const QString& compute
     else
         m_prompt.setText(text);
     // The default folder and the preferred computer can both change while the person is typing.
-    setFolder(computer, directory);
+    keepFolder(computer, projectId, directory);
 }
 
 bool LaunchDraft::finish(const Words& sent, Input input)

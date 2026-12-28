@@ -365,8 +365,10 @@ pub(super) struct StartOptions {
     /// Session name. The default is the new branch name or a unique two-word name.
     #[arg(long)]
     pub(super) name: Option<String>,
-    /// The folder to start in. The default is your home folder.
-    #[arg(long)]
+    #[arg(
+        long,
+        help = "Start in this folder. The default is the project folder or your home folder."
+    )]
     pub(super) directory: Option<PathBuf>,
     /// Start the session on another computer of yours, by the name that `kodosi devices list` shows. There, a relative --directory, or one that starts with ~ in quotes, is in your home.
     #[arg(long)]

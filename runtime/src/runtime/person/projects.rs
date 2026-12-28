@@ -138,7 +138,7 @@ impl Runtime {
             .map(|project| project.id.clone())
             .collect::<BTreeSet<_>>();
         self.projects.news.retain(|id, _| present.contains(id));
-        self.here.projects_listed(&present);
+        self.projects_listed(&present);
         let looked = self.looked_projects();
         self.projects.marks.listed(marked, &looked);
     }

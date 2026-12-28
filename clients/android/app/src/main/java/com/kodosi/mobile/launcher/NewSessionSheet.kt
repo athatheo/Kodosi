@@ -69,15 +69,32 @@ internal class NewSession(request: NewSessionRequest) {
         }
     )
 
-    /** Without a pick, the one that was used last there. */
-    fun folder(computer: String, places: FolderList?): String? = folders[computer] ?: places?.recent?.firstOrNull()
+    private var defaults by mutableStateOf(emptyMap<Pair<String, String>, String?>())
+
+    fun folder(computer: String, places: FolderList?): String? {
+        val project = project
+        if (project != null && !ready(computer)) return null
+        return folders[computer] ?: project?.let { defaults[computer to it] } ?: places?.recent?.firstOrNull()
+    }
+
+    fun ready(computer: String): Boolean {
+        val project = project ?: return true
+        return computer in folders || (computer to project) in defaults
+    }
+
+    suspend fun loadFolder(launcher: Launcher) {
+        val project = project ?: return
+        if (ready(launcher.computer)) return
+        val path = launcher.projectFolder(project)
+        defaults += (launcher.computer to project) to path
+    }
 
     fun choose(folder: String, computer: String) {
         folders += computer to folder
     }
 }
 
-private enum class FolderPage { RECENTS, BROWSE }
+internal enum class FolderPage { RECENTS, BROWSE }
 
 private sealed interface LaunchStep {
     data object Offline : LaunchStep
@@ -109,6 +126,9 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
     }
     val places = rememberLoading(launcher, account.online) { if (account.online) launcher?.folders() }
     val work = rememberWork()
+    val projectFolder = rememberLoading(launcher, draft.project, account.online) {
+        if (account.online && launcher != null) draft.loadFolder(launcher)
+    }
     val wakeGate = rememberWakeGate(model.preferences)
     val wake: (String) -> Unit = { wakeGate { model.account.wakeComputer(it) } }
     val recent = launched?.folders?.recent
@@ -150,12 +170,15 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
                     }
 
                     is LaunchStep.Folders -> FolderStep(
-                        draft,
+                        draft.folder(shown.launcher.computer, launched?.folders),
                         shown.launcher,
                         page == FolderPage.RECENTS,
                         places,
                         browse = { opened = FolderPage.BROWSE }
-                    ) { opened = null }
+                    ) {
+                        draft.choose(it, shown.launcher.computer)
+                        opened = null
+                    }
 
                     is LaunchStep.Programs -> ProgramStep(
                         model,
@@ -163,6 +186,7 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
                         shown.launcher,
                         work,
                         short,
+                        projectFolder,
                         openFolders = { opened = FolderPage.RECENTS },
                         computer = {
                             ComputerPicker(account, shown.launcher.computer, !work.busy, wake, ::choose)
@@ -179,7 +203,7 @@ fun NewSessionSheet(model: AppModel, request: NewSessionRequest, dismiss: () -> 
 
 /** The title of the page, with the way back from a page of folders. */
 @Composable
-private fun SheetHead(page: FolderPage?, computer: String?, back: () -> Unit, canCancel: Boolean, cancel: () -> Unit) =
+internal fun SheetHead(page: FolderPage?, computer: String?, back: () -> Unit, canCancel: Boolean, cancel: () -> Unit) =
     SpacedRow(10.dp, Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
         Fading(page, Modifier.weight(1f), Alignment.CenterStart, key = { it != null }) { shown ->
             val title = when (shown) {

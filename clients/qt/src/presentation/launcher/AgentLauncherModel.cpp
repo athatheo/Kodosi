@@ -276,6 +276,17 @@ void AgentLauncherModel::adoptChoice(const QJsonObject& choice)
     emit choiceChanged();
 }
 
+void AgentLauncherModel::loadProjectFolder(const QString& projectId)
+{
+    ask("folders.project"_L1, { { u"projectId"_s, projectId } }, [this, projectId](const CommandSink::Answer& answer) {
+        if (!answer) {
+            emit projectFolderReceived(projectId, {});
+            return m_commands.report(answer.error());
+        }
+        emit projectFolderReceived(projectId, answer->value("path"_L1).toString());
+    });
+}
+
 void AgentLauncherModel::listFolders(const QString& path, bool browse)
 {
     if (!browse && (m_openingFolder || !m_listing.isEmpty()))

@@ -522,6 +522,7 @@
     <string name="terminal_text_size">终端文字大小</string>
     <string name="title">标题</string>
     <string name="summary">摘要</string>
+    <string name="default_folder">默认文件夹</string>
     <string name="folder">文件夹</string>
     <string name="yours">我的</string>
     <string name="nothing_shared">尚未与你共享任何内容</string>

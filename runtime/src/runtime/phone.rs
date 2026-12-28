@@ -79,7 +79,6 @@ pub(super) fn own_name() -> Option<String> {
 
 /// What the rest of the runtime asks of a computer, and what a phone answers.
 impl Here {
-    pub(super) fn projects_listed(&mut self, _present: &BTreeSet<String>) {}
     pub(super) fn closing(&mut self, _id: Uuid) {}
     pub(super) fn note_sign_in(&mut self, _command: &Command, _origin: Origin) {}
     pub(super) fn meeting_incomplete(&mut self, _call: &str) {}
@@ -127,6 +126,8 @@ impl Here {
 
 /// What the talk does with what happens.
 impl Runtime {
+    pub(super) fn projects_listed(&mut self, _present: &BTreeSet<String>) {}
+
     pub(super) fn catch_up_here(&mut self) {
         self.tend_talk();
     }
@@ -288,7 +289,8 @@ impl Runtime {
             | Command::InstallAgent { .. }
             | Command::UpdateAgent { .. }
             | Command::AddAgentAccount { .. }
-            | Command::ListFolders { .. } => {
+            | Command::ListFolders { .. }
+            | Command::ProjectFolder { .. } => {
                 Error::Refused(text!("This device cannot start sessions."))
             }
             Command::Message { .. } => {

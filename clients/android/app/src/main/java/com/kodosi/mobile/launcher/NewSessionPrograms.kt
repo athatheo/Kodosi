@@ -42,11 +42,13 @@ import com.kodosi.mobile.ui.ChoicePill
 import com.kodosi.mobile.ui.ErrorNote
 import com.kodosi.mobile.ui.IconTile
 import com.kodosi.mobile.ui.KodosiButton
+import com.kodosi.mobile.ui.KodosiTextButton
 import com.kodosi.mobile.ui.KodosiTheme
 import com.kodosi.mobile.ui.KodosiType
 import com.kodosi.mobile.ui.ListButton
 import com.kodosi.mobile.ui.ListGroup
 import com.kodosi.mobile.ui.ListLine
+import com.kodosi.mobile.ui.Loading
 import com.kodosi.mobile.ui.MenuPicker
 import com.kodosi.mobile.ui.ProgressCaption
 import com.kodosi.mobile.ui.Radius
@@ -66,6 +68,7 @@ internal fun ProgramStep(
     launcher: Launcher,
     work: Work,
     short: Boolean,
+    projectFolder: Loading<Unit>,
     openFolders: () -> Unit,
     computer: @Composable () -> Unit,
     started: (String) -> Unit
@@ -93,6 +96,15 @@ internal fun ProgramStep(
                     ProjectRow(model.projects, draft.project, !work.busy) { draft.project = it }
                     if (agent != null) {
                         AgentOptions(model, launcher, state.choice.pick(agent.agent), agent, !work.busy, draft.chatOnly)
+                    }
+                }
+            }
+            if (!draft.ready(launcher.computer)) {
+                projectFolder.failure?.let { message ->
+                    item {
+                        ErrorNote(message) {
+                            KodosiTextButton(stringResource(R.string.try_again), onClick = projectFolder::again)
+                        }
                     }
                 }
             }
@@ -197,7 +209,8 @@ private fun StartBar(
                     if (session != null) started(session)
                 }
             },
-            enabled = !work.busy && state.loaded && (agent != null || !draft.chatOnly),
+            enabled = !work.busy && state.loaded && draft.ready(launcher.computer) &&
+                (agent != null || !draft.chatOnly),
             size = ButtonSize.LARGE,
             modifier = modifier
         )

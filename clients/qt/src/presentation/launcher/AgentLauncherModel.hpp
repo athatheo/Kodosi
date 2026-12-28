@@ -65,6 +65,7 @@ public:
     Q_INVOKABLE void addAccount(const QString& agent, const QString& name);
     Q_INVOKABLE void chooseAgent(const QString& agent);
     Q_INVOKABLE void choose(const QString& kind, const QString& agent, const QVariant& value);
+    Q_INVOKABLE void loadProjectFolder(const QString& projectId);
     Q_INVOKABLE void listFolders(const QString& path = {}, bool browse = false);
     Q_INVOKABLE void closeFolders();
 
@@ -82,6 +83,7 @@ signals:
     void plansChanged();
     void accountErrorChanged();
     void foldersChanged();
+    void projectFolderReceived(const QString& projectId, const QVariant& path);
     void accountAdded();
 
 private:
