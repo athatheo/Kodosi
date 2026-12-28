@@ -138,6 +138,13 @@ class Launcher(private val commands: CommandSink, private val scope: CoroutineSc
         return folders
     }
 
+    suspend fun projectFolder(project: String): String? =
+        request("folders.project", "projectId" to project).string("path")
+
+    suspend fun setProjectFolder(project: String, path: String?) {
+        request("folders.project", "projectId" to project, "path" to path, "clear" to (path == null))
+    }
+
     suspend fun run(command: String): String? = request("session.create", "command" to command).string("sessionId")
 
     /** Starts [agent], or the shell without one, as the person chose it. */

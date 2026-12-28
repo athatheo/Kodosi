@@ -27,6 +27,12 @@ public final class NewSession: Identifiable {
         var command = ""
     }
 
+    public struct ProjectPlace: Hashable {
+        let place: Place
+        let project: String
+    }
+
+    private var defaultFolder: (target: ProjectPlace, path: String?)?
     private var draft = Draft()
     private var launch: UUID?
     public private(set) var failure: String?
@@ -70,9 +76,37 @@ public final class NewSession: Identifiable {
         LaunchPlan(launcher: launcher, agent: agent?.agent)
     }
 
+    public var projectPlace: ProjectPlace? {
+        guard available, let project, let place, chosenFolder == nil else { return nil }
+        return ProjectPlace(place: place, project: project)
+    }
+
+    public var missingProjectFolder: Bool {
+        guard let target = projectPlace else { return false }
+        return defaultFolder?.target != target
+    }
+
+    public func loadProjectFolder() async {
+        failure = nil
+        guard let target = projectPlace else { return }
+        do {
+            let path = try await launcher.projectFolder(target.project)
+            guard !Task.isCancelled, target == projectPlace else { return }
+            defaultFolder = (target, path)
+        } catch {
+            guard !Task.isCancelled, target == projectPlace else { return }
+            failure = error.localizedDescription
+        }
+    }
+
     public var folder: String? {
         guard let place else { return nil }
-        return draft.folders[place] ?? (place == .here ? app.localFolder : launcher.places?.recent.first)
+        if let chosenFolder { return chosenFolder }
+        if let target = projectPlace {
+            guard defaultFolder?.target == target else { return nil }
+            if let path = defaultFolder?.path { return path }
+        }
+        return place == .here ? app.localFolder : launcher.places?.recent.first
     }
 
     public var chosenFolder: String? {
@@ -100,17 +134,17 @@ public final class NewSession: Identifiable {
     }
 
     public var ready: Bool {
-        guard !starting, available, project.map({ app.projects.project($0) != nil }) ?? true else { return false }
+        guard !starting, available, project.map({ app.projects.project($0) != nil }) ?? true, !missingProjectFolder else { return false }
         return agent.map { !$0.installed || plan.start != nil } ?? !chatOnly
     }
 
-    public func choose(_ place: Place) {
+    public func choose(_ place: Place, remember: Bool = true) {
         draft.place = place
-        app.lastComputer = place.computer
+        if remember { app.lastComputer = place.computer }
     }
 
     /// `launcher` is the computer that the folder is on.
-    public func choose(folder: String, on launcher: LauncherState) {
+    public func choose(folder: String?, on launcher: LauncherState) {
         guard launcher === self.launcher, let place else { return }
         stay()
         draft.folders[place] = folder
@@ -142,6 +176,7 @@ public final class NewSession: Identifiable {
     public func leave() {
         launch = nil
         failure = nil
+        defaultFolder = nil
         project = nil
     }
 

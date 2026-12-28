@@ -8,6 +8,7 @@ struct LauncherFolderKey: View {
     @Environment(AppDependencies.self) private var deps
     let new: NewSession
     @Binding var menu: LauncherMenu?
+    var placeholder: String?
     @State private var picking: Task<Void, Never>?
 
     private var computer: String? {
@@ -15,10 +16,11 @@ struct LauncherFolderKey: View {
     }
 
     var body: some View {
-        let path = new.folder.map { computer == nil ? tilde($0) : new.launcher.places?.shown($0) ?? $0 }
+        let folder = placeholder == nil ? new.folder : new.chosenFolder
+        let path = folder.map { computer == nil ? tilde($0) : new.launcher.places?.shown($0) ?? $0 }
         LauncherKey(
-            title: path ?? "~", boxed: true, monospaced: true, maxWidth: 230, open: menu == .folder,
-            identifier: "launcher.folder", label: String(localized: "Folder"), help: path,
+            title: path ?? placeholder ?? "~", boxed: true, monospaced: path != nil, maxWidth: 230, open: menu == .folder,
+            identifier: "launcher.folder", label: placeholder ?? String(localized: "Folder"), help: path,
         ) {
             Image(icon: .folder.fill).font(scaled: 11, weight: .semibold).foregroundStyle(TileTint.teal)
         } accessory: {} action: {
@@ -28,11 +30,11 @@ struct LauncherFolderKey: View {
             let launcher = new.launcher
             if let computer {
                 RemoteFolders(
-                    launcher: launcher, computer: deps.computerName(computer), system: deps.power.system(of: computer), current: new.folder,
+                    launcher: launcher, computer: deps.computerName(computer), system: deps.power.system(of: computer), current: folder,
                 ) { pick($0, on: launcher) }
             } else {
                 RecentFolders(
-                    rows: PickerRow.folders(recents, places: launcher.places, current: new.folder) { pick($0, on: launcher) }, browse: browse,
+                    rows: PickerRow.folders(recents, places: launcher.places, current: folder) { pick($0, on: launcher) }, browse: browse,
                 )
                 .task { _ = try? await launcher.folders() }
             }
@@ -58,7 +60,8 @@ struct LauncherFolderKey: View {
         menu = nil
         picking?.cancel()
         picking = Task { [new, launcher = new.launcher, folder = new.folder] in
-            if let folder = await pickWorkingDirectory(initialDirectory: folder), !Task.isCancelled {
+            let message = placeholder ?? String(localized: "Choose a folder for the new session")
+            if let folder = await pickWorkingDirectory(initialDirectory: folder, message: message), !Task.isCancelled {
                 new.choose(folder: folder, on: launcher)
             }
         }

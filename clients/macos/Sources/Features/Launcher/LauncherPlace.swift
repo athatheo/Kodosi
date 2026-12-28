@@ -9,6 +9,7 @@ struct LauncherComputerKey: View {
     @Environment(\.theme) private var theme
     let new: NewSession
     @Binding var menu: LauncherMenu?
+    var remember = true
 
     var body: some View {
         let computer = new.place?.computer
@@ -22,7 +23,7 @@ struct LauncherComputerKey: View {
             $menu.toggle(.computer)
         }
         .kodosiPopover(isPresented: $menu.shows(.computer), alignment: .leading) {
-            PickerList(rows: PickerRow.computers(deps, current: new.place) { new.choose($0); menu = nil },
+            PickerList(rows: PickerRow.computers(deps, current: new.place) { new.choose($0, remember: remember); menu = nil },
                        identifier: "launcher.list.computer", width: 250, close: { menu = nil })
                 .truncationMode(.middle)
         }

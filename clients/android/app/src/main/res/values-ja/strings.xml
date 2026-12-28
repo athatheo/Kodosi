@@ -522,6 +522,7 @@
     <string name="terminal_text_size">ターミナルの文字サイズ</string>
     <string name="title">タイトル</string>
     <string name="summary">概要</string>
+    <string name="default_folder">デフォルトのフォルダ</string>
     <string name="folder">フォルダ</string>
     <string name="yours">自分の</string>
     <string name="nothing_shared">まだ共有されていません</string>

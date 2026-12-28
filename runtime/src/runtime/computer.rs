@@ -60,6 +60,8 @@ pub(super) struct Here {
     restore: restore::Restore,
     restart: restart::Restart,
     recent: crate::folders::Recent,
+    project_folders: crate::folders::ProjectFolders,
+    choosing_folder: HashMap<(String, String), String>,
     look: look::HostLook,
     power: power::Power,
     mentions: messages::Mentions,
@@ -95,6 +97,8 @@ impl Here {
             restore,
             restart: restart::Restart::default(),
             recent: crate::folders::Recent::load(root),
+            project_folders: crate::folders::ProjectFolders::load(root),
+            choosing_folder: HashMap::new(),
             look: look::HostLook::load(root),
             power: power::Power::load(root),
             mentions: messages::Mentions::default(),
@@ -253,10 +257,6 @@ impl Here {
         run.chain(starting)
     }
 
-    pub(super) fn projects_listed(&mut self, present: &BTreeSet<String>) {
-        self.mentions.retain_projects(present);
-    }
-
     pub(super) fn closing(&mut self, id: Uuid) {
         if let Some(local) = self.local.get_mut(&id) {
             local.closing = true;
@@ -283,6 +283,13 @@ impl Here {
 }
 
 impl Runtime {
+    pub(super) fn projects_listed(&mut self, present: &BTreeSet<String>) {
+        self.here.mentions.retain_projects(present);
+        if let Some(user) = self.scope.user.as_deref() {
+            self.here.project_folders.retain(user, present);
+        }
+    }
+
     /// Looks after everything here that no event announces.
     pub(super) fn tend_here(&mut self) {
         self.dosi.check_fresh();
@@ -341,6 +348,7 @@ impl Runtime {
         self.here.power.saved().await;
         self.here.launcher.saved().await;
         self.here.recent.saved().await;
+        self.here.project_folders.saved().await;
     }
 
     /// Keeps session creation serialized with the bounded IPC reply. A failed write drops the

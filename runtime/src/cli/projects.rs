@@ -10,7 +10,7 @@ use super::{
     account,
     arguments::SESSION,
     friends,
-    link::{Cli, Context, EARLIER, only, referred, said},
+    link::{Cli, Context, EARLIER, only, path, referred, said},
     print_json,
     render::{rows, short, text, titled},
     sessions, this_session,
@@ -41,7 +41,14 @@ pub(super) enum ProjectAction {
     /// List your projects and pending project invitations.
     List,
     /// Create a new project.
-    Create { name: String },
+    Create {
+        name: String,
+        #[arg(
+            long,
+            help = "Use this folder for new project sessions on this computer"
+        )]
+        directory: Option<PathBuf>,
+    },
     /// Rename the project.
     Rename { name: String },
     /// Delete the project (its sessions keep running).
@@ -232,7 +239,22 @@ pub(super) async fn run(args: Arguments, cli: &mut Cli) -> Result<()> {
             let catalog = cli.context.latest(PROJECTS);
             return cli.show(catalog, &listed(catalog));
         }
-        Do::Create { name } => json!({"type":"project.create","name":name}),
+        Do::Create { name, directory } => {
+            let folder = directory.as_deref().map(path).transpose()?;
+            crate::check::directory(&folder, "folder")?;
+            if directory.is_some_and(|path| !path.is_dir()) {
+                return Err(Error::Invalid("Choose a folder for the project.".into()));
+            }
+            let created = cli
+                .request(json!({"type":"project.create","name":name}))
+                .await?;
+            if let Some(folder) = folder {
+                cli.request(json!({"type":"folders.project","projectId":created["requestId"],"path":folder}))
+                    .await
+                    .map_err(|error| Error::Other(format!("Created the project. Could not save its folder. {error}")))?;
+            }
+            return cli.show(&created, "Done.");
+        }
         Do::Rename { name } => json!({"type":"project.rename","projectId":project,"name":name}),
         Do::Delete => json!({"type":"project.delete","projectId":project}),
         Do::Invite { friend } => {

@@ -102,11 +102,16 @@ struct AgentLauncher: View {
             }
             if let failure = new.failure {
                 ErrorNote(message: failure).frame(maxWidth: Self.width).transition(.opacity)
+                if new.missingProjectFolder {
+                    Button("Try again") { Task { await new.loadProjectFolder() } }
+                        .buttonStyle(.kodosi(.secondary, size: .small))
+                }
             }
         }
         .animation(theme.motion.snappy, value: new.project)
         .animation(theme.motion.fade, value: computer == nil)
         .animation(theme.motion.fade, value: new.failure)
+        .task(id: new.projectPlace) { await new.loadProjectFolder() }
         .task(id: available ? computer ?? "" : nil) {
             if available { _ = try? await launcher.folders() }
         }

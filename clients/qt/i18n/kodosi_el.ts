@@ -253,6 +253,10 @@
         <translation>Άνοιγμα τερματικού</translation>
     </message>
     <message>
+        <source>Try again</source>
+        <translation>Δοκιμάστε ξανά</translation>
+    </message>
+    <message>
         <source>Install %1</source>
         <translation>Εγκατάσταση %1</translation>
     </message>
@@ -4092,12 +4096,28 @@
         <translation>Όνομα έργου</translation>
     </message>
     <message>
+        <source>This computer</source>
+        <translation>Αυτός ο υπολογιστής</translation>
+    </message>
+    <message>
+        <source>Default folder</source>
+        <translation>Προεπιλεγμένος φάκελος</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>Εκκαθάριση</translation>
+    </message>
+    <message>
         <source>Cancel</source>
         <translation>Ακύρωση</translation>
     </message>
     <message>
         <source>Create project</source>
         <translation>Δημιουργία έργου</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Δοκιμάστε ξανά</translation>
     </message>
 </context>
 <context>

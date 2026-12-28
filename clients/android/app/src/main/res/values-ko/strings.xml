@@ -522,6 +522,7 @@
     <string name="terminal_text_size">터미널 글자 크기</string>
     <string name="title">제목</string>
     <string name="summary">요약</string>
+    <string name="default_folder">기본 폴더</string>
     <string name="folder">폴더</string>
     <string name="yours">내 것</string>
     <string name="nothing_shared">아직 공유된 항목이 없습니다</string>

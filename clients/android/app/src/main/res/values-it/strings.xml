@@ -528,6 +528,7 @@
     <string name="terminal_text_size">Dimensione testo del terminale</string>
     <string name="title">Titolo</string>
     <string name="summary">Riepilogo</string>
+    <string name="default_folder">Cartella predefinita</string>
     <string name="folder">Cartella</string>
     <string name="yours">Tue</string>
     <string name="nothing_shared">Non ha ancora condiviso nulla con te</string>

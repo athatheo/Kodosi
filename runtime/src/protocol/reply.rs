@@ -120,6 +120,8 @@ pub enum Reply {
     AgentChoice { choice: AgentChoice },
     #[serde(rename = "folders.list")]
     Folders { folders: FolderList },
+    #[serde(rename = "folders.project")]
+    ProjectFolder { path: Option<String> },
     #[serde(rename = "repositories.list")]
     Repositories { repositories: RepositoryList },
     #[serde(rename = "power.describe")]

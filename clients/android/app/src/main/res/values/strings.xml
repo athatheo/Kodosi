@@ -533,6 +533,7 @@
     <string name="terminal_text_size">Terminal text size</string>
     <string name="title">Title</string>
     <string name="summary">Summary</string>
+    <string name="default_folder">Default folder</string>
     <string name="folder">Folder</string>
     <string name="yours">Yours</string>
     <string name="nothing_shared">Nothing shared with you yet</string>

@@ -271,6 +271,7 @@
       "agents.update",
       "agents.addAccount",
       "folders.list",
+      "folders.project",
       "session.details",
       "session.create",
       "session.share",

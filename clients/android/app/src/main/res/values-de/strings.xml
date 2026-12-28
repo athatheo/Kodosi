@@ -525,6 +525,7 @@
     <string name="terminal_text_size">Schriftgröße im Terminal</string>
     <string name="title">Titel</string>
     <string name="summary">Zusammenfassung</string>
+    <string name="default_folder">Standardordner</string>
     <string name="folder">Ordner</string>
     <string name="yours">Deine</string>
     <string name="nothing_shared">Noch nichts mit dir geteilt</string>

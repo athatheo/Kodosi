@@ -43,7 +43,10 @@ public:
     ProjectsModel(CommandSink& commands, SessionCatalogModel& sessions, WorkbenchModel& workbench, AppWindows& windows,
         AccountModel& account);
 
-    [[nodiscard]] bool creating() const { return m_commands.asks(this, QLatin1StringView("project.create")); }
+    [[nodiscard]] bool creating() const
+    {
+        return m_commands.asks(this, QLatin1StringView("project.create")) || m_commands.asks(this, QLatin1StringView("folders.project"));
+    }
     [[nodiscard]] bool inviting() const { return m_commands.asks(this, QLatin1StringView("project.invite")); }
     [[nodiscard]] bool addingTask() const;
     [[nodiscard]] bool changingTask() const;
@@ -61,7 +64,8 @@ public:
 
     void followSession(const QString& replaced, const QString& id);
 
-    Q_INVOKABLE void create(const QString& name);
+    Q_INVOKABLE void create(const QString& name, const QString& computer = {}, const QString& folder = {});
+    Q_INVOKABLE void finishCreation(const QString& id, const QString& computer, const QString& folder, const QString& previous);
     Q_INVOKABLE void open(const QString& id);
     /// Opens a project and its page.
     Q_INVOKABLE void show(const QString& id);
@@ -94,6 +98,7 @@ signals:
     /// Another section or session shows on a page, or its canvas opened or closed.
     void placeChanged();
     void created(const QString& projectId);
+    void folderSaveFailed(const QString& projectId, const QString& computer);
     void invited(const QString& userId);
     void catalogChanged();
     void selectionChanged();

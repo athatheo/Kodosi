@@ -131,6 +131,10 @@ struct NewSessionSheet: View {
                     ErrorNote(message: failure)
                         .transition(AnyTransition.rise)
                         .accessibilityIdentifier("terminals.new.failure")
+                    if draft.missingProjectFolder {
+                        Button("Try again") { Task { await draft.loadProjectFolder() } }
+                            .buttonStyle(.kodosi(.secondary, size: .small))
+                    }
                 }
             }
             .padding(20)
@@ -139,6 +143,7 @@ struct NewSessionSheet: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom) { startBar(agent) }
+        .task(id: draft.projectPlace) { await draft.loadProjectFolder() }
         .task(id: launcher.computer) { _ = try? await launcher.folders() }
         .task(id: "\(launcher.computer ?? "")|\(agent?.agent ?? "")") { await launcher.look(models: agent?.agent, plan: agent?.agent) }
     }
@@ -171,21 +176,8 @@ struct NewSessionSheet: View {
     }
 
     private func computerRow(_ computer: String) -> some View {
-        let choices = computers.contains(computer) ? computers : [computer] + computers
-        return ChoiceRow(
-            title: String(localized: "Computer"), value: model.computerName(computer), values: choices, selection: computer,
-            label: model.computerName, choose: { draft.choose(.computer($0)) },
-            actions: model.power.asleep.map { asleep in
-                let waking = asleep.busy == .waking
-                return ChoiceAction(
-                    id: "terminals.new.wake.\(asleep.deviceId)",
-                    title: waking ? String(localized: "Waking \(asleep.label)…") : String(localized: "Wake \(asleep.label)"),
-                    disabled: waking,
-                ) { model.power.wake(asleep.deviceId) }
-            },
-            leading: { IconTile(symbol: .computer(model.power.system(of: computer)), tint: TileTint.graphite, size: 28) },
-        )
-        .accessibilityIdentifier("terminals.new.computer")
+        LauncherComputerRow(computer: computer) { draft.choose(.computer($0)) }
+            .accessibilityIdentifier("terminals.new.computer")
     }
 
     private func folderRow(_ launcher: LauncherState) -> some View {
@@ -306,5 +298,29 @@ private struct FirstPrompt: View {
         .contentShape(Rectangle())
         .onTapGesture { typing.wrappedValue = true }
         .sessionTile(radius: Radius.lg)
+    }
+}
+
+struct LauncherComputerRow: View {
+    @Environment(AppModel.self) private var model
+    let computer: String
+    let choose: (String) -> Void
+
+    var body: some View {
+        let computers = model.power.startable.map(\.deviceId)
+        let choices = computers.contains(computer) ? computers : [computer] + computers
+        return ChoiceRow(
+            title: String(localized: "Computer"), value: model.computerName(computer), values: choices, selection: computer,
+            label: model.computerName, choose: choose,
+            actions: model.power.asleep.map { asleep in
+                let waking = asleep.busy == .waking
+                return ChoiceAction(
+                    id: "terminals.new.wake.\(asleep.deviceId)",
+                    title: waking ? String(localized: "Waking \(asleep.label)…") : String(localized: "Wake \(asleep.label)"),
+                    disabled: waking,
+                ) { model.power.wake(asleep.deviceId) }
+            },
+            leading: { IconTile(symbol: .computer(model.power.system(of: computer)), tint: TileTint.graphite, size: 28) },
+        )
     }
 }

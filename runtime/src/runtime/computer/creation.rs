@@ -110,10 +110,25 @@ impl Runtime {
         let files = restored.files.unwrap_or(id);
         let folder = crate::files::files_root(&self.here.config.data_root).join(files.to_string());
         self.postpone_restart();
-        self.here.creating.insert(id, command.clone());
+        let mut effective = command;
+        let mut implicit = false;
+        if restored.files.is_none()
+            && let Command::CreateSession {
+                working_dir,
+                project_id: Some(project),
+                resume: None,
+                ..
+            } = &mut effective
+            && working_dir.is_none()
+            && let Some(user) = self.scope.user.as_deref()
+        {
+            *working_dir = self.here.project_folders.get(user, project);
+            implicit = working_dir.is_some();
+        }
+        self.here.creating.insert(id, effective.clone());
         let start = Start {
             id,
-            command,
+            command: effective,
             like,
             restored,
             files: folder.clone(),
@@ -126,7 +141,7 @@ impl Runtime {
             cleanup: self.here.cleanup.clone(),
         };
         self.spawn(start.run(), move |runtime, result, current| {
-            runtime.created(id, (files, folder), result, current);
+            runtime.created(id, (files, folder), implicit, result, current);
         });
         Ok(id)
     }
@@ -135,12 +150,16 @@ impl Runtime {
         &mut self,
         id: Uuid,
         files: (Uuid, PathBuf),
+        implicit: bool,
         result: Result<StartedSession>,
         current: bool,
     ) {
-        let Some(command) = self.here.creating.remove(&id) else {
+        let Some(mut command) = self.here.creating.remove(&id) else {
             return;
         };
+        if implicit && let Command::CreateSession { working_dir, .. } = &mut command {
+            *working_dir = None;
+        }
         let earlier = self.here.restore.brings_back(id);
         let result = if current || earlier.is_some() {
             result

@@ -72,7 +72,7 @@ private slots:
         QVERIFY(actions.rename(test::id(1), u"Plans"_s));
         const auto late = f.commands.values.last();
         QVERIFY(actions.create(u"/work"_s, {}) && actions.starting());
-        actions.draft()->edit(false, u"fix the build"_s, u"studio"_s, u"/work/atlas"_s);
+        actions.draft()->edit(false, u"fix the build"_s, u"studio"_s, u"/work/atlas"_s, {});
         f.workspace.dosi().setDraft(u"private"_s);
         f.workspace.projects().open(test::id(11));
         f.commands.signIn({});
@@ -204,7 +204,8 @@ private slots:
         f.commands.say(u"devices.list"_s,
             { { u"devices"_s, QJsonArray { QJsonObject { { u"deviceId"_s, host } } } } });
         f.workspace.projects().open(test::id(10));
-        draft.edit(true, command, host, u"/remote/work"_s);
+        draft.edit(true, command, host, u"/remote/work"_s, test::id(11));
+        QVERIFY(draft.keptFolder(host, test::id(10)).isEmpty());
         QVERIFY(actions.launch({}, {}, {}, {}, {}).isEmpty());
         QVERIFY(actions.launch(host, {}, {}, {}, {}).isEmpty());
         online(host);
@@ -219,7 +220,7 @@ private slots:
         f.commands.refuse(first, u"No"_s);
         QCOMPARE(draft.command(), command);
         QVERIFY(!start().isEmpty());
-        draft.edit(true, u"make test"_s, host, u"/remote/work"_s);
+        draft.edit(true, u"make test"_s, host, u"/remote/work"_s, test::id(11));
         f.commands.answer(f.commands.values.last());
         QCOMPARE(draft.command(), u"make test"_s);
         QVERIFY(!start().isEmpty());

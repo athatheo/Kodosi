@@ -1,6 +1,7 @@
 //! The folders of this computer, as another device browses them, and the recent ones.
 
 use std::{
+    collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -12,6 +13,109 @@ const READ: usize = 20_000;
 const RECENT: usize = 48;
 const WAIT: Duration = Duration::from_secs(5);
 const FILE: &str = "folders.json";
+
+pub(crate) async fn existing(directory: PathBuf) -> Result<PathBuf> {
+    if !directory.is_absolute() {
+        return Err(Error::Refused(text!(
+            "Choose a folder by its full path on that computer."
+        )));
+    }
+    let shown = directory.display().to_string();
+    let missing = || Error::Refused(text!("There is no folder {folder}.", folder = &shown));
+    let directory = tokio::task::spawn_blocking(move || kodosi_os::fs::canonicalize(&directory))
+        .await
+        .map_err(std::io::Error::from)?
+        .map_err(|error| match error.kind() {
+            std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory => missing(),
+            _ => Error::Io(error),
+        })?;
+    if tokio::fs::metadata(&directory).await?.is_dir() {
+        Ok(directory)
+    } else {
+        Err(missing())
+    }
+}
+
+pub(crate) struct ProjectFolders {
+    accounts: BTreeMap<String, BTreeMap<String, String>>,
+    unlisted: BTreeMap<String, BTreeSet<String>>,
+    saver: Saver,
+}
+
+impl ProjectFolders {
+    pub(crate) fn load(root: &Path) -> Self {
+        let (accounts, saver) = Saver::load(root.join("project-folders.json"), "project folders");
+        Self {
+            accounts,
+            unlisted: BTreeMap::new(),
+            saver,
+        }
+    }
+
+    pub(crate) fn get(&self, user: &str, project: &str) -> Option<String> {
+        let path = self.accounts.get(user)?.get(project)?;
+        directory(path, "folder").ok()?;
+        Some(path.clone())
+    }
+
+    pub(crate) fn set(
+        &mut self,
+        user: &str,
+        project: &str,
+        path: Option<&str>,
+        listed: bool,
+    ) -> Result<impl Future<Output = Result<()>> + use<>> {
+        let mut accounts = self.accounts.clone();
+        let folders = accounts.entry(user.to_owned()).or_default();
+        if let Some(path) = path {
+            folders.insert(project.to_owned(), path.to_owned());
+        } else {
+            folders.remove(project);
+        }
+        let bytes = serde_json::to_vec(&accounts)?;
+        if bytes.len() > crate::saver::MOST_SETTINGS_BYTES {
+            return Err(Error::Busy);
+        }
+        if path.is_some() && !listed {
+            self.unlisted
+                .entry(user.to_owned())
+                .or_default()
+                .insert(project.to_owned());
+        } else if let Some(unlisted) = self.unlisted.get_mut(user) {
+            unlisted.remove(project);
+        }
+        self.accounts = accounts;
+        let written = self.saver.save_confirmed(bytes);
+        Ok(async move {
+            if written.await {
+                Ok(())
+            } else {
+                Err(Error::Busy)
+            }
+        })
+    }
+
+    pub(crate) fn retain(&mut self, user: &str, present: &BTreeSet<String>) {
+        let Some(folders) = self.accounts.get_mut(user) else {
+            return;
+        };
+        let unlisted = self.unlisted.get_mut(user);
+        let before = folders.len();
+        folders.retain(|id, _| {
+            present.contains(id) || unlisted.as_ref().is_some_and(|new| new.contains(id))
+        });
+        if let Some(unlisted) = unlisted {
+            unlisted.retain(|id| !present.contains(id));
+        }
+        if folders.len() != before {
+            self.saver.save_json(&self.accounts);
+        }
+    }
+
+    pub(crate) async fn saved(&self) {
+        self.saver.saved().await;
+    }
+}
 
 pub(crate) struct Recent {
     folders: Vec<String>,

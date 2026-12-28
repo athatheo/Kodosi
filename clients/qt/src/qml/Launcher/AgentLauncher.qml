@@ -27,10 +27,15 @@ ColumnLayout {
         ? Models.Devices.devices.find(entry => entry.deviceId === computer)?.label || computer.slice(0, 8)
         : qsTr("This computer")
     readonly property var launcher: Models.Launcher.of(computer)
-    readonly property string directory: draft.folders[computer]
-        ?? (computer ? launcher.places.recent?.[0] ?? "" : Models.DesktopSettings.workingDirectory)
+    readonly property string pickedFolder: draft.folders[computer] || draft.keptFolder(computer, projectId)
+    readonly property string projectTarget: visible && available && projectId && !pickedFolder ? computer + "/" + projectId : ""
+    property var projectFolder
+    property bool retryFolder: false
+    readonly property bool folderReady: !projectId || !!pickedFolder || projectFolder !== undefined
+    readonly property string directory: pickedFolder || projectFolder
+        || (folderReady ? (computer ? launcher.places.recent?.[0] ?? "" : Models.DesktopSettings.workingDirectory) : "")
     readonly property bool installs: chosen.info !== null && !chosen.installed
-    readonly property bool ready: available && (!chosen.info ? chosen.agent.length === 0 : installs ? !!chosen.info.install : !!chosen.plan?.start)
+    readonly property bool ready: available && folderReady && (!chosen.info ? chosen.agent.length === 0 : installs ? !!chosen.info.install : !!chosen.plan?.start)
     readonly property string userId: Models.Account.userId
 
     signal closeRequested
@@ -81,6 +86,12 @@ ColumnLayout {
         if (available)
             launcher.listFolders()
     }
+    function loadProjectFolder(): void {
+        retryFolder = false
+        projectFolder = undefined
+        if (projectTarget)
+            launcher.loadProjectFolder(projectId)
+    }
 
     spacing: centered ? 24 : 16
 
@@ -98,6 +109,7 @@ ColumnLayout {
         else if (!available && !where.dropdown.opened)
             closeMenus()
     }
+    onProjectTargetChanged: loadProjectFolder()
     onProjectIdChanged: launchRequest = ""
     onUserIdChanged: projectId = ""
     onVisibleChanged: {
@@ -120,6 +132,16 @@ ColumnLayout {
                 if (!modelData.opened)
                     root.menuClosed()
             }
+        }
+    }
+    Connections {
+        target: root.launcher
+
+        function onProjectFolderReceived(projectId: string, path: var) {
+            if (!root.projectTarget || projectId !== root.projectId)
+                return
+            root.retryFolder = path === undefined
+            root.projectFolder = path
         }
     }
     Connections {
@@ -345,7 +367,7 @@ ColumnLayout {
                         clearsOnEscape: !root.inSheet
                         Accessible.name: chosen.info ? qsTr("First prompt") : qsTr("Command")
                         onCommandChanged: root.showDraft()
-                        onTextChanged: root.draft.edit(command, text, root.computer, root.directory)
+                        onTextChanged: root.draft.edit(command, text, root.computer, root.directory, root.projectId)
                         onSubmitted: root.start()
                     }
                 }
@@ -368,10 +390,11 @@ ColumnLayout {
             variant: KButton.Primary
             iconName: "return"
             iconTrailing: true
-            enabled: root.ready && !Models.SessionActions.starting
+            enabled: (root.ready || root.retryFolder) && !Models.SessionActions.starting
             working: Models.SessionActions.starting
-            text: !chosen.info ? qsTr("Open a terminal") : root.installs ? qsTr("Install %1").arg(chosen.label) : qsTr("Start %1").arg(chosen.label)
-            onClicked: root.start()
+            text: root.retryFolder ? qsTr("Try again") : !chosen.info ? qsTr("Open a terminal")
+                : root.installs ? qsTr("Install %1").arg(chosen.label) : qsTr("Start %1").arg(chosen.label)
+            onClicked: root.retryFolder ? root.loadProjectFolder() : root.start()
         }
         KIconButton {
             visible: root.computer.length === 0
