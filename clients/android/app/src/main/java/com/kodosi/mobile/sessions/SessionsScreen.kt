@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
@@ -48,6 +49,7 @@ import com.kodosi.mobile.ui.KodosiType
 import com.kodosi.mobile.ui.OneLine
 import com.kodosi.mobile.ui.PullToLoad
 import com.kodosi.mobile.ui.RowArrow
+import com.kodosi.mobile.ui.SectionTitle
 import com.kodosi.mobile.ui.SpacedRow
 import com.kodosi.mobile.ui.agentLabel
 import com.kodosi.mobile.ui.computerSymbol
@@ -61,6 +63,7 @@ fun SessionsScreen(
     wake: (String) -> Unit,
     online: Boolean,
     summaryFirst: Boolean,
+    groupUnreads: Boolean,
     viewers: (RuntimeSession) -> List<Person>,
     open: (String) -> Unit,
     computer: (String) -> Unit,
@@ -74,10 +77,36 @@ fun SessionsScreen(
     val agents = AgentKind.entries.associateWith { agentLabel(it) }
     val byId = state.sessions.associateBy { it.id }
     val search = SessionSearch(query.text.toString())
-    val computers = if (search.asks) {
-        state.computers.keeping { id -> byId[id]?.let { search.finds(it, agents.getValue(it.agent)) } == true }
+    val unreads = mutableListOf<String>()
+    val computers = if (search.asks || groupUnreads) {
+        state.computers.keeping { id ->
+            val session = byId[id] ?: return@keeping false
+            if (search.asks && !search.finds(session, agents.getValue(session.agent))) return@keeping false
+            if (groupUnreads && session.unseen) {
+                unreads.add(id)
+                false
+            } else {
+                true
+            }
+        }
     } else {
         state.computers
+    }
+    fun LazyListScope.cards(ids: List<String>, showsFolder: Boolean) {
+        items(ids.mapNotNull(byId::get), key = { it.id }) { session ->
+            SessionCard(
+                session,
+                summaryFirst,
+                viewers(session),
+                showsFolder = showsFolder,
+                onClick = {
+                    hideKeyboard()
+                    open(session.id)
+                },
+                modifier = Modifier.moving(this).padding(vertical = 5.dp),
+                markUnread = { store.markUnread(session.id, it) }
+            )
+        }
     }
     PullToLoad(store::refresh, Modifier.fillMaxSize().safeDrawingPadding()) {
         LazyColumn(
@@ -96,6 +125,10 @@ fun SessionsScreen(
                 }
             }
             item { SearchField(query) }
+            if (unreads.isNotEmpty()) {
+                item(key = "unreads") { SectionTitle(stringResource(R.string.unreads), Modifier.moving(this)) }
+                cards(unreads, showsFolder = true)
+            }
             for (group in computers) {
                 val id = group.deviceId ?: continue
                 val own = group.owner == null
@@ -126,25 +159,14 @@ fun SessionsScreen(
                         }
                     }
                     if (folder.id !in folded || search.asks) {
-                        items(folder.sessionIds.mapNotNull(byId::get), key = { it.id }) { session ->
-                            SessionCard(
-                                session,
-                                summaryFirst,
-                                viewers(session),
-                                showsFolder = false,
-                                onClick = {
-                                    hideKeyboard()
-                                    open(session.id)
-                                },
-                                modifier = Modifier.moving(this).padding(vertical = 5.dp),
-                                markUnread = { store.markUnread(session.id, it) }
-                            )
-                        }
+                        cards(folder.sessionIds, showsFolder = false)
                     }
                 }
             }
             // Without a connection nothing comes that would be worth the wait.
-            if (computers.isEmpty()) item { NothingListed(awaited = !state.listed && online, search.asks) }
+            if (computers.isEmpty() && unreads.isEmpty()) {
+                item { NothingListed(awaited = !state.listed && online, search.asks) }
+            }
         }
     }
 }

@@ -22,6 +22,10 @@ in it now stand at the end of its card. A folded folder says how many sessions i
 badge counts waiting sessions you can answer. Tapping the name of one of your computers opens its page. A long press on
 a session, or on a project in the Projects tab, marks it unread or read.
 
+In **Settings > Sessions**, turn on **Group unread sessions at the top** to see **Unreads**
+above your computers. Open a session to read it. It will be back in its folder when you
+return to the list.
+
 Tapping `+` launches a shell or agent on any of your online computers running Kodosi, letting you
 pick account, model, effort, context window, fast mode, whether it opens in its terminal or its
 chat, permissions, verbosity, folder, and initial prompt. You can also launch directly inside a

@@ -29,6 +29,7 @@ data class Preferences(
     val documentDark: Boolean,
     val notifications: Boolean,
     val summaryFirst: Boolean,
+    val groupUnreads: Boolean,
     val barLayout: String
 ) {
     val appearance: Appearance
@@ -64,6 +65,7 @@ class AppPreferences(context: Context) {
                 saved.getBoolean("documentDark", true),
                 saved.getBoolean("notifications", true),
                 saved.getBoolean("summaryFirst", false),
+                saved.getBoolean("groupUnreads", false),
                 saved.getString("barLayout", null) ?: BarLayout().saved
             )
         )
@@ -135,6 +137,7 @@ class AppPreferences(context: Context) {
             putBoolean("documentDark", next.documentDark)
             putBoolean("notifications", next.notifications)
             putBoolean("summaryFirst", next.summaryFirst)
+            putBoolean("groupUnreads", next.groupUnreads)
             putString("barLayout", next.barLayout)
         }
         state.value = next

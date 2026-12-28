@@ -291,6 +291,7 @@
     <string name="smaller">Μικρότερο</string>
     <string name="default_value">Προεπιλογή</string>
     <string name="larger">Μεγαλύτερο</string>
+    <string name="group_unreads">Ομαδοποίηση μη αναγνωσμένων συνεδριών στην κορυφή</string>
     <string name="keep_screen_on">Η οθόνη μένει αναμμένη</string>
     <string name="while_session_open">Όσο είναι ανοιχτή μια συνεδρία</string>
     <string name="privacy">Απόρρητο</string>
@@ -475,6 +476,7 @@
     <string name="hide_session">Απόκρυψη μέχρι να συνδεθεί</string>
     <string name="leave_session">Αποχώρηση από τη συνεδρία</string>
     <string name="leave_session_message">Χάνετε την πρόσβαση μέχρι ο κάτοχος να τη μοιραστεί ξανά. Η συνεδρία συνεχίζει να τρέχει.</string>
+    <string name="unreads">Μη αναγνωσμένες</string>
     <string name="mark_unread">Σήμανση ως μη αναγνωσμένο</string>
     <string name="mark_read">Σήμανση ως αναγνωσμένο</string>
     <string name="paste">Επικόλληση</string>

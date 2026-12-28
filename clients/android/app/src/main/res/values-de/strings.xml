@@ -291,6 +291,7 @@
     <string name="smaller">Kleiner</string>
     <string name="default_value">Standard</string>
     <string name="larger">Größer</string>
+    <string name="group_unreads">Ungelesene Sessions oben gruppieren</string>
     <string name="keep_screen_on">Bildschirm anlassen</string>
     <string name="while_session_open">Solange eine Session offen ist</string>
     <string name="privacy">Datenschutz</string>
@@ -475,6 +476,7 @@
     <string name="hide_session">Bis zur nächsten Verbindung ausblenden</string>
     <string name="leave_session">Session verlassen</string>
     <string name="leave_session_message">Du verlierst den Zugriff, bis der Eigentümer sie wieder teilt. Die Session läuft weiter.</string>
+    <string name="unreads">Ungelesen</string>
     <string name="mark_unread">Als ungelesen markieren</string>
     <string name="mark_read">Als gelesen markieren</string>
     <string name="paste">Einfügen</string>

@@ -291,6 +291,7 @@
     <string name="smaller">Plus petit</string>
     <string name="default_value">Par défaut</string>
     <string name="larger">Plus grand</string>
+    <string name="group_unreads">Regrouper les sessions non lues en haut</string>
     <string name="keep_screen_on">Garder l\'écran allumé</string>
     <string name="while_session_open">Tant qu\'une session est ouverte</string>
     <string name="privacy">Confidentialité</string>
@@ -478,6 +479,7 @@
     <string name="hide_session">Masquer jusqu\'à la reconnexion</string>
     <string name="leave_session">Quitter la session</string>
     <string name="leave_session_message">Vous perdez l\'accès jusqu\'à ce que le propriétaire la partage à nouveau. La session continue de fonctionner.</string>
+    <string name="unreads">Non lues</string>
     <string name="mark_unread">Marquer comme non lu</string>
     <string name="mark_read">Marquer comme lu</string>
     <string name="paste">Coller</string>
